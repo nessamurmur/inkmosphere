@@ -148,7 +148,7 @@ func sameLink(link, id string) (bool, error) {
 		return false, err
 	}
 	if !bytes.Equal(current, projectPlugin(id)) {
-		return false, fmt.Errorf("leaving %s untouched. For an upgrade, run unlink --project PATH from the previous launcher first", link)
+		return false, fmt.Errorf("leaving %s untouched. Check the existing plugin and its original installation", link)
 	}
 	return true, nil
 }

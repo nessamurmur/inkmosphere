@@ -1,5 +1,22 @@
 # Changes
 
+## 0.2.0-alpha.4
+
+**Stay on the drawing for review.** When a preview appears, hold the
+right mouse button and draw a large ✓ to keep it. Drag left to dismiss.
+On a linked touchscreen, use three fingers together for the same marks.
+Hold two fingers still for one second, lift and circle a connector to
+request motion. The hold itself never shares. Ctrl+K, Esc and L still work.
+
+- The whole check mark must belong to the same visible preview. Lost
+  focus, disagreement between fingers and incomplete marks cancel review.
+- Use the normal install command to upgrade an intact managed link.
+  The installer checks the previous launcher without executing it.
+  Other projects keep their versions. See [upgrades](INSTALL.md#upgrade-one-project).
+- Linux x64 checks used real packaged applications, Chromium and OpenCode
+  with synthetic input and scripted answers. Touch events were simulated.
+  The native phone picture chooser still uses a separate handoff.
+
 ## 0.2.0-alpha.3
 
 **Hear a question without leaving the drawing.** On linked OpenCode

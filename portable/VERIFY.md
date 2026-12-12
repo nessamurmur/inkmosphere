@@ -158,6 +158,20 @@ A two-finger hold arms the lasso. The next spoken turn and the accepted
 animation use gestures. The terminal test keeps the keyboard route covered.
 These are browser checks, independent of the phone app replays.
 
+For an upgrade, extract two trusted Linux x64 packages in different
+directories. Use a fresh output folder. With the same Chromium and
+Playwright setup, run
+
+```sh
+python3 -B portable/tests/upgrade.py ../older/Inkmosphere ../current/Inkmosphere ../upgrade-check
+```
+
+This uses a disposable home. It installs the older package for two projects,
+draws on its real offline example and upgrades one link. It checks the
+reopened pixels and journal, Undo in the new app, settings, dry run,
+local plugin edits, stale unlink, downgrade refusal and the other project.
+It never loads your own OpenCode profile.
+
 The linked replay also expects `/usr/bin/ffmpeg` with Flite. It exercises
 `reply_on_paper` with a scripted question after the first retry. A simulated
 online-only voice list forces the actual Linux offline fallback. The check

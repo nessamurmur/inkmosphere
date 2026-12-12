@@ -75,16 +75,21 @@ func setup(action string, args []string) error {
 		return err
 	}
 	b.Files[b.Exe] = companion{hash, true}
-	id := fmt.Sprintf("%s-%s-%s-%s", release.Version, runtime.GOOS, runtime.GOARCH, hash[:16])
+	id := installationID(release.Version, hash)
 	parent := filepath.Join(home, ".inkmosphere", "versions")
 	destination := filepath.Join(parent, id)
-	var link string
+	var plan projectPlan
 	if *project != "" {
-		link, err = checkProject(*project, home, id, action == "unlink")
+		if action == "unlink" {
+			plan.path, err = checkProject(*project, home, id, true)
+		} else {
+			plan, err = planProject(*project, home, id, b.Exe)
+		}
 		if err != nil {
 			return err
 		}
 	}
+	link := plan.path
 	if action == "unlink" {
 		if *dry {
 			fmt.Println("Would unlink", link)
@@ -104,7 +109,9 @@ func setup(action string, args []string) error {
 	}
 	if *dry {
 		fmt.Println("Would install", destination)
-		if link != "" {
+		if plan.prior != "" {
+			fmt.Println("Would upgrade the managed link at", link, "from", plan.prior)
+		} else if link != "" {
 			fmt.Println("Would link", link)
 		}
 		return nil
@@ -121,10 +128,23 @@ func setup(action string, args []string) error {
 		fmt.Println("Open the installed launcher with --sample. To connect a project, run it with install --project PATH.")
 		return nil
 	}
-	if err = linkProject(link, id); err != nil {
+	// Copying and checking tools takes time. Recheck the entire project
+	// before committing, including intervening edits to its configuration.
+	latest, err := planProject(*project, home, id, b.Exe)
+	if err != nil {
 		return err
 	}
-	fmt.Println("Linked", link)
+	if latest != plan {
+		return errors.New("project changed during setup. Check the existing link and retry")
+	}
+	if err = plan.apply(id); err != nil {
+		return err
+	}
+	if plan.prior != "" {
+		fmt.Println("Upgraded", link, "· the previous app, settings and papers are unchanged.")
+	} else {
+		fmt.Println("Linked", link)
+	}
 	fmt.Println("Restart OpenCode in this project and reopen your intended chat. Run /paper sample. No prompt has been sent.")
 	return nil
 }

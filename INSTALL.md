@@ -98,6 +98,27 @@ A collision never authorizes the installer to replace someone else's file.
 Run the same installed launcher with `unlink --project "/path/to/project"`
 and restart OpenCode to disconnect. This removes only an exact match for
 the managed file. It preserves settings, papers, the sample and other links.
-Reinstalling the same package is safe. When changing builds, unlink with
-the old launcher first. Remove its version directory only after disconnecting
-every project that uses it. Keep your paper data and backups.
+## Upgrade one project
+
+Close paper in that project with `/paper stop`. Use the **same install
+command** from the newer package or checkout. Native `install --dry-run
+--project PATH` shows whether the project link can be upgraded. The
+Python dry run only previews the build and destination.
+
+The installer checks for an exact managed plugin, an earlier build number
+and a matching launcher fingerprint in your local versions folder. It
+checks the new app before switching the link. Reinstalling the same build
+is safe. Your other projects, old installation and drawings stay in place.
+Restart OpenCode and resume the original conversation.
+
+For a changed plugin, missing original app, different CPU, downgrade or
+different build of the same version, setup stops. Review the existing
+file. If it is the unmodified link you intend to remove, use the previous
+launcher’s `unlink --project PATH` before installing. Keep the version
+folder while any other project uses it.
+
+If interrupted during the switch, check the plugin and retry the same
+installer. An interrupted switch can leave a hidden staging folder with
+an inactive copy called `previous`. If another program wrote a file during
+the switch, compare both copies before changing anything. Neither staging
+file has a plugin extension. Keep your paper data and backups.

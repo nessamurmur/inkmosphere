@@ -10,7 +10,7 @@
 
 Give an agent with access to this repository and your desktop a single prompt.
 
-> Install Inkmosphere for my user account using [INSTALL.md](INSTALL.md). Connect only this OpenCode project, preserve my settings and permissions, and check the sample and MCP tools. Tell me how to open it here. Don't sign me in or send a prompt.
+> Install Inkmosphere for my user account using [INSTALL.md](INSTALL.md). Connect only this OpenCode project. Upgrade an intact managed link if present. Preserve my settings and permissions, check the sample and MCP tools, and tell me how to open it in this chat. Don’t sign me in, start the mic or send a prompt.
 
 The [desktop installer](INSTALL.md#one-command-from-a-desktop-checkout) chooses the target for Linux, Windows or Apple silicon. With a verified desktop ZIP, the agent can run the extracted launcher with `install --project "/path/to/project"`. Use the path of the project you're working on. Then reopen **that same chat** and type `/paper sample`. To draw without an agent, open the standalone sample below.
 

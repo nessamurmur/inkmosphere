@@ -26,7 +26,7 @@ elixir -pa "$work" -pa "$PWD/sheet/build/erlang-shipment/paper_sheet/ebin" \
     cache: false, cutoffs: [{:paper, :apply_fresh, 3}])
   expected = ~w(answer_available/0 answer_pending/1 answer_private/2 answer_revoked/3
                 claim_once/0 foreign_link/1 fresh_exhausted/7 fresh_stale/9 id_conflict/11
-                inactive_offer/2 increments/1 link_retry/0 link_roundtrip/0 overflow/0 reject_stale/2
+                inactive_offer/2 increments/1 link_retry/0 link_roundtrip/0 link_upgrade/0 overflow/0 reject_stale/2
                 retry_same/9 terminal_receipt/1)
   checked = for report <- reports, theorem <- report.theorems, do: theorem.name
   unless Enum.all?(reports, &(&1.status == :ok and &1.diagnostics == [] and !&1.cached)) and
