@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#fffaf0">
   <meta name="description" content="Sketch a system, play the arrows and talk through a change. Bring the part that matters to your existing coding conversation.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; font-src 'self' data:; media-src 'self' data:; style-src 'unsafe-inline'; script-src 'sha256-FH9B92DMhmtZ+eorGFBwV4BBvGI+4SP/n7vipbIg/28='; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; font-src 'self' data:; media-src 'self' data:; style-src 'unsafe-inline'; script-src 'sha256-cOuPDeD83aQhXsEq2ZGiV7hypwK35GVOWM9AoLL/vJQ='; base-uri 'none'; form-action 'none'">
   <title>Inkmosphere — Draw what you mean</title>
   <link rel="icon" type="image/svg+xml" href="assets/planet.svg">
   <style>@font-face{font-family:Fraunces;src:url("assets/fraunces.woff2") format("woff2");font-weight:100 900;font-display:swap}
@@ -485,13 +485,13 @@ video{width:100%;height:auto;aspect-ratio:16/9;display:block;background:var(--in
           
           
           <p class="fine">Installation needs access to the private repository. Anyone can try the playground above.</p>
-          <div class="get-links"><a rel="noreferrer" href="https://github.com/nessamurmur/inkmosphere/blob/v0.2.0-alpha.3/INSTALL.md">Setup guide</a><a rel="noreferrer" href="https://github.com/nessamurmur/inkmosphere/releases/tag/v0.2.0-alpha.3">Release on GitHub</a></div>
+          <div class="get-links"><a rel="noreferrer" href="https://github.com/nessamurmur/inkmosphere/blob/v0.2.0-alpha.4/INSTALL.md">Setup guide</a><a rel="noreferrer" href="https://github.com/nessamurmur/inkmosphere/releases/tag/v0.2.0-alpha.4">Release on GitHub</a></div>
           
         </div>
         <div class="terminal">
           <h3>One prompt to get started</h3>
           <p>Use a coding agent with access to the project and your computer. Linux x64 has the most testing.</p>
-          <p class="install" id="ask">Install Inkmosphere from https://github.com/nessamurmur/inkmosphere at v0.2.0-alpha.3 for my user account. Follow INSTALL.md, link only this OpenCode project and verify the sample and MCP tools. Keep my settings and permissions. Don’t sign me in, send a prompt or publish anything.</p>
+          <p class="install" id="ask">Install Inkmosphere from https://github.com/nessamurmur/inkmosphere at v0.2.0-alpha.4 for my user account. Follow INSTALL.md. Link only this OpenCode project or upgrade its verified link. Keep my settings and permissions. Check the sample and MCP tools. Tell me how to open it in this chat. Don’t sign me in, use my mic, send a prompt or publish anything.</p>
           <button type="button" id="ask-copy" aria-controls="ask">Copy install prompt</button>
           <div class="fine" id="ask-note" role="status"></div>
           <details class="manual">
@@ -526,7 +526,7 @@ video{width:100%;height:auto;aspect-ratio:16/9;display:block;background:var(--in
         </details>
         <details>
           <summary>Can an agent change my drawing?</summary>
-          <p>On linked paper, your agent can suggest a stroke inside the picture you shared. It can also propose motion for a circled line. Ctrl+K keeps a preview. Esc discards it. Ctrl+Z undoes a kept change even after reopening. Review code changes separately in your coding client.</p>
+          <p>Your agent can suggest a stroke inside the picture you shared or animate a circled arrow. To keep the preview, press Ctrl+K or draw a large ✓ with the right mouse button. Esc or a leftward right-button drag discards it. Ctrl+Z undoes a kept change even after reopening. Review code changes separately in your coding client.</p>
         </details>
         <details>
           <summary>Which devices can I use?</summary>
@@ -671,6 +671,27 @@ function travel(c,points,progress,reveal=false) {
   }
 }
 
+// A review is a separate gesture over an existing preview. Track the two
+// legs of a check mark relative to the contact's start, in CSS pixels.
+function mark(){
+  return {right:0,bottom:0,corner:false,possible:true,left:true}
+}
+
+function trace(m,x,y){
+  m.left &&= x<=12 && Math.abs(y)<=32
+  m.possible &&= x>=m.right-16 && y<=104 &&
+    (m.corner || (x<=96 && y>=m.bottom-16))
+  m.corner ||= x>=36 && x<=96 && y>=40 && y<=96 && Math.abs(x-y)<=28
+  m.right=Math.max(x,m.right)
+  m.bottom=Math.max(y,m.bottom)
+}
+
+function verdict(m,x,y){
+  if(m.possible && m.corner && x>=152 && y<=-48)return "keep"
+  if(m.left && x<=-96)return "discard"
+  return ""
+}
+
 const sample = [[[71,124],[80,124],[90,124],[99,124],[108,123],[118,123],[127,123],[136,123],[145,124],[153,124],[162,124],[171,124],[180,125],[188,125],[197,125],[206,126],[214,126],[224,126],[234,126],[243,126],[253,125],[262,125],[272,125],[279,127],[282,132],[282,141],[282,150],[282,158],[282,167],[282,176],[282,186],[282,195],[281,204],[281,214],[281,223],[278,230],[274,232],[265,232],[256,232],[247,232],[237,233],[228,233],[219,233],[210,233],[201,233],[192,233],[183,232],[173,232],[164,232],[155,232],[146,232],[137,231],[128,231],[118,231],[109,231],[100,231],[91,232],[81,232],[72,232],[66,229],[64,222],[64,212],[65,203],[65,193],[65,184],[64,175],[64,167],[63,158],[63,149],[64,140],[64,132],[67,126],[72,124]],[[132,167],[127,162],[119,160],[111,165],[106,171],[103,183],[104,192],[108,196],[117,198],[127,194],[132,189]],[[137,184],[145,170],[146,161],[144,157],[141,159],[138,170],[136,193],[140,198],[145,195]],[[156,175],[152,188],[152,195],[156,197],[158,195]],[[157,164],[157,166]],[[164,185],[177,182],[185,178],[183,173],[179,171],[172,173],[166,180],[166,189],[169,196],[178,196],[186,192]],[[194,172],[192,195],[196,181],[203,172],[210,170],[214,174],[213,190],[217,195]],[[234,159],[229,188],[230,195],[237,195],[242,190]],[[224,172],[244,170]],[[299,180],[306,181],[313,181],[320,182],[328,182],[335,182],[342,181],[349,181],[356,180],[364,180],[371,179],[378,178],[385,178],[370,167],[385,178],[368,191]],[[410,124],[419,124],[429,124],[438,124],[447,123],[457,123],[466,123],[475,123],[484,124],[492,124],[501,124],[510,124],[519,125],[527,125],[536,125],[545,126],[553,126],[563,126],[573,126],[582,126],[592,125],[601,125],[611,125],[618,127],[621,132],[621,141],[621,150],[621,158],[621,167],[621,176],[621,186],[620,195],[620,204],[620,214],[620,223],[617,230],[613,232],[604,232],[595,232],[586,232],[576,233],[567,233],[558,233],[549,233],[540,233],[531,233],[522,232],[512,232],[503,232],[494,232],[485,232],[476,231],[467,231],[458,231],[448,231],[439,231],[430,232],[420,232],[411,232],[405,229],[403,222],[403,212],[404,203],[404,193],[404,184],[403,175],[403,167],[402,158],[402,149],[402,140],[403,132],[406,126],[411,124]],[[468,196],[476,178],[489,160],[491,162],[497,196]],[[476,183],[496,180]],[[506,200],[510,161],[523,161],[530,164],[531,170],[529,175],[521,179],[508,182]],[[539,164],[557,161]],[[548,164],[542,197]],[[533,197],[554,197]],[[638,180],[645,181],[652,181],[660,182],[667,182],[674,182],[681,181],[688,181],[695,180],[702,180],[710,179],[717,178],[724,178],[709,167],[724,178],[707,191]],[[749,124],[758,124],[768,124],[777,124],[786,123],[796,123],[805,123],[814,123],[823,124],[831,124],[840,124],[849,124],[858,125],[866,125],[875,125],[884,126],[892,126],[902,126],[912,126],[921,126],[931,125],[940,125],[950,125],[957,127],[960,132],[960,141],[960,150],[960,158],[960,167],[960,176],[960,186],[960,195],[959,204],[959,214],[959,223],[956,230],[952,232],[943,232],[934,232],[925,232],[915,233],[906,233],[897,233],[888,233],[879,233],[870,233],[861,232],[851,232],[842,232],[833,232],[824,232],[815,231],[806,231],[796,231],[787,231],[778,231],[769,232],[759,232],[750,232],[744,229],[742,222],[742,212],[743,203],[743,193],[743,184],[742,175],[742,167],[741,158],[741,149],[742,140],[742,132],[745,126],[750,124]],[[769,160],[768,171],[771,196],[773,196],[784,178],[789,169],[791,196],[793,196],[801,180],[810,160]],[[827,173],[820,173],[813,179],[812,191],[816,198],[825,198],[832,191],[835,182],[831,175],[825,173]],[[841,175],[838,197],[839,186],[845,177],[852,173],[859,175]],[[867,158],[863,196]],[[886,171],[867,185],[884,196]],[[889,183],[903,181],[910,177],[908,172],[904,170],[897,172],[892,179],[891,188],[895,195],[904,195],[911,190]],[[920,172],[917,195],[919,184],[924,175],[931,170],[938,172]],[[875,248],[898,272],[905,288],[904,306],[897,319],[885,330],[855,338],[856,323],[855,338],[870,350]],[[626,377],[624,402],[625,390],[631,380],[639,375],[646,377]],[[647,391],[663,389],[671,384],[669,378],[664,376],[656,378],[650,386],[650,396],[654,404],[664,404],[672,399]],[[690,363],[685,396],[687,404],[694,404],[700,399]],[[679,378],[702,376]],[[707,377],[704,402],[705,390],[711,380],[719,374],[727,377]],[[732,373],[730,391],[735,398],[740,398],[748,391],[757,376],[752,398],[749,411],[740,419],[733,419],[728,414]],[[794,365],[816,365],[802,380],[810,380],[817,385],[816,392],[810,400],[803,403],[795,403],[788,397]],[[825,379],[845,404]],[[848,376],[823,404]],[[640,448],[640,473],[643,475],[657,455],[658,470],[660,475],[669,463],[675,448]],[[703,454],[696,449],[688,449],[680,457],[676,467],[678,474],[685,477],[693,472],[702,459],[703,449],[699,469],[700,477],[706,474]],[[715,451],[712,467],[711,474],[716,477],[718,474]],[[717,439],[716,441]],[[737,435],[731,468],[733,475],[741,475],[746,470]],[[726,450],[748,447]],[[779,444],[785,436],[795,434],[802,439],[804,446],[798,456],[779,474],[804,474]],[[834,453],[832,448],[822,448],[816,453],[818,458],[828,463],[830,468],[824,473],[816,476],[809,470]]]
 // The page builder adds the application's motion functions and sample ink.
 const $ = selector => document.querySelector(selector)
@@ -694,6 +715,7 @@ const reply = stroke([[610,389],[587,385],[571,378],[558,364],[554,346],
   [775,277],[777,249],[764,265],[777,249],[789,267]],"#202d3b")
 let ink = diagram
 let reviewing = false
+let check = null
 let draft = null
 let frame = 0
 const history = []
@@ -773,12 +795,19 @@ function at(event) {
 }
 
 function cancel() {
+  check = null
   if (!draft) return
   draft = null
   paint()
 }
 
 canvas.addEventListener("pointerdown", event => {
+  if (check) { cancel(); return }
+  if (reviewing && event.pointerType==="mouse" && event.button===2 && !modified(event)) {
+    canvas.setPointerCapture(event.pointerId)
+    check={id:event.pointerId, x:event.clientX, y:event.clientY, start:performance.now(), mark:mark()}
+    return
+  }
   if (!event.isPrimary || event.button !== 0 || draft) return
   if (reviewing) dismiss()
   stop()
@@ -786,7 +815,27 @@ canvas.addEventListener("pointerdown", event => {
   draft = {id: event.pointerId, points: [at(event)]}
   paint()
 })
+function modified(event) {
+  return event.ctrlKey || event.shiftKey || event.altKey || event.metaKey
+}
+function reviewPoint(event, ending) {
+  if (!reviewing || event.pointerId!==check.id || modified(event) || document.hidden ||
+      performance.now()-check.start>=1800 || (ending?event.button!==2:event.buttons!==2)) {
+    check=null
+    return
+  }
+  const x=event.clientX-check.x, y=event.clientY-check.y
+  trace(check.mark,x,y)
+  if (ending) {
+    const choice=verdict(check.mark,x,y)
+    check=null
+    if (choice==="keep") suggest.click()
+    if (choice==="discard") discard.click()
+  }
+}
+canvas.addEventListener("contextmenu", e=>{if(reviewing || check)e.preventDefault()})
 function extend(event) {
+  if (check) { reviewPoint(event,false); return }
   if (event.pointerId !== draft?.id) return
   const point = at(event)
   if (draft.points.length < 16384 && distance(point, draft.points.at(-1))) {
@@ -796,6 +845,7 @@ function extend(event) {
 }
 canvas.addEventListener("pointermove", extend)
 canvas.addEventListener("pointerup", event => {
+  if (check) { reviewPoint(event,true); return }
   if (event.pointerId !== draft?.id) return
   extend(event)
   const item = stroke(draft.points, "#244bdd")
@@ -815,6 +865,7 @@ window.addEventListener("keydown", event => {
 })
 
 function dismiss() {
+  check=null
   reviewing=false
   update("Preview discarded. The drawing is unchanged.")
 }
@@ -823,8 +874,9 @@ suggest.addEventListener("click",()=>{
   stop()
   if (!reviewing) {
     reviewing=true
-    update("The teal arrow returns to Worker. Keep it to play the loop, or discard it.")
+    update("The teal arrow returns to Worker. Use Keep arrow or draw a large ✓ with the right mouse button.")
   } else {
+    check=null
     reviewing=false
     edit([...ink,reply],"Return arrow kept. Play the four arrows or undo that change.")
     run.focus({preventScroll:true})
