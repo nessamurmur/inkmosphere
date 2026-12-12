@@ -104,43 +104,29 @@ impl App {
             }
             // Aborting one pointer action must never widen the next share.
             // Esc still withdraws a live request, even in the middle of a drag.
-            Message::CancelContact if !self.waiting() => {
-                if matches!(self.phase, Phase::Published(_)) {
-                    self.phase = Phase::Drawing;
-                    eprintln!("Stopped sharing. The selection is unchanged.");
-                }
+            Message::CancelContact => self.withdraw_request(),
+            Message::Cancel if self.waiting() || matches!(self.phase, Phase::Published(_)) => {
+                self.withdraw_request()
             }
-            Message::Cancel | Message::CancelContact => {
-                if let Phase::Waiting(draft, _) = &self.phase {
-                    self.phase = Phase::Writing {
-                        draft: draft.clone(),
-                        needs_correction: false,
-                    };
-                    eprintln!("Request stopped. Ctrl+Enter retries. Esc discards the note.");
-                } else {
-                    self.region = None;
-                    self.phase = Phase::Drawing;
-                    eprintln!("Back to drawing. No active share.");
-                }
+            Message::Cancel => {
+                self.region = None;
+                self.phase = Phase::Drawing;
+                eprintln!("Back to drawing. No active share.");
             }
             Message::Send => match &self.phase {
-                Phase::Drawing | Phase::Published(_) => self.share_document(false),
+                Phase::Drawing | Phase::Published(_) => self.share_document(),
                 Phase::Writing {
                     needs_correction: true,
                     ..
                 } => eprintln!("Correct the note before sending. Ctrl+Z removes one note stroke."),
                 Phase::Writing { .. } => self.send(),
-                Phase::Waiting(_, pending) => {
-                    if let Some(share) = pending.share() {
-                        sharing::recopy(&mut self.clipboard, share);
-                    }
-                }
+                Phase::Waiting(_, pending) if pending.share().is_some() => self.send(),
                 Phase::Selecting | Phase::Lasso => eprintln!("Select the ink first. Esc cancels."),
-                Phase::Preview(..) => {}
+                Phase::Waiting(..) | Phase::Preview(..) => {}
             },
             Message::CopyImage => {
-                if matches!(self.phase, Phase::Drawing | Phase::Published(_)) {
-                    self.share_document(true);
+                if let Err(e) = self.copy_image() {
+                    eprintln!("No image copied. {e} Check the clipboard before pasting.");
                 }
             }
             Message::Keep => {
@@ -234,7 +220,12 @@ impl App {
                         draft,
                         needs_correction: false,
                     };
-                    eprintln!("Write a note. Ctrl+Enter sends it. Esc cancels.");
+                    let action = match self.mode {
+                        Mode::Chat => "copies a request for your chat",
+                        Mode::Codex(_) => "starts standalone Codex",
+                        Mode::Handoff(_) => "prepares the separate client handoff",
+                    };
+                    eprintln!("Write a note. Ctrl+Enter {action}. Esc cancels.");
                 }
                 Gesture::Selected(_) => eprintln!("Undo the existing animation first."),
                 Gesture::Unclear(hint) => eprintln!("{hint}"),
@@ -256,7 +247,7 @@ impl App {
     }
 
     fn send(&mut self) {
-        let Phase::Writing { draft, .. } = &self.phase else {
+        let (Phase::Writing { draft, .. } | Phase::Waiting(draft, _)) = &self.phase else {
             return;
         };
         match draft
@@ -265,20 +256,24 @@ impl App {
         {
             Ok(pending) => {
                 if let Some(share) = pending.share()
-                    && !sharing::recopy(&mut self.clipboard, share)
+                    && !sharing::copy_request(&mut self.clipboard, share, "circled line and note")
                 {
                     return;
                 }
                 self.phase = Phase::Waiting(draft.clone(), pending);
             }
-            Err(error) => eprintln!("Cannot send selection. {error} Ctrl+Enter retries."),
+            Err(error) => eprintln!(
+                "Cannot send selection. {error} Ctrl+Enter retries. Ctrl+Shift+C copies only the circled line and note."
+            ),
         }
     }
 
     fn poll(&mut self) {
         if matches!(&self.phase, Phase::Published(share) if share.expired()) {
             self.phase = Phase::Drawing;
-            eprintln!("Share expired. Ctrl+Enter creates a new share.");
+            eprintln!(
+                "Request expired. Ctrl+Enter copies a fresh request with the same selection."
+            );
         }
         let Phase::Waiting(draft, pending) = &mut self.phase else {
             return;
@@ -303,7 +298,9 @@ impl App {
                 true
             }
             Err(error) => {
-                eprintln!("{error} The note is intact. Ctrl+Enter retries.");
+                eprintln!(
+                    "{error} The note is intact. Ctrl+Enter retries. Ctrl+Shift+C copies the line and note."
+                );
                 false
             }
         };
@@ -371,6 +368,23 @@ mod tests {
     use super::*;
     use crate::document::Document;
     use iced::{Event, Settings, keyboard, mouse};
+
+    #[test]
+    fn withdrawing_a_live_region_keeps_the_crop_for_a_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::open(&dir.path().join("retry.paper"), Mode::Chat).unwrap();
+        app.update(Message::Stroke(vec![Point(40, 60), Point(80, 60)]));
+        app.update(Message::Stroke(vec![Point(40, 200), Point(80, 200)]));
+        app.update(Message::SelectRegion);
+        app.update(Message::Stroke(vec![Point(10, 10), Point(95, 95)]));
+        let capture = |app: &App| Document::capture(app.sheet.paper(), app.region).unwrap();
+        app.phase = Phase::Published(Share::drawing(capture(&app)).unwrap());
+        app.update(Message::Cancel);
+        assert!(matches!(app.phase, Phase::Drawing));
+        assert_eq!(capture(&app).strokes.len(), 1);
+        app.update(Message::Cancel);
+        assert_eq!(capture(&app).strokes.len(), 2);
+    }
 
     #[test]
     fn canceling_an_eraser_never_expands_the_next_share() {

@@ -106,7 +106,9 @@ fn contains(polygon: &[Point], point: Point) -> bool {
 }
 
 impl Draft {
-    pub fn capture(&self, paper: &Paper) -> io::Result<Selection> {
+    /// The clipboard and MCP must expose the same ink, even when other strokes
+    /// fall between the circle and the handwritten note.
+    pub fn render(&self, paper: &Paper) -> io::Result<tiny_skia::Pixmap> {
         if self.revision != paper.revision() || self.note.is_empty() {
             return Err(io::Error::other("Circle a line and write a fresh request."));
         }
@@ -132,7 +134,11 @@ impl Draft {
             }
         }
         let size = [max.0.abs_diff(min.0) + 36, max.1.abs_diff(min.1) + 36];
-        let pixmap = crate::document::render(size, min, 18, paths)?;
+        crate::document::render(size, min, 18, paths)
+    }
+
+    pub fn capture(&self, paper: &Paper) -> io::Result<Selection> {
+        let pixmap = self.render(paper)?;
         Ok(Selection {
             revision: self.revision,
             stroke_ids: [self.target],

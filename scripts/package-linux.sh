@@ -35,6 +35,6 @@ done
 (cd "$run" && erl -noshell -eval '
   {ok, [_|_]} = beam_lib:strip_files(filelib:wildcard("sheet/*/ebin/*.beam")),
   halt().')
-cp README.md CONNECT.md PLATFORMS.md scripts/mcporter.json "$dest/"
+cp START-HERE.md README.md CONNECT.md PLATFORMS.md scripts/mcporter.json "$dest/"
 install -Dm644 scripts/opencode/index.js "$dest/opencode/index.js"
-printf 'Run "%s/inkmosphere" --chat sketch.paper\n' "$dest"
+printf 'Try "%s/inkmosphere" --sample\n' "$dest"

@@ -4,32 +4,34 @@ Sketch an architecture, sequence, or workflow on blank paper. Share it with the 
 
 ## Launch the alpha
 
-Open a terminal in the extracted Linux package. Keep the runtime directory next to the executable.
+Open a terminal in the extracted Linux package. Keep the runtime directory next to the executable. [Start with an editable example](START-HERE.md). Drawing and copying a PNG need no account.
 
 ```sh
-./inkmosphere --chat sketch.paper
+./inkmosphere --sample
 ```
 
-A new file opens blank. Reopen the same file to recover the drawing. This package targets x86-64 Linux with a desktop, X11 libraries, glibc, libstdc++, libtinfo 6 and zlib. The supplied binary uses glibc 2.39 or newer and libstdc++ with GLIBCXX_3.4.29. Build from source on older distributions. The app includes the sheet runtime. It writes feedback to the terminal and keeps all controls off the paper.
+Use `./inkmosphere --chat` for a separate personal page, or `./inkmosphere --chat sketch.paper` for a named file. A new personal page opens blank. Reopen the same file to recover the drawing. The sample starts with the Client → API → Worker diagram and saves your edits too. Both modes leave you in charge of which chat receives each attachment.
+
+This package targets x86-64 Linux with a desktop, X11 libraries, glibc, libstdc++, libtinfo 6 and zlib. The supplied binary uses glibc 2.39 or newer and libstdc++ with GLIBCXX_3.4.29. Build from source on older distributions. The app includes the sheet runtime. It writes feedback to the terminal and keeps all controls off the paper.
 
 ## Correct a drawing
 
 - **Shift+left-click** a stroke to erase it. Touch the part you mean. The stroke closest to the initial contact disappears when you release. A sweep still removes just one stroke. A tie at a crossing picks the last stroke drawn.
-- Press **Esc** before releasing to cancel the gesture. This stops any live share and keeps the selected area. Press **Esc** with the pointer up to clear the area.
+- Press **Esc** before releasing to cancel the gesture. This stops any live share and keeps the selected area. A separate **Esc** while idle clears the area.
 - **Ctrl+Z** undoes the last saved edit. **Ctrl+Shift+Z** redoes it. Both work after reopening. Drawing, erasing or keeping a new edit clears the redo history. Erasing a moving line removes its motion too. Undo restores both.
 - While writing a blue note, **Ctrl+Z** removes a note stroke. During preview it dismisses the proposal. Only **Ctrl+K** keeps a proposal. Return to drawing with **Esc** before erasing paper ink.
 
-An edit withdraws the active share. A selected region stays selected. Share again to send the corrected version. Erased strokes stay in the private `.paper` history for Undo. Share a snapshot to exclude them. A client or clipboard manager can keep copies it already received.
+An edit withdraws the active share. A selected region stays selected. Copy again to share the corrected version. Erased strokes stay in the private `.paper` history for Undo. Share a snapshot to exclude them. A client or clipboard manager can keep copies it already received.
 
 This build reads older pages. Earlier builds cannot read the new erase and history records. Make a copy before opening an older drawing if you might switch back.
 
 ## Share in the current conversation
 
 1. Draw with the left mouse button. Ordinary circles and handwriting stay on paper. Middle-drag to pan and scroll to zoom around the pointer. Press **F** to see all ink or **Home** for the original view.
-2. To share part of the drawing, press **R**, then drag between two opposite corners. The terminal confirms the selection. The rectangle stays active without an outline until you press **Esc** or choose another selection. An empty or incomplete selection cannot send the whole sheet.
-3. If your client has [Inkmosphere MCP](CONNECT.md), **right-click once** or press **Ctrl+Enter**. Paste the copied request into the current conversation within five minutes. In OpenCode with the bundled plugin, type `/ink` and a space before pasting. Leave the drawing open. If the client cannot use local MCP, press **Ctrl+Shift+C** on the paper and paste the PNG into an image-capable chat.
+2. To share part of the drawing, press **R**, then drag between two opposite corners. The terminal confirms the selection. The rectangle stays active without an outline until you clear it or choose another selection. An empty or incomplete selection cannot send the whole sheet.
+3. Press **Ctrl+Shift+C** for an image. Confirm the terminal reports the intended scope. Paste into an image-capable chat. For [Inkmosphere MCP](CONNECT.md), **right-click once** or press **Ctrl+Enter** instead. Paste the request into the current conversation within five minutes. In OpenCode with the bundled plugin, type `/ink` and a space before pasting. Leave the drawing open.
 4. Add what you want the agent to do. For example, “Check this against the constraints we agreed on. If the diagram is clear, implement the retry policy and run the tests.” Sending the drawing alone authorizes no file changes.
-5. With the pointer up, press **Esc** to withdraw the share and clear the region. New ink also withdraws a share. The agent can retain information it has already read.
+5. **Esc** withdraws a live request and retains the region. **Esc** when idle clears the region. To retry, skip Esc and copy again. A fresh request, successful PNG copy or new ink withdraws the previous clipboard request. The agent can retain information it has already read.
 
 The whole-sheet snapshot covers the ink, including points outside the viewport. The region snapshot clips lines at its edges. Neither includes window controls, conversation text, or the page journal. A PNG on the clipboard is a separate copy. Your clipboard manager and your chosen client control their copies.
 
@@ -44,7 +46,7 @@ You can also draw the arrow itself in one continuous stroke. Draw the shaft to t
 
 If the agent needs clarification, your handwriting stays on the page. Add a detail or use **Ctrl+Z** to correct the note, then send it again.
 
-If the client is unavailable, keep the app open. During the wait, **Esc** restores the circle and note. Press **Ctrl+Enter** to retry. A second **Esc** discards the draft. A failed launch or timeout also preserves it. Drafts stay in memory. Drawing a new stroke while waiting or previewing cancels the pending edit.
+If the client is unavailable, keep the app open. **Ctrl+Shift+C** copies just the line, circle and handwritten note for discussion. A PNG cannot return a preview. **Ctrl+Enter** prepares a fresh request in `--chat` or `--sample`. During the wait, **Esc** stops the request and restores the circle and note. A second **Esc** discards the draft. A failed launch or timeout also preserves it. Drafts stay in memory. Drawing a new stroke while waiting or previewing cancels the pending edit.
 
 The agent can offer a moving right arrow or a plain left-to-right reveal. If you want the reveal, ask for one without an arrowhead. The writer’s original stroke stays intact. Sharing a kept arrow shows its resting direction. An earlier version can reopen existing plain reveals but cannot read the new arrow event, so keep a copy before going back to an older build. The agent can discuss or work on any diagram in chat. The canvas never runs instructions in the drawing.
 
@@ -62,7 +64,7 @@ Use a Linux desktop with a C toolchain, Rust and Cargo, Gleam, and Erlang/OTP 27
 cargo run --locked -- --chat sketch.paper
 ```
 
-The checkout binary is `target/debug/digital-paper`. Keep `sheet/build/erlang-shipment` with that checkout. Without a path the app reopens `$XDG_DATA_HOME/digital-paper/page.paper`, or `~/.local/share/digital-paper/page.paper`. The parent of an explicit path must exist.
+The checkout binary is `target/debug/digital-paper`. Keep `sheet/build/erlang-shipment` with that checkout. Without a path the app reopens `$XDG_DATA_HOME/digital-paper/page.paper`, or `~/.local/share/digital-paper/page.paper`. The example uses `sample.paper` in the same directory. The parent of an explicit path must exist.
 
 To build a portable directory with Python 3 and the local OTP runtime, use a new destination.
 

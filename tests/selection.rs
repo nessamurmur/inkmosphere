@@ -62,6 +62,7 @@ fn crossing_stroke_with_both_endpoints_outside_is_ambiguous() {
 
 #[test]
 fn crop_redraws_only_the_chosen_line_even_when_other_ink_is_inside_the_bounds() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
     let render = |height| {
         let mut paper = Paper::default();
         ink(&mut paper, vec![Point(25, 50), Point(240, 40)]);
@@ -69,11 +70,17 @@ fn crop_redraws_only_the_chosen_line_even_when_other_ink_is_inside_the_bounds() 
         let Gesture::Selected(mut draft) = interpret(&paper, &circle(80)) else {
             panic!()
         };
+        assert!(draft.render(&paper).is_err(), "No note yet");
         draft.note.push(vec![Point(12, 250), Point(80, 230)]);
         let crop = draft.capture(&paper).unwrap();
+        assert_eq!(
+            draft.render(&paper).unwrap().encode_png().unwrap(),
+            STANDARD.decode(&crop.png).unwrap()
+        );
         assert_eq!(crop.stroke_ids, [StrokeId(1)]);
         ink(&mut paper, vec![Point(60, 300)]);
         assert!(draft.capture(&paper).is_err());
+        assert!(draft.render(&paper).is_err());
         crop.png
     };
     assert_eq!(render(100), render(190));

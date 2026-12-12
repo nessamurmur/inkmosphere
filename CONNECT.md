@@ -4,7 +4,9 @@ The drawing app never reads chat history or takes over your conversation. Paste 
 
 ## Paste the image without setup
 
-Press **Ctrl+Shift+C** on the canvas, then paste into an [image-capable Codex composer](https://developers.openai.com/codex/cli/features/). This works across separate computers if you can transfer the image yourself. The PNG includes the selected area or the whole drawing. This route supports discussion and code work. Use MCP for structured ink or a canvas proposal.
+From the extracted package, run `./inkmosphere --sample` to try the diagram or `./inkmosphere --chat` for your page. Press **Ctrl+Shift+C** on the paper. Keep it open. Verify the scope in the terminal, then paste into the [image-capable Codex composer](https://developers.openai.com/codex/cli/features/) in your existing conversation. Check the attachment and add what you want the agent to do before submitting.
+
+The PNG contains the whole drawing, the active region, or the circled line with its handwritten note. During preview it shows the original request. Copying the image withdraws any live clipboard request. This route supports discussion and code work. Use MCP for structured ink or a canvas proposal.
 
 ## Connect the local MCP tools
 
@@ -69,9 +71,11 @@ Use the package built by `scripts/package-linux.sh`. The bundled [local plugin](
 
 2. Load the configuration in OpenCode and return to the conversation you want. Check `/mcps` there for **inkmosphere Connected** and verify that typing `/ink` shows the command. A one-shot listing on a cold client can return before discovery finishes. Use an image-capable model with tool support. Keep the existing permissions.
 3. Run `./inkmosphere --chat sketch.paper` in the package directory. Draw freely. For a region, press **R** and drag its corners. Right-click once to copy a request. Leave the paper open.
-4. In that conversation type `/ink`, a space, then paste the entire copied request. Add your question or explicit instruction and submit. Only this step sends a prompt. The [command](https://opencode.ai/docs/build/plugins/server/) uses the invoking chat and its delivery mode. It neither searches for chats nor reads their history.
+4. In that conversation type `/ink`, a space, then paste the entire copied request. Add your question or explicit instruction and submit. The [command](https://opencode.ai/docs/build/plugins/server/) checks the local server connection, then uses the invoking chat and its delivery mode. It neither searches for chats nor reads their history.
 
-The plugin binds that request to the first chat that submits it in this running project. Other chats using this plugin cannot read or propose against that ID. The paper checks withdrawal and expiry on every call. Press **Esc** to withdraw, then select again if needed and right-click for a fresh request. Do this after a plugin restart, a wrong-chat paste or a timeout. A request is a private five-minute capability. A separate client with the ID and local filesystem access can still use the standard MCP server. Withdrawal cannot erase an image a chat already received.
+The plugin reserves the request for the first chat that invokes `/ink` in this running project, even if the server is disconnected. Check `/mcps` and retry there after reconnecting. If submission is uncertain, check that chat for the message before retrying. A connected server alone cannot confirm a model is available. Other chats using this plugin cannot read or propose against that ID. After a plugin restart or wrong-chat paste, copy a fresh request from the paper.
+
+The paper checks withdrawal and expiry on every call. A request is a private five-minute capability. A separate client with the ID and local filesystem access can still use the standard MCP server. Withdrawal cannot erase an image a chat already received.
 
 ### Check a real conversation
 
@@ -79,7 +83,7 @@ On a host already authorized for OpenCode, use a disposable project. Tell the ch
 
 ### Repeat the offline transport check
 
-The Linux check uses the actual [OpenCode SDK](https://opencode.ai/docs/build/sdk/) 2.5.1, two disposable conversation records, synthetic mouse input and scripted provider responses. It checks the PNG and structured ink against MCPorter, scope, chat isolation, withdrawal and unchanged paper. No model interprets ink in this test. Use Node.js 26.4+, Python 3.10+ with Pillow and python-xlib, Xvfb, xvfb-run, xauth and xclip. From the checkout with a freshly built package run
+The Linux check uses the actual [OpenCode SDK](https://opencode.ai/docs/build/sdk/) 2.5.1, two disposable conversation records, synthetic mouse input and scripted provider responses. It checks the PNG and structured ink against MCPorter, scope, chat isolation, disconnection, retry in the original chat, withdrawal and unchanged paper. No model interprets ink in this test. Use Node.js 26.4+, Python 3.10+ with Pillow and python-xlib, Xvfb, xvfb-run, xauth and xclip. From the checkout with a freshly built package run
 
 ```sh
 tools="$(mktemp -d)"
@@ -101,11 +105,14 @@ Check the registered server with a disposable drawing before using private conte
 
 ## Recover a missed share
 
-Paste the request within five minutes. If the client cannot see the snapshot, check that both processes share the same temporary directory and user. Press **Esc**, select the area again if needed, and share a fresh request. An abrupt exit can leave a private directory in temporary storage. The shared MCP tools reject expired snapshots and those whose owner no longer holds the file lock.
+- **No agent or unavailable tool** — use **Ctrl+Shift+C** on the paper. Check the terminal says **Copied PNG** with the intended scope. Paste in the same image-capable chat. The PNG omits neighboring ink outside your selection.
+- **Expired request or different temporary directories** — keep the paper open. Check the app and local MCP client share the same temporary directory and user. Press **Ctrl+Enter** on the paper, confirm the scope and paste the fresh request in the same chat. The old ID stops working. The server rejects abandoned or expired snapshots even after an abrupt exit.
+- **Uncertain delivery** — check your original conversation before resubmitting work. A copy only prepares a request. An agent confirming a read or returning a preview is evidence of receipt.
+- **Wrong destination** — withdraw a live request with **Esc**. This leaves the crop or note in place. A separate **Esc** when idle clears a region or discards a draft. Skip Esc when retrying. Check the clipboard before pasting anything after a failed copy.
 
 ## Check standalone Codex separately
 
-Omit `--chat` to send a circled line request with `codex exec` on a signed-in host. Start the app from a worktree where you already use that CLI. An extracted package directory may lack the repository context Codex expects. Whole-sheet and region requests always use your existing conversation. Keep the normal sandbox, trust and approval settings. The following opt-in test sends synthetic handwriting to that standalone client from the checkout.
+Run `./inkmosphere lines.paper` to send a circled line request with `codex exec` on a signed-in host. Start the app from a worktree where you already use that CLI. An extracted package directory may lack the repository context Codex expects. Whole-sheet and region requests always go to the clipboard. Keep the normal sandbox, trust and approval settings. The following opt-in test sends synthetic handwriting to that standalone client from the checkout.
 
 ```sh
 command -v codex

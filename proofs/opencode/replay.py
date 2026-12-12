@@ -14,7 +14,7 @@ import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
-INK = HERE.parents[1] / "android/verification/architecture.txt"
+INK = HERE.parents[1] / "examples/workflow.txt"
 
 
 def launch(package, tools, out):
@@ -84,7 +84,7 @@ def verify(package, tools, out):
         return Image.frombytes("RGB", (1024, 720), data, "raw", "BGRX")
 
     def count():
-        return log.read_text().count("Shared ")
+        return log.read_text().count("Copied MCP request")
 
     def ready(stage):
         for line in host.stdout:

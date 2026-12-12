@@ -1,6 +1,8 @@
 use digital_paper::{
     agent::Mode,
     mcp,
+    paper::{Change, Event, Point},
+    sheet::Sheet,
     ui::{App, SIZE},
 };
 use std::{
@@ -8,14 +10,49 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn default_sheet() -> io::Result<PathBuf> {
+fn data_file(name: &str) -> io::Result<PathBuf> {
     let root = env::var_os("XDG_DATA_HOME")
+        .filter(|path| Path::new(path).is_absolute())
         .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/share")))
+        .or_else(|| {
+            env::var_os("HOME")
+                .filter(|p| !p.is_empty())
+                .map(|p| PathBuf::from(p).join(".local/share"))
+        })
         .ok_or_else(|| io::Error::other("Specify a sheet path"))?
         .join("digital-paper");
     fs::create_dir_all(&root)?;
-    Ok(root.join("page.paper"))
+    Ok(root.join(name))
+}
+
+// Use the regular journal writer. A crash during setup must never leave a half-drawn
+// sample in place or overwrite a sample the user has edited (even a blank one).
+fn prepare_sample(path: &Path) -> io::Result<()> {
+    if path.try_exists()? {
+        return Ok(());
+    }
+    let file = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+    {
+        let mut sheet = Sheet::open(file.path())?;
+        for line in include_str!("../examples/workflow.txt").lines() {
+            let coords: Vec<i32> = line
+                .split_whitespace()
+                .map(|s| s.parse().expect("sample coordinate"))
+                .collect();
+            let (pairs, remainder) = coords.as_chunks::<2>();
+            assert!(remainder.is_empty(), "incomplete sample point");
+            let points = pairs.iter().map(|&[x, y]| Point(x, y)).collect();
+            sheet.commit(Event::new(
+                sheet.paper().revision(),
+                Change::Draw { points },
+            ))?;
+        }
+    }
+    match file.persist_noclobber(path) {
+        Ok(_) => Ok(()),
+        Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(e.error),
+    }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -29,12 +66,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             mcp::serve(Path::new(dir), io::stdin().lock(), io::stdout().lock())?;
             return Ok(());
         }
-        [] => (default_sheet()?, Mode::Codex(env::current_exe()?)),
-        [flag] if flag == "--chat" => (default_sheet()?, Mode::Chat),
+        [] => (data_file("page.paper")?, Mode::Codex(env::current_exe()?)),
+        [flag] if flag == "--sample" => (data_file("sample.paper")?, Mode::Chat),
+        [flag] if flag == "--chat" => (data_file("page.paper")?, Mode::Chat),
         [flag, path] if flag == "--chat" => (PathBuf::from(path), Mode::Chat),
         [flag] if flag == "--help" => {
             println!(
-                "Inkmosphere\n  inkmosphere [--chat] [sheet.paper]\n  inkmosphere mcp [request-directory]\n  inkmosphere --handoff <directory> <sheet.paper>\n\nRight-click or Ctrl+Enter shares. Ctrl+Shift+C copies a PNG. Esc cancels.\nMiddle-drag pans. Scroll zooms. F fits all ink. Home resets the view.\nR then drag selects a region. L then circle one line and write a note.\nShift+left-click erases one stroke. Ctrl+Z undoes. Ctrl+Shift+Z redoes.\nCtrl+K keeps a preview. Esc discards it.\n--chat sends a circled request to the clipboard for your current coding chat."
+                "Inkmosphere
+  inkmosphere --sample                 Open an editable example. No login needed.
+  inkmosphere --chat [sheet.paper]     Draw and use your existing conversation.
+  inkmosphere [sheet.paper]            Use standalone codex exec for circled requests.
+  inkmosphere mcp [request-directory]
+  inkmosphere --handoff <directory> <sheet.paper>
+
+Ctrl+Shift+C copies a PNG. Switch to your chosen chat and paste it there.
+For connected MCP clients, right-click or Ctrl+Enter copies a request.
+In --sample and --chat you always choose the chat and submit the message.
+Middle-drag pans. Scroll zooms. F fits all ink. Home resets the view.
+R then drag selects a region. L then circle one line and write a note.
+Shift+left-click erases one stroke. Ctrl+Z undoes. Ctrl+Shift+Z redoes.
+Ctrl+K keeps a preview. Esc cancels. See START-HERE.md for setup."
             );
             return Ok(());
         }
@@ -53,7 +104,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Err("Open Inkmosphere in a Wayland or X11 desktop session.".into());
     }
-    eprintln!("Inkmosphere • Right-click shares. Ctrl+Shift+C copies a PNG. Esc cancels.");
+    if args.first().is_some_and(|arg| arg == "--sample") {
+        prepare_sample(&path)?;
+        eprintln!("This example saves your edits separately. Use --chat for your own page.");
+    }
+    eprintln!("Inkmosphere • Ctrl+Shift+C copies a PNG. Paste it into the chat you choose.");
+    eprintln!("Right-click copies a sheet request for MCP. R then drag limits the area.");
     eprintln!("Middle-drag pans. Scroll zooms. F fits the ink. Run with --help for more.");
     eprintln!("Shift+left-click erases one stroke. Ctrl+Z undoes. Ctrl+Shift+Z redoes.");
     iced::application(
@@ -77,4 +133,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     .antialiasing(true)
     .run()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sample_reopens_edited_and_never_reseeds_an_empty_sheet() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("local sample.paper");
+        prepare_sample(&path)?;
+        {
+            let mut sheet = Sheet::open(&path)?;
+            assert_eq!(sheet.paper().revision(), 47);
+            assert_eq!(
+                sheet.paper().strokes().map(|(_, s)| s.len()).sum::<usize>(),
+                491
+            );
+            while let Some(undo) = sheet.paper().undo() {
+                sheet.commit(Event::new(sheet.paper().revision(), undo))?;
+            }
+        }
+        let empty = fs::read(&path)?;
+        prepare_sample(&path)?;
+        assert_eq!(fs::read(&path)?, empty);
+        let sheet = Sheet::open(&path)?;
+        assert_eq!(sheet.paper().strokes().count(), 0);
+        assert!(sheet.paper().redo().is_some());
+        Ok(())
+    }
 }

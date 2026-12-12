@@ -178,7 +178,7 @@ public class PaperActivityTest {
 
     private void workflow() throws Exception {
         int count = 0;
-        for (String path : Files.readAllLines(Path.of("verification/architecture.txt"))) {
+        for (String path : Files.readAllLines(Path.of("../examples/workflow.txt"))) {
             String[] coords = path.split(" ");
             for (int i = 0; i < coords.length; i += 2) {
                 int action = i == 0 ? ACTION_DOWN : i == coords.length-2 ? ACTION_UP : ACTION_MOVE;
