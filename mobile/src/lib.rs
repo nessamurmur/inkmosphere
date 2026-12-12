@@ -50,23 +50,27 @@ impl Surface {
         time_ms: u64,
         pointers: &[Pointer],
     ) -> io::Result<Option<Document>> {
-        match self
+        let change = match self
             .touch
             .update(phase, time_ms, pointers, &mut self.camera)
         {
-            Some(Intent::Stroke(points)) => {
-                let event = Event::new(self.paper().revision(), Change::Draw { points });
-                self.journal.commit(event)?;
-                Ok(None)
-            }
-            Some(Intent::Send) => self.share(),
-            _ => Ok(None),
+            Some(Intent::Stroke(points)) => Some(Change::Draw { points }),
+            Some(Intent::Erase(at)) => self.camera.erase(self.paper(), at),
+            Some(Intent::Undo) => self.paper().undo(),
+            Some(Intent::Redo) => self.paper().redo(),
+            Some(Intent::Send) => return self.share(),
+            _ => None,
+        };
+        if let Some(change) = change {
+            self.journal
+                .commit(Event::new(self.paper().revision(), change))?;
         }
+        Ok(None)
     }
 
     /// A host may also map a deliberate keyboard shortcut to this action.
     pub fn share(&self) -> io::Result<Option<Document>> {
-        if self.touch.active() || self.paper().revision() == 0 {
+        if self.touch.active() || self.paper().strokes().next().is_none() {
             return Ok(None);
         }
         Document::capture(self.paper(), None).map(Some)

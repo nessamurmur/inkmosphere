@@ -1,12 +1,15 @@
 import gleam/dict.{type Dict}
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/set.{type Set}
 
 pub type Change {
   Draw(points: List(#(Int, Int)))
+  Erase(stroke_id: Int)
   Animate(stroke_id: Int)
   AnimateArrowRight(stroke_id: Int)
   Undo(animation: Int)
+  UndoInk(edit: Int)
+  Redo(edit: Int)
 }
 
 pub type Event {
@@ -18,7 +21,9 @@ pub type State {
     revision: Int,
     events: List(Event),
     ids: Dict(String, Event),
-    animation: Option(Int),
+    visible: Set(Int),
+    past: List(Event),
+    future: List(Event),
   )
 }
 
@@ -29,7 +34,7 @@ pub type Decision {
 }
 
 pub fn new() -> State {
-  State(0, [], dict.new(), None)
+  State(0, [], dict.new(), set.new(), [], [])
 }
 
 pub fn next_revision(current: Int, base: Int) -> Result(Int, Nil) {
@@ -53,29 +58,86 @@ fn fresh(state: State, event: Event) -> Decision {
     Ok(revision) -> {
       let next =
         State(
-          revision,
-          [event, ..state.events],
-          dict.insert(state.ids, event.id, event),
-          state.animation,
+          ..state,
+          revision: revision,
+          events: [event, ..state.events],
+          ids: dict.insert(state.ids, event.id, event),
         )
       case event.change {
         Draw(points) ->
           case valid_points(points) {
-            True -> Append(next)
+            True -> apply_edit(next, event, [])
             False -> Reject("invalid")
           }
-        Animate(id) | AnimateArrowRight(id) if state.animation == None -> {
-          case list.any(state.events, can_animate(_, id)) {
-            True -> Append(State(..next, animation: Some(revision)))
+        Erase(id) ->
+          case set.contains(state.visible, id) {
+            True -> apply_edit(next, event, [])
+            False -> Reject("invalid")
+          }
+        Animate(id) | AnimateArrowRight(id) -> {
+          case
+            set.contains(state.visible, id)
+            && active_motion(state) == Error(Nil)
+            && list.any(state.past, can_animate(_, id))
+          {
+            True -> apply_edit(next, event, [])
             False -> Reject("invalid")
           }
         }
-        Undo(id) if state.animation == Some(id) ->
-          Append(State(..next, animation: None))
-        _ -> Reject("invalid")
+        Undo(id) ->
+          case active_motion(state) {
+            Ok(kept) if kept.base + 1 == id -> {
+              // Earlier versions allowed undoing a motion after newer draws.
+              let past = list.filter(state.past, fn(e) { e.base + 1 != id })
+              Append(State(..next, past: past, future: [kept, ..state.future]))
+            }
+            _ -> Reject("invalid")
+          }
+        UndoInk(id) ->
+          case state.past {
+            [edit, ..rest] if edit.base + 1 == id -> {
+              let moved =
+                State(..next, past: rest, future: [edit, ..state.future])
+              case edit.change {
+                Draw(_) ->
+                  Append(State(..moved, visible: set.delete(state.visible, id)))
+                Erase(target) ->
+                  Append(
+                    State(..moved, visible: set.insert(state.visible, target)),
+                  )
+                _ -> Reject("invalid")
+              }
+            }
+            _ -> Reject("invalid")
+          }
+        Redo(id) ->
+          case state.future {
+            [edit, ..rest] if edit.base + 1 == id -> apply_edit(next, edit, rest)
+            _ -> Reject("invalid")
+          }
       }
     }
   }
+}
+
+fn apply_edit(state: State, edit: Event, future: List(Event)) -> Decision {
+  let visible = case edit.change {
+    Draw(_) -> set.insert(state.visible, edit.base + 1)
+    Erase(id) -> set.delete(state.visible, id)
+    _ -> state.visible
+  }
+  Append(
+    State(..state, visible: visible, past: [edit, ..state.past], future: future),
+  )
+}
+
+fn active_motion(state: State) -> Result(Event, Nil) {
+  list.find(state.past, fn(e) {
+    case e.change {
+      Animate(id) | AnimateArrowRight(id) -> set.contains(state.visible, id)
+      _ -> False
+    }
+  })
 }
 
 fn can_animate(event: Event, target: Int) -> Bool {

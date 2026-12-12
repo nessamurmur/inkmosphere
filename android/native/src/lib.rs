@@ -108,16 +108,20 @@ pub extern "system" fn Java_dev_inkmosphere_Paper_touch<'a>(
             .as_chunks::<4>()
             .0
             .iter()
-            .map(|p| Pointer {
-                id: p[0] as u64,
-                tool: if p[1] == 1. {
-                    Tool::Stylus
-                } else {
-                    Tool::Finger
-                },
-                at: [p[2], p[3]],
+            .map(|p| {
+                let tool = match p[1] {
+                    1. => Tool::Finger,
+                    2. => Tool::Stylus,
+                    4. => Tool::Eraser,
+                    _ => return Err(io::Error::other("Unsupported pointer tool")),
+                };
+                Ok(Pointer {
+                    id: p[0] as u64,
+                    tool,
+                    at: [p[2], p[3]],
+                })
             })
-            .collect();
+            .collect::<io::Result<_>>()?;
         let phase = match action {
             0 => Phase::Down(id as u64),
             1 => Phase::Up(id as u64),

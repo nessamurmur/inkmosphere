@@ -78,6 +78,11 @@ impl App {
     pub fn update(&mut self, message: Message) {
         match message {
             Message::Stroke(points) => self.stroke(points),
+            Message::Erase(at) => {
+                if matches!(self.phase, Phase::Drawing | Phase::Published(_)) {
+                    self.correct(self.camera.erase(self.sheet.paper(), at));
+                }
+            }
             Message::Pan(delta) => self.camera.pan(delta),
             Message::Zoom(at, factor) => self.camera.zoom(at, factor),
             Message::Pinch { from, to, factor } => self.camera.pinch(from, to, factor),
@@ -159,15 +164,15 @@ impl App {
                     if draft.note.pop().is_none() {
                         self.phase = Phase::Drawing;
                     }
-                } else if !matches!(self.phase, Phase::Drawing) || self.region.is_some() {
+                } else if matches!(self.phase, Phase::Drawing | Phase::Published(_)) {
+                    self.correct(self.sheet.paper().undo());
+                } else {
                     self.update(Message::Cancel);
-                } else if let Some(animation) = self.sheet.paper().animation() {
-                    self.commit(Event::new(
-                        self.sheet.paper().revision(),
-                        Change::Undo {
-                            animation: animation.revision,
-                        },
-                    ));
+                }
+            }
+            Message::Redo => {
+                if matches!(self.phase, Phase::Drawing | Phase::Published(_)) {
+                    self.correct(self.sheet.paper().redo());
                 }
             }
             Message::Tick(now) => {
@@ -181,6 +186,16 @@ impl App {
     fn restart_playback(&mut self) {
         self.started = Instant::now();
         self.now = self.started;
+    }
+
+    fn correct(&mut self, change: Option<Change>) {
+        if let Some(change) = change {
+            let before = self.sheet.paper().animation();
+            self.commit(Event::new(self.sheet.paper().revision(), change));
+            if self.sheet.paper().animation() != before {
+                self.restart_playback();
+            }
+        }
     }
 
     fn commit(&mut self, event: Event) {

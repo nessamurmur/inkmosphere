@@ -9,12 +9,13 @@ use crate::{
 pub enum Tool {
     Finger,
     Stylus,
+    Eraser,
 }
 
 #[derive(Default)]
 pub struct Contacts {
     down: Vec<(u64, [f32; 2])>,
-    pen: Option<u64>,
+    pen: Option<(u64, Tool)>,
     path: Vec<Point>,
     navigating: bool,
 }
@@ -37,8 +38,11 @@ impl Contacts {
             return;
         }
         self.path.clear();
-        if tool == Tool::Stylus {
-            self.pen = Some(id);
+        if tool != Tool::Finger {
+            self.pen = Some((id, tool));
+            if tool == Tool::Eraser {
+                return;
+            }
         } else if self.down.len() > 1 {
             self.navigating = true;
             return;
@@ -48,8 +52,12 @@ impl Contacts {
 
     pub fn moved(&mut self, id: u64, at: [f32; 2], camera: &Camera) -> Option<Intent> {
         let index = self.down.iter().position(|c| c.0 == id)?;
+        if self.pen == Some((id, Tool::Eraser)) {
+            // Keep the initial position. Sweeping across other ink cannot erase it.
+            return None;
+        }
         let was = std::mem::replace(&mut self.down[index].1, at);
-        if self.pen == Some(id) || (self.pen.is_none() && !self.navigating) {
+        if self.pen == Some((id, Tool::Stylus)) || (self.pen.is_none() && !self.navigating) {
             let point = camera.world(at);
             if self.path.last() != Some(&point) && self.path.len() < 16_384 {
                 self.path.push(point);
@@ -69,14 +77,19 @@ impl Contacts {
 
     pub fn end(&mut self, id: u64, at: [f32; 2], camera: &Camera) -> Option<Intent> {
         let index = self.down.iter().position(|c| c.0 == id)?;
-        let draw = self.pen == Some(id) || (self.pen.is_none() && !self.navigating);
-        if draw {
+        let result = if self.pen == Some((id, Tool::Eraser)) {
+            self.pen = None;
+            Some(Intent::Erase(self.down[index].1))
+        } else if self.pen == Some((id, Tool::Stylus)) || (self.pen.is_none() && !self.navigating) {
             self.moved(id, at, camera);
             self.pen = None;
-        }
+            Some(Intent::Stroke(std::mem::take(&mut self.path)))
+        } else {
+            None
+        };
         self.down.swap_remove(index);
         self.navigating = self.active();
-        draw.then(|| Intent::Stroke(std::mem::take(&mut self.path)))
+        result
     }
 
     pub fn cancel(&mut self) {

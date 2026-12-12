@@ -241,25 +241,77 @@ mod tests {
             ))?;
         }
         let original = sheet.paper().clone();
-        let keep = Event::new(2, motion.change(StrokeId(1)));
-        // Wait until the real worker has synced the record and sent its reply.
-        // Kill it before the application consumes the reply or updates its view.
-        let stdin = sheet.worker.beam.stdin.as_mut().unwrap();
-        serde_json::to_writer(&mut *stdin, &keep)?;
-        stdin.write_all(b"\n")?;
-        assert!(!sheet.worker.replies.fill_buf()?.is_empty());
-        let durable = std::fs::read(&path)?;
-        assert_eq!(durable.lines().count(), 3);
-        assert_eq!(sheet.paper(), &original);
-        sheet.worker.beam.kill()?;
-        sheet.worker.beam.wait()?;
-        assert_eq!(sheet.commit(keep)?, 3);
-        assert_eq!(sheet.paper().revision(), 3);
+        crash_and_retry(&mut sheet, Event::new(2, motion.change(StrokeId(1))))?;
         assert_eq!(sheet.paper().animation().unwrap().target, StrokeId(1));
         assert!(sheet.paper().strokes().eq(original.strokes()));
         assert_eq!(sheet.paper().animation().unwrap().motion, motion);
-        assert_eq!(std::fs::read(path)?, durable);
-        println!("{motion:?} kept once after a lost acknowledgement at revision 3.");
+        Ok(())
+    }
+
+    #[test]
+    fn retry_after_synced_erase_undo_and_redo() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("corrections.paper");
+        let mut sheet = Sheet::open(&path)?;
+        for base in 0..2 {
+            let y = 40 + 100 * base as i32;
+            sheet.commit(Event::new(
+                base,
+                Change::Draw {
+                    points: vec![Point(-400, y), Point(-310, y + 5)],
+                },
+            ))?;
+        }
+        let original = sheet.paper().clone();
+        let erase = Event::new(
+            2,
+            Change::Erase {
+                stroke_id: StrokeId(1),
+            },
+        );
+        crash_and_retry(&mut sheet, erase.clone())?;
+        let undo = Event::new(3, sheet.paper().undo().unwrap());
+        crash_and_retry(&mut sheet, undo.clone())?;
+        assert!(sheet.paper().strokes().eq(original.strokes()));
+        drop(sheet);
+        let mut sheet = Sheet::open(&path)?;
+        let redo = Event::new(4, sheet.paper().redo().unwrap());
+        crash_and_retry(&mut sheet, redo)?;
+        let bytes = std::fs::read(&path)?;
+        drop(sheet);
+        let mut sheet = Sheet::open(&path)?;
+        assert_eq!(sheet.commit(erase)?, 3);
+        assert_eq!(sheet.commit(undo)?, 4);
+        assert!(sheet.paper().stroke(StrokeId(1)).is_none());
+        assert_eq!(
+            sheet.paper().stroke(StrokeId(2)),
+            original.stroke(StrokeId(2))
+        );
+        assert_eq!(std::fs::read(path)?, bytes);
+        Ok(())
+    }
+
+    fn crash_and_retry(sheet: &mut Sheet, event: Event) -> io::Result<()> {
+        let original = sheet.paper().clone();
+        let revision = event.base + 1;
+        // Wait until the real worker has synced the record and sent its reply.
+        // Kill it before the application consumes the reply or updates its view.
+        let stdin = sheet.worker.beam.stdin.as_mut().unwrap();
+        serde_json::to_writer(&mut *stdin, &event)?;
+        stdin.write_all(b"\n")?;
+        assert!(!sheet.worker.replies.fill_buf()?.is_empty());
+        let durable = std::fs::read(&sheet.path)?;
+        assert_eq!(durable.lines().count(), revision as usize);
+        assert_eq!(sheet.paper(), &original);
+        sheet.worker.beam.kill()?;
+        sheet.worker.beam.wait()?;
+        assert_eq!(sheet.commit(event.clone())?, revision);
+        assert_eq!(sheet.paper().revision(), revision);
+        assert_eq!(std::fs::read(&sheet.path)?, durable);
+        println!(
+            "{:?} synced once after a lost acknowledgement at revision {revision}.",
+            event.change
+        );
         Ok(())
     }
 

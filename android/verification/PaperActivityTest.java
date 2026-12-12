@@ -404,6 +404,62 @@ public class PaperActivityTest {
         }
     }
 
+    private void sideways(int dx, int dy) {
+        event(ACTION_DOWN, 3,F,120,450);
+        event(ACTION_POINTER_DOWN | SECOND, 3,F,120,450, 2,F,200,450);
+        event(ACTION_POINTER_DOWN | 2*SECOND, 3,F,120,450, 2,F,200,450, 7,F,280,450);
+        int y = 450+dy;
+        event(ACTION_MOVE, 7,F,280+dx,y, 3,F,120+dx,y, 2,F,200+dx,y);
+        event(ACTION_POINTER_UP | SECOND, 7,F,280+dx,y, 3,F,120+dx,y, 2,F,200+dx,y);
+        event(ACTION_POINTER_UP, 7,F,280+dx,y, 2,F,200+dx,y);
+        event(ACTION_UP, 2,F,200+dx,y);
+        assertNull(shadowOf(activity).peekNextStartedActivity());
+    }
+
+    @Test public void invertedPenLiftsOnlyTheTouchedStrokeAfterPinching() throws Exception {
+        try (var ctl = Robolectric.buildActivity(PaperActivity.class).setup()) {
+            launch(ctl.get());
+            event(ACTION_DOWN, 1,F,90,250);
+            event(ACTION_UP, 1,F,230,250);
+            swipe();
+            byte[] lower = read(takeImage());
+            event(ACTION_DOWN, 1,F,90,130);
+            event(ACTION_UP, 1,F,230,130);
+            event(ACTION_DOWN, 3,F,100,160);
+            event(ACTION_POINTER_DOWN | SECOND, 3,F,100,160, 7,F,200,160);
+            event(ACTION_MOVE, 7,F,270,180, 3,F,70,180);
+            event(ACTION_POINTER_UP, 7,F,270,180, 3,F,70,180);
+            event(ACTION_UP, 3,F,70,180);
+            Bitmap before = frame("correction-original");
+            assertEquals(0xff202d3b, before.getPixel(190,120));
+            assertEquals(0xff202d3b, before.getPixel(190,360));
+
+            int eraser = TOOL_TYPE_ERASER;
+            event(ACTION_DOWN, 8,eraser,190,120);
+            dispatch(ACTION_UP, FLAG_CANCELED, 8,eraser,190,120);
+            sideways(-96, -100);
+            assertEquals(2, Files.readAllLines(journal()).size());
+            event(ACTION_DOWN, 8,eraser,190,120);
+            event(ACTION_POINTER_DOWN | SECOND, 8,eraser,190,120, 1,F,280,460);
+            dispatch(ACTION_POINTER_UP | SECOND, FLAG_CANCELED, 8,eraser,190,120, 1,F,280,460);
+            event(ACTION_MOVE, 8,eraser,190,360);
+            assertTrue(before.sameAs(frame("correction-before-lift")));
+            event(ACTION_UP, 8,eraser,190,360);
+            Bitmap erased = frame("correction-erased");
+            assertEquals(0xfffdfcf8, erased.getPixel(190,120));
+            assertEquals(0xff202d3b, erased.getPixel(190,360));
+            assertNull(shadowOf(activity).peekNextStartedActivity());
+            sideways(-96, 0);
+            assertTrue(before.sameAs(frame("correction-undo")));
+            sideways(96, 0);
+            assertTrue(erased.sameAs(frame("correction-redo")));
+            assertEquals(5, Files.readAllLines(journal()).size());
+            swipe();
+            assertArrayEquals(lower, read(takeImage()));
+            System.out.println("Eraser at 2x, cancellation, palm, diagonal, Undo, Redo and corrected share passed.");
+        }
+    }
+
     @Test public void writingOverASavedPageOnlyTransfersTheMovingStroke() throws Exception {
         try (var ctl = Robolectric.buildActivity(PaperActivity.class).setup()) {
             launch(ctl.get());

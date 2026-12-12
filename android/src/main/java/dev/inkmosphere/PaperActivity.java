@@ -63,7 +63,8 @@ public final class PaperActivity extends Activity {
         if (event.getActionMasked() != MotionEvent.ACTION_POINTER_UP ||
                 event.getToolType(event.getActionIndex()) != MotionEvent.TOOL_TYPE_FINGER) return false;
         for (int i = 0; i < event.getPointerCount(); i++) {
-            if (event.getToolType(i) == MotionEvent.TOOL_TYPE_STYLUS) return true;
+            int tool = event.getToolType(i);
+            if (tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER) return true;
         }
         return false;
     }

@@ -1,11 +1,12 @@
 //! Hosts map device gestures to these intents. Only Stroke contains world coordinates.
 //! Viewport positions and deltas use logical display units, independent of pixel density.
-use crate::paper::{Paper, Point};
+use crate::paper::{Change, Paper, Point};
 use std::time::Instant;
 
 #[derive(Debug, Clone)]
 pub enum Intent {
     Stroke(Vec<Point>),
+    Erase([f32; 2]),
     Pan([f32; 2]),
     Zoom([f32; 2], f32),
     Pinch {
@@ -22,6 +23,7 @@ pub enum Intent {
     Cancel,
     Keep,
     Undo,
+    Redo,
     Tick(Instant),
     Resize([f32; 2]),
 }
@@ -56,6 +58,34 @@ impl Camera {
 
     pub fn scale(&self) -> f32 {
         self.scale as f32
+    }
+
+    /// Hit the nearest stroke at contact, with three display units of leeway
+    /// beyond the ink. Equal distances select the stroke painted last.
+    pub fn erase(&self, paper: &Paper, [x, y]: [f32; 2]) -> Option<Change> {
+        let x = (f64::from(x) - self.offset[0]) / self.scale;
+        let y = (f64::from(y) - self.offset[1]) / self.scale;
+        let mut best = (1.75 + 3. / self.scale).powi(2);
+        let mut hit = None;
+        for (stroke_id, points) in paper.strokes() {
+            let mut start = points[0];
+            for &end in points {
+                let ax = x - f64::from(start.0);
+                let ay = y - f64::from(start.1);
+                let dx = f64::from(end.0 - start.0);
+                let dy = f64::from(end.1 - start.1);
+                // World coordinates are integers. A zero-length segment is a dot.
+                let length2 = (dx * dx + dy * dy).max(1.);
+                let t = ((ax * dx + ay * dy) / length2).clamp(0., 1.);
+                let distance2 = (ax - t * dx).powi(2) + (ay - t * dy).powi(2);
+                if distance2 <= best {
+                    best = distance2;
+                    hit = Some(Change::Erase { stroke_id });
+                }
+                start = end;
+            }
+        }
+        hit
     }
 
     pub fn pan(&mut self, delta: [f32; 2]) {

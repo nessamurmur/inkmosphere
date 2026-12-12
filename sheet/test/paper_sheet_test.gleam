@@ -49,3 +49,32 @@ pub fn arrow_has_its_own_wire_identity_and_exact_retry_test() {
   let assert Retry(2) = paper.decide(c, arrow)
   assert c.revision == 3
 }
+
+pub fn corrections_reject_hidden_strokes_and_abandoned_redo_test() {
+  let ink = Event("ink", 0, Draw([#(-20, 3), #(35, 4)]))
+  let erase = Event("erase", 1, paper.Erase(1))
+  let undo = Event("undo", 2, paper.UndoInk(2))
+  let redo = Event("redo", 3, paper.Redo(2))
+  let assert Append(a) = paper.decide(paper.new(), ink)
+  let assert Append(b) = paper.decide(a, erase)
+  let assert Reject("invalid") =
+    paper.decide(b, Event("again", 2, paper.Erase(1)))
+  let assert Reject("invalid") = paper.decide(b, Event("hidden", 2, Animate(1)))
+  let assert Reject("invalid") =
+    paper.decide(b, Event("order", 2, paper.UndoInk(1)))
+  let assert Append(c) = paper.decide(b, undo)
+  let assert Retry(2) = paper.decide(c, erase)
+  let assert Append(d) = paper.decide(c, redo)
+  let assert Retry(3) = paper.decide(d, undo)
+  let assert Retry(4) = paper.decide(d, redo)
+  let assert Reject("invalid") =
+    paper.decide(d, Event("repeat", 4, paper.Redo(2)))
+  let assert Append(branch) = paper.decide(c, Event("branch", 3, Animate(1)))
+  let assert Reject("invalid") =
+    paper.decide(branch, Event("late", 4, paper.Redo(2)))
+  let assert Reject("invalid") =
+    paper.decide(branch, Event("ink only", 4, paper.UndoInk(4)))
+  assert erase |> wire.encode |> json.to_string |> wire.parse == Ok(erase)
+  assert undo |> wire.encode |> json.to_string |> wire.parse == Ok(undo)
+  assert redo |> wire.encode |> json.to_string |> wire.parse == Ok(redo)
+}

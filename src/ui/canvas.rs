@@ -10,18 +10,25 @@ use inkmosphere_core::contact::{Contacts, Tool};
 
 #[derive(Default)]
 pub struct Pen {
-    path: Vec<Point>,
+    drag: Drag,
     contacts: Contacts,
     position: Option<Position>,
-    pan: Option<Position>,
-    right: Option<Position>,
+    modifiers: keyboard::Modifiers,
+}
+
+#[derive(Default)]
+enum Drag {
+    #[default]
+    Idle,
+    Ink(Vec<Point>),
+    Erase([f32; 2]),
+    Pan(Position),
+    Right(Position),
 }
 
 impl Pen {
-    fn push(&mut self, point: Point) {
-        if self.path.last() != Some(&point) && self.path.len() < 16_384 {
-            self.path.push(point);
-        }
+    fn idle(&self) -> bool {
+        matches!(self.drag, Drag::Idle) && !self.contacts.active()
     }
 }
 
@@ -29,11 +36,14 @@ fn shortcut(key: keyboard::Key<&str>, modifiers: keyboard::Modifiers) -> Option<
     use keyboard::{Key, key::Named};
     match key {
         Key::Named(Named::Escape) => Some(Message::Cancel),
-        Key::Named(Named::Enter) if modifiers.command() => Some(Message::Send),
+        Key::Named(Named::Enter) if modifiers == keyboard::Modifiers::COMMAND => {
+            Some(Message::Send)
+        }
         Key::Named(Named::Home) => Some(Message::ResetView),
         Key::Character(s) if modifiers.command() => match s.to_ascii_lowercase().as_str() {
             "c" if modifiers.shift() => Some(Message::CopyImage),
-            "k" => Some(Message::Keep),
+            "k" if !modifiers.shift() => Some(Message::Keep),
+            "z" if modifiers.shift() => Some(Message::Redo),
             "z" => Some(Message::Undo),
             _ => None,
         },
@@ -70,54 +80,65 @@ impl canvas::Program<Message> for App {
                 // A frame can contain several strokes. The frame cursor is already at
                 // the last event, so take each pen-down from the ordered motion events.
                 pen.position = Some(at);
-                if pen.right.is_some_and(|p| p.distance(at) > 5.) {
-                    pen.right = None;
-                }
-                if let Some(last) = &mut pen.pan {
-                    let delta = at - *last;
-                    *last = at;
-                    return publish(Message::Pan([delta.x, delta.y]));
-                }
-                if pen.path.is_empty() || pen.contacts.active() {
-                    return None;
-                }
-                pen.push(self.camera.world(relative(at)));
-            }
-            Event::Mouse(Mouse::CursorLeft) => {
-                pen.position = None;
-                pen.right = None;
-                return None;
-            }
-            Event::Mouse(Mouse::ButtonPressed(button))
-                if pen.path.is_empty() && pen.pan.is_none() && !pen.contacts.active() =>
-            {
-                let at = position?;
-                pen.right = None;
-                match button {
-                    Button::Left => pen.push(self.camera.world(relative(at))),
-                    Button::Middle => pen.pan = Some(at),
-                    Button::Right => pen.right = Some(at),
+                match &mut pen.drag {
+                    Drag::Pan(last) => {
+                        let delta = at - *last;
+                        *last = at;
+                        return publish(Message::Pan([delta.x, delta.y]));
+                    }
+                    Drag::Ink(path) => {
+                        let point = self.camera.world(relative(at));
+                        if path.last() != Some(&point) && path.len() < 16_384 {
+                            path.push(point);
+                        }
+                    }
+                    Drag::Right(start) if start.distance(at) > 5. => pen.drag = Drag::Idle,
                     _ => return None,
                 }
             }
-            Event::Mouse(Mouse::ButtonReleased(Button::Middle)) => {
-                pen.pan = None;
-            }
-            Event::Mouse(Mouse::ButtonReleased(Button::Right)) => {
-                if pen.right.take().is_some() && pen.path.is_empty() && pen.pan.is_none() {
-                    return publish(Message::Send);
+            Event::Mouse(Mouse::CursorLeft) => {
+                pen.position = None;
+                if matches!(pen.drag, Drag::Right(_) | Drag::Erase(_)) {
+                    pen.drag = Drag::Idle;
                 }
                 return None;
             }
-            Event::Mouse(Mouse::ButtonReleased(Button::Left))
-                if !pen.contacts.active() && !pen.path.is_empty() =>
-            {
-                return publish(Message::Stroke(std::mem::take(&mut pen.path)));
+            Event::Mouse(Mouse::ButtonPressed(button)) => {
+                if matches!(pen.drag, Drag::Right(_)) {
+                    pen.drag = Drag::Idle;
+                    return None;
+                }
+                if !pen.idle() {
+                    return None;
+                }
+                let at = position?;
+                pen.drag = match button {
+                    Button::Left if pen.modifiers.shift() => Drag::Erase(relative(at)),
+                    Button::Left => Drag::Ink(vec![self.camera.world(relative(at))]),
+                    Button::Middle => Drag::Pan(at),
+                    Button::Right if pen.modifiers.is_empty() => Drag::Right(at),
+                    _ => return None,
+                };
             }
-            Event::Mouse(Mouse::WheelScrolled { delta })
-                if pen.path.is_empty() && pen.pan.is_none() && !pen.contacts.active() =>
-            {
-                pen.right = None;
+            Event::Mouse(Mouse::ButtonReleased(button)) => {
+                match (button, std::mem::take(&mut pen.drag)) {
+                    (Button::Left, Drag::Ink(path)) => return publish(Message::Stroke(path)),
+                    (Button::Left, Drag::Erase(at)) => return publish(Message::Erase(at)),
+                    (Button::Middle, Drag::Pan(_)) => {}
+                    (Button::Right, Drag::Right(_)) => return publish(Message::Send),
+                    (_, other) => {
+                        pen.drag = other;
+                        return None;
+                    }
+                }
+            }
+            Event::Mouse(Mouse::WheelScrolled { delta }) => {
+                if matches!(pen.drag, Drag::Right(_)) {
+                    pen.drag = Drag::Idle;
+                }
+                if !pen.idle() {
+                    return None;
+                }
                 let steps = match delta {
                     ScrollDelta::Lines { y, .. } => y,
                     ScrollDelta::Pixels { y, .. } => y / 60.,
@@ -125,9 +146,9 @@ impl canvas::Program<Message> for App {
                 return publish(Message::Zoom(relative(position?), 1.2f32.powf(steps)));
             }
             Event::Touch(Touch::FingerPressed { id, position })
-                if pen.path.is_empty() && pen.pan.is_none() && bounds.contains(position) =>
+                if matches!(pen.drag, Drag::Idle | Drag::Right(_)) && bounds.contains(position) =>
             {
-                pen.right = None;
+                pen.drag = Drag::Idle;
                 pen.contacts
                     .begin(id.0, Tool::Finger, relative(position), &self.camera);
             }
@@ -144,6 +165,13 @@ impl canvas::Program<Message> for App {
             Event::Touch(Touch::FingerLost { .. }) | Event::Window(window::Event::Unfocused) => {
                 *pen = Pen::default()
             }
+            Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
+                pen.modifiers = modifiers;
+                if matches!(pen.drag, Drag::Right(_)) {
+                    pen.drag = Drag::Idle;
+                }
+                return None;
+            }
             Event::Keyboard(keyboard::Event::KeyPressed {
                 ref key,
                 modifiers,
@@ -152,12 +180,9 @@ impl canvas::Program<Message> for App {
             }) => {
                 let message = shortcut(key.as_ref(), modifiers)?;
                 if matches!(message, Message::Cancel) {
-                    *pen = Pen::default();
-                } else if !pen.path.is_empty()
-                    || pen.contacts.active()
-                    || pen.right.is_some()
-                    || pen.pan.is_some()
-                {
+                    pen.drag = Drag::Idle;
+                    pen.contacts.cancel();
+                } else if !pen.idle() {
                     return None;
                 }
                 return publish(message);
@@ -209,10 +234,9 @@ impl canvas::Program<Message> for App {
             let writing = matches!(self.phase, Phase::Writing { .. });
             draw_line(
                 &mut frame,
-                if pen.contacts.active() {
-                    pen.contacts.ink()
-                } else {
-                    &pen.path
+                match &pen.drag {
+                    Drag::Ink(path) => path,
+                    _ => pen.contacts.ink(),
                 },
                 if writing { NOTE } else { GRAPHITE },
                 if writing { 2.6 } else { 3.5 },
@@ -227,7 +251,7 @@ impl canvas::Program<Message> for App {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
-        if pen.pan.is_some() {
+        if matches!(pen.drag, Drag::Pan(_)) {
             mouse::Interaction::Grabbing
         } else if cursor.is_over(bounds) {
             mouse::Interaction::Crosshair

@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Point(pub i32, pub i32);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct StrokeId(pub u32);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -11,6 +12,9 @@ pub struct StrokeId(pub u32);
 pub enum Change {
     Draw {
         points: Vec<Point>,
+    },
+    Erase {
+        stroke_id: StrokeId,
     },
     #[serde(rename = "animate_left_to_right")]
     Animate {
@@ -21,6 +25,12 @@ pub enum Change {
     },
     Undo {
         animation: u32,
+    },
+    UndoInk {
+        edit: u32,
+    },
+    Redo {
+        edit: u32,
     },
 }
 
@@ -73,7 +83,10 @@ pub enum Rejection {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Paper {
     events: Vec<Event>,
-    animation: Option<Animation>,
+    visible: BTreeSet<StrokeId>,
+    // Only original draws, erasures and accepted motions go on these stacks.
+    past: Vec<u32>,
+    future: Vec<u32>,
 }
 
 impl Paper {
@@ -82,14 +95,58 @@ impl Paper {
     }
 
     pub fn animation(&self) -> Option<Animation> {
-        self.animation
+        self.past.iter().rev().find_map(|&revision| {
+            let (target, motion) = match self.edit(revision) {
+                Change::Animate { stroke_id } => (*stroke_id, Motion::Reveal),
+                Change::AnimateArrowRight { stroke_id } => (*stroke_id, Motion::ArrowRight),
+                _ => return None,
+            };
+            self.visible.contains(&target).then_some(Animation {
+                revision,
+                target,
+                motion,
+            })
+        })
+    }
+
+    fn edit(&self, revision: u32) -> &Change {
+        &self.events[revision as usize - 1].change
+    }
+
+    pub fn undo(&self) -> Option<Change> {
+        let &edit = self.past.last()?;
+        Some(match self.edit(edit) {
+            Change::Draw { .. } | Change::Erase { .. } => Change::UndoInk { edit },
+            _ => Change::Undo { animation: edit },
+        })
+    }
+
+    pub fn redo(&self) -> Option<Change> {
+        self.future.last().map(|&edit| Change::Redo { edit })
     }
 
     pub fn strokes(&self) -> impl Iterator<Item = (StrokeId, &[Point])> {
-        self.events.iter().filter_map(|event| match &event.change {
-            Change::Draw { points } => Some((StrokeId(event.base + 1), points.as_slice())),
-            _ => None,
-        })
+        self.visible.iter().map(|&id| (id, self.points(id)))
+    }
+
+    fn points(&self, id: StrokeId) -> &[Point] {
+        match self.edit(id.0) {
+            Change::Draw { points } => points,
+            _ => unreachable!("only draw revisions are stroke IDs"),
+        }
+    }
+
+    fn project(&mut self, edit: u32, forward: bool) {
+        let (stroke, visible) = match self.edit(edit) {
+            Change::Draw { .. } => (StrokeId(edit), forward),
+            Change::Erase { stroke_id } => (*stroke_id, !forward),
+            _ => return,
+        };
+        if visible {
+            self.visible.insert(stroke);
+        } else {
+            self.visible.remove(&stroke);
+        }
     }
 
     pub fn bounds(&self) -> Option<(Point, Point)> {
@@ -105,10 +162,7 @@ impl Paper {
     }
 
     pub fn stroke(&self, id: StrokeId) -> Option<&[Point]> {
-        match &self.events.get(id.0.checked_sub(1)? as usize)?.change {
-            Change::Draw { points } => Some(points),
-            _ => None,
-        }
+        self.visible.contains(&id).then(|| self.points(id))
     }
 
     pub fn replay(events: Vec<Event>) -> Result<Self, Rejection> {
@@ -136,26 +190,41 @@ impl Paper {
             return Err(Rejection::Invalid);
         }
         match &event.change {
-            Change::Draw { points } if valid_stroke(points) => {}
-            Change::Animate { stroke_id } | Change::AnimateArrowRight { stroke_id }
-                if self.animation.is_none() && self.stroke(*stroke_id).is_some_and(has_width) =>
-            {
-                self.animation = Some(Animation {
-                    revision,
-                    target: *stroke_id,
-                    motion: if matches!(event.change, Change::AnimateArrowRight { .. }) {
-                        Motion::ArrowRight
-                    } else {
-                        Motion::Reveal
-                    },
-                });
+            Change::UndoInk { edit } if self.undo().as_ref() == Some(&event.change) => {
+                self.project(*edit, false);
+                self.past.pop();
+                self.future.push(*edit);
             }
             Change::Undo { animation }
-                if self.animation.is_some_and(|a| a.revision == *animation) =>
+                if self.animation().is_some_and(|a| a.revision == *animation) =>
             {
-                self.animation = None;
+                // Older pages could undo a kept motion after drawing more ink.
+                self.past.retain(|rev| rev != animation);
+                self.future.push(*animation);
             }
-            _ => return Err(Rejection::Invalid),
+            Change::Redo { edit } if self.future.last() == Some(edit) => {
+                self.project(*edit, true);
+                self.future.pop();
+                self.past.push(*edit);
+            }
+            change => {
+                let valid = match change {
+                    Change::Draw { points } => valid_stroke(points),
+                    Change::Erase { stroke_id } => self.visible.contains(stroke_id),
+                    Change::Animate { stroke_id } | Change::AnimateArrowRight { stroke_id } => {
+                        self.animation().is_none() && self.stroke(*stroke_id).is_some_and(has_width)
+                    }
+                    _ => false,
+                };
+                if !valid {
+                    return Err(Rejection::Invalid);
+                }
+                self.events.push(event);
+                self.project(revision, true);
+                self.past.push(revision);
+                self.future.clear();
+                return Ok(revision);
+            }
         }
         self.events.push(event);
         Ok(revision)

@@ -6,12 +6,14 @@ This prototype opens one app-private sheet. It draws, navigates, saves and offer
 
 - Write with one finger or a recognized stylus. A circle is ordinary ink. Each completed stroke saves automatically.
 - Drag with two fingers to pan. Pinch to zoom. Reopening or resizing fits the saved drawing.
+- If Android reports the [eraser end of the pen](https://developer.android.com/reference/android/view/MotionEvent#TOOL_TYPE_ERASER), touch one stroke with it and lift. Only the closest stroke at first contact disappears. A tie picks the most recently drawn stroke.
+- Swipe left with three fingers to undo or right to redo. Move at least 80 dp. These gestures work after reopening. New ink or another erasure clears the redo history.
 - Place three fingers together near the middle, slide them up at least 80 dp and lift. On the last lift, Android offers **all** the ink, including anything outside the view. With a keyboard use **Ctrl+Enter**. A blank page has nothing to send.
 - Choose a trusted destination. To use an existing coding conversation, attach the picture there and ask for the action in that conversation. If the target opens a new chat, cancel and use a private local file destination to attach the image yourself.
 
-The gesture is provisional. The three fingers must arrive within 220 ms, move up together with at most 44 dp of sideways drift and finish within 1.2 s. Start away from the screen edges. Android or accessibility services may reserve that gesture. Pauses, a closed loop, a third finger added during a pan and cancelled swipes leave the sheet private.
+These gestures are provisional. All three fingers must arrive within 220 ms, travel in the same direction with at most 44 dp of perpendicular drift and finish within 1.2 s. Start away from the screen edges. Android or accessibility services may reserve these gestures. Pauses, a closed loop, a third finger added during a pan and cancelled swipes leave the sheet private.
 
-The app keeps `drawing.paper` in its no-backup directory. The system chooser gets a read grant to one frozen PNG. The provider refuses new reads after five minutes, another share or process death. A recipient can keep its copy. Cancel the chooser or repeat the gesture to try again. No account, network permission or agent starts here. The mobile UI has no region selection, agent edit, Keep or Undo yet. For those use the [Linux app](../README.md).
+The app keeps `drawing.paper` in its no-backup directory. The system chooser gets a read grant to one frozen PNG. The provider refuses new reads after five minutes, another share or process death. A recipient can keep its copy. Cancel the chooser or repeat the gesture to try again. No account, network permission or agent starts here. The journal retains erased strokes for Undo. The shared PNG contains only the current drawing. The mobile app has no region selection, agent edit or Keep yet. For those use the [Linux app](../README.md).
 
 ## Replay the Activity on Linux
 
@@ -24,7 +26,7 @@ bash android/verify-linux.sh
 
 The script links the manifest with [AAPT2](https://developer.android.com/tools/aapt2), compiles app bytecode with D8 and runs the Activity under Android 15 Robolectric with native graphics and the host JNI library. It dispatches synthetic [MotionEvents](https://developer.android.com/develop/ui/views/touch-and-input/gestures/multi) through the Activity. It checks the window pixels, saved file, chooser request and provider bytes. The system chooser UI and receiving apps are outside this simulation.
 
-The first suite also removes the chooser from the simulated profile, retries the gesture and checks that later ink cannot change a previously offered picture. A second JVM starts with a copy of the first suite’s saved page. It verifies that an incomplete final append recovers the exact same window and a damaged complete record leaves the file untouched.
+The first suite tests a simulated inverted pen after pan and zoom. It compares Undo and Redo pixels and checks the corrected PNG against a drawing that never had the erased line. It also removes the chooser from the simulated profile, retries the gesture and checks that later ink cannot change a previously offered picture. A second JVM starts with a copy of the first suite’s saved page. It verifies that an incomplete final append recovers the exact same window and a damaged complete record leaves the file untouched.
 
 While a stroke is in progress, the view replays saved paths from an Android [Picture](https://developer.android.com/reference/android/graphics/Picture). The drawing stays in the journal. A test with 12,000 saved points checks that the two-point stroke crosses the JNI boundary as six floats and cancelling it restores the same window. Check actual drawing latency and memory use on hardware.
 

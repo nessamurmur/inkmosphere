@@ -1,7 +1,10 @@
 import gleam/bit_array
 import gleam/dynamic/decode
 import gleam/json.{type Json}
-import paper.{type Event, Animate, AnimateArrowRight, Draw, Event, Undo}
+import paper.{
+  type Event, Animate, AnimateArrowRight, Draw, Erase, Event, Redo, Undo,
+  UndoInk,
+}
 
 pub fn parse(line: String) -> Result(Event, json.DecodeError) {
   let decoder = {
@@ -30,6 +33,10 @@ fn change() -> decode.Decoder(paper.Change) {
       use points <- decode.field("points", decode.list(point))
       decode.success(Draw(points))
     }
+    "erase" -> {
+      use target <- decode.field("stroke_id", decode.int)
+      decode.success(Erase(target))
+    }
     "animate_left_to_right" -> {
       use target <- decode.field("stroke_id", decode.int)
       decode.success(Animate(target))
@@ -42,6 +49,14 @@ fn change() -> decode.Decoder(paper.Change) {
       use revision <- decode.field("animation", decode.int)
       decode.success(Undo(revision))
     }
+    "undo_ink" -> {
+      use edit <- decode.field("edit", decode.int)
+      decode.success(UndoInk(edit))
+    }
+    "redo" -> {
+      use edit <- decode.field("edit", decode.int)
+      decode.success(Redo(edit))
+    }
     _ -> decode.failure(Draw([]), "known change")
   }
 }
@@ -52,6 +67,7 @@ pub fn encode(event: Event) -> Json {
       let pairs = json.array(points, fn(p) { json.array([p.0, p.1], json.int) })
       [#("kind", json.string("draw")), #("points", pairs)]
     }
+    Erase(id) -> [#("kind", json.string("erase")), #("stroke_id", json.int(id))]
     Animate(id) -> [
       #("kind", json.string("animate_left_to_right")),
       #("stroke_id", json.int(id)),
@@ -61,6 +77,8 @@ pub fn encode(event: Event) -> Json {
       #("stroke_id", json.int(id)),
     ]
     Undo(id) -> [#("kind", json.string("undo")), #("animation", json.int(id))]
+    UndoInk(id) -> [#("kind", json.string("undo_ink")), #("edit", json.int(id))]
+    Redo(id) -> [#("kind", json.string("redo")), #("edit", json.int(id))]
   }
   json.object([
     #("id", json.string(event.id)),

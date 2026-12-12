@@ -98,12 +98,13 @@ final class PaperView extends View {
         for (int i = 0; i < event.getPointerCount(); i++) {
             int tool = event.getToolType(i);
             navigating &= tool == MotionEvent.TOOL_TYPE_FINGER;
-            if (tool != MotionEvent.TOOL_TYPE_FINGER && tool != MotionEvent.TOOL_TYPE_STYLUS) {
+            if (tool != MotionEvent.TOOL_TYPE_FINGER && tool != MotionEvent.TOOL_TYPE_STYLUS &&
+                    tool != MotionEvent.TOOL_TYPE_ERASER) {
                 cancel();
                 return true;
             }
             samples[4 * i] = event.getPointerId(i);
-            samples[4 * i + 1] = tool == MotionEvent.TOOL_TYPE_STYLUS ? 1 : 0;
+            samples[4 * i + 1] = tool;
         }
         // The saved projection changes on a completed stroke or a pinch/pan.
         if (phase == MotionEvent.ACTION_UP || navigating) refresh = true;

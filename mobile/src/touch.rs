@@ -23,46 +23,62 @@ fn find(pointers: &[Pointer], id: u64) -> Option<Pointer> {
     pointers.iter().find(|p| p.id == id).copied()
 }
 
-// All three fingers must start together and travel up together. A third
-// finger arriving halfway through a pan must never turn it into a share.
+#[derive(Clone, Copy)]
+enum Direction {
+    Up,
+    Left,
+    Right,
+}
+
+// All three fingers must start together and follow the same direction.
+// Once ruled out, a direction cannot become eligible again mid-gesture.
 #[derive(Default)]
 struct Swipe {
     start: u64,
     origins: Vec<Pointer>,
-    eligible: bool,
+    directions: Vec<Direction>,
 }
 
 impl Swipe {
     fn update(&mut self, phase: Phase, time: u64, pointers: &[Pointer]) {
-        if !self.eligible {
+        if self.directions.is_empty() {
             return;
         }
         let elapsed = time.saturating_sub(self.start);
         if let Phase::Down(id) = phase {
             if elapsed > 220 || self.origins.len() >= 3 {
-                self.eligible = false;
+                self.directions.clear();
                 return;
             }
             self.origins.push(find(pointers, id).unwrap());
         }
         let lifting = matches!(phase, Phase::Up(_));
         let armed = self.origins.len() == 3;
-        self.eligible = elapsed <= 1200
-            && (armed || !lifting)
-            && pointers.iter().all(|p| {
+        if elapsed > 1200 || (!armed && lifting) {
+            self.directions.clear();
+            return;
+        }
+        self.directions.retain(|direction| {
+            pointers.iter().all(|p| {
                 let Some(first) = find(&self.origins, p.id) else {
                     return false;
                 };
-                let across = (p.at[0] - first.at[0]).abs();
-                let up = first.at[1] - p.at[1];
+                let dx = p.at[0] - first.at[0];
+                let dy = p.at[1] - first.at[1];
+                let (along, across) = match direction {
+                    Direction::Up => (-dy, dx),
+                    Direction::Left => (-dx, dy),
+                    Direction::Right => (dx, dy),
+                };
                 let starting = !armed || matches!(phase, Phase::Down(_));
                 p.tool == Tool::Finger
                     && if starting {
-                        across.hypot(up) <= 10.
+                        dx.hypot(dy) <= 10.
                     } else {
-                        across <= 44. && up >= if lifting { 80. } else { -10. }
+                        across.abs() <= 44. && along >= if lifting { 80. } else { -10. }
                     }
-            });
+            })
+        });
     }
 }
 
@@ -118,7 +134,7 @@ impl Touch {
         if !self.contacts.active() {
             self.swipe = Swipe {
                 start: time,
-                eligible: true,
+                directions: vec![Direction::Up, Direction::Left, Direction::Right],
                 origins: Vec::new(),
             };
         }
@@ -147,8 +163,14 @@ impl Touch {
             Phase::Up(id) => {
                 let p = find(pointers, id).unwrap();
                 result = self.contacts.end(id, p.at, view);
-                if !self.contacts.active() && self.swipe.eligible {
-                    result = Some(Intent::Send);
+                if !self.contacts.active()
+                    && let [direction] = self.swipe.directions[..]
+                {
+                    result = Some(match direction {
+                        Direction::Up => Intent::Send,
+                        Direction::Left => Intent::Undo,
+                        Direction::Right => Intent::Redo,
+                    });
                 }
             }
             Phase::Cancel => unreachable!(),

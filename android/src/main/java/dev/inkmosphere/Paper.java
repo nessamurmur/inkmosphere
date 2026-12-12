@@ -9,7 +9,7 @@ final class Paper {
     static native void fit(float width, float height);
     static native byte[] share();
 
-    // Each sample carries pointer ID, stylus flag, x and y in display-independent units.
+    // Each sample carries pointer ID, MotionEvent tool type, x and y in display-independent units.
     static native byte[] touch(int phase, int id, long millis, float[] samples);
 
     // Request the saved page or just the stroke in progress. Each reply carries

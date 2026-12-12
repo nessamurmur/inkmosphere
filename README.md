@@ -12,6 +12,16 @@ Open a terminal in the extracted Linux package. Keep the runtime directory next 
 
 A new file opens blank. Reopen the same file to recover the drawing. This package targets x86-64 Linux with a desktop, X11 libraries, glibc, libstdc++, libtinfo 6 and zlib. The supplied binary uses glibc 2.39 or newer and libstdc++ with GLIBCXX_3.4.29. Build from source on older distributions. The app includes the sheet runtime. It writes feedback to the terminal and keeps all controls off the paper.
 
+## Correct a drawing
+
+- **Shift+left-click** a stroke to erase it. Touch the part you mean. The stroke closest to the initial contact disappears when you release. A sweep still removes just one stroke. A tie at a crossing picks the last stroke drawn. Press **Esc** before releasing to cancel.
+- **Ctrl+Z** undoes the last saved edit. **Ctrl+Shift+Z** redoes it. Both work after reopening. Drawing, erasing or keeping a new edit clears the redo history. Erasing a moving line removes its motion too. Undo restores both.
+- While writing a blue note, **Ctrl+Z** removes a note stroke. During preview it dismisses the proposal. Only **Ctrl+K** keeps a proposal. Return to drawing with **Esc** before erasing paper ink.
+
+An edit withdraws the active share. A selected region stays selected. Share again to send the corrected version. Erased strokes stay in the private `.paper` history for Undo. Share a snapshot to exclude them. A client or clipboard manager can keep copies it already received.
+
+This build reads older pages. Earlier builds cannot read the new erase and history records. Make a copy before opening an older drawing if you might switch back.
+
 ## Share in the current conversation
 
 1. Draw with the left mouse button. Ordinary circles and handwriting stay on paper. Middle-drag to pan and scroll to zoom around the pointer. Press **F** to see all ink or **Home** for the original view.
@@ -35,7 +45,7 @@ If the agent needs clarification, your handwriting stays on the page. Add a deta
 
 If the client is unavailable, keep the app open. During the wait, **Esc** restores the circle and note. Press **Ctrl+Enter** to retry. A second **Esc** discards the draft. A failed launch or timeout also preserves it. Drafts stay in memory. Drawing a new stroke while waiting or previewing cancels the pending edit.
 
-The agent can offer a moving right arrow or a plain left-to-right reveal. If you want the reveal, ask for one without an arrowhead. The writer’s original stroke stays intact. Sharing a kept arrow shows its resting direction. An earlier version can reopen existing plain reveals but cannot read the new arrow event, so keep a copy before going back to an older build. The agent can discuss or work on any diagram in chat. The canvas never runs instructions in the drawing. The current undo shortcut covers the note and kept animation. It does not erase ordinary strokes.
+The agent can offer a moving right arrow or a plain left-to-right reveal. If you want the reveal, ask for one without an arrowhead. The writer’s original stroke stays intact. Sharing a kept arrow shows its resting direction. An earlier version can reopen existing plain reveals but cannot read the new arrow event, so keep a copy before going back to an older build. The agent can discuss or work on any diagram in chat. The canvas never runs instructions in the drawing.
 
 ## Other platforms and input
 
@@ -72,6 +82,8 @@ HEGEL_TEST_CASES=500 ICED_TEST_BACKEND=tiny-skia cargo test --locked
 (cd sheet && gleam format --check src test && gleam test)
 cargo test --locked --lib sheet::tests::kill_beam_and_retry_kept_edit -- --exact --nocapture
 cargo test --locked --lib sheet::tests::retry_after_synced_keep_with_a_lost_acknowledgement -- --exact
+cargo test --locked --lib sheet::tests::retry_after_synced_erase_undo_and_redo -- --exact --nocapture
+HEGEL_TEST_CASES=500 HEGEL_STATISTICS=true cargo test --locked --test correction -- --nocapture
 ```
 
 The default tests simulate input and use a deterministic MCP peer. No agent account is required. They check region privacy, world coordinates, ambiguous gestures, stale edits, failed sends, isolated previews, and undo. The crash tests kill the BEAM process and retry the same operation, including a lost acknowledgement after a synced write. The journal stores one synced, checksummed record per accepted change. A Gleam test also kills the supervised worker.

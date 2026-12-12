@@ -253,3 +253,48 @@ fn sharing_requires_all_three_fingers_to_finish_the_swipe(tc: hegel::TestCase) {
     );
     assert_eq!(fs::read(&path).unwrap(), original);
 }
+
+#[test]
+fn erased_empty_page_stays_private_and_recovers_on_another_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("corrected.paper");
+    let mut s = marked(&path);
+    let original = s.share().unwrap().unwrap().render().unwrap();
+    let eraser = Pointer {
+        tool: Tool::Eraser,
+        ..finger(2, 94., 90.)
+    };
+    quiet(&mut s, Down(2), 3000, &[eraser]);
+    assert!(s.ink().is_empty());
+    quiet(&mut s, Cancel, 3010, &[]);
+    quiet(&mut s, Up(2), 3020, &[eraser]);
+    assert_eq!(s.paper().revision(), 1);
+    quiet(&mut s, Down(2), 3100, &[eraser]);
+    quiet(&mut s, Up(2), 3130, &[eraser]);
+    assert_eq!(s.paper().revision(), 2);
+    assert!(s.share().unwrap().is_none());
+    assert!(swipe(&mut s, 3200, 220.).is_none());
+    drop(s);
+
+    let erased = fs::read(&path).unwrap();
+    let mut journal = Journal::open(&path).unwrap();
+    let undo = Event::new(2, journal.paper().undo().unwrap());
+    assert_eq!(journal.commit(undo.clone()).unwrap(), 3);
+    drop(journal);
+    let mut journal = Journal::open(&path).unwrap();
+    assert_eq!(journal.commit(undo).unwrap(), 3);
+    let recovered = Document::capture(journal.paper(), None)
+        .unwrap()
+        .render()
+        .unwrap();
+    assert!(recovered.data() == original.data());
+    let redo = Event::new(3, journal.paper().redo().unwrap());
+    assert_eq!(journal.commit(redo.clone()).unwrap(), 4);
+    drop(journal);
+    let mut journal = Journal::open(&path).unwrap();
+    assert_eq!(journal.commit(redo).unwrap(), 4);
+    assert!(journal.paper().strokes().next().is_none());
+    let saved = fs::read(&path).unwrap();
+    assert!(saved.starts_with(&erased));
+    assert_eq!(saved.iter().filter(|&&b| b == b'\n').count(), 4);
+}

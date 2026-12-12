@@ -780,3 +780,101 @@ fn a_request_for_clarification_preserves_the_note_until_the_writer_corrects_it()
         assert_eq!(fs::read(&path).unwrap(), saved);
     }
 }
+
+#[test]
+fn erasing_cannot_become_a_share_or_ink_when_buttons_overlap() {
+    use mouse::{Button, Event as M};
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::open(&dir.path().join("drag.paper"), Mode::Chat).unwrap();
+    let mut sim = ui(&app);
+    let at = |y| {
+        Event::Mouse(M::CursorMoved {
+            position: Point::new(175., y),
+        })
+    };
+    let down = |b| Event::Mouse(M::ButtonPressed(b));
+    let up = |b| Event::Mouse(M::ButtonReleased(b));
+    let mods = |m| Event::Keyboard(keyboard::Event::ModifiersChanged(m));
+    let mut send =
+        iced_test::simulator::press_key(keyboard::Key::Named(keyboard::key::Named::Enter), None);
+    if let Event::Keyboard(keyboard::Event::KeyPressed { modifiers, .. }) = &mut send {
+        *modifiers = keyboard::Modifiers::CTRL;
+    }
+    sim.simulate([
+        at(100.),
+        mods(keyboard::Modifiers::SHIFT),
+        down(Button::Right),
+        up(Button::Right),
+        down(Button::Left),
+        at(300.),
+        mods(keyboard::Modifiers::empty()),
+        send,
+        down(Button::Right),
+        up(Button::Left),
+        up(Button::Right),
+        down(Button::Right),
+        mods(keyboard::Modifiers::SHIFT),
+        up(Button::Right),
+        down(Button::Left),
+        iced_test::simulator::press_key(keyboard::Key::Named(keyboard::key::Named::Escape), None),
+        up(Button::Left),
+        down(Button::Left),
+        Event::Window(iced::window::Event::Unfocused),
+        up(Button::Left),
+    ]);
+    let messages: Vec<_> = sim.into_messages().collect();
+    assert!(matches!(
+        messages.as_slice(),
+        [Message::Erase([175., 100.]), Message::Cancel]
+    ));
+}
+
+#[test]
+fn history_keys_do_not_accept_a_preview_or_erase_under_a_draft() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("preview.paper");
+    let root = dir.path().join("requests");
+    fs::create_dir(&root).unwrap();
+    let mut app = App::open(&path, Mode::Handoff(root.clone())).unwrap();
+    draw_lines(&mut app);
+    let before = fs::read(&path).unwrap();
+    let undo = |app: &mut App| {
+        key(
+            app,
+            keyboard::Key::Character("z".into()),
+            keyboard::Modifiers::CTRL,
+        )
+    };
+    let redo = |app: &mut App| {
+        key(
+            app,
+            keyboard::Key::Character("z".into()),
+            keyboard::Modifiers::CTRL | keyboard::Modifiers::SHIFT,
+        )
+    };
+    let erase = |app: &mut App| app.update(Message::Erase([214., 215.]));
+    selection(&mut app);
+    erase(&mut app);
+    redo(&mut app);
+    send(&mut app);
+    erase(&mut app);
+    redo(&mut app);
+    deterministic_proposal(&directory(&root), 1, "animate_arrow_right");
+    deliver(&mut app);
+    erase(&mut app);
+    redo(&mut app);
+    assert!(app.previewing());
+    assert_eq!(fs::read(&path).unwrap(), before);
+    undo(&mut app);
+    assert!(!app.previewing());
+    redo(&mut app);
+    keep(&mut app);
+    assert_eq!(fs::read(&path).unwrap(), before);
+    undo(&mut app);
+    redo(&mut app);
+    drop(app);
+    let sheet = Sheet::open(&path).unwrap();
+    assert_eq!(sheet.paper().revision(), 4);
+    assert_eq!(sheet.paper().strokes().count(), 2);
+    assert!(sheet.paper().animation().is_none());
+}
