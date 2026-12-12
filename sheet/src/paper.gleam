@@ -5,6 +5,7 @@ import gleam/option.{type Option, None, Some}
 pub type Change {
   Draw(points: List(#(Int, Int)))
   Animate(stroke_id: Int)
+  AnimateArrowRight(stroke_id: Int)
   Undo(animation: Int)
 }
 
@@ -63,7 +64,7 @@ fn fresh(state: State, event: Event) -> Decision {
             True -> Append(next)
             False -> Reject("invalid")
           }
-        Animate(id) if state.animation == None -> {
+        Animate(id) | AnimateArrowRight(id) if state.animation == None -> {
           case list.any(state.events, can_animate(_, id)) {
             True -> Append(State(..next, animation: Some(revision)))
             False -> Reject("invalid")

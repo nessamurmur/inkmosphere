@@ -8,7 +8,7 @@ use crate::{
     agent::{Mode, Pending},
     document::Region,
     mcp::{Action, Proposal},
-    paper::{Change, Event, Point, StrokeId},
+    paper::{Change, Event, Motion, Point, StrokeId},
     selection::{Draft, Gesture, interpret},
     share::Share,
     sheet::Sheet,
@@ -140,13 +140,13 @@ impl App {
                         eprintln!("The page changed. Circle the line again.");
                         return;
                     }
-                    self.commit(Event::new(
-                        proposal.revision,
-                        Change::Animate {
-                            stroke_id: proposal.stroke_id,
-                        },
-                    ));
-                    self.restart_playback();
+                    if let Some(motion) = proposal.action.motion() {
+                        self.commit(Event::new(
+                            proposal.revision,
+                            motion.change(proposal.stroke_id),
+                        ));
+                        self.restart_playback();
+                    }
                 }
             }
             Message::Undo => {
@@ -264,7 +264,7 @@ impl App {
             Ok(None) => return,
             Ok(Some(proposal)) => {
                 match proposal.action {
-                    Action::AnimateLeftToRight => {
+                    Action::AnimateLeftToRight | Action::AnimateArrowRight => {
                         self.phase = Phase::Preview(draft.clone(), proposal);
                         self.restart_playback();
                         eprintln!("Preview only. Ctrl+K keeps it. Esc discards it.");
@@ -274,7 +274,7 @@ impl App {
                         "What should this line do? Add details or press Ctrl+Z to revise."
                     ),
                     Action::Unsupported => eprintln!(
-                        "This preview supports left-to-right animation. Rewrite the note or press Esc."
+                        "Try a rightward arrow or a left-to-right reveal. Rewrite the note or press Esc."
                     ),
                 }
                 true
@@ -306,11 +306,11 @@ impl App {
         }
     }
 
-    fn animated(&self) -> Option<StrokeId> {
+    fn animated(&self) -> Option<(StrokeId, Motion)> {
         if let Phase::Preview(_, p) = &self.phase {
-            Some(p.stroke_id)
+            Some((p.stroke_id, p.action.motion()?))
         } else {
-            self.sheet.paper().animation().map(|a| a.target)
+            self.sheet.paper().animation().map(|a| (a.target, a.motion))
         }
     }
 

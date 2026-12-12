@@ -69,7 +69,7 @@ impl Share {
 
     pub fn prompt(&self) -> String {
         let next = if self.line {
-            "Offer a preview for the circled line with propose_edit using this share_id and the returned read_id, revision and stroke_id. If the blue note is unclear, choose unclear and ask what I meant. Choose unsupported for other edits. Leave acceptance to me."
+            "Offer a preview for the circled line with propose_edit using this share_id and the returned read_id, revision and stroke_id. Use animate_arrow_right for a request to move right. Use animate_left_to_right for a plain reveal. If the blue note is unclear, choose unclear and ask what I meant. Choose unsupported for other edits. Leave acceptance to me."
         } else {
             "Relate the drawing to our requirements and constraints. Ask a specific question if the intent is unclear. Only make changes I explicitly request here. If the tool is unavailable, ask me to copy a PNG in Inkmosphere with Ctrl+Shift+C and paste it here."
         };

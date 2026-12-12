@@ -34,3 +34,18 @@ pub fn world_coordinates_round_trip_and_bound_test() {
     paper.decide(state, Event("limit", 1, Draw([#(-4_000_001, 0)])))
   assert state.revision == 1
 }
+
+pub fn arrow_has_its_own_wire_identity_and_exact_retry_test() {
+  let first = Event("one", 0, Draw([#(280, 30), #(4, 20)]))
+  let assert Append(a) = paper.decide(paper.new(), first)
+  let arrow = Event("arrow", 1, paper.AnimateArrowRight(1))
+  assert arrow |> wire.encode |> json.to_string |> wire.parse == Ok(arrow)
+  let assert Append(b) = paper.decide(a, arrow)
+  let assert Retry(2) = paper.decide(b, arrow)
+  let assert Reject("id_conflict") =
+    paper.decide(b, Event("arrow", 1, Animate(1)))
+  let assert Reject("invalid") = paper.decide(b, Event("second", 2, Animate(1)))
+  let assert Append(c) = paper.decide(b, Event("undo", 2, Undo(2)))
+  let assert Retry(2) = paper.decide(c, arrow)
+  assert c.revision == 3
+}

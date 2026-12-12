@@ -1,7 +1,7 @@
 import gleam/bit_array
 import gleam/dynamic/decode
 import gleam/json.{type Json}
-import paper.{type Event, Animate, Draw, Event, Undo}
+import paper.{type Event, Animate, AnimateArrowRight, Draw, Event, Undo}
 
 pub fn parse(line: String) -> Result(Event, json.DecodeError) {
   let decoder = {
@@ -34,6 +34,10 @@ fn change() -> decode.Decoder(paper.Change) {
       use target <- decode.field("stroke_id", decode.int)
       decode.success(Animate(target))
     }
+    "animate_arrow_right" -> {
+      use target <- decode.field("stroke_id", decode.int)
+      decode.success(AnimateArrowRight(target))
+    }
     "undo" -> {
       use revision <- decode.field("animation", decode.int)
       decode.success(Undo(revision))
@@ -50,6 +54,10 @@ pub fn encode(event: Event) -> Json {
     }
     Animate(id) -> [
       #("kind", json.string("animate_left_to_right")),
+      #("stroke_id", json.int(id)),
+    ]
+    AnimateArrowRight(id) -> [
+      #("kind", json.string("animate_arrow_right")),
       #("stroke_id", json.int(id)),
     ]
     Undo(id) -> [#("kind", json.string("undo")), #("animation", json.int(id))]

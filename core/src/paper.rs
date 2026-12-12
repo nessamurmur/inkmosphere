@@ -16,6 +16,9 @@ pub enum Change {
     Animate {
         stroke_id: StrokeId,
     },
+    AnimateArrowRight {
+        stroke_id: StrokeId,
+    },
     Undo {
         animation: u32,
     },
@@ -37,9 +40,25 @@ impl Event {
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Motion {
+    Reveal,
+    ArrowRight,
+}
+
+impl Motion {
+    pub fn change(self, stroke_id: StrokeId) -> Change {
+        match self {
+            Self::Reveal => Change::Animate { stroke_id },
+            Self::ArrowRight => Change::AnimateArrowRight { stroke_id },
+        }
+    }
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct Animation {
     pub revision: u32,
     pub target: StrokeId,
+    pub motion: Motion,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,12 +137,17 @@ impl Paper {
         }
         match &event.change {
             Change::Draw { points } if valid_stroke(points) => {}
-            Change::Animate { stroke_id }
+            Change::Animate { stroke_id } | Change::AnimateArrowRight { stroke_id }
                 if self.animation.is_none() && self.stroke(*stroke_id).is_some_and(has_width) =>
             {
                 self.animation = Some(Animation {
                     revision,
                     target: *stroke_id,
+                    motion: if matches!(event.change, Change::AnimateArrowRight { .. }) {
+                        Motion::ArrowRight
+                    } else {
+                        Motion::Reveal
+                    },
                 });
             }
             Change::Undo { animation }

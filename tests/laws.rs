@@ -21,7 +21,11 @@ fn edits_are_revision_bound_and_retries_do_not_change_ink(tc: TestCase) {
     let target = StrokeId(tc.draw(gs::integers::<u32>().min_value(1).max_value(count)));
     let original = paper.clone();
     let stale = tc.draw(gs::integers::<u32>().max_value(count - 1));
-    let edit = Change::Animate { stroke_id: target };
+    let edit = if tc.draw(gs::booleans()) {
+        Change::AnimateArrowRight { stroke_id: target }
+    } else {
+        Change::Animate { stroke_id: target }
+    };
     assert_eq!(
         paper.apply(Event::new(stale, edit.clone())),
         Err(Rejection::Stale)

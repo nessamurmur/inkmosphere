@@ -220,6 +220,14 @@ mod tests {
 
     #[test]
     fn retry_after_synced_keep_with_a_lost_acknowledgement() -> io::Result<()> {
+        use crate::paper::Motion;
+        for motion in [Motion::Reveal, Motion::ArrowRight] {
+            retry_lost_ack(motion)?;
+        }
+        Ok(())
+    }
+
+    fn retry_lost_ack(motion: crate::paper::Motion) -> io::Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("lost-ack.paper");
         let mut sheet = Sheet::open(&path)?;
@@ -233,12 +241,7 @@ mod tests {
             ))?;
         }
         let original = sheet.paper().clone();
-        let keep = Event::new(
-            2,
-            Change::Animate {
-                stroke_id: StrokeId(1),
-            },
-        );
+        let keep = Event::new(2, motion.change(StrokeId(1)));
         // Wait until the real worker has synced the record and sent its reply.
         // Kill it before the application consumes the reply or updates its view.
         let stdin = sheet.worker.beam.stdin.as_mut().unwrap();
@@ -254,7 +257,9 @@ mod tests {
         assert_eq!(sheet.paper().revision(), 3);
         assert_eq!(sheet.paper().animation().unwrap().target, StrokeId(1));
         assert!(sheet.paper().strokes().eq(original.strokes()));
+        assert_eq!(sheet.paper().animation().unwrap().motion, motion);
         assert_eq!(std::fs::read(path)?, durable);
+        println!("{motion:?} kept once after a lost acknowledgement at revision 3.");
         Ok(())
     }
 

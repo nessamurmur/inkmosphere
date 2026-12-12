@@ -1,10 +1,11 @@
 use super::{App, GRAPHITE, Message, NOTE, PAPER, Phase, TEAL};
-use crate::paper::Point;
+use crate::paper::{Motion, Point};
 use iced::{
     Color, Event, Point as Position, Rectangle, Renderer, Theme, Vector, keyboard, mouse, touch,
     widget::canvas::{self, Action, Frame, Geometry, LineCap, LineJoin, Path, Stroke},
     window,
 };
+use inkmosphere_core::arrow::{Arrow, PERIOD_SECONDS, TRAVEL_SECONDS};
 use inkmosphere_core::contact::{Contacts, Tool};
 
 #[derive(Default)]
@@ -181,7 +182,9 @@ impl canvas::Program<Message> for App {
         frame.scale(self.camera.scale());
         let animated = self.animated();
         for (id, points) in self.sheet.paper().strokes() {
-            if Some(id) == animated {
+            if animated == Some((id, Motion::ArrowRight)) {
+                draw_arrow(&mut frame, points, self.elapsed());
+            } else if animated == Some((id, Motion::Reveal)) {
                 let progress = ((self.elapsed() % 2.8) / 1.7).min(1.);
                 let min = points.iter().map(|p| p.0).min().unwrap() as f32;
                 let max = points.iter().map(|p| p.0).max().unwrap() as f32;
@@ -235,6 +238,31 @@ impl canvas::Program<Message> for App {
 }
 fn draw_line(frame: &mut Frame, points: &[Point], color: Color, width: f32) {
     draw_until(frame, points, color, width, f32::INFINITY);
+}
+
+fn draw_arrow(frame: &mut Frame, points: &[Point], elapsed: f32) {
+    let progress = (elapsed % PERIOD_SECONDS) / TRAVEL_SECONDS;
+    let Some(arrow) = Arrow::at(points, progress) else {
+        draw_line(frame, points, GRAPHITE, 3.5);
+        return;
+    };
+    // Keep the route visible ahead of the tip. The graphite catches up to it
+    // and the two rounded wings come to rest on the rightmost point.
+    draw_line(frame, points, iced::color!(0xb8c9c6), 3.5);
+    draw_until(frame, points, GRAPHITE, 3.5, arrow.tip[0]);
+    let head = Path::new(|path| {
+        path.move_to(arrow.upper.into());
+        path.line_to(arrow.tip.into());
+        path.line_to(arrow.lower.into());
+    });
+    frame.stroke(
+        &head,
+        Stroke::default()
+            .with_color(TEAL)
+            .with_width(5.2)
+            .with_line_cap(LineCap::Round)
+            .with_line_join(LineJoin::Round),
+    );
 }
 
 // Clip each segment in sheet coordinates, including bends that double back.

@@ -1,5 +1,8 @@
 //! A frozen, explicitly shared view of the page. Both outputs use the same clipped ink.
-use crate::paper::{Paper, Point, StrokeId, valid_stroke};
+use crate::{
+    arrow::Arrow,
+    paper::{Motion, Paper, Point, StrokeId, valid_stroke},
+};
 use serde::{Deserialize, Serialize};
 use std::io;
 use tiny_skia::{Color, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
@@ -104,8 +107,19 @@ pub struct Document {
 impl Document {
     pub fn capture(paper: &Paper, region: Option<Region>) -> io::Result<Self> {
         let mut strokes = Vec::new();
+        // A kept arrow shares its stationary head under the original stroke ID.
+        // Clip it with the same rules as ink. Preview never enters the Paper.
+        let head = paper.animation().and_then(|a| {
+            if a.motion != Motion::ArrowRight {
+                return None;
+            }
+            Some((a.target, Arrow::at(paper.stroke(a.target)?, 1.)?.points()))
+        });
+        let paths = paper
+            .strokes()
+            .chain(head.as_ref().map(|(id, points)| (*id, points.as_slice())));
         let (scope, size) = if let Some(r) = region {
-            for (id, points) in paper.strokes() {
+            for (id, points) in paths {
                 r.collect(id, points, &mut strokes);
             }
             (
@@ -114,10 +128,16 @@ impl Document {
             )
         } else {
             // The view can be anywhere on the sheet. Bound all of the actual ink.
-            let (min, max) = paper
+            let (mut min, mut max) = paper
                 .bounds()
                 .ok_or_else(|| io::Error::other("Draw something first."))?;
-            for (id, points) in paper.strokes() {
+            if let Some((_, wings)) = head {
+                for Point(x, y) in wings {
+                    min = Point(min.0.min(x), min.1.min(y));
+                    max = Point(max.0.max(x), max.1.max(y));
+                }
+            }
+            for (id, points) in paths {
                 strokes.push(Ink {
                     id,
                     points: points

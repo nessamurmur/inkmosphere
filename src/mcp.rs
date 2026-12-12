@@ -27,13 +27,14 @@ fn tools() -> Value {
         },
         {
             "name": "propose_edit",
-            "description": "Offer one typed preview for the line returned by read_selection. Only propose animation on a clear matching request. Choose unclear or unsupported otherwise. The user alone can keep a preview.",
+            "description": "Offer one preview for the line returned by read_selection. Only the user can keep it.",
             "inputSchema": {
                 "type":"object","required":["revision","stroke_id","action"],"additionalProperties":false,
                 "properties":{
                     "revision":{"type":"integer","minimum":1},
                     "stroke_id":{"type":"integer","minimum":1},
-                    "action":{"type":"string","enum":["animate_left_to_right","unclear","unsupported"]}
+                    "action":{"type":"string","enum":["animate_arrow_right","animate_left_to_right","unclear","unsupported"],
+                        "description":"For movement to the right, including a right-pointing arrow with an animation request, choose animate_arrow_right. It follows the selected line with a moving arrowhead. Use animate_left_to_right for a plain reveal without an arrow. If intent is ambiguous choose unclear and ask. Choose unsupported for other edits."}
                 }
             }
         }
@@ -64,6 +65,10 @@ fn propose(dir: &Path, selection: &Selection, args: Value) -> Result<Action, &'s
 
 fn outcome(result: Result<Action, &'static str>) -> Value {
     match result {
+        Ok(Action::AnimateArrowRight) => message(
+            "Rightward arrow preview requested. Ctrl+K keeps it. Esc cancels. Nothing is saved yet.",
+            false,
+        ),
         Ok(Action::AnimateLeftToRight) => message(
             "Preview requested. Ctrl+K keeps the animation on paper. Esc cancels. Nothing is saved yet.",
             false,

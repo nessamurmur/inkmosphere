@@ -331,6 +331,74 @@ fn canvas_with_deterministic_mcp_peer() {
 }
 
 #[test]
+fn a_right_arrow_moves_along_backward_ink_and_only_keep_persists_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let page = temp.path().join("arrow.paper");
+    let requests = temp.path().join("requests");
+    fs::create_dir(&requests).unwrap();
+    let frames = std::env::var_os("PAPER_EVIDENCE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| temp.path().to_path_buf())
+        .join("arrow");
+    let open = || App::open(&page, Mode::Handoff(requests.clone())).unwrap();
+    let mut app = open();
+    draw_lines(&mut app);
+    let original = frame(&app, &frames, "two");
+    let before = fs::read(&page).unwrap();
+    selection(&mut app);
+    send(&mut app);
+    deterministic_proposal(&directory(&requests), 1, "animate_arrow_right");
+    deliver(&mut app);
+    let now = Instant::now();
+    for (name, millis) in [("early", 300), ("late", 1250), ("end", 2100)] {
+        app.update(Message::Tick(now + Duration::from_millis(millis)));
+        let image = frame(&app, &frames, name);
+        let tip = arrow_tip(&image);
+        match name {
+            "early" => assert!((450..850).contains(&tip), "{tip}"),
+            "late" => assert!((1050..1400).contains(&tip), "{tip}"),
+            _ => assert!((1468..1482).contains(&tip), "{tip}"),
+        }
+        let lower = (image.width() * 1000 * 4) as usize;
+        assert!(image.data()[lower..] == original.data()[lower..]);
+        assert_eq!(fs::read(&page).unwrap(), before);
+    }
+    keep(&mut app);
+    let kept = fs::read_to_string(&page).unwrap();
+    assert_eq!(kept.lines().count(), 3);
+    assert!(kept.lines().last().unwrap().contains("animate_arrow_right"));
+    drop(app);
+    let mut app = open();
+    app.update(Message::Tick(Instant::now() + Duration::from_millis(2100)));
+    let reopened = frame(&app, &frames, "reopened");
+    assert!((1468..1482).contains(&arrow_tip(&reopened)));
+    assert_eq!(fs::read_to_string(&page).unwrap(), kept);
+    key(
+        &mut app,
+        keyboard::Key::Character("z".into()),
+        keyboard::Modifiers::CTRL,
+    );
+    assert!(frame(&app, &frames, "undo").data() == original.data());
+}
+
+// Limit the search to the selected stroke, clear of the circle and instruction.
+fn arrow_tip(image: &Pixmap) -> u32 {
+    let accent = |x, y| {
+        let p = image.pixel(x, y).unwrap();
+        p.green() > p.red().saturating_add(55) && p.red() < 50
+    };
+    let tip = (395..1510)
+        .rev()
+        .find(|&x| (366..484).any(|y| accent(x, y)))
+        .expect("missing moving arrow");
+    let rows = (366..484)
+        .filter(|&y| (tip - 50..tip).any(|x| accent(x, y)))
+        .count();
+    assert!(rows >= 32, "expected arrowhead at {tip}, found {rows} rows");
+    tip
+}
+
+#[test]
 fn automatic_send_retries_the_same_draft() {
     cli::isolated(|| exercise(Driver::CliRetry));
 }

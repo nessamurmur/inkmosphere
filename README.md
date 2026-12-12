@@ -26,14 +26,14 @@ The whole-sheet snapshot covers the ink, including points outside the viewport. 
 
 1. Start a new drawing with `./inkmosphere --chat lines.paper`. Draw two separate lines. Try drawing the upper line from right to left.
 2. Press **L**, then circle exactly one whole line. Avoid crossing either line. If the circle is ambiguous, the terminal asks for a tighter circle. Draw it again or press **Esc**.
-3. Write “animate this line from left to right” in blue. **Ctrl+Z** removes the last note stroke. Right-click once or press **Ctrl+Enter**. Paste the request into the connected Codex conversation.
-4. Inspect the looping preview. **Ctrl+K** keeps it. **Esc** discards it. Closing during preview saves no animation. Reopen the same drawing and press **Ctrl+Z** to undo a kept animation.
+3. Write “animate this line” in blue and sketch a right-pointing arrow beside the words. You can also write “animate this line from left to right.” **Ctrl+Z** removes the last note stroke. Right-click once or press **Ctrl+Enter**. Paste the request into the connected Codex conversation.
+4. Watch the arrowhead follow the line to the right, pause and repeat. It moves right even if you drew the line backward. **Ctrl+K** keeps it. **Esc** discards it. Closing during preview saves no animation. Reopen the same drawing and press **Ctrl+Z** to undo a kept animation.
 
 If the agent needs clarification, your handwriting stays on the page. Add a detail or use **Ctrl+Z** to correct the note, then send it again.
 
 If the client is unavailable, keep the app open. During the wait, **Esc** restores the circle and note. Press **Ctrl+Enter** to retry. A second **Esc** discards the draft. A failed launch or timeout also preserves it. Drafts stay in memory. Drawing a new stroke while waiting or previewing cancels the pending edit.
 
-This alpha offers one canvas operation, a left-to-right reveal of one stroke. The agent can discuss or work on any diagram in chat. The canvas never runs instructions in the drawing. The current undo shortcut covers the note and kept animation. It does not erase ordinary strokes.
+The agent can offer a moving right arrow or a plain left-to-right reveal. If you want the reveal, ask for one without an arrowhead. The writer’s original stroke stays intact. Sharing a kept arrow shows its resting direction. An earlier version can reopen existing plain reveals but cannot read the new arrow event, so keep a copy before going back to an older build. The agent can discuss or work on any diagram in chat. The canvas never runs instructions in the drawing. The current undo shortcut covers the note and kept animation. It does not erase ordinary strokes.
 
 ## Other platforms and input
 

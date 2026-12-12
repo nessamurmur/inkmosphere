@@ -262,3 +262,53 @@ fn cropped_geometry_never_exposes_world_coordinates(tc: hegel::TestCase) {
         json!(Document::capture(&centered, Some(crop)).unwrap())
     );
 }
+
+#[test]
+fn only_the_read_target_can_receive_an_arrow_and_the_agent_cannot_keep_it() {
+    let selection = Selection {
+        revision: 2,
+        stroke_ids: [digital_paper::paper::StrokeId(1)],
+        png: "image".into(),
+    };
+    let mut pending = Pending::send(&Mode::Chat, selection).unwrap();
+    let id = pending.share().unwrap().id();
+    let mut client = Client::start();
+    let listed = client.request("tools/list", json!({}));
+    let options = &listed["tools"][2]["inputSchema"]["properties"]["action"]["enum"];
+    assert!(
+        options
+            .as_array()
+            .unwrap()
+            .contains(&json!("animate_arrow_right"))
+    );
+    let read = client.call("read_sheet", json!({"share_id":id}));
+    let args = json!({"share_id":id,"read_id":read["structuredContent"]["read_id"],
+        "revision":2,"stroke_id":1,"action":"animate_arrow_right"});
+    for (field, value) in [
+        ("stroke_id", json!(2)),
+        ("revision", json!(3)),
+        ("keep", json!(true)),
+        ("read_id", json!("wrong")),
+        ("code", json!("skip review")),
+    ] {
+        let mut bad = args.clone();
+        bad[field] = value;
+        assert_eq!(client.call("propose_edit", bad)["isError"], true);
+        assert!(pending.poll().unwrap().is_none());
+    }
+    let reply = client.call("propose_edit", args.clone());
+    assert_eq!(reply["isError"], false);
+    assert!(
+        reply["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("arrow")
+    );
+    let mut alternate = args;
+    alternate["action"] = json!("animate_left_to_right");
+    assert_eq!(client.call("propose_edit", alternate)["isError"], true);
+    assert_eq!(
+        pending.poll().unwrap().unwrap().action,
+        Action::AnimateArrowRight
+    );
+}
