@@ -130,6 +130,9 @@ public class PaperActivityTest {
         Uri uri = send.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
         assertEquals("content", uri.getScheme());
         assertEquals("dev.inkmosphere.snapshot", uri.getAuthority());
+        assertTrue((chooser.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0);
+        assertEquals(0, chooser.getFlags() & Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        assertEquals(uri, chooser.getClipData().getItemAt(0).getUri());
         assertEquals(1, send.getClipData().getItemCount());
         assertEquals(uri, send.getClipData().getItemAt(0).getUri());
         assertNull(shadowOf(activity).getNextStartedActivity());
@@ -272,6 +275,36 @@ public class PaperActivityTest {
             assertArrayEquals(png, read(second));
             org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMinutes(5));
             assertThrows(FileNotFoundException.class, () -> resolver.openFileDescriptor(second, "r"));
+        }
+    }
+
+    @Test public void missingChooserKeepsThePageAndALaterShareStaysFrozen() throws Exception {
+        try (var ctl = Robolectric.buildActivity(PaperActivity.class).setup()) {
+            launch(ctl.get());
+            event(ACTION_DOWN, 3,F,20,150);
+            event(ACTION_UP, 3,F,225,160);
+            byte[] saved = Files.readAllBytes(journal());
+            // The test profile has no installed Activity for ACTION_CHOOSER.
+            var app = shadowOf(activity.getApplication());
+            app.checkActivities(true);
+            try {
+                swipe();
+                assertNull(shadowOf(activity).peekNextStartedActivity());
+                assertFalse(activity.isFinishing());
+                assertArrayEquals(saved, Files.readAllBytes(journal()));
+            } finally {
+                app.checkActivities(false);
+            }
+            swipe();
+            Uri first = takeImage();
+            byte[] original = read(first);
+            event(ACTION_DOWN, 3,F,25,230);
+            event(ACTION_UP, 3,F,225,241);
+            assertNull(shadowOf(activity).peekNextStartedActivity());
+            assertArrayEquals(original, read(first));
+            swipe();
+            assertFalse(java.util.Arrays.equals(original, read(takeImage())));
+            assertEquals(2, Files.readAllLines(journal()).size());
         }
     }
 

@@ -24,6 +24,8 @@ bash android/verify-linux.sh
 
 The script links the manifest with [AAPT2](https://developer.android.com/tools/aapt2), compiles app bytecode with D8 and runs the Activity under Android 15 Robolectric with native graphics and the host JNI library. It dispatches synthetic [MotionEvents](https://developer.android.com/develop/ui/views/touch-and-input/gestures/multi) through the Activity. It checks the window pixels, saved file, chooser request and provider bytes. The system chooser UI and receiving apps are outside this simulation.
 
+The first suite also removes the chooser from the simulated profile, retries the gesture and checks that later ink cannot change a previously offered picture. A second JVM starts with a copy of the first suite’s saved page. It verifies that an incomplete final append recovers the exact same window and a damaged complete record leaves the file untouched.
+
 The last line gives the output directory. Set `PAPER_RECORD=true` to capture intermediate frames too. The architecture replay draws 47 strokes beyond the original viewport, pans to blank paper and requests a share. Compare `android-share.png` with `reopened.png`. The former is the attachment and the latter is a window capture. The test checks both shares against the digest of the Linux MCP image of the same ink.
 
 ## Build for a disposable Android device

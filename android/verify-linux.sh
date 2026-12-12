@@ -9,6 +9,14 @@ deps="${PAPER_HOST_DEPS:-$out/dependencies}"
 if [[ -z "${PAPER_HOST_DEPS:-}" ]]; then
   mvn -B -ntp -f verification/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies -DoutputDirectory="$deps"
 fi
+# Robolectric 4.18 opens the SDK jar using a URL path as a file name.
+# A space in the checkout then becomes a literal %20 during ICU startup.
+if [[ "$deps" =~ [^a-zA-Z0-9/_.-] ]]; then
+  short=$(mktemp -d /tmp/inkmosphere-jars.XXXXXXXX)
+  ln -s "$(cd "$deps" && pwd -P)" "$short/deps"
+  trap 'unlink "$short/deps"; rmdir "$short"' EXIT
+  deps="$short/deps"
+fi
 api="$deps/android-all-15-robolectric-14663667-2.jar"
 test -f "$api"
 cargo build --locked -p inkmosphere-android
@@ -43,8 +51,10 @@ for file in "$deps"/*.aar; do
   cp="$cp:$run/${file##*/}.jar"
 done
 "${compile[@]}" -classpath "$cp" verification/*.java
-java --add-opens=java.base/java.io=ALL-UNNAMED -Djava.library.path="$target/debug" \
-  -Dpaper.record="${PAPER_RECORD:-false}" -Dpaper.evidence="$run/evidence" -Duser.home="$run/home" -Drobolectric.offline=true \
-  -Drobolectric.usePreinstrumentedJars=false -Drobolectric.dependency.dir="$deps" \
-  -classpath "$cp" org.junit.runner.JUnitCore dev.inkmosphere.PaperActivityTest
+for suite in PaperActivityTest PaperRestartTest; do
+  java --add-opens=java.base/java.io=ALL-UNNAMED -Djava.library.path="$target/debug" \
+    -Dpaper.record="${PAPER_RECORD:-false}" -Dpaper.evidence="$run/evidence" -Duser.home="$run/home" -Drobolectric.offline=true \
+    -Drobolectric.usePreinstrumentedJars=false -Drobolectric.dependency.dir="$deps" \
+    -classpath "$cp" org.junit.runner.JUnitCore "dev.inkmosphere.$suite"
+done
 printf 'Android simulation evidence in %s\n' "$run/evidence"
