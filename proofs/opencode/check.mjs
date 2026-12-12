@@ -43,6 +43,10 @@ async function respond(event) {
   const body = await event.request.json()
   const names = body.tools.map(t => t.function.name).filter(n => n.startsWith("inkmosphere_"))
   current.requests.push({ messages: body.messages, names: names.sort() })
+  if (current.outage) {
+    event.response = Response.json({ error: { message: "Simulated provider outage" } }, { status: 503 })
+    return
+  }
   const call = current.calls.shift()
   const delta = call ? {
     role: "assistant",
@@ -138,6 +142,22 @@ async function check(label, to, other, expected) {
     await discover()
     await assert.rejects(host.session.command({ sessionID: other, name: "ink", text }), /another chat/)
     console.log("PASS disconnected server blocked the prompt, both chats unchanged, original chat retained")
+
+    // A connected MCP server does not imply that the model read the paper.
+    // The offline fixture disables the host's provider retries.
+    current = { sessionID: to, calls: [], requests: [], outage: true }
+    await host.session.command({ sessionID: to, name: "ink", text, delivery: "queue" })
+    await host.experimental.session.wait({ sessionID: to })
+    const failed = await host.session.context({ sessionID: to })
+    assert.ok(failed.some(m => m.error && JSON.stringify(m.error).includes("Simulated provider outage")))
+    assert.equal(current.requests.length, 1)
+    const messages = current.requests[0].messages
+    assert.ok(messages.some(m => m.role === "user" && JSON.stringify(m.content).includes(share_id)))
+    assert.equal(images(messages).length, 0)
+    current = undefined
+    assert.deepEqual(await host.session.context({ sessionID: other }), otherBefore)
+    await assert.rejects(host.session.command({ sessionID: other, name: "ink", text }), /another chat/)
+    console.log("PASS scripted 503 recorded in original chat, no image transferred, no prompt in the other chat")
   }
   const [sheet, ink, edit] = await run(to, text, calls, true)
   assert.deepEqual(await host.session.context({ sessionID: other }), otherBefore)

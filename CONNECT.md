@@ -83,7 +83,9 @@ On a host already authorized for OpenCode, use a disposable project. Tell the ch
 
 ### Repeat the offline transport check
 
-The Linux check uses the actual [OpenCode SDK](https://opencode.ai/docs/build/sdk/) 2.5.1, two disposable conversation records, synthetic mouse input and scripted provider responses. It checks the PNG and structured ink against MCPorter, scope, chat isolation, disconnection, retry in the original chat, withdrawal and unchanged paper. No model interprets ink in this test. Use Node.js 26.4+, Python 3.10+ with Pillow and python-xlib, Xvfb, xvfb-run, xauth and xclip. From the checkout with a freshly built package run
+The Linux check uses the actual [OpenCode SDK](https://opencode.ai/docs/build/sdk/) 2.5.1, two disposable conversation records, synthetic mouse input and scripted provider responses. It checks the PNG and structured ink against MCPorter, scope, chat isolation, disconnection, retry in the original chat, withdrawal and unchanged paper. A simulated HTTP 503 tests how a prompt can reach the intended chat without delivering any image. The fixture disables automatic provider retries. No model interprets ink in this test.
+
+Use Node.js 26.4+, Python 3.10+ with Pillow and python-xlib, Xvfb, xvfb-run, xauth and xclip. From the checkout with a freshly built package run
 
 ```sh
 tools="$(mktemp -d)"
