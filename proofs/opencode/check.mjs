@@ -121,6 +121,24 @@ async function check(label, to, other, expected) {
     } },
   ]
   const otherBefore = await host.session.context({ sessionID: other })
+  if (label === "region") {
+    const before = await host.session.context({ sessionID: to })
+    const server = { location, server: "inkmosphere" }
+    await host.mcp.disconnect(server)
+    assert.ok(!(await host.mcp.list({ location })).data
+      .some(s => s.name === server.server && s.status.status === "connected"))
+    current = { sessionID: to, calls: [], requests: [] }
+    await assert.rejects(host.session.command({ sessionID: to, name: "ink", text }), /Check \/mcps/)
+    await host.experimental.session.wait({ sessionID: to })
+    assert.equal(current.requests.length, 0)
+    current = undefined
+    assert.deepEqual(await host.session.context({ sessionID: to }), before)
+    assert.deepEqual(await host.session.context({ sessionID: other }), otherBefore)
+    await host.mcp.connect(server)
+    await discover()
+    await assert.rejects(host.session.command({ sessionID: other, name: "ink", text }), /another chat/)
+    console.log("PASS disconnected server blocked the prompt, both chats unchanged, original chat retained")
+  }
   const [sheet, ink, edit] = await run(to, text, calls, true)
   assert.deepEqual(await host.session.context({ sessionID: other }), otherBefore)
   assert.deepEqual(sheet.result, expected)

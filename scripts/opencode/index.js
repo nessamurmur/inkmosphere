@@ -10,17 +10,18 @@ export default {
     // A binding only narrows access. The paper process still checks every read.
     const shares = new Map()
     let configured = false
-    function owner(id) {
+    function binding(id) {
       const now = Date.now()
       for (const [key, entry] of shares) {
         if (entry.expires <= now) shares.delete(key)
       }
-      return shares.get(id)?.sessionID
+      return shares.get(id)
     }
 
     await ctx.tool.hook("execute.before", ({ tool, sessionID, input }) => {
       if (!tools.has(tool)) return
-      if (!configured || !sessionID || owner(input?.share_id) !== sessionID) {
+      const entry = binding(input?.share_id)
+      if (!configured || !entry?.active || entry.sessionID !== sessionID) {
         throw new Error("No matching share in this chat. Use /ink here with a fresh Inkmosphere request.")
       }
     })
@@ -48,13 +49,26 @@ export default {
           if (!sessionID || !id || text.indexOf("share_id=") !== text.lastIndexOf("share_id=")) {
             throw new Error("After /ink paste one request copied by right-clicking the paper.")
           }
-          const current = owner(id)
-          if (current && current !== sessionID) {
+          const entry = binding(id) ?? { sessionID, expires: Date.now() + 300_000, active: false }
+          if (entry.sessionID !== sessionID) {
             throw new Error("That share belongs to another chat. Right-click the paper for a new request.")
           }
-          // Bind before the first await. A queued prompt must never switch chats.
-          if (!current) shares.set(id, { sessionID, expires: Date.now() + 300_000 })
-          await ctx.session.prompt({ ...prompt, sessionID, delivery })
+          // Reserve before awaiting discovery. Only open the tools for an actual submission.
+          shares.set(id, entry)
+          const servers = await ctx.mcp.list().catch(() => undefined)
+          if (!servers?.data.some(s => s.name === "inkmosphere" && s.status.status === "connected")) {
+            throw new Error("No prompt submitted. Check /mcps and retry /ink in this chat, or paste a PNG from Ctrl+Shift+C.")
+          }
+          if (binding(id) !== entry) {
+            throw new Error("No prompt submitted. Copy a fresh request from the paper.")
+          }
+          entry.active = true
+          try {
+            await ctx.session.prompt({ ...prompt, sessionID, delivery })
+          } catch (cause) {
+            entry.active = false
+            throw new Error("OpenCode could not confirm submission. Check this chat before retrying /ink here.", { cause })
+          }
         },
       })
     })
