@@ -63,6 +63,7 @@ def main():
         if plugin.count('"../inkmosphere"') != 1:
             raise ValueError("Check the OpenCode command path")
         write(bundle, "opencode/index.js", plugin.replace('"../inkmosphere"', json.dumps("../"+exe)))
+        write(bundle, "opencode/connected.mjs", (root/"scripts/opencode/connected.mjs").read_bytes())
         for item in sorted((root/"examples/worker").iterdir()):
             if item.suffix in (".md",".py",".txt") and item.is_file():
                 write(bundle, "example/"+item.name, item.read_bytes())

@@ -44,6 +44,7 @@ func (p snapshot) valid(rev int) bool {
 
 type share struct {
 	id, readID string
+	delivery   string
 	expires    time.Time
 	snap       snapshot
 	read       bool
@@ -72,6 +73,9 @@ func (s *server) tool(t toolRequest) object {
 	var id string
 	if json.Unmarshal(t.Args["share_id"], &id) != nil || a == nil || a.id != id || a.expired() {
 		return fail("Share unavailable or expired. Ask for a fresh share.")
+	}
+	if a.delivery != "" && a.delivery != "sending" && a.delivery != "queued" {
+		return fail("No submitted turn for this share.")
 	}
 	m := a.snap.meta()
 	if m.Revision != len(s.book.events) {

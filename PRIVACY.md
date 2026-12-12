@@ -18,7 +18,15 @@ or credentials.
 
 ## Optional desktop connection
 
-**Ctrl+Enter** prepares a request for a local Model Context Protocol (MCP)
+**On linked paper opened with `/paper`**, releasing V first in **Shift+V**
+or turning right after a right-button downward recording sends the local
+transcript and a PNG directly to the chosen OpenCode chat. A short
+right-click or Ctrl+Enter also sends. The provider can retain the text
+and image, including the speech caption. Use **V** alone to dictate a
+private draft. Raw audio and the conversation history stay on their own
+sides of the link. Check the conversation before retrying an uncertain send.
+
+**In a standalone window Ctrl+Enter** prepares a request for a local Model Context Protocol (MCP)
 receiver. It can include a dictated instruction and a short-lived identifier.
 Treat it like the drawing. A local client holding that ID can read the active
 snapshot and cropped ink. Standard MCP alone cannot verify the conversation

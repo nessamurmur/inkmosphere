@@ -2,9 +2,9 @@ import {distance} from "./motion.js"
 
 // Gestures are decided from a single group of contacts. A cancelled or mixed
 // gesture cannot turn into a click when the last finger leaves.
-export function bind(canvas,paper) {
+export function bind(canvas,paper,connected=false) {
   let contacts=new Map(), mode="", start=0, base, typing=false, command=false
-  let exploring=false
+  let exploring=false, shift=false, direct=false
   const all=()=>[...contacts.values()]
   const chord=()=> {
     const [a,b]=all().map(p=>p.now)
@@ -17,7 +17,7 @@ export function bind(canvas,paper) {
   function cancel() {
     paper.cancelVoice()
     contacts.clear()
-    mode="";command=false;typing=false
+    mode="";command=false;typing=false;shift=false;direct=false
     paper.cancelStroke()
   }
   function screenReader(enabled) {
@@ -33,7 +33,7 @@ export function bind(canvas,paper) {
   window.addEventListener("inkcommand",e=>{
     if(document.hidden)return
     if(e.detail==="cancel"){cancel();return}
-    if(e.detail==="stop"){typing=false;paper.stopVoice();return}
+    if(e.detail==="stop"){typing=false;direct=false;paper.stopVoice();return}
     if(contacts.size)return
     if(e.detail==="start")paper.startVoice()
     else if(e.detail==="share")paper.share()
@@ -42,6 +42,7 @@ export function bind(canvas,paper) {
   })
   function down(e) {
     if(exploring && e.pointerType==="touch")return
+    if(direct)cancel()
     if(e.pointerType==="touch"&&mode==="pen")return
     if(e.pointerType==="pen"&&contacts.size)cancel()
     const p=point(e)
@@ -77,8 +78,7 @@ export function bind(canvas,paper) {
       base=next
     }
     if(!ending&&(mode==="three"||mode==="secondary")&&valid()&&all().every(q=>!q.up)&&direction(1,1)){
-      mode="talk"
-      paper.startVoice()
+      mode=paper.startVoice()?"talk":"cancel"
     }
   }
   function up(e) {
@@ -88,7 +88,10 @@ export function bind(canvas,paper) {
     item.up=true
     if(mode==="talk"){
       mode="cancel"
-      paper.stopVoice()
+      // On connected paper only, finish a downward hold with a deliberate
+      // turn to the right. A simple lift remains private dictation.
+      const send=connected && all().every(q=>q.now[0]-q.down[0]>=116 && q.now[1]-q.down[1]>=76)
+      paper.stopVoice(send)
     }
     if(all().some(q=>!q.up))return
     const tap=performance.now()-start<350&&all().every(p=>p.moved<=10)
@@ -130,6 +133,7 @@ export function bind(canvas,paper) {
   document.addEventListener("visibilitychange",()=>{if(document.hidden)cancel()})
   window.addEventListener("keydown",e=>{
     if(e.repeat||e.isComposing||document.hidden)return
+    if(e.key==="Shift"){shift=true;return}
     if(e.key==="Control"||e.key==="Meta"){command=true;return}
     if(e.key==="Escape"){
       if(!contacts.size)paper.escape()
@@ -144,10 +148,12 @@ export function bind(canvas,paper) {
       else if(key==="k"&&!e.shiftKey)paper.keep()
       else if(key==="z")e.shiftKey?paper.redo():paper.undo()
       else return
+    }else if(connected&&shift&&e.shiftKey&&key==="v"&&!typing){
+      direct=typing=paper.startVoice()
     }else if(!e.shiftKey){
       if(key==="r")paper.select()
       else if(key==="l")paper.line()
-      else if(key==="v"&&!typing){typing=true;paper.startVoice()}
+      else if(key==="v"&&!typing){typing=paper.startVoice()}
       else if(key==="t")paper.readBack()
       else if(key===" ")paper.play()
       else if(key==="f")paper.fit()
@@ -158,6 +164,14 @@ export function bind(canvas,paper) {
   })
   window.addEventListener("keyup",e=>{
     if(e.key==="Control"||e.key==="Meta")command=false
-    if((e.code==="KeyV"||e.key.toLowerCase()==="v")&&typing){typing=false;paper.stopVoice()}
+    if(e.key==="Shift"){
+      shift=false
+      if(direct)cancel()
+    }
+    if((e.code==="KeyV"||e.key.toLowerCase()==="v")&&typing){
+      const send=direct&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!document.hidden
+      typing=false;direct=false
+      paper.stopVoice(send)
+    }
   })
 }

@@ -16,8 +16,8 @@ Suppose an invoice fails. Should the next receipt have to wait? Draw **Client �
 
 1. **Press Space** to follow the request. Draw with the left button, pan with the middle one and zoom with the wheel. The paper has no toolbar.
 2. **Choose what to show.** Press **R** and drag around the worker and the note, or leave the whole sheet in scope. Changing the scope clears an earlier voice note.
-3. **Hold V** and say “Please implement the retry policy and run the tests.” Release to transcribe English locally. You can skip the microphone and type in the chat.
-4. **Press Ctrl+Shift+Enter** to copy the picture. Paste into the intended conversation, check the caption, then submit there. Drawing, pausing and dictating never submit a request.
+3. **Talk directly to your project.** With the [desktop OpenCode plugin](portable/PROJECT.md#talk-directly-to-one-opencode-chat), open `/paper sample` in your existing chat instead of starting the launcher yourself. Hold **Shift+V** and say “Please implement the retry policy and run the tests.” Release V while holding Shift. The words and the current picture go to that chat together.
+4. **For a private draft**, hold just **V**. Release to transcribe English locally. Use **T** to listen back if a local English voice exists. **Ctrl+Enter** submits the draft on linked paper. In any desktop window, **Ctrl+Shift+Enter** copies a captioned picture you can inspect and attach yourself.
 5. **Check the result.** Ask why the receipt can proceed. Inspect the actual diff and run the tests. The [included worker](examples/worker/README.md) demonstrates one answer.
 
 The app works offline for drawing, playback and desktop dictation. Bring your own image-capable coding client. For a reviewable motion proposal on a selected line, use the [optional desktop MCP connection](portable/PROJECT.md). **Ctrl+K** keeps a preview. **Esc** discards it. A picture alone cannot bring an edit back.

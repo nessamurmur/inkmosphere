@@ -1,10 +1,53 @@
 # Work on an existing coding project
 
 Use the conversation where the agent can already inspect the intended
-checkout and its tests. A PNG with the spoken request is the simplest route
-on all platforms. On a phone choose the existing chat when possible. If the
+checkout and its tests. Use the desktop plugin below for direct prompts.
+On a phone choose the existing chat in the picture chooser when possible. If the
 destination creates a new chat, save the picture privately and attach it to
 the correct thread yourself. Check the visible caption before sending.
+
+## Talk directly to one OpenCode chat
+
+Use a trusted desktop package, OpenCode 2.5.1 and an image-capable model in
+an already authorized local project. Close any standalone paper first.
+Add the **absolute path** to this package's `opencode` folder to the
+`plugins` list in the project's `opencode.json`. For example, merge this
+entry with your own settings, preserving the other plugins.
+
+```json
+{ "plugins": ["/home/me/Inkmosphere/opencode"] }
+```
+
+Load the plugin, reopen the intended conversation if needed and check
+`/mcps`. Leave a separate `inkmosphere` server entry out of this configuration.
+In the chat with your existing requirements, run `/paper sample` for the
+editable worker example or `/paper` for your regular sheet. Check that the
+browser title mentions Shift+V. Opening paper sends nothing.
+
+1. Leave the sheet as is, or press **R** and drag a rectangle first.
+2. Hold **Shift+V**. Allow microphone access, then speak after the tone.
+   Release **V first**. On successful local transcription the plugin queues
+   one user turn with the words and an inline PNG in that same conversation.
+   With the right mouse button held, drag down about 100 pixels, speak,
+   turn right at least 116 pixels and release to do the same.
+3. For a private note, hold **V** alone or lift after just the downward
+   hold. **T** reads it back where available. A short right-click or
+   **Ctrl+Enter** on linked paper sends the current picture and optional note.
+   **Ctrl+Shift+Enter** still only copies the picture.
+4. Check the conversation for the answer and normal permission requests.
+   “Queued” means the client took the request. The model might still fail.
+   If the paper reports “Not sent”, restore the MCP connection and press
+   **Ctrl+Enter** to retry with the same scope. If delivery is uncertain,
+   check this chat before trying again. No other chat is substituted.
+
+Release Shift first, press Esc while recording, or leave the window to
+cancel. Capture is limited to 30 seconds. A timeout never sends. Allow
+the first microphone permission prompt to finish, then repeat if needed.
+Close the paper tab when done. `/paper stop` in the original chat shuts
+down the link and its launcher. Close a stale tab before drawing again.
+The plugin receives the chosen conversation ID from OpenCode. It doesn't
+request the conversation history or transfer raw audio. This path has
+been checked on Linux using the real SDK with an offline scripted provider.
 
 ## A reusable project instruction
 
@@ -48,14 +91,13 @@ conversation lists `read_sheet`, `read_ink` and `propose_edit`. If a client
 cannot load tools into the current conversation, attach the PNG there.
 No fresh conversation is needed.
 
-For OpenCode 2.5.1 use the absolute path to the packaged `opencode` directory
-as a local plugin in the project's existing `plugins` list. Do not register a
-second server of the same name. Check `/mcps`. In the intended conversation
-type `/ink `, paste the whole request and submit. The plugin binds that request
+If you launched standalone paper instead of `/paper`, the same OpenCode
+plugin supports manual transfer. In the intended conversation type `/ink `,
+paste the whole request and submit. The plugin binds that request
 to this chat in this plugin process. A provider error can follow a successful
 connection. Check for a response before retrying in the same thread.
 
-**Ctrl+Enter** copies a request containing a short-lived ID. A single
+On standalone paper **Ctrl+Enter** copies a request with a short-lived ID. A single
 five-minute snapshot is available at a time. Only paste it into the intended
 conversation. A raw MCP client with that ID can read the image while active.
 Inkmosphere cannot verify a chat identity from standard MCP alone. No prompt
@@ -68,7 +110,7 @@ original selection, copy again and check the same chat.
 
 On a fresh desktop page, draw two horizontal lines. Press **L**, circle
 exactly one, then write a note or hold V and say “Animate the arrow moving
-to the right.” Use Ctrl+Enter and submit the request in the bound chat.
+to the right.” Use Ctrl+Enter. A standalone window requires manual submission.
 The agent must read this line before proposing its motion. A wrong target,
 stale selection or attempted automatic Keep is refused. The preview is
 temporary. Ctrl+K keeps it. Esc discards it. Ctrl+Z after reopening restores

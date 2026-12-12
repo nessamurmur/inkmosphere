@@ -51,6 +51,8 @@ type server struct {
 	sample   bool
 	book     *journal
 	active   *share
+	chat     *conversation
+	ticket   uint64
 	model    string
 	stop     func()
 }
@@ -70,6 +72,7 @@ func (s *server) local(r *http.Request) (any, error) {
 		Event   event
 		ID      string
 		Picture snapshot
+		Ticket  uint64
 	}
 	if r.Header.Get("X-Inkmosphere") != s.key || r.Header.Get("Origin") != origin {
 		return nil, errors.New("open the window using the launcher")
@@ -79,8 +82,9 @@ func (s *server) local(r *http.Request) (any, error) {
 	}
 	if cmd.Op == "open" {
 		s.tab = token()
+		s.ticket = 0
 		s.active = nil
-		return object{"tab": s.tab, "events": s.book.events, "sample": s.sample}, nil
+		return object{"tab": s.tab, "events": s.book.events, "sample": s.sample, "connected": s.chat != nil}, nil
 	}
 	if s.tab == "" || s.tab != cmd.Tab {
 		return nil, errors.New("another window opened this sheet")
@@ -108,11 +112,21 @@ func (s *server) local(r *http.Request) (any, error) {
 		if s.active != nil && s.active.id == cmd.ID {
 			s.active = nil
 		}
-	case "share":
+	case "share", "ask":
 		if !cmd.Picture.valid(len(s.book.events)) {
 			return nil, errors.New("stale or empty share")
 		}
 		a := &share{id: token(), readID: token(), snap: cmd.Picture, expires: time.Now().Add(5 * time.Minute)}
+		if cmd.Op == "ask" {
+			if s.chat == nil || cmd.Ticket <= s.ticket {
+				return nil, errors.New("no active conversation or repeated request")
+			}
+			s.ticket = cmd.Ticket
+			a.delivery = "offered"
+			if !s.chat.send(object{"kind": "offer", "id": a.id}) {
+				return nil, errors.New("chat unavailable. Nothing sent")
+			}
+		}
 		s.active = a
 		time.AfterFunc(5*time.Minute, func() {
 			s.Lock()
@@ -130,6 +144,12 @@ func (s *server) local(r *http.Request) (any, error) {
 			edit := s.active.proposal
 			s.active = nil
 			return object{"proposal": edit}, nil
+		}
+		if delivery := s.active.delivery; delivery != "" {
+			if delivery == "unavailable" || delivery == "uncertain" {
+				s.active = nil
+			}
+			return object{"delivery": delivery}, nil
 		}
 	default:
 		return nil, errors.New("unknown request")
@@ -240,6 +260,7 @@ func main() {
 	}
 	sample := flag.Bool("sample", false, "open the editable project example separately")
 	manual := flag.Bool("no-open", false, "print a private link instead of opening the browser")
+	connected := flag.Bool("conversation", false, "open from the agent's conversation plugin over its private pipes")
 	dir := flag.String("data", "", "directory for this user's paper")
 	flag.Parse()
 	if flag.NArg() != 0 {
@@ -276,14 +297,26 @@ func main() {
 		folder = filepath.Join(folder, "..", "Resources")
 	}
 	app := &server{key: token(), sample: *sample, book: book, model: filepath.Join(folder, "speech", "model.tar.gz")}
-	fmt.Println("Inkmosphere  ·  Hold V to talk. Space plays the arrows. Ctrl+Shift+Enter copies a picture. Ctrl+Enter copies an MCP request. Keep this launcher open.")
-	fmt.Println("Your paper stays on this computer. Paste into your chosen chat to share. Ctrl+C here stops the launcher.")
 	url := origin + "/#" + app.key
 	host := &http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 90 * time.Second}
-	if *manual || openBrowser(url) != nil {
-		fmt.Println("Open this private link on this computer:", url)
-	} else {
+	if *connected {
+		if *manual || !isPipe(os.Stdin) || !isPipe(os.Stdout) {
+			log.Fatal("Open connected paper from your coding chat")
+		}
 		app.stop = func() { _ = host.Close() }
+		app.chat = newConversation()
+		if err := openBrowser(url); err != nil {
+			log.Fatal("Cannot open a browser here")
+		}
+		go app.serveConversation(os.Stdin, os.Stdout)
+	} else {
+		fmt.Println("Inkmosphere  ·  Hold V to dictate. Space plays the arrows. Ctrl+Shift+Enter copies a picture. Ctrl+Enter copies an MCP request. Keep this launcher open.")
+		fmt.Println("For direct voice and drawing, close this page and use /paper in your configured OpenCode chat.")
+		if *manual || openBrowser(url) != nil {
+			fmt.Println("Open this private link on this computer:", url)
+		} else {
+			app.stop = func() { _ = host.Close() }
+		}
 	}
 	if err = host.Serve(ln); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)

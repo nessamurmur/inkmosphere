@@ -1,6 +1,6 @@
 import {bind} from "../web/input.js"
 
-export function surface() {
+export function surface(connected=false,admit=true) {
   const canvas = new EventTarget()
   globalThis.window = new EventTarget()
   globalThis.document = Object.assign(new EventTarget(), {
@@ -9,7 +9,10 @@ export function surface() {
   canvas.style = {}
   canvas.setPointerCapture = () => {}
   const calls = []
-  bind(canvas, new Proxy({}, {get:(_,method) => () => calls.push(method)}))
+  bind(canvas, new Proxy({}, {get:(_,method) => arg => {
+    calls.push(method==="stopVoice" && arg ? "talkToChat" : method)
+    return admit
+  }}),connected)
   function fire(target, name, data) {
     const event = Object.assign(new Event(name, {cancelable:true}), data)
     target.dispatchEvent(event)
@@ -26,5 +29,8 @@ export function surface() {
     for (const i of order) touch("up",i,end[i])
     return caught
   }
-  return {calls, signal, chord, touch, canvas}
+  function key(type,key,opts={}) {
+    return fire(window,"key"+type,{key,...opts})
+  }
+  return {calls, signal, chord, touch, canvas, key}
 }

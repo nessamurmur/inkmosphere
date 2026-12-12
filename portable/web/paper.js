@@ -1,4 +1,4 @@
-import {engine,newID,open,save,api,offer,mobile,touchHost} from "./engine.js"
+import {engine,newID,open,save,api,offer,mobile,touchHost,connected} from "./engine.js"
 import {arrow,path,travel} from "./motion.js"
 import {bind} from "./input.js"
 import * as voice from "./voice.js"
@@ -9,6 +9,7 @@ const background="#fdfcf8", accent="#0d756c", blue="#215184"
 let scale=1, offset=[0,0], dpi=1, paintID, started=0, playing=false
 let state, run, pending=[], selection=null, line=null, choosing="", note="", preview=null
 let writes=Promise.resolve(), unsaved=0, failed=false, shareID="", generation=0, voiceRevision=0
+let ticket=0
 function notify(text,warning=false) {
   document.title=text+" · Inkmosphere"
   window.InkAndroid?.announce?.(text)
@@ -116,13 +117,22 @@ function capture() {
   if(note)shot.voice=note
   return shot
 }
-async function poll(id,epoch) {
+async function poll(id,epoch,previous="") {
   if(shareID!==id||epoch!==generation)return
   try{
     const reply=await api("poll",{id})
     if(shareID!==id||epoch!==generation)return
     if(reply.expired){shareID="";notify("Request expired. Share again");return}
-    if(!reply.proposal){setTimeout(()=>poll(id,epoch),400);return}
+    if(reply.delivery==="unavailable"||reply.delivery==="uncertain"){
+      shareID=""
+      notify(reply.delivery==="uncertain"?"Check the linked chat before retrying":"Not sent. Check the linked chat and retry with Ctrl+Enter",true)
+      return
+    }
+    if(reply.delivery==="queued" && previous!=="queued"){
+      notify("Queued in the linked chat. Check there for a reply")
+      voice.tone(700)
+    }
+    if(!reply.proposal){setTimeout(()=>poll(id,epoch,reply.delivery),400);return}
     shareID=""
     if(!line)return
     const p=reply.proposal
@@ -145,8 +155,18 @@ async function share(copyOnly=false) {
     const picture=capture()
     withdraw()
     const epoch=generation
+    const recording=voiceRevision
     await writes
-    if(failed||generation!==epoch)return
+    if(failed||generation!==epoch||recording!==voiceRevision)return
+    if(connected&&!copyOnly){
+      const reply=await api("ask",{picture,ticket:++ticket})
+      id=reply.id
+      if(epoch!==generation){await api("withdraw",{id});return}
+      shareID=id
+      notify("Checking the linked chat")
+      setTimeout(()=>poll(id,epoch),250)
+      return
+    }
     if(copyOnly||mobile||touchHost) {
       if(await offer(picture,()=>epoch===generation)){
         notify(mobile?"Choose where to attach the picture":"Picture copied. Paste it in your chosen chat")
@@ -170,7 +190,8 @@ async function share(copyOnly=false) {
     setTimeout(()=>poll(id,epoch),400)
   }catch(err){
     if(id)await api("withdraw",{id}).catch(()=>{})
-    notify(err.message||"Nothing copied. Retry",true)
+    notify(connected&&!copyOnly && err instanceof TypeError ?
+      "Connection lost. Check the original chat before retrying" : err.message||"Nothing copied. Retry",true)
   }
 }
 
@@ -259,13 +280,18 @@ const paper={
     notify(playing?"Playing the arrows":"Playback stopped")
   },
   startVoice(){
-    if(choosing||preview||failed||voice.listening())return
+    if(choosing||preview||failed||voice.listening())return false
     withdraw()
     note=""
     const epoch=++voiceRevision
     voice.start(text=>{if(epoch===voiceRevision)note=text},notify)
+    return true
   },
-  stopVoice:voice.stop,
+  async stopVoice(send=false){
+    const epoch=voiceRevision
+    const ready=await voice.stop()
+    if(connected && send && ready && note && epoch===voiceRevision && !document.hidden)await share()
+  },
   readBack(){voice.readBack(note)},
   cancelVoice,
   share:()=>share(false),
@@ -277,7 +303,7 @@ async function start() {
   project(run({op:"load",events}))
   resize()
   if(events.length)fit()
-  bind(canvas,paper)
+  bind(canvas,paper,connected)
   addEventListener("resize",resize)
   addEventListener("beforeunload",e=>{
     if(unsaved&&!mobile){e.preventDefault();e.returnValue=true}
@@ -286,6 +312,6 @@ async function start() {
     cancelVoice();withdraw()
     if(!mobile)writes.then(()=>api("close")).catch(()=>{})
   })
-  notify("Paper ready")
+  notify(connected?"Paper ready. Shift+V talks to the linked chat. V makes a private note":"Paper ready")
 }
 start().catch(e=>{console.error(e);notify("Could not open paper. Check the launcher",true)})

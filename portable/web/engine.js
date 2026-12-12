@@ -34,6 +34,7 @@ if (fragment && !mobile) {
   history.replaceState(null,"",location.pathname + location.search)
 }
 let tab, store, sample
+export let connected=false
 export async function api(op,fields = {}) {
   const body=JSON.stringify({op,tab,...fields})
   const response = await fetch("/paper",{
@@ -94,6 +95,7 @@ export async function open() {
   } else {
     const initial=await api("open")
     tab=initial.tab
+    connected=initial.connected===true
     events=initial.events
     sample=initial.sample
   }

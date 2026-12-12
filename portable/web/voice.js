@@ -125,6 +125,7 @@ export async function stop() {
     if(!words)throw Error("Nothing heard")
     c.onNote(words)
     c.notify("Voice note ready");tone(840)
+    return true
   }catch{
     if(current===c)c.notify("No voice note. Try again",true)
   }finally{

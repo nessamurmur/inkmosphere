@@ -9,6 +9,49 @@ const releaseOrders = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]]
 const up = [0,-95], down = [0,95]
 const triple = p => [p,p,p]
 
+test("push-to-talk requires its own recording and an uninterrupted, focused shortcut", () => {
+  for (const connected of [true,false]) for (const admit of [true,false]) {
+    for (const event of ["none","blur","hidden","Escape","Shift","stop","repeat","late","explore"]) {
+      const {calls,signal,key} = surface(connected,admit)
+      const held={shiftKey:true}
+      if (event!=="late") key("down","Shift",held)
+      key("down","V",{...held,repeat:event==="repeat"})
+      if (event==="blur") signal("blur")
+      if (event==="explore") signal("inkexplore",true)
+      if (event==="hidden") {
+        document.hidden=true
+        document.dispatchEvent(new Event("visibilitychange"))
+      }
+      if (event==="stop") signal("inkcommand","stop")
+      if (event==="Escape") key("down","Escape")
+      if (event==="Shift") key("up","Shift")
+      key("up","V",held)
+      key("up","V",held)
+      const direct=calls.filter(x=>["talkToChat","share","copy","keep"].includes(x))
+      assert.deepEqual(direct,connected&&admit&&event==="none"?["talkToChat"]:[],event)
+    }
+    const {calls,key} = surface(connected,admit)
+    key("down","v")
+    key("down","Shift",{shiftKey:true})
+    key("up","V",{shiftKey:true})
+    assert.ok(!calls.includes("talkToChat"))
+  }
+})
+
+test("a downward hold alone is private and a deliberate turn uses only its own linked recording", () => {
+  for (const order of releaseOrders) for (const amount of [0,115,116,141]) {
+    for (const connected of [true,false]) for (const admit of [true,false]) {
+      const {calls,touch}=surface(connected,admit)
+      for (const i of [0,1,2]) touch("down",i)
+      for (const i of [0,1,2]) touch("move",i,down)
+      for (const i of [0,1,2]) touch("move",i,[amount,95])
+      for (const i of order) touch("up",i,[amount,95])
+      assert.deepEqual(calls.filter(x=>["talkToChat","share","copy","stopVoice","keep"].includes(x)),
+        !admit?[]:connected&&amount>=116?["talkToChat"]:["stopVoice"])
+    }
+  }
+})
+
 test("three fingers agree on one direction, independently of lift order", () => {
   // Include just-short, diagonal, horizontal and still contacts.
   const choices = [up,down,[0,0],[0,-75],[0,75],[45,-99],[45,99],[113,0],[-113,0]]

@@ -48,7 +48,8 @@ async function respond(event) {
     return
   }
   const step = current.calls.shift()
-  const call = typeof step === "function" ? await step(lastTool(body.messages)) : step
+  const call = typeof step === "function" ? await step(lastTool(body.messages)) :
+    step?.first ? step.first(body.messages) : step
   const delta = call ? {
     role: "assistant",
     tool_calls: [{ index: 0, id: randomUUID(), type: "function", function: {
@@ -357,13 +358,86 @@ async function dialogue(to, other, problem) {
   console.log("PASS earlier constraint, question and", pictures.length, "spoken turns at provider boundary, images in order")
 }
 
+async function connected(sessionID, other) {
+  const constraint = "Keep the queue in memory. No new datastore."
+  const untouched = await host.session.context({ sessionID:other })
+  await run(sessionID, constraint, [])
+  const before = await host.session.context({ sessionID })
+  const command = (sessionID, text) => host.session.command({sessionID, name:"paper", text, delivery:"queue"})
+  await command(sessionID, "sample")
+  try {
+    await assert.rejects(command(other, "sample"), /original chat/)
+    await assert.rejects(command(other, "stop"), /original chat/)
+    await stage("private")
+    assert.deepEqual(await host.session.context({ sessionID }), before)
+    assert.deepEqual(await host.session.context({ sessionID:other }), untouched)
+    console.log("PASS only the chosen chat opened paper, no prompt on open, private dictation or cancel")
+    async function say(label, phrase, calls=[]) {
+      let share_id, picture
+      current = {sessionID, calls:[{first(messages) {
+        const user = messages.findLast(m=>m.role==="user")
+        const content = JSON.stringify(user.content)
+        assert.ok(content.includes(phrase), "Missing dictated request")
+        assert.ok(!content.includes(constraint), "Copied a prior requirement into the new request")
+        assert.ok(messages.some(m=>m.role==="user" && JSON.stringify(m.content).includes(constraint)))
+        const png=images([user])
+        assert.equal(png.length,1,"Expected an inline PNG before calling any tool")
+        picture=png[0]
+        share_id=content.match(/share_id=([a-f0-9-]{36})/)[1]
+        return {name:"read_sheet",args:{share_id}}
+      }},...calls.map(fn=>result=>fn(result,share_id))],requests:[]}
+      await stage(label)
+      for (let i=0;i<200 && !current.requests.length && !current.failure;i++) await delay(50)
+      await host.experimental.session.wait({sessionID})
+      const {failure,requests} = current
+      current=undefined
+      if(failure)throw failure
+      assert.equal(requests.length,2+calls.length)
+      const sheet=lastTool(requests[1].messages)
+      assert.equal(sheet.result.voice_note,phrase)
+      assert.equal(sha(sheet.png[0]),sha(picture))
+      assert.deepEqual(await host.session.context({sessionID:other}),untouched)
+      writeFileSync(join(out,label+".png"),picture)
+      console.log("PASS",label,"one user prompt with dictated text and inline PNG, equal MCP image, original constraint retained")
+      return {share_id, sheet:sheet.result}
+    }
+    const whole=await say("speak","please implement the retry policy and run the tests")
+    assert.equal(whole.sheet.paths,44)
+    assert.equal(whole.sheet.scope,"sheet")
+    await verifyHistory(sessionID, "speak")
+    const history = await host.session.context({sessionID})
+    const userFiles = history.filter(m=>m.type==="user").flatMap(m=>m.files ?? [])
+    assert.equal(userFiles.length,1)
+    assert.equal(userFiles[0].mime,"image/png")
+    assert.ok(userFiles[0].data===readFileSync(join(out,"speak.png")).toString("base64"))
+    console.log("PASS same chat retained the user attachment and the independent MCP response")
+    const server = {location, server:"inkmosphere"}
+    await host.mcp.disconnect(server)
+    await stage("offline")
+    assert.deepEqual(await host.session.context({sessionID}),history)
+    assert.deepEqual(await host.session.context({sessionID:other}),untouched)
+    await host.mcp.connect(server)
+    await discover()
+    const retry = await say("retry",whole.sheet.voice_note)
+    assert.notEqual(retry.share_id,whole.share_id)
+    assert.ok(readFileSync(join(out,"speak.png")).equals(readFileSync(join(out,"retry.png"))))
+    await verifyHistory(sessionID,"speak","retry")
+    console.log("PASS unavailable MCP sent nothing. A deliberate retry used the same picture and request with a fresh ID")
+    await stage("finish")
+  } finally {
+    await command(sessionID,"stop")
+  }
+}
+
 try {
   await discover()
   const a = await host.session.create({ location, model, title: "Transport A" })
   const b = await host.session.create({ location, model, title: "Transport B" })
   assert.notEqual(a.id, b.id)
   console.log("PASS OpenCode discovered three tools and opened two isolated test records")
-  if (Object.hasOwn(problems, variant)) {
+  if (variant === "connected") {
+    await connected(a.id,b.id)
+  } else if (Object.hasOwn(problems, variant)) {
     await dialogue(a.id, b.id, problems[variant])
   } else if (variant === "race") {
     await checkRace(a.id, b.id)
@@ -380,7 +454,7 @@ try {
     await check("whole", a.id, b.id, { scope: "sheet", revision: 47, paths: 47, size: [933, 390] })
     await check("region", b.id, a.id, { scope: "region", revision: 47, paths: 9, size: [246, 140] })
   }
-  if (variant !== "race" && !Object.hasOwn(problems, variant)) {
+  if (variant !== "connected" && variant !== "race" && !Object.hasOwn(problems, variant)) {
     await verifyHistory(a.id, "whole")
     await verifyHistory(b.id, "region")
     console.log("PASS each disposable history contains only the image explicitly sent there")

@@ -1,8 +1,10 @@
 import { fileURLToPath } from "node:url"
+import { existsSync } from "node:fs"
+import { connection } from "./connected.mjs"
 
 const executable = fileURLToPath(new URL("../inkmosphere", import.meta.url))
 const copiedRequest = /^Read my Inkmosphere image [^()\n]*\(share_id=([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\)\./
-const tools = new Set(["inkmosphere_read_sheet", "inkmosphere_read_ink", "inkmosphere_propose_edit"])
+const tools = new Set(["inkmosphere_read_sheet", "inkmosphere_read_ink", "inkmosphere_propose_edit", "inkmosphere_propose_ink"])
 
 export default {
   id: "inkmosphere",
@@ -10,6 +12,7 @@ export default {
     // A binding only narrows access. The paper process still checks every read.
     const shares = new Map()
     let configured = false
+    const paper = connection(ctx, executable, shares, () => configured)
     function binding(id) {
       const now = Date.now()
       for (const [key, entry] of shares) {
@@ -30,6 +33,7 @@ export default {
       // Respect an existing definition, including a deliberately disabled one.
       configured = !editor.get("inkmosphere")
       if (!configured) {
+        paper.close()
         shares.clear()
         return
       }
@@ -37,6 +41,8 @@ export default {
     })
 
     await ctx.command.transform(editor => {
+      // The original native edition has no connected launcher.
+      if (existsSync(new URL("../version.json", import.meta.url))) editor.add(paper.command)
       editor.add({
         name: "ink",
         description: "Paste one Inkmosphere request into this chat",
@@ -53,6 +59,7 @@ export default {
           if (entry.sessionID !== sessionID) {
             throw new Error("That share belongs to another chat. Right-click the paper for a new request.")
           }
+          if (entry.direct) throw new Error("This turn came from the linked sheet. Retry there.")
           // Reserve before awaiting discovery. Only open the tools for an actual submission.
           shares.set(id, entry)
           const servers = await ctx.mcp.list().catch(() => undefined)
@@ -74,6 +81,6 @@ export default {
         },
       })
     })
-    return () => shares.clear()
+    return () => { configured = false; paper.close(); shares.clear() }
   },
 }

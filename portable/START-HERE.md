@@ -1,5 +1,11 @@
 # Inkmosphere  ·  Paper and voice
 
+**Already working with OpenCode?** [Link this package to your project](PROJECT.md#talk-directly-to-one-opencode-chat)
+and open `/paper sample` from the intended chat. Hold **Shift+V** to talk.
+Release V first to send the spoken words and picture straight to that chat.
+Let go of Shift first or press Esc to cancel. **V** alone stays private.
+The launch commands below open independent paper for offline use.
+
 ## Try a project in two minutes
 
 Extract the entire archive into a private directory. Keep the model in its
@@ -28,7 +34,7 @@ full-screen command to hide its frame. Close that tab to finish. With
    Wait for the high tone. **T** reads it back if a local English voice exists.
 3. Press **Ctrl+Shift+Enter**. Paste the picture into your existing project
    conversation. Review the drawing, caption and destination. Then submit
-   in that chat. The app never submits the prompt or approves a code change.
+   in that chat. This offline path leaves submission to you.
 4. Run `python3 example/demo.py` here to see the included implementation.
    The [project guide](PROJECT.md) covers verification and an optional MCP
    connection to a local agent.
@@ -49,7 +55,8 @@ follows the connectors in drawing order.
 | Talk | Hold V, or drag down with the right button and hold. Release to stop. |
 | Restrict the picture | R or drag left with the right button, then left-drag between opposite corners |
 | Copy a picture | Ctrl+Shift+Enter |
-| Copy an MCP request | Short right-click or Ctrl+Enter. Requires the receiver in PROJECT.md. |
+| Share | Short right-click or Ctrl+Enter. Sends to the linked chat on `/paper`. Copies an MCP request in a standalone window. |
+| Talk and send on linked paper | Hold Shift+V and release V first, or right-drag down, speak, turn right at least 116 pixels and release |
 
 For directional mouse gestures, move about 100 pixels in the indicated
 direction. Use Ctrl or Command on Mac. Look at the browser tab title for

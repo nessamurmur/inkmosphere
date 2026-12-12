@@ -20,7 +20,8 @@ import sketches
 
 CASES = {
     "late": {
-        "files": ["scripts/opencode/index.js", "tests/opencode.test.mjs", "tests/opencode-fixture.mjs"],
+        "files": ["scripts/opencode/index.js", "tests/opencode.test.mjs", "tests/opencode-fixture.mjs",
+                  "scripts/opencode/connected.mjs"],
         "undo": [("          // An older failed prompt must not close a later submission's tools.\n", ""),
                  ("if (entry.submission === attempt) entry.submission = null", "entry.submission = null")],
         "hide": ('test("overlapping sends', 'test("a missing or disconnected'),
@@ -29,7 +30,7 @@ CASES = {
     },
     "undo": {
         "files": ["portable/host/" + n for n in (
-            "journal.go", "journal_test.go", "mcp.go", "mcp_test.go", "main.go", "go.mod", "version.json")],
+            "journal.go", "journal_test.go", "mcp.go", "mcp_test.go", "main.go", "conversation.go", "go.mod", "version.json")],
         "undo": [('\tif j.seen[item.ID] {\n\t\treturn errors.New("edit id already used")\n\t}\n', "")],
         "hide": ("func TestLateStrokeAfterUndoAndReopen", "func TestRestartRetryAndTornTail"),
         "failure": "late stroke was appended again after Undo",

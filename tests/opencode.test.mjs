@@ -41,7 +41,7 @@ test("preserves delivery, attachments and the user's question in the chosen chat
   await command.execute({ sessionID: "A", prompt, delivery: "steer" })
   await assert.rejects(paste("B", request(id)), /another chat/)
   assert.deepEqual(sent, [{ ...prompt, sessionID: "A", delivery: "steer" }])
-  for (const tool of [read, "inkmosphere_read_ink", "inkmosphere_propose_edit"]) {
+  for (const tool of [read, "inkmosphere_read_ink", "inkmosphere_propose_edit", "inkmosphere_propose_ink"]) {
     use("A", id, tool)
     for (const other of ["B", "", undefined]) {
       assert.throws(() => use(other, id, tool), /No matching share/)

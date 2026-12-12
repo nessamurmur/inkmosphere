@@ -6,7 +6,7 @@ import {request, setup} from "../../tests/opencode-fixture.mjs"
 import {cases,int,pick,withDafny} from "./driver.mjs"
 
 const share = "11111111-2222-4333-a444-555555555555"
-const tools = ["inkmosphere_read_sheet","inkmosphere_read_ink","inkmosphere_propose_edit"]
+const tools = ["inkmosphere_read_sheet","inkmosphere_read_ink","inkmosphere_propose_edit","inkmosphere_propose_ink"]
 
 test("Hegel checks OpenCode prompt races, expiration and cross-chat attempts against Dafny", async t => {
   let now = 0
