@@ -179,11 +179,13 @@ impl canvas::Program<Message> for App {
                 ..
             }) => {
                 let message = shortcut(key.as_ref(), modifiers)?;
-                if matches!(message, Message::Cancel) {
+                if !pen.idle() {
+                    if !matches!(message, Message::Cancel) {
+                        return None;
+                    }
                     pen.drag = Drag::Idle;
                     pen.contacts.cancel();
-                } else if !pen.idle() {
-                    return None;
+                    return publish(Message::CancelContact);
                 }
                 return publish(message);
             }

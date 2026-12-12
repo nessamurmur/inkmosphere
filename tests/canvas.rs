@@ -832,7 +832,7 @@ fn erasing_cannot_become_a_share_or_ink_when_buttons_overlap() {
     let messages: Vec<_> = sim.into_messages().collect();
     assert!(matches!(
         messages.as_slice(),
-        [Message::Erase([175., 100.]), Message::Cancel]
+        [Message::Erase([175., 100.]), Message::CancelContact]
     ));
 }
 

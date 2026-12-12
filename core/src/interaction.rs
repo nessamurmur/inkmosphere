@@ -20,6 +20,7 @@ pub enum Intent {
     SelectLine,
     Send,
     CopyImage,
+    CancelContact,
     Cancel,
     Keep,
     Undo,

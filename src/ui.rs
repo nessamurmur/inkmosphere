@@ -102,7 +102,15 @@ impl App {
                     };
                 }
             }
-            Message::Cancel => {
+            // Aborting one pointer action must never widen the next share.
+            // Esc still withdraws a live request, even in the middle of a drag.
+            Message::CancelContact if !self.waiting() => {
+                if matches!(self.phase, Phase::Published(_)) {
+                    self.phase = Phase::Drawing;
+                    eprintln!("Stopped sharing. The selection is unchanged.");
+                }
+            }
+            Message::Cancel | Message::CancelContact => {
                 if let Phase::Waiting(draft, _) = &self.phase {
                     self.phase = Phase::Writing {
                         draft: draft.clone(),
@@ -355,5 +363,48 @@ impl App {
 
     pub fn view(&self) -> Element<'_, Message> {
         Canvas::new(self).width(Fill).height(Fill).into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::Document;
+    use iced::{Event, Settings, keyboard, mouse};
+
+    #[test]
+    fn canceling_an_eraser_never_expands_the_next_share() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::open(&dir.path().join("crop.paper"), Mode::Chat).unwrap();
+        app.update(Message::Stroke(vec![Point(40, 60), Point(80, 60)]));
+        app.update(Message::Stroke(vec![Point(40, 200), Point(80, 200)]));
+        app.update(Message::SelectRegion);
+        app.update(Message::Stroke(vec![Point(10, 10), Point(95, 95)]));
+        let capture = |app: &App| Document::capture(app.sheet.paper(), app.region).unwrap();
+        let before = capture(&app);
+        assert_eq!(before.strokes.len(), 1);
+        let mut sim = iced_test::Simulator::with_size(Settings::default(), SIZE, app.view());
+        sim.point_at(iced::Point::new(50., 60.));
+        sim.simulate([
+            Event::Keyboard(keyboard::Event::ModifiersChanged(
+                keyboard::Modifiers::SHIFT,
+            )),
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+            iced_test::simulator::press_key(
+                keyboard::Key::Named(keyboard::key::Named::Escape),
+                None,
+            ),
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        ]);
+        let messages: Vec<_> = sim.into_messages().collect();
+        for m in messages {
+            app.update(m);
+        }
+        assert_eq!(
+            serde_json::to_value(capture(&app)).unwrap(),
+            serde_json::to_value(before).unwrap()
+        );
+        app.update(Message::Cancel);
+        assert_eq!(capture(&app).strokes.len(), 2);
     }
 }

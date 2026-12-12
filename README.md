@@ -14,7 +14,8 @@ A new file opens blank. Reopen the same file to recover the drawing. This packag
 
 ## Correct a drawing
 
-- **Shift+left-click** a stroke to erase it. Touch the part you mean. The stroke closest to the initial contact disappears when you release. A sweep still removes just one stroke. A tie at a crossing picks the last stroke drawn. Press **Esc** before releasing to cancel.
+- **Shift+left-click** a stroke to erase it. Touch the part you mean. The stroke closest to the initial contact disappears when you release. A sweep still removes just one stroke. A tie at a crossing picks the last stroke drawn.
+- Press **Esc** before releasing to cancel the gesture. This stops any live share and keeps the selected area. Press **Esc** with the pointer up to clear the area.
 - **Ctrl+Z** undoes the last saved edit. **Ctrl+Shift+Z** redoes it. Both work after reopening. Drawing, erasing or keeping a new edit clears the redo history. Erasing a moving line removes its motion too. Undo restores both.
 - While writing a blue note, **Ctrl+Z** removes a note stroke. During preview it dismisses the proposal. Only **Ctrl+K** keeps a proposal. Return to drawing with **Esc** before erasing paper ink.
 
@@ -28,7 +29,7 @@ This build reads older pages. Earlier builds cannot read the new erase and histo
 2. To share part of the drawing, press **R**, then drag between two opposite corners. The terminal confirms the selection. The rectangle stays active without an outline until you press **Esc** or choose another selection. An empty or incomplete selection cannot send the whole sheet.
 3. If your client has [Inkmosphere MCP](CONNECT.md), **right-click once** or press **Ctrl+Enter**. Paste the copied request into the current conversation within five minutes. In OpenCode with the bundled plugin, type `/ink` and a space before pasting. Leave the drawing open. If the client cannot use local MCP, press **Ctrl+Shift+C** on the paper and paste the PNG into an image-capable chat.
 4. Add what you want the agent to do. For example, “Check this against the constraints we agreed on. If the diagram is clear, implement the retry policy and run the tests.” Sending the drawing alone authorizes no file changes.
-5. Press **Esc** to withdraw the share and clear the region. New ink also withdraws a share. The agent can retain information it has already read.
+5. With the pointer up, press **Esc** to withdraw the share and clear the region. New ink also withdraws a share. The agent can retain information it has already read.
 
 The whole-sheet snapshot covers the ink, including points outside the viewport. The region snapshot clips lines at its edges. Neither includes window controls, conversation text, or the page journal. A PNG on the clipboard is a separate copy. Your clipboard manager and your chosen client control their copies.
 
