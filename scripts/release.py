@@ -4,6 +4,7 @@ No GitHub write, signing service, upload, or tag is performed here.
 """
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -73,6 +74,44 @@ def verify(folder):
             check(archive.read(prefix + "version.json") == version, f"Wrong version in {target}")
             check(archive.read(prefix + "LICENSE") == license_text, f"Wrong license in {target}")
     print(f"PASS {TAG} at {commit} · {len(TARGETS)} platform archives, source, manifest and checksums")
+    return manifest
+
+
+def pack(folder):
+    """Make a single offline delivery. Keep the GitHub assets unchanged."""
+    manifest = verify(folder)
+    assets = folder/"assets"
+    prefix = f"Inkmosphere-{TAG}/"
+    result = folder/f"Inkmosphere-{TAG}-all-platforms.tar.xz"
+    check(not result.exists(), "The offline kit already exists")
+    with zipfile.ZipFile(assets/filename("source")) as source:
+        files = {name: source.read(prefix+name) for name in (
+            "LICENSE", "CHANGELOG.md", "NOTICES.md", "PRIVACY.md", "INSTALL.md", "PLATFORMS.md",
+            "portable/START-HERE.md", "portable/PROJECT.md", "portable/VERIFY.md", "docs/OFFLINE.md",
+            "scripts/install.py", "portable/host/version.json")}
+        pins = {key: hashlib.sha256(files[key]).hexdigest()
+                for key in ("scripts/install.py", "portable/host/version.json")}
+        pins["assets/SHA256SUMS"] = sha(assets/"SHA256SUMS")
+        script = source.read(prefix+"scripts/offline.py")
+        check(script.count(b"PINS = None") == 1, "Offline installer template mismatch")
+        files["link.py"] = script.replace(b"PINS = None", b"PINS = "+repr(pins).encode())
+        files["START.md"] = files["docs/OFFLINE.md"]
+        files["REVISION.txt"] = (manifest["tag"]+"  "+manifest["commit"]+"\n").encode()
+    with tempfile.TemporaryDirectory(dir=folder) as work:
+        staged = Path(work)/result.name
+        with tarfile.open(staged, "x:xz", preset=9) as archive:
+            def add(name, stream, size):
+                info = tarfile.TarInfo(prefix+name)
+                info.size = size
+                archive.addfile(info, stream)
+            for name, data in sorted(files.items()):
+                add(name, io.BytesIO(data), len(data))
+            for file in sorted(assets.iterdir()):
+                with file.open("rb") as stream:
+                    add("assets/"+file.name, stream, file.stat().st_size)
+        os.link(staged, result)
+    print(sha(result), result.name)
+    return result
 
 
 def prepare(folder):
@@ -108,6 +147,7 @@ def prepare(folder):
         print(f"Building {TAG} from {commit}", flush=True)
         run(*PYTHON, "scripts/check.py")
         run(*PYTHON, "scripts/test_install.py")
+        run(*PYTHON, "scripts/test_offline.py")
         run(*PYTHON, "site/test_build.py")
         run("bash", "portable/build.sh", "all")
         run("bash", "portable/android/build.sh", dist / "speech", dist / "android")
@@ -127,7 +167,7 @@ def prepare(folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("prepare", "verify"))
+    parser.add_argument("action", choices=("prepare", "verify", "pack"))
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
     check(re.fullmatch(r"v\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?", TAG), "Unexpected release tag")
@@ -135,5 +175,8 @@ if __name__ == "__main__":
     if args.action == "prepare":
         os.umask(0o077)
         prepare(args.folder.resolve())
+    elif args.action == "pack":
+        os.umask(0o077)
+        pack(args.folder.resolve())
     else:
         verify(args.folder.resolve())

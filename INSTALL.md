@@ -12,6 +12,15 @@ not create a second conversation, change permissions, install global plugins,
 open the microphone or send a test prompt. Respect OS warnings. If access or
 a prerequisite is missing, report exactly which one.
 
+## If you have the all-platforms archive
+
+Check its SHA-256 against a trusted release record before extraction.
+From the extracted folder use `python3 -IB link.py --project "/path/to/project"`
+with Python 3.12. Windows PowerShell users can run
+`py -3.12 -IB link.py --project "C:\path\to\project"`. The helper checks
+the supplied files and selects the desktop package without downloading
+or compiling anything. See the [kit instructions](docs/OFFLINE.md).
+
 ## One command from a trusted desktop ZIP
 
 Verify the ZIP against `SHA256SUMS` from the matching release. Extract the

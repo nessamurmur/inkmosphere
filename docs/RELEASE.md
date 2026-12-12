@@ -27,6 +27,14 @@ python3 -B scripts/release.py verify "$out"
 (cd "$out/assets" && sha256sum --check SHA256SUMS)
 ```
 
+For a single offline delivery, run `python3 -B scripts/release.py pack "$out"`.
+It reads the verified assets and the matching source ZIP. It writes the
+all-platforms `.tar.xz` beside the assets and prints its SHA-256. This
+optional archive is separate from the 13 GitHub attachments. Verify the
+archive from an empty folder and check the [offline instructions](OFFLINE.md).
+Run `python3 -IB scripts/test_offline.py` for a local packaging test with
+tamper cases. Share the digest separately through a trusted channel.
+
 The builder archives the exact commit, builds from that tree and verifies
 the platform headers, launch paths, version metadata, licenses, model and
 mobile files. The prepared directory contains the release text in `NOTES.md`
