@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"hash/crc32"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,6 +12,52 @@ import (
 
 func stroke(base int) event {
 	return event{token(), base, json.RawMessage(`{"kind":"draw","points":[[-1,3],[4,5]]}`)}
+}
+
+func TestRebasedIDIsAConflictEvenAfterRestart(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "drawing.paper")
+	j, err := openJournal(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := stroke(0)
+	if err = j.append(first); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rebased := first
+	rebased.Base++
+	for range 2 {
+		if j.append(rebased) == nil {
+			t.Fatal("same id at new revision was appended")
+		}
+		if err = j.append(first); err != nil {
+			t.Fatal("exact retry should still work", err)
+		}
+		j, err = openJournal(file)
+		if err != nil || len(j.events) != 1 {
+			t.Fatal("conflict modified history")
+		}
+	}
+	got, err := os.ReadFile(file)
+	if err != nil || !bytes.Equal(before, got) {
+		t.Fatal("conflict modified journal bytes")
+	}
+	// A valid checksum cannot make a repeated id safe to replay.
+	data, err := json.Marshal(rebased)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := fmt.Appendf(before, "%d\t%s\n", crc32.ChecksumIEEE(data), data)
+	if err = os.WriteFile(file, bad, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = openJournal(file); err == nil {
+		t.Fatal("reopened conflicting history")
+	}
 }
 
 func TestRestartRetryAndTornTail(t *testing.T) {

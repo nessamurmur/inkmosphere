@@ -2,7 +2,8 @@
 /sheet/build/
 /sheet/erl_crash.dump
 /erl_crash.dump
-/.hegel/
+.hegel/
+/proofs/hegel/node_modules/
 *.paper
 *.paper.lock
 /android/.gradle/

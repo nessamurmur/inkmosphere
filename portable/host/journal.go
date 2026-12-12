@@ -22,11 +22,12 @@ type event struct {
 type journal struct {
 	path   string
 	events []event
+	seen   map[string]bool
 	failed bool
 }
 
 func openJournal(path string) (*journal, error) {
-	j := &journal{path: path, events: []event{}}
+	j := &journal{path: path, events: []event{}, seen: make(map[string]bool)}
 	b, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return j, nil
@@ -60,10 +61,11 @@ func openJournal(path string) (*journal, error) {
 		sum, data, ok := bytes.Cut(row, []byte("\t"))
 		var item event
 		if !ok || string(sum) != strconv.FormatUint(uint64(crc32.ChecksumIEEE(data)), 10) ||
-			json.Unmarshal(data, &item) != nil || item.Base != len(j.events) || item.ID == "" {
+			json.Unmarshal(data, &item) != nil || item.Base != len(j.events) || item.ID == "" || j.seen[item.ID] {
 			return nil, errors.New("damaged sheet record")
 		}
 		j.events = append(j.events, item)
+		j.seen[item.ID] = true
 		valid += len(row) + 1
 	}
 	return j, nil
@@ -78,6 +80,9 @@ func (j *journal) append(item event) error {
 		if item.ID == old.ID && bytes.Equal(item.Change, old.Change) {
 			return nil
 		}
+	}
+	if j.seen[item.ID] {
+		return errors.New("edit id already used")
 	}
 	if item.ID == "" || len(item.ID) > 64 || item.Base != len(j.events) || len(item.Change) == 0 {
 		return errors.New("stale edit")
@@ -110,6 +115,7 @@ func (j *journal) append(item event) error {
 		return err
 	}
 	j.events = append(j.events, item)
+	j.seen[item.ID] = true
 	j.failed = false
 	return nil
 }
