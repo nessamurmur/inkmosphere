@@ -95,10 +95,12 @@ def content(film, captions, source, project=None):
     if source:
         files["source.zip"] = source_files(source)
 
-    # Include the production renderer without a module fetch so file:// works.
+    # Include the production renderer and review geometry without a
+    # module fetch so the offline page works too.
     paths = [[(x, y - 72) for x, y in e["change"]["points"]] for e in example_events()]
-    motion = re.sub(r"^export ", "", read(ROOT / "portable/web/motion.js"), flags=re.M)
-    js = "\n".join(['(() => {', '"use strict"', motion,
+    shared = [re.sub(r"^export ", "", read(ROOT / "portable/web" / file), flags=re.M)
+              for file in ("motion.js", "review.js")]
+    js = "\n".join(['(() => {', '"use strict"', *shared,
                     "const sample = " + json.dumps(paths, separators=(",", ":")),
                     read(HERE / "page.js"), "})()"])
     digest = b64encode(hashlib.sha256(js.encode()).digest()).decode()

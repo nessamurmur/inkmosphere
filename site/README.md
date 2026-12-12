@@ -15,6 +15,15 @@ the app's sample ink and `portable/web/motion.js`. Draw, play, undo and
 download a PNG locally. It keeps strokes in memory and has no dictation,
 storage, agent or automatic submission. The project example illustrates the
 included Python worker. The optional film uses a scripted MCP preview.
+On the example, choose **Try a reply**. The local practice panel uses
+the application's check mark recognition. Right-drag about 50 pixels
+down and right, then 120 right and up to keep the suggested arrow.
+Right-drag left to discard. The controls outside the example work with
+touch and keyboard too.
+
+To replay the preview, interruption, Keep and Undo with Linux Chromium
+and Python Playwright, pass the offline HTML generated with `--single` to
+`python3 -B site/test_practice.py /path/to/paper.html`.
 
 ## Prepare a project site for GitHub Pages
 

@@ -20,6 +20,7 @@ const reply = stroke([[610,389],[587,385],[571,378],[558,364],[554,346],
   [775,277],[777,249],[764,265],[777,249],[789,267]],"#202d3b")
 let ink = diagram
 let reviewing = false
+let check = null
 let draft = null
 let frame = 0
 const history = []
@@ -99,12 +100,19 @@ function at(event) {
 }
 
 function cancel() {
+  check = null
   if (!draft) return
   draft = null
   paint()
 }
 
 canvas.addEventListener("pointerdown", event => {
+  if (check) { cancel(); return }
+  if (reviewing && event.pointerType==="mouse" && event.button===2 && !modified(event)) {
+    canvas.setPointerCapture(event.pointerId)
+    check={id:event.pointerId, x:event.clientX, y:event.clientY, start:performance.now(), mark:mark()}
+    return
+  }
   if (!event.isPrimary || event.button !== 0 || draft) return
   if (reviewing) dismiss()
   stop()
@@ -112,7 +120,27 @@ canvas.addEventListener("pointerdown", event => {
   draft = {id: event.pointerId, points: [at(event)]}
   paint()
 })
+function modified(event) {
+  return event.ctrlKey || event.shiftKey || event.altKey || event.metaKey
+}
+function reviewPoint(event, ending) {
+  if (!reviewing || event.pointerId!==check.id || modified(event) || document.hidden ||
+      performance.now()-check.start>=1800 || (ending?event.button!==2:event.buttons!==2)) {
+    check=null
+    return
+  }
+  const x=event.clientX-check.x, y=event.clientY-check.y
+  trace(check.mark,x,y)
+  if (ending) {
+    const choice=verdict(check.mark,x,y)
+    check=null
+    if (choice==="keep") suggest.click()
+    if (choice==="discard") discard.click()
+  }
+}
+canvas.addEventListener("contextmenu", e=>{if(reviewing || check)e.preventDefault()})
 function extend(event) {
+  if (check) { reviewPoint(event,false); return }
   if (event.pointerId !== draft?.id) return
   const point = at(event)
   if (draft.points.length < 16384 && distance(point, draft.points.at(-1))) {
@@ -122,6 +150,7 @@ function extend(event) {
 }
 canvas.addEventListener("pointermove", extend)
 canvas.addEventListener("pointerup", event => {
+  if (check) { reviewPoint(event,true); return }
   if (event.pointerId !== draft?.id) return
   extend(event)
   const item = stroke(draft.points, "#244bdd")
@@ -141,6 +170,7 @@ window.addEventListener("keydown", event => {
 })
 
 function dismiss() {
+  check=null
   reviewing=false
   update("Preview discarded. The drawing is unchanged.")
 }
@@ -149,8 +179,9 @@ suggest.addEventListener("click",()=>{
   stop()
   if (!reviewing) {
     reviewing=true
-    update("The teal arrow returns to Worker. Keep it to play the loop, or discard it.")
+    update("The teal arrow returns to Worker. Use Keep arrow or draw a large ✓ with the right mouse button.")
   } else {
+    check=null
     reviewing=false
     edit([...ink,reply],"Return arrow kept. Play the four arrows or undo that change.")
     run.focus({preventScroll:true})
