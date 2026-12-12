@@ -23,12 +23,23 @@ type transition struct {
 
 // Ask the executable reference used in the Lynx proof for its complete
 // finite state table once. Generated traces then exercise actual Go receipts.
-func decisionTable(t *testing.T) map[rule]transition {
+func loadReference(t *testing.T, module, expr string, rows any) {
 	t.Helper()
 	beam := t.TempDir()
-	if log, err := exec.Command("erlc", "-o", beam, "../../proofs/dispatch_laws.erl").CombinedOutput(); err != nil {
-		t.Fatalf("compile dispatch model: %v %s", err, log)
+	if log, err := exec.Command("erlc", "-o", beam, "../../proofs/"+module+".erl").CombinedOutput(); err != nil {
+		t.Fatalf("compile %s: %v %s", module, err, log)
 	}
+	data, err := exec.Command("erl", "-noshell", "-pa", beam, "-eval", expr).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = json.Unmarshal(data, rows); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func decisionTable(t *testing.T) map[rule]transition {
+	t.Helper()
 	expr := `Rules = [begin
       {Next, Send} = dispatch_laws:step(Phase, Receipt, Current),
       #{phase=>Phase,receipt=>Receipt,current=>Current,next=>Next,disclose=>Send}
@@ -36,17 +47,11 @@ func decisionTable(t *testing.T) map[rule]transition {
            Receipt <- [claim,queued,uncertain,unavailable,unknown],
            Current <- [false,true]],
     io:put_chars(json:encode(Rules)), halt().`
-	data, err := exec.Command("erl", "-noshell", "-pa", beam, "-eval", expr).Output()
-	if err != nil {
-		t.Fatal(err)
-	}
 	var rows []struct {
 		rule
 		transition
 	}
-	if err = json.Unmarshal(data, &rows); err != nil {
-		t.Fatal(err)
-	}
+	loadReference(t, "dispatch_laws", expr, &rows)
 	table := map[rule]transition{}
 	for _, row := range rows {
 		table[row.rule] = row.transition

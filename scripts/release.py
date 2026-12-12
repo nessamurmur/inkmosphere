@@ -107,6 +107,7 @@ def prepare(folder):
         (ready / "NOTES.md").write_text(notes + footer, encoding="utf-8")
         print(f"Building {TAG} from {commit}", flush=True)
         run(*PYTHON, "scripts/check.py")
+        run(*PYTHON, "scripts/test_install.py")
         run(*PYTHON, "site/test_build.py")
         run("bash", "portable/build.sh", "all")
         run("bash", "portable/android/build.sh", dist / "speech", dist / "android")

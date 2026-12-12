@@ -85,6 +85,17 @@ def check(opts, home, pw):
     entry.chmod(0o700)
     env.update(XDG_DATA_DIRS=env["XDG_DATA_HOME"], XDG_CONFIG_DIRS=env["XDG_CONFIG_HOME"],
                BROWSER=str(entry)+" %s")
+    discovery=[]
+    if opts.installed:
+        args=[opts.package.resolve()/"inkmosphere","install","--project",home/"project"]
+        for _ in range(2):
+            result=subprocess.run(args,env=env,check=True,timeout=25,text=True,capture_output=True)
+            assert "Verified the package" in result.stdout
+        installation,=(home/".inkmosphere"/"versions").iterdir()
+        assert (installation/"inkmosphere").is_file()
+        assert not (home/"project"/"opencode.json").exists()
+        discovery=["--installed"]
+        print("PASS fresh install, installed stdio tools and repeat install. OpenCode must discover the project plugin.")
     audio=home/"test.wav"
     shutil.copyfile(opts.audio/"voice.wav",audio)
     browser = pw.chromium.launch(executable_path="/usr/bin/chromium", chromium_sandbox=True, headless=False,
@@ -95,7 +106,7 @@ def check(opts, home, pw):
     page=web.new_page()
     errors=[]
     page.on("pageerror",lambda e:errors.append(type(e).__name__))
-    host=subprocess.Popen(["node",home/"check.mjs",opts.package.resolve(),"-",opts.output.resolve(),"connected"],
+    host=subprocess.Popen(["node",home/"check.mjs",opts.package.resolve(),"-",opts.output.resolve(),"connected",*discovery],
         cwd=home/"project",env=env,text=True,stdin=subprocess.PIPE,stdout=subprocess.PIPE)
     seen=[]
     book=home/"CONFIG_HOME"/"Inkmosphere"/"sheets"/"sample.paper"
@@ -249,6 +260,15 @@ def check(opts, home, pw):
         assert host.wait(timeout=15)==0
         assert seen==["private","speak","repair","offline","retry","draw","discard","region-offline","again",
                       "keep","stale","correct","fresh","restore","line","finish"] and not errors
+        if opts.installed:
+            saved=book.read_bytes()
+            settings=home/"project"/"opencode.json"
+            before=settings.read_bytes()
+            subprocess.run([installation/"inkmosphere","unlink","--project",home/"project"],
+                           env=env,check=True,capture_output=True,timeout=15)
+            assert not (home/"project"/".opencode"/"plugins"/"inkmosphere.js").exists()
+            assert book.read_bytes()==saved and settings.read_bytes()==before
+            print("PASS unlink left the journal and the project settings byte-identical")
     finally:
         browser.close()
         if host.poll() is None:
@@ -260,6 +280,7 @@ if __name__=="__main__":
     if not __debug__:
         raise RuntimeError("Run with Python assertions enabled")
     parser=argparse.ArgumentParser()
+    parser.add_argument("--installed",action="store_true",help="Test automatic project discovery from a fresh native installation")
     parser.add_argument("--properties",action="store_true",help="Also run the worker's Hypothesis and Z3 checks")
     for name in ("package","tools","audio","output"):
         parser.add_argument(name,type=Path)

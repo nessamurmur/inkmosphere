@@ -25,8 +25,10 @@ const stage = async name => {
 
 // Only the response to a provider request is scripted. OpenCode runs its own
 // command, session, tool hooks, permissions, MCP transport and media encoding.
+const installedPlugin = variant === "connected" && process.argv[6] === "--installed"
+if (installedPlugin) assert.ok(existsSync(".opencode/plugins/inkmosphere.js"))
 writeFileSync("opencode.json", JSON.stringify({
-  plugins: [join(pkg, "opencode")],
+  ...(installedPlugin ? {} : { plugins: [join(pkg, "opencode")] }),
   providers: {
     inktest: {
       name: "Local transport test", env: [], package: "@opencode/ai/providers/openai-compatible",

@@ -11,6 +11,7 @@
 /android/local.properties
 /android/verification/target/
 /portable/host/assets/
+/portable/host/bundle.json
 /portable/dist/
 /portable/ios/generated/
 /site/dist/

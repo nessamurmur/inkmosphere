@@ -17,6 +17,7 @@ encoded=$(IFS=$'\x1f'; echo "${flags[*]}")
 CARGO_ENCODED_RUSTFLAGS="$encoded" cargo build --locked -p inkmosphere-web --release --target wasm32-unknown-unknown
 python3 -B portable/assets.py "$cache" "$out/speech"
 python3 -B portable/notices.py "$cache" > "$out/THIRD-PARTY.txt"
+python3 -B portable/package.py "$out" manifest
 if [[ "${1:-}" == assets ]]; then exit 0; fi
 (cd portable/host; go vet ./...; go test -count=1 ./...)
 if [[ $# == 0 ]]; then set -- "$(go env GOHOSTOS)/$(go env GOHOSTARCH)"; fi

@@ -39,8 +39,8 @@ browser frames, set `INK_FRAMES` to a new directory. Set `INK_SECONDS=60`
 on slower hosts. A run that never settles or omits required actions fails.
 The raw trace can contain the launch address and is discarded.
 
-The standard run has 23 Hegel properties with 500 examples each. Seven
-are in Rust, three are in Go and thirteen use the JavaScript driver. The
+The standard run has 24 Hegel properties with 500 examples each. Seven
+are in Rust, four are in Go and thirteen use the JavaScript driver. The
 driver also exercises the compiled Gleam actor and the Python worker.
 These are generated examples, so different properties can cover the same
 input. Bombadil reports its own browser states and action counts.
@@ -49,6 +49,7 @@ input. Bombadil reports its own browser states and action counts.
 
 | Boundary | Check | Limit |
 |---|---|---|
+| Project installation | Lynx checks three laws in the link reference. Repeated setup and removal are idempotent. A different file stays untouched. Hegel compares the reference with real install, manual edit, restore and unlink sequences in temporary project directories. | The model covers ownership of one file. Platform permissions, simultaneous changes by another process and OS trust checks remain outside the proof. |
 | Compiled Gleam | Lynx proves seven laws about revision advance, overflow, stale events, exact retries and ID conflicts in `paper.beam`. Known and unknown IDs are checked with arbitrary history. | Reaching `apply_fresh` raises a proof cutoff. The rejection and retry laws must prove they never reach it. Valid projection and file I/O are tested. |
 | View and approval | Dafny proves that receiving or discarding a proposal preserves ink, stale offers cannot be kept and one approved motion can be undone. | The review model assumes one validated, visible line. Hegel also checks ambiguous lassos through Wasm. |
 | Crop | Dafny proves the exact in-box interval, bounded local coordinates, half-up rounding and reversal of the clipped endpoints if the pen direction changes. | Hegel compares both directions to exact rational results and varies excluded ink while comparing PNG bytes. Multi-segment assembly and rasterization are tested empirically. |

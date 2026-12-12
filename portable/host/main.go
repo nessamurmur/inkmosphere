@@ -250,6 +250,12 @@ func openBrowser(url string) error {
 
 func main() {
 	log.SetFlags(0)
+	if len(os.Args) > 1 && (os.Args[1] == "install" || os.Args[1] == "unlink") {
+		if err := setup(os.Args[1], os.Args[2:]); err != nil && !errors.Is(err, flag.ErrHelp) {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
 		fmt.Printf("Inkmosphere %s (build %d, %s/%s)\n", release.Version, release.Build, runtime.GOOS, runtime.GOARCH)
 		return
