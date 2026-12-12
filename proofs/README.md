@@ -39,13 +39,21 @@ browser frames, set `INK_FRAMES` to a new directory. Set `INK_SECONDS=60`
 on slower hosts. A run that never settles or omits required actions fails.
 The raw trace can contain the launch address and is discarded.
 
+The standard run has 20 Hegel properties with 500 examples each. Seven
+are in Rust, two are in Go and eleven use the JavaScript driver. The
+driver also exercises the compiled Gleam actor and the Python worker.
+These are generated examples, so different properties can cover the same
+input. Bombadil reports its own browser states and action counts.
+
 ## What the checks establish
 
 | Boundary | Check | Limit |
 |---|---|---|
 | Compiled Gleam | Lynx proves seven laws about revision advance, overflow, stale events, exact retries and ID conflicts in `paper.beam`. Known and unknown IDs are checked with arbitrary history. | Reaching `apply_fresh` raises a proof cutoff. The rejection and retry laws must prove they never reach it. Valid projection and file I/O are tested. |
 | View and approval | Dafny proves that receiving or discarding a proposal preserves ink, stale offers cannot be kept and one approved motion can be undone. | The review model assumes one validated, visible line. Hegel also checks ambiguous lassos through Wasm. |
-| Crop | For a segment, Dafny proves that the interval matches the exact in-box range, that local coordinates stay in bounds and that integer rounding implements the half-up rule. | Hegel compares both pen directions to exact rational results and varies excluded ink while comparing actual PNG bytes. Multi-segment assembly and rasterization are tested empirically. |
+| Crop | Dafny proves the exact in-box interval, bounded local coordinates, half-up rounding and reversal of the clipped endpoints if the pen direction changes. | Hegel compares both directions to exact rational results and varies excluded ink while comparing PNG bytes. Multi-segment assembly and rasterization are tested empirically. |
+| Animated connectors | For a unit direction on one leg, Dafny proves forward travel and that both wings stay behind the moving tip. Hegel compares the canvas commands with that model at eight times on each bent route. | The generator uses signed, integer-length legs. Floating-point rendering has a tolerance of 0.0000001 paper units. Recognizing a sketched arrow is tested separately. |
+| Input | Hegel varies three-contact timing, lift order, touch exploration, keyboard repeats, lost modifiers and focus changes. It distinguishes Share, Copy and Keep. | These events exercise the actual input handlers in a simulated environment. |
 | Voice and target | Dafny proves that arbitrary no-share traces cannot submit, cancelled captures cannot attach later, retries preserve chat and expiry, and stale failures cannot close newer submissions. | The models describe a ready sheet and one reservation. The JS tests use the production modules with simulated events, speech completions, transport and clocks. |
 | Histories | Hegel drives Rust, Go and real Gleam decisions. Generated torn writes are retried through the supervised actor and the mobile and desktop journals. | The native and mobile tests start cuts after the format header to protect unrelated files. The portable Go checks include partial headers. |
 | Project code | Hegel drives the real Python worker against its independent retry model using nanosecond timing and several jobs. | The [worker checks](../examples/worker/README.md) also cover finite-state exploration, Hypothesis and Z3. This is an in-memory, single-owner example. |
@@ -68,6 +76,8 @@ bash proofs/controls.sh
 The full command includes the negative controls. Temporary copies change a
 retry's revision, accept a late transcript, let an older failure cancel a
 newer retry or rebase a reused ID. Each must fail its intended check.
+A full run with the translated model also reverses the horizontal offset
+of the arrow wings in a copy of the renderer. Hegel must detect the mismatch.
 A separate intentionally false Bombadil property
 must detect a loaded sheet before browser exploration starts. A failed
 browser launch cannot satisfy that control.

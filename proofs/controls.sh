@@ -11,6 +11,13 @@ cp -R sheet/src sheet/test sheet/{gleam,manifest}.toml "$work/sheet/"
 if [[ -d sheet/build/packages ]]; then cp -R sheet/build/packages "$work/sheet/build/"; fi
 cp portable/host/{*.go,go.mod} "$work/portable/host/"
 cp portable/web/index.html "$work/portable/host/assets/"
+if [[ -n "${INK_DAFNY:-}" ]]; then
+  mkdir -p "$work"/{portable/web,examples/worker}
+  cp portable/web/motion.js "$work/portable/web/"
+  cp examples/worker/*.py "$work/examples/worker/"
+  cp proofs/hegel/{driver.mjs,motion.test.mjs,reference.py} "$work/proofs/hegel/"
+  ln -s "$PWD/proofs/hegel/node_modules" "$work/proofs/hegel/node_modules"
+fi
 cd "$work"
 
 sed -i 's/Retry(old.base + 1)/Retry(old.base + 2)/' sheet/src/paper.gleam
@@ -37,6 +44,17 @@ if dafny verify proofs/Binding.dfy >binding.log 2>&1 ||
   exit 1
 fi
 echo 'Dafny caught an older failure revoking a newer retry'
+
+if [[ -n "${INK_DAFNY:-}" ]]; then
+  # Point a wing ahead of the tip in the renderer, leaving the model intact.
+  sed -i 's/tip\[0\]-dx\*l/tip[0]+dx*l/' portable/web/motion.js
+  if node --test proofs/hegel/motion.test.mjs >motion.log 2>&1 ||
+     ! grep -q 'Motion disagrees with Dafny' motion.log; then
+    tail -20 motion.log >&2
+    exit 1
+  fi
+  echo 'Hegel caught reversed arrow geometry against executable Dafny'
+fi
 
 # The original bug: acknowledge an existing event ID at a fresh base.
 cd portable/host

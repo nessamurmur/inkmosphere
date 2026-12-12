@@ -1,6 +1,8 @@
 """Line protocol adapters for the verified Dafny functions and worker fixture."""
 import json
 import sys
+from fractions import Fraction
+from math import isqrt
 from pathlib import Path
 
 # The runner supplies only this build's translated Dafny files.
@@ -92,9 +94,29 @@ def crop(points, limits):
     return [result.start] if result.start == result.finish else [result.start, result.finish]
 
 
+def motion(points, times):
+    # Integer-length legs let us locate each head exactly, even at a joint.
+    legs = []
+    total = 0
+    for (x, y), (a, b) in zip(points, points[1:]):
+        dx, dy = a-x, b-y
+        n = isqrt(dx*dx + dy*dy)
+        assert n > 0 and n*n == dx*dx + dy*dy
+        legs.append((total, n, d.Vec_Vec(x, y), d.Vec_Vec(Fraction(dx, n), Fraction(dy, n))))
+        total += n
+    frames = []
+    for t in times:
+        distance = total * min(1, max(0, Fraction(t, 1024)))
+        start, _, origin, unit = next(leg for leg in legs if distance <= leg[0] + leg[1])
+        head = model.Arrowhead(origin, unit, distance-start, total, distance)
+        frames.append([[float(p.x), float(p.y)] for p in head])
+    return frames
+
+
 if not __debug__:
     raise RuntimeError("The worker model needs Python assertions")
-operations = {"voice": voice, "review": review, "worker": worker, "crop": crop, "binding": binding}
+operations = {"voice": voice, "review": review, "worker": worker, "crop": crop,
+              "binding": binding, "motion": motion}
 for line in sys.stdin:
     name, *args = json.loads(line)
     print(json.dumps(operations[name](*args), separators=(",", ":")), flush=True)

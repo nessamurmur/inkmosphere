@@ -94,6 +94,37 @@ lemma PrivateCrop(s: Segment, box: Box)
   }
 }
 
+// Drawing the same line backwards changes the parameter, never the crop.
+lemma ReversePoint(s: Segment, box: Box, t: real)
+  ensures Includes(VisibleRange(s,box),t) <==>
+    Includes(VisibleRange(Segment(s.b,s.a),box),1.0-t)
+  ensures LocalPoint(s,box,t) == LocalPoint(Segment(s.b,s.a),box,1.0-t)
+{
+  var r := Segment(s.b,s.a);
+  ExactRange(s,box,t);
+  ExactRange(r,box,1.0-t);
+  assert At(s.a.x,s.b.x,t) == At(s.b.x,s.a.x,1.0-t);
+  assert At(s.a.y,s.b.y,t) == At(s.b.y,s.a.y,1.0-t);
+}
+
+lemma ReverseCrop(s: Segment, box: Box)
+  ensures var c := Clip(s,box);
+          Clip(Segment(s.b,s.a),box) == (if c.Empty? then Empty else Piece(c.finish,c.start))
+{
+  var r := Segment(s.b,s.a);
+  var i := VisibleRange(s,box);
+  var j := VisibleRange(r,box);
+  ReversePoint(s,box,i.lo);
+  ReversePoint(s,box,i.hi);
+  ReversePoint(r,box,j.lo);
+  ReversePoint(r,box,j.hi);
+  if i.lo <= i.hi {
+    assert j.lo == 1.0-i.hi && j.hi == 1.0-i.lo;
+  } else {
+    assert j.lo > j.hi;
+  }
+}
+
 lemma ScaledBounds(lo: real, x: real, hi: real, d: real)
   requires d > 0.0 && lo*d <= x*d < hi*d
   ensures lo <= x < hi

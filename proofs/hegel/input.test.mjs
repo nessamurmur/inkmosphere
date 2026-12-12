@@ -52,3 +52,63 @@ test("Hegel probes shape, timing, cancellations and screen-reader handover at th
   })
   assert.deepEqual(covered,new Set(["share","startVoice","stopVoice"]))
 })
+
+test("Hegel separates Share, Copy and Keep across focus loss and key repeats", async () => {
+  const covered = new Set()
+  await cases(7111,tc => {
+    const {calls,signal} = surface()
+    const dispatch = (type,key,options={}) => window.dispatchEvent(
+      Object.assign(new Event(type,{cancelable:true}), {key,...options}))
+    const key = (value,opts) => dispatch("keydown",value,opts)
+    const command = pick(tc,["Control","Meta"])
+    const pressed = command === "Control" ? {ctrlKey:true} : {metaKey:true}
+    const dangerous = () => calls.filter(c=>["share","copy","keep"].includes(c))
+    const interrupt = () => {
+      switch (pick(tc,["blur","hidden","cancel","escape","keyup"])) {
+      case "blur": signal("blur"); break
+      case "hidden":
+        document.hidden = true
+        document.dispatchEvent(new Event("visibilitychange"))
+        signal("inkcommand","share")
+        document.hidden = false
+        document.dispatchEvent(new Event("visibilitychange"))
+        break
+      case "cancel": signal("inkcommand","cancel"); break
+      case "escape": key("Escape"); break
+      case "keyup": dispatch("keyup",command); break
+      }
+    }
+    // No deliberate action in the prefix, even if stale modifier bits or
+    // repeat events survive a trip to another app.
+    for (let n=int(tc,1,12); n>0; n--) {
+      key(command,pressed)
+      key(pick(tc,["a","f","r","q","t","v"," ","ArrowDown"]),pressed)
+      const shortcut = pick(tc,["Enter","k","K","c"])
+      const blocked = pick(tc,[{repeat:true},{altKey:true},{isComposing:true}])
+      key(shortcut,{...pressed,...blocked,shiftKey:shortcut==="c"})
+      interrupt()
+      key(command,{...pressed,repeat:true})
+      key(shortcut,{...pressed,shiftKey:shortcut==="c"})
+      key("Enter")
+      assert.deepEqual(dangerous(),[])
+    }
+    // Regain focus and use exactly one of the real routes. Repeating a key
+    // while held must never repeat the consent or promote Copy to Share.
+    const [value,shiftKey,action] = pick(tc,[
+      ["Enter",false,"share"],["Enter",true,"copy"],["c",true,"copy"],
+      ["k",false,"keep"],["named",false,"share"]
+    ])
+    if (value==="named") signal("inkcommand","share")
+    else {
+      key(command,pressed)
+      key(value,{...pressed,shiftKey})
+      key(value,{...pressed,shiftKey,repeat:true})
+      dispatch("keyup",value,pressed)
+      dispatch("keyup",command)
+    }
+    assert.deepEqual(dangerous(),[action])
+    tc.event(action)
+    covered.add(action)
+  })
+  assert.deepEqual(covered,new Set(["share","copy","keep"]))
+})
