@@ -1,0 +1,911 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fffaf0">
+  <meta name="description" content="Sketch a system, play the arrows and talk through a change. Bring the part that matters to your existing coding conversation.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; font-src 'self' data:; media-src 'self' data:; style-src 'unsafe-inline'; script-src 'sha256-YL4ZrAgS4gCw8z9b+SXKsoNq7gnVl+gE8w8ZkyZKNso='; base-uri 'none'; form-action 'none'">
+  <title>Inkmosphere — Draw what you mean</title>
+  <link rel="icon" type="image/svg+xml" href="assets/planet.svg">
+  <style>@font-face{font-family:Fraunces;src:url("assets/fraunces.woff2") format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"DM Sans";src:url("assets/dm-sans.woff2") format("woff2");font-weight:100 1000;font-display:swap}
+@font-face{font-family:Caveat;src:url("assets/caveat.woff2") format("woff2");font-weight:400 700;font-display:swap}
+:root{
+  color-scheme:light;
+  --ink:#17253d;
+  --soft:#384563;
+  --cream:#fffaf0;
+  --paper:#fffef8;
+  --blue:#244bdd;
+  --deep:#1839be;
+  --yellow:#ffce39;
+  --orange:#fe6329;
+  --serif:Fraunces,Georgia,serif;
+  --hand:Caveat,cursive;
+  --pad:clamp(1.25rem,6vw,7.5rem);
+  --body:clamp(1.09rem,1.5vw,1.32rem);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:2.5rem}
+body{margin:0;background:var(--cream);font:500 1rem/1.55 'DM Sans',Arial,sans-serif;color:var(--ink);text-rendering:optimizeLegibility}
+::selection{background:#ffdd78;color:var(--ink)}
+button,a,input{font:inherit;color:inherit;letter-spacing:inherit;touch-action:manipulation}
+button,a{cursor:pointer;-webkit-tap-highlight-color:transparent}
+button{appearance:none;padding:0;border:0;background:none}
+button:disabled{cursor:default;opacity:.55}
+button:focus-visible,a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid #067970;outline-offset:5px}
+a{text-decoration:none}
+button,summary{user-select:none}
+h1,h2,h3,p,figure,ol,pre{margin:0}
+h1,h2,h3{font-family:var(--serif);font-weight:680;letter-spacing:-.04em;word-spacing:.055em;line-height:1.03}
+h2{font-size:clamp(3.1rem,5.2vw,5rem)}
+p{font-size:var(--body);line-height:1.55;letter-spacing:-.018em}
+img{display:block;max-width:100%;height:auto}
+em{color:var(--blue);font-style:inherit}
+svg{display:block}
+.wrap{width:min(100% - var(--pad) * 2,80rem);margin-inline:auto}
+.skip{position:absolute;left:1rem;top:-6rem;padding:.6rem 1rem;background:white;z-index:10}
+.skip:focus{top:1rem}
+.symbols{position:absolute;width:0;height:0;overflow:hidden}
+.icon{width:1.3em;height:1.3em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.hand,.scrawl,figcaption{font:680 2.15rem/1.1 var(--hand);display:inline-block;transform:rotate(-5deg)}
+.mast,.bottom{display:flex;align-items:center;justify-content:space-between;gap:2rem}
+.mast{padding:2rem 0 1.35rem}
+.brand{display:inline-flex;align-items:center;gap:.46rem;font:735 clamp(1.53rem,2.21vw,2.13rem)/1 var(--serif);letter-spacing:-.053em}
+.brand img{width:1.92em;margin-left:-.13em;transition:transform .25s ease}
+.brand:hover img{transform:rotate(-10deg) translateY(-3px)}
+nav{display:flex;align-items:center;gap:clamp(1.7rem,3.25vw,3.25rem);font-weight:680;letter-spacing:-.015em}
+nav a,nav button,.watch{position:relative;padding:.58rem 0}
+nav a:hover,nav button:hover,.watch:hover{color:var(--blue)}
+nav a::after,nav button::after{content:'';position:absolute;left:0;right:0;bottom:.3rem;height:3px;background:var(--orange);transform:rotate(-2deg) scaleX(0);transform-origin:left;transition:transform .18s;border-radius:60%}
+nav a:hover::after,nav button:hover::after{transform:rotate(-2deg) scaleX(1)}
+.btn,.watch,.paper-tools button{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;gap:.72rem}
+.btn{min-height:3.6rem;padding:.9rem 1.55rem;border-radius:12rem;font-size:1.1rem;line-height:1.2;font-weight:750;letter-spacing:-.018em;border:2px solid var(--ink);box-shadow:3px 4px 0 var(--ink);transition:transform .2s,box-shadow .2s,background .2s}
+.btn:hover{transform:translate(-1px,-2px);box-shadow:4px 6px var(--ink)}
+.btn:active{transform:translate(2px,2px);box-shadow:1px 1px var(--ink)}
+.outline{min-height:2.94rem;padding:.65rem 1.28rem;gap:.6rem;font-size:1rem;box-shadow:none}
+.outline .icon{width:1.16em}
+.outline:hover{background:var(--yellow);box-shadow:2px 3px 0 var(--ink)}
+.primary{background:var(--blue);color:white}
+.primary:hover{background:var(--deep)}
+.primary .icon{transition:transform .2s}
+.hero .primary:hover .icon{transform:translateX(3px)}
+.yellow{background:var(--yellow);color:var(--ink)}
+.yellow:hover{background:#ffdb65}
+
+/* Illustration and two lines of type share one broad margin. */
+.hero{display:grid;grid-template-columns:46% 54%;align-items:center;padding-top:clamp(4rem,6.5vw,7.2rem);padding-bottom:clamp(8.75rem,11.3vw,12rem)}
+.intro{position:relative;z-index:1}
+h1{font-size:clamp(4.7rem,7.95vw,7.28rem);font-weight:700;line-height:.994;letter-spacing:-.045em;word-spacing:.09em;margin-left:-.043em}
+h1 span{color:var(--blue);position:relative;white-space:nowrap}
+h1 svg{position:absolute;right:.06em;width:67%;bottom:-.209em;color:var(--orange);transform:rotate(-1deg)}
+.intro p{margin:2.98rem 0 2rem;max-width:24.8em;color:#303e54;text-wrap:pretty}
+.actions{display:flex;align-items:center;gap:clamp(1.25rem,2.35vw,2.6rem)}
+.watch{font-size:1.04rem;font-weight:720;gap:.62rem;letter-spacing:-.018em;min-height:2.75rem}
+.disc{display:grid;place-items:center;width:2.22rem;height:2.22rem;border:1.9px solid;border-radius:100%;transition:background .2s}
+.watch:hover .disc{background:var(--yellow);color:var(--ink)}
+.disc .icon{width:1.07rem}
+.duration{color:#58637b;font-size:.9em;font-weight:540}
+.drawing{position:relative;margin-left:2.5%;margin-right:-6.2%}
+.hero-art{width:100%;height:auto}
+.scrawl{position:absolute;right:2.6%;top:-4%;font-size:clamp(1.37rem,2.23vw,2.05rem);color:var(--blue);transform:rotate(6deg)}
+.trail{position:absolute;inset:0;stroke-width:7.6;stroke:var(--blue);stroke-linejoin:round;stroke-linecap:round;width:100%;pointer-events:none}
+.wave{position:absolute;bottom:calc(100% - 1px);width:100%;height:clamp(2.8rem,4.1vw,5.3rem);left:0;pointer-events:none;fill:inherit}
+.playground,.get{position:relative}
+.playground{background:var(--blue);color:white;fill:var(--blue)}
+.playground :focus-visible{outline-color:var(--yellow)}
+.try{display:grid;grid-template-columns:33% minmax(0,1fr);gap:8%;padding-block:clamp(5rem,7.6vw,7.1rem) clamp(5.1rem,6vw,6.4rem);align-items:center}
+.try-text .hand{color:#ffda64;margin-bottom:1rem}
+.try-text h2{color:var(--paper);font-size:clamp(3.1rem,5.45vw,5.5rem);line-height:1}
+.try-text p{margin:1.45rem 0 1.8rem;max-width:21em;text-wrap:pretty}
+p.fine{font-size:.95rem;line-height:1.47;letter-spacing:-.008em}
+.try-text .fine{color:#eff3ff;margin:1.55rem 0 0}
+.play-actions{display:flex;flex-wrap:wrap;gap:.55rem 1.1rem;align-items:center}
+.play-actions .reply{padding:.78rem 0;font-weight:720;text-decoration:underline;text-underline-offset:.25em}
+.play-actions .reply:hover{color:#ffe48a}
+.play-actions [hidden]{display:none}
+.play-actions + p.fine{display:block;margin:1.1rem 0 0}
+.desk{position:relative;min-width:0}
+.shines{width:11%;position:absolute;right:-5%;top:-13%;z-index:2;stroke:var(--ink);stroke-width:2.6;stroke-linejoin:round;pointer-events:none}
+.page{position:relative;box-shadow:7px 9px 0 var(--ink);border:2.4px solid var(--ink);background:#fdfcf8;border-radius:9px 11px 8px 6px}
+.page::before{content:'';width:24%;height:12%;position:absolute;left:38%;top:-6%;background:rgba(255,224,117,.88);transform:rotate(-3deg);pointer-events:none;clip-path:polygon(0 0,100% 0,99% 23%,100% 55%,99% 80%,100% 100%,0 100%,1% 70%,0 45%,1% 20%)}
+canvas{width:100%;height:auto;display:block;touch-action:none;user-select:none;cursor:crosshair;border-radius:inherit}
+.paper-tools{display:flex;align-items:center;gap:1.35rem;justify-content:flex-start;margin:1.4rem 0 .4rem;flex-wrap:wrap}
+.paper-tools button{font-size:1rem;min-height:2.75rem;gap:.4rem;font-weight:660}
+.paper-tools button:last-child{margin-left:auto}
+.paper-tools button:enabled:hover{color:#ffe48a}
+#paper-tip{color:#e5edff;min-height:3em;max-width:48em}
+noscript{display:block;padding:2rem;text-align:center}
+
+/* The three panels are one example, viewed at different stages. */
+.story{padding-block:clamp(5rem,8.9vw,9rem) clamp(8rem,12vw,13rem)}
+.story h2,.lede{text-align:center;text-wrap:balance}
+.lede{max-width:43em;color:var(--soft);margin:1.5rem auto 0}
+.story-body{margin:4.2rem auto 0;display:grid;gap:8%;grid-template-columns:1fr 1fr;max-width:70rem;align-items:center}
+.steps button{width:100%;text-align:left;display:flex;align-items:baseline;gap:1.35rem;padding-block:1.43rem;border-bottom:1.4px solid #c4c0af}
+.steps button:last-child{border-bottom:0}
+.step-copy{display:flex;flex-direction:column;gap:.6rem}
+.step-copy strong,.terminal h3{font-family:var(--serif);font-size:clamp(1.52rem,2.25vw,2.13rem);font-weight:670;line-height:1.1;letter-spacing:-.038em;word-spacing:.042em}
+.step-copy span{font-size:1.07rem;line-height:1.52;letter-spacing:-.012em;color:var(--soft)}
+.num{font:700 1.95rem/1 var(--hand);color:var(--ink);border:2px solid;width:2.7rem;height:2.7rem;display:grid;flex:none;place-items:center;border-radius:58% 45% 61% 47%;align-self:flex-start;transform:rotate(-6deg)}
+.steps button[aria-selected=true] .num{background:var(--yellow)}
+.steps button[aria-selected=true] strong,.steps button:hover strong{color:var(--blue)}
+.example{display:grid;place-items:center;min-width:0}
+.example>*{width:100%}
+.example [role=tabpanel]:not([hidden]){animation:arrive .24s ease-out}
+@keyframes arrive{from{transform:translateY(9px);opacity:.75}}
+#snapshot{text-align:center}
+#snapshot img{width:97%;margin:auto;transform:rotate(1.5deg);border:2px solid var(--ink);border-radius:5px;box-shadow:6px 7px 0 var(--ink)}
+figcaption{color:var(--blue);font-size:1.98rem;transform:rotate(-4deg);margin-top:1.58rem}
+.chat-box,.proof-box{padding:clamp(1.6rem,2.8vw,2.75rem);border:2px solid var(--ink);border-radius:9px;box-shadow:6px 7px var(--ink)}
+.chat-box{background:#fffefa}
+.label{font-size:.79rem;letter-spacing:.12em;font-weight:780;text-transform:uppercase}
+.chat-box .label{color:var(--blue);margin-bottom:1.5rem}
+.chat-box p:not(.label){font-size:clamp(1.02rem,1.35vw,1.22rem);line-height:1.5;display:grid;grid-template-columns:3.6rem 1fr;gap:.85rem}
+.chat-box p+p{margin-top:1rem}
+.chat-box p b{color:var(--blue);font-weight:750}
+.chat-box p:nth-child(3) b{color:#006b51}
+.proof-box{background:var(--ink);color:var(--cream);box-shadow:6px 7px var(--yellow)}
+.proof-box .label{color:var(--yellow)}
+.proof-box h3{font-size:clamp(2rem,2.95vw,2.9rem);margin:.86rem 0 1.4rem}
+#run-log{list-style:none;padding:0}
+#run-log li{display:flex;align-items:center;gap:1.3rem;padding:.47rem 0;border-bottom:1px solid #455269}
+#run-log li:last-child{border-bottom:0}
+#run-log time{font-variant-numeric:tabular-nums;color:#e0e8ff}
+#run-log b{color:#afe7ce;font-size:1em}
+.proof-box p{font-size:.99rem;margin:1.25rem 0 .2rem}
+code{font:500 .9rem/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.proof-box code{color:#ffe692}
+
+.get{background:var(--yellow);fill:var(--yellow)}
+.start-grid{display:grid;grid-template-columns:40% minmax(0,1fr);gap:9%;align-items:center;padding-block:clamp(4.35rem,6.9vw,6.5rem)}
+.start-grid .hand{color:#193bae;margin-bottom:1.2rem}
+.start-grid p{margin:1.25rem 0 1.7rem;text-wrap:pretty}
+.start-grid .fine{margin:1.3rem 0 0}
+.terminal{padding:clamp(1.65rem,3vw,3.12rem);background:var(--cream);border:2px solid;border-radius:9px;box-shadow:7px 8px var(--ink)}
+.terminal p{font-size:1.05rem;max-width:32rem;letter-spacing:-.01em;margin:1rem 0 1.25rem}
+.terminal pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--ink);color:var(--cream);overflow-x:auto;line-height:1.9;padding:1rem 1.15rem;border-radius:6px;tab-size:2}
+.terminal code{font-size:clamp(.78rem,1vw,.895rem)}
+.terminal button{color:var(--blue);font-weight:750;margin-top:.65rem;padding-block:.5rem}
+.terminal button:hover{text-decoration:underline}
+.terminal .fine{font-size:.93rem;margin-top:.1rem;color:var(--soft)}
+.terminal .install{border-left:.22rem solid var(--blue);font-size:1.08rem;line-height:1.5;padding-left:1rem;margin-bottom:0;overflow-wrap:anywhere}
+.terminal .manual{border-top:1px solid #d1cbb9;margin:.9rem 0 0;padding:.92rem 0 0}
+.terminal .manual summary{font:inherit;font-weight:650;cursor:pointer;padding:0}
+.start-grid code{font-size:.93em}
+.faq{padding-block:clamp(4.6rem,8.3vw,8rem);display:grid;align-items:start;grid-template-columns:35% 1fr;gap:8%}
+.faq h2{max-width:6em}
+.faq h2 span{color:var(--blue)}
+details{border-bottom:1px solid #b5b6b4;padding:1.35rem 0}
+details:first-child{padding-top:.3rem}
+summary{font-weight:690;font-size:clamp(1.1rem,1.52vw,1.41rem);letter-spacing:-.022em;list-style:none;display:flex;justify-content:space-between;gap:1.35rem;align-items:center;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+summary::after{content:'+';font-size:1.75rem;line-height:1.05;font-weight:490;color:var(--blue)}
+details[open] summary::after{content:'−'}
+summary:hover,details[open] summary{color:var(--blue)}
+details p{font-size:1.07rem;color:var(--soft);margin-top:1.05rem}
+.bottom{border-top:2px solid;padding:2.15rem 0 2.6rem}
+.bottom .brand{font-size:1.65rem}
+.bottom .hand{font-size:1.8rem;color:var(--blue)}
+.bottom nav{font-size:.97rem;gap:1.8rem}
+
+body:has(dialog[open]){overflow:hidden}
+dialog{color:var(--ink);border:2.5px solid;border-radius:15px;padding:0;background:var(--cream);box-shadow:7px 9px var(--ink);max-width:calc(100% - 2.5rem);max-height:92dvh}
+dialog::backdrop{background:rgba(16,28,54,.72)}
+.movie{width:min(67rem,130dvh)}
+.popup-bar{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 1.45rem;background:var(--cream);position:sticky;top:0;z-index:2}
+.popup-bar h2{font-size:1.63rem;letter-spacing:-.04em}
+.close{display:grid;place-items:center;width:2.75rem;height:2.75rem;border:2px solid;border-radius:100%;flex:none}
+.close:hover{background:var(--yellow)}
+video{width:100%;height:auto;aspect-ratio:16/9;display:block;background:var(--ink)}
+.movie details{padding:.95rem 1.45rem 1.3rem;border-bottom:0}
+.movie summary{font-size:1rem}
+.terms{width:43rem}
+.terms p,.licenses,.terms pre{margin:.8rem 1.45rem 1.2rem;font-size:1rem}
+.terms p{font-weight:720}
+.terms pre{font-size:.9rem;line-height:1.55;white-space:pre-wrap;font-family:inherit;color:var(--soft)}
+.licenses{display:flex;flex-wrap:wrap;gap:1.7rem;color:var(--blue);text-decoration:underline}
+
+@media(min-width:961px) and (max-width:1160px){
+  :root{--pad:4.8vw}
+  .actions{gap:1.35rem}
+  .drawing{margin-right:-3%}
+  .duration{display:none}
+  .intro p{max-width:21.5em}
+  .btn{font-size:1rem}
+  .try{gap:6%;grid-template-columns:34% minmax(0,1fr)}
+  .terminal code{font-size:.79rem}
+}
+@media(max-width:960px){
+  :root{--pad:4.8vw;--body:1.09rem}
+  .mast{padding:1.5rem 0}
+  .mast nav,.bottom .hand{display:none}
+  .hero{grid-template-columns:48% 52%;padding-block:3.5rem 7.1rem}
+  .drawing{margin-right:-3%}
+  .scrawl{font-size:1.28rem}
+  h1{font-size:8.2vw}
+  .intro p{margin:2.25rem 0 1.45rem;max-width:21.4em}
+  .btn,.watch{font-size:.98rem}
+  .actions .btn{padding:.85rem 1.1rem;min-height:3.1rem;gap:.38rem}
+  .watch{gap:.42rem}
+  .duration{display:none}
+  .actions{gap:1.14rem}
+  .disc{width:1.9rem;height:1.9rem}
+  .try{display:block}
+  .try-text{position:relative;max-width:44rem;margin-inline:auto}
+  .try-text h2 br{display:none}
+  .try-text p{max-width:25em}
+  .try-text .fine{display:inline-block;margin:0 0 0 1.3rem;vertical-align:middle}
+  .desk{max-width:44rem;margin:4.3rem auto 0}
+  .shines{right:-3%}
+  .story-body{gap:5%;margin-top:2.1rem}
+  .steps button{gap:.8rem}
+  .step-copy span{font-size:1rem}
+  .num{width:2.15rem;height:2.15rem;font-size:1.63rem}
+  .chat-box,.proof-box{padding:1.32rem}
+  .chat-box p:not(.label){font-size:1rem;gap:.46rem}
+  .start-grid{gap:4%;grid-template-columns:38% minmax(0,1fr)}
+  .terminal{padding:1.45rem}
+  .terminal pre{padding:.75rem}
+  .terminal code{font-size:.75rem}
+  .faq{grid-template-columns:32% 1fr;gap:5%}
+}
+@media(max-width:760px){
+  :root{--pad:clamp(1.3rem,6.3vw,2.5rem);--body:1.07rem}
+  .wrap{max-width:34rem}
+  .mast,.bottom{gap:.68rem}
+  .mast{padding:1.35rem 0 0}
+  .brand{font-size:1.46rem;gap:.19rem}
+  .brand img{width:1.74em}
+  .outline{padding:.5rem .81rem;font-size:.89rem;min-height:2.6rem;gap:.42rem}
+  .hero{display:flex;flex-direction:column;align-items:start;padding-block:3.55rem 5rem}
+  h1{font-size:clamp(3.4rem,15.25vw,5.85rem);line-height:1.01}
+  .intro p{margin:2.18rem 0 1.4rem;max-width:28em;font-size:clamp(1.02rem,3.75vw,1.19rem)}
+  .actions{gap:1.35rem}
+  .actions .btn{padding:.8rem 1rem}
+  .drawing{margin:2.7rem -.88rem 0 0;width:103%;max-width:33rem;align-self:center}
+  .scrawl{font-size:clamp(1.12rem,4.25vw,1.55rem);top:-7%;right:1%}
+  .trail{stroke-width:8.5}
+  .wave{height:2rem}
+  h2,.try-text h2{font-size:clamp(2.65rem,10.3vw,3.45rem)}
+  .try,.story,.start-grid,.faq{padding-block:3.8rem}
+  .hand,figcaption{font-size:1.75rem}
+  .try-text p{margin:1.1rem 0 1.3rem}
+  .try-text .fine{font-size:.9rem;display:block;margin:.95rem 0 0}
+  .try-text .fine br{display:none}
+  .desk{margin-top:2.65rem}
+  .paper-tools{gap:.75rem .92rem;margin:1.1rem 0 .35rem}
+  .paper-tools button{font-size:.9rem;gap:.15rem}
+  .paper-tools button .icon{width:1.13rem}
+  .page,.terminal,.chat-box{box-shadow:4px 5px var(--ink)}
+  p.fine{font-size:.92rem}
+  .story{padding-bottom:6.8rem}
+  .story h2,.lede{text-align:left}
+  .lede{margin-top:1rem;text-wrap:pretty}
+  .story-body,.start-grid,.faq{display:flex;flex-direction:column;gap:2rem;align-items:stretch}
+  .story-body{margin-top:1.08rem}
+  .steps button{padding-block:.87rem;align-items:center}
+  .steps button[aria-selected=false] .step-copy span{display:none}
+  .steps button[aria-selected=true] .num{align-self:flex-start}
+  .step-copy{gap:.4rem}
+  .step-copy strong{font-size:1.39rem}
+  .example{min-height:0}
+  .chat-box,.proof-box{padding:1.55rem}
+  .start-grid{gap:2.4rem}
+  .start-grid p{margin-bottom:1.25rem}
+  .start-grid .fine{margin-top:1rem;margin-bottom:0}
+  .start-grid br{display:none}
+  .try-text h2,.start-grid h2{text-wrap:balance}
+  .terminal p{font-size:1rem}
+  .terminal pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:1rem}
+  .faq h2{max-width:none}
+  .bottom{flex-direction:column;gap:.8rem;padding-block:2rem}
+  .bottom nav{gap:1.3rem}
+  .popup-bar{padding:.65rem 1rem}
+  .popup-bar h2{font-size:1.32rem}
+  .movie details{padding:.8rem 1rem}
+  .movie summary{font-size:.9rem}
+  details p{font-size:1rem}
+  .terms p,.licenses,.terms pre{margin-inline:1rem}
+  .licenses{gap:1.1rem}
+}
+@media(max-width:390px){
+  .brand{font-size:1.31rem}
+  .outline{font-size:.82rem;padding:.46rem .65rem}
+  .outline .icon,.paper-tools button .icon{display:none}
+  .actions{gap:1rem}
+  .actions .btn,.watch{font-size:.9rem}
+  .actions .btn{gap:.28rem;padding-inline:.85rem}
+  .watch{gap:.38rem}
+  .disc{width:1.72rem;height:1.72rem}
+  .paper-tools{gap:.72rem}
+  .paper-tools button{font-size:.85rem}
+  .terminal,.chat-box,.proof-box{padding:1.08rem}
+}
+@media(max-width:350px){
+  .actions{gap:.86rem}
+  .actions .icon:not(.disc .icon){display:none}
+  .btn,.actions .btn{font-size:.87rem}
+  .paper-tools{gap:.68rem}
+  .paper-tools button{font-size:.79rem}
+  .intro p{font-size:1rem}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{transition:none!important;animation:none!important}
+}
+@media(forced-colors:active){
+  button,a,.page,summary{border:1px solid ButtonText}
+  .steps [aria-selected=true]{outline:2px solid Highlight}
+}
+</style>
+</head>
+<body>
+  <a href="#main" class="skip">Skip to content</a>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <symbol id="right" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+    <symbol id="slant" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+    <symbol id="undo" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6m-5-6h10c5 0 7 3 7 8"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.6 19 12 7 19.4Z" fill="currentColor"/></symbol>
+    <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+    <symbol id="star" viewBox="0 0 44 52"><path d="M1 26Q21 21 21 2Q23 22 43 26Q23 29 23 50Q20 28 1 26Z"/></symbol>
+    <symbol id="wave" viewBox="0 0 1440 58" preserveAspectRatio="none"><path d="M0 23C240 75 423 -17 687 19S1160 70 1440 14V58H0Z"/></symbol>
+  </svg>
+  <header id="top" class="wrap mast">
+    <a class="brand" href="#top"><img src="assets/planet.svg" width="65" height="46" alt="">Inkmosphere</a>
+    <nav aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#paper">Playground</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="btn outline" href="#start">Get started <svg class="icon" aria-hidden="true"><use href="#slant"/></svg></a>
+  </header>
+  <main id="main">
+    <section class="wrap hero" aria-labelledby="headline">
+      <div class="intro">
+        <h1 id="headline">Draw what<br><span>you mean.<svg viewBox="0 0 382 39" fill="none" aria-hidden="true"><path d="M4 28C80 11 235 2 377 15Q277 16 196 32" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h1>
+        <p>An infinite sheet of paper for you and your coding agent. Sketch a system, say what you want to change, and let your agent draw back.</p>
+        <div class="actions">
+          <a class="btn primary" href="#paper">Try the paper <svg class="icon" aria-hidden="true"><use href="#right"/></svg></a>
+          
+          <a class="watch" id="watch" href="#film">
+            <span class="disc"><svg class="icon" aria-hidden="true"><use href="#play"/></svg></span>
+            Watch the film <span class="duration">0:56</span>
+          </a>
+          
+          
+        </div>
+      </div>
+      <div class="drawing">
+        <img class="hero-art" src="assets/together.webp" width="1510" height="1041" fetchpriority="high" alt="A smiling planet peers over a hand-drawn flowchart. A pencil draws a blue loop back to the previous step.">
+        <span class="scrawl" aria-hidden="true">what if it fails?</span>
+        <svg class="trail" aria-hidden="true" viewBox="0 0 1510 1041" fill="none">
+          <path d="M1303 86C1374 211 1191 187 1253 139C1294 108 1312 212 1189 223Q974 238 878 418M888 348Q876 395 878 418L932 380"/>
+        </svg>
+      </div>
+    </section>
+
+    <section id="paper" class="playground" aria-labelledby="play-title">
+      <svg class="wave" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 1440 58"><use href="#wave"/></svg>
+      <div class="wrap try">
+        <div class="try-text">
+          <span class="hand" aria-hidden="true">Your turn!</span>
+          <h2 id="play-title">Follow the <br>arrows.</h2>
+          <p>Play the request. What if it fails? Try a reply to see how your agent could sketch the way back. Or draw your own.</p>
+          <div class="play-actions">
+            <button type="button" id="run" class="btn yellow" aria-controls="practice">
+              <svg class="icon" aria-hidden="true"><use href="#play"/></svg><span>Play arrows</span>
+            </button>
+            <button type="button" class="reply" id="suggest" aria-controls="practice">Try a reply</button>
+            <button type="button" class="reply" id="discard" aria-controls="practice" hidden>Discard</button>
+          </div>
+          <p class="fine">Local practice with a scripted reply. <br>No microphone, account or agent needed.</p>
+        </div>
+        <div class="desk">
+          <svg class="shines" aria-hidden="true" viewBox="0 0 80 104">
+            <use href="#star" width="60" height="70" x="19" y="1" fill="#ffcb25"/>
+            <use href="#star" width="30" height="35" x="3" y="66" fill="white"/>
+          </svg>
+          <div class="page">
+            <canvas width="2048" height="1200" id="practice" aria-label="Practice drawing of Client to API to Worker. Retry three times, wait two seconds." aria-describedby="paper-tip">
+              Client sends a request through the API to the worker. The note says to retry three times and wait two seconds.
+            </canvas>
+          </div>
+          <div class="paper-tools" aria-label="Practice drawing actions" role="group">
+            <button id="undo-stroke" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#undo"/></svg>Undo</button>
+            <button id="blank" type="button">Blank sheet</button>
+            <button id="restore" type="button">Reset</button>
+            <button id="save" type="button"><svg class="icon" aria-hidden="true"><use href="#down"/></svg>Save PNG</button>
+          </div>
+          <p id="paper-tip" class="fine" role="status">Try one continuous stroke. Draw the shaft, one wing, back to the tip, then the other wing.</p>
+        </div>
+      </div>
+      <noscript>JavaScript is required for drawing. Setup notes are below.</noscript>
+    </section>
+
+    <section id="how" class="wrap story" aria-labelledby="how-title">
+      <h2 id="how-title">Keep the conversation <em>going.</em></h2>
+      <p class="lede">You’ve already agreed to keep the queue in memory. Now the worker is failing. Can you retry one invoice without holding up every receipt?</p>
+      <div class="story-body">
+        <div class="steps" role="tablist" aria-label="An example conversation" aria-orientation="vertical">
+          <button id="step-1" type="button" role="tab" aria-selected="true" aria-controls="snapshot">
+            <span class="num">1</span><span class="step-copy"><strong>Point to the problem.</strong>
+            <span>Choose the whole sheet or draw a box around just the API, worker and retry note.</span></span>
+          </button>
+          <button id="step-2" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="chat">
+            <span class="num">2</span><span class="step-copy"><strong>Talk it through.</strong>
+            <span>Speak on linked paper. Your words and the picture arrive together in the OpenCode chat where you started.</span></span>
+          </button>
+          <button id="step-3" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="proof">
+            <span class="num">3</span><span class="step-copy"><strong>See what changed.</strong>
+            <span>Review the actual code and tests. On paper, a new arrow appears in teal until you decide what stays.</span></span>
+          </button>
+        </div>
+        <div class="example">
+          <figure role="tabpanel" tabindex="0" id="snapshot" aria-labelledby="step-1">
+            <img src="assets/share.png" width="1194" height="992" loading="lazy" alt="The actual cropped picture contains API, Worker, an arrow, retry three times, wait two seconds, and the voice note ‘please implement the retry policy and run the tests’. Client is outside the crop.">
+            <figcaption>Only the selected part.</figcaption>
+          </figure>
+          <div role="tabpanel" tabindex="0" id="chat" aria-labelledby="step-2" hidden>
+            <div class="chat-box">
+              <p class="label">Example conversation</p>
+              <p><b>You</b>Please implement the retry policy and run the tests.</p>
+              <p><b>Agent</b>Does “3×” mean three attempts in total, or three more after the first failure?</p>
+              <p><b>You</b>Three more. The receipt should go through while the invoice waits.</p>
+            </div>
+          </div>
+          <div role="tabpanel" tabindex="0" id="proof" aria-labelledby="step-3" hidden>
+            <div class="proof-box">
+              <span class="label">Included Python example</span>
+              <h3>The receipt goes<br>straight through.</h3>
+              <ol id="run-log"><li><time datetime="PT0S">0s</time>Invoice waits after attempt 1</li><li><time datetime="PT0S">0s</time><b>Receipt sent</b></li><li><time datetime="PT2S">2s</time>Invoice waits after attempt 2</li><li><time datetime="PT4S">4s</time>Invoice waits after attempt 3</li><li><time datetime="PT6S">6s</time><b>Invoice sent</b></li></ol>
+              <p>Run this in the source folder</p>
+              <code>python3 examples/worker/demo.py</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="get" id="start" aria-labelledby="start-title">
+      <svg class="wave" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 1440 58"><use href="#wave"/></svg>
+      <div class="wrap start-grid">
+        <div>
+          <span class="hand">Ask your agent</span>
+          <h2 id="start-title">Take it to <br>your project.</h2>
+          <p>Already working in OpenCode? Ask your agent to set up the desktop alpha. Then open <code>/paper sample</code> in that same chat.</p>
+          
+          
+          <p class="fine">This alpha needs project access. Anyone can try the playground above.</p>
+          
+        </div>
+        <div class="terminal">
+          <h3>One prompt to get started</h3>
+          <p>Use a coding agent with access to the project and your computer. Linux x64 has the most testing.</p>
+          <p class="install" id="ask">Set up Inkmosphere for my user account from https://github.com/nessamurmur/inkmosphere at alpha/connected-ink. Follow the setup instructions in README.md. Connect this OpenCode project, preserve my settings and permissions, and verify the sample. Don’t sign me in or publish anything.</p>
+          <button type="button" id="ask-copy" aria-controls="ask">Copy install prompt</button>
+          <div class="fine" id="ask-note" role="status"></div>
+          <details class="manual">
+          <summary>Build manually on Linux x64</summary>
+          <p>Use the extracted source folder, Rust, rustup, Go, Python 3.12, Bash, unzip and Chromium. The first build downloads dependencies.</p>
+          <pre id="commands"><code>rustup target add wasm32-unknown-unknown
+bash portable/build.sh linux/amd64
+unzip portable/dist/Inkmosphere-Linux-x64.zip -d portable/dist/try
+portable/dist/try/Inkmosphere/inkmosphere --sample</code></pre>
+          <button type="button" id="copy" aria-controls="commands">Copy commands</button>
+          <p class="fine" id="copy-note" role="status">See portable/VERIFY.md for all build targets.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="wrap faq" aria-labelledby="questions">
+      <h2 id="questions">A few questions<span>.</span></h2>
+      <div class="answers">
+        <details>
+          <summary>Do I need an agent to draw?</summary>
+          <p>No. Draw, erase, undo and play arrows locally. Hold V on desktop for private English dictation. Drawing, pausing and releasing V alone never submit a request.</p>
+        </details>
+        <details>
+          <summary>How do I use my existing chat?</summary>
+          <p>In an OpenCode chat with the desktop plugin, type <code>/paper</code>. Press R and drag to choose a region, or use the whole sheet. Hold Shift+V and speak. Release V first to send one prompt with your words and picture. Release Shift first to cancel. For a private draft, hold only V and use Ctrl+Enter when ready.</p>
+          <p>The Linux test used OpenCode 2.5.1 with a scripted provider and synthetic speech. Other desktop clients can use the picture shortcut Ctrl+Shift+Enter or the local MCP tools. Phones use the system share sheet. Check the destination. Your client controls permissions, models and any costs.</p>
+        </details>
+        <details>
+          <summary>Can an agent change my drawing?</summary>
+          <p>On linked paper, your agent can suggest a stroke inside the picture you shared. It can also propose motion for a circled line. Ctrl+K keeps a preview. Esc discards it. Ctrl+Z undoes a kept change even after reopening. Review code changes separately in your coding client.</p>
+        </details>
+        <details>
+          <summary>Which devices can I use?</summary>
+          <p>Linux x64 has the most hands-on testing. Other Linux builds cover ARM64, ARMv7 and 32-bit x86 under emulation. Windows x64, ARM64 and x86 and Apple silicon Mac packages have been cross-built. Native runs and signing remain open.</p>
+          <p>Android has a test APK. iPhone and iPad have an Xcode project awaiting an Apple build. Device testing, including physical pens, microphones and screen readers, remains open. See PLATFORMS.md for the full matrix.</p>
+        </details>
+        <details id="privacy">
+          <summary>What stays on my device?</summary>
+          <p>This practice sheet keeps your sketch in this tab. Download a PNG to keep it. In the full app, your journal retains earlier strokes for Undo, including erased ink. Keep the journal private. The local English speech model produces a caption that can be part of a shared picture.</p>
+          <p>A whole sheet includes ink beyond your viewport. Check the actual image before sending. A clipboard, recipient or client can keep their copy. A local MCP request is sensitive until it expires. See PRIVACY.md for details.</p>
+        </details>
+        <details id="contribute">
+          <summary>Can I fork it or help out?</summary>
+          <p>Yes. The software is MIT licensed. Keep the copyright notice, license and relevant third-party notices. Try <code>python3 -B scripts/check.py</code> in the source folder with Python 3.12. A short example using invented ink makes a great first report.</p>
+          <p>Start with CONTRIBUTING.md, CODE_OF_CONDUCT.md and SECURITY.md. Keep drawings, voice recordings, private links and chat history out of reports.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap bottom">
+    <a href="#top" class="brand"><img src="assets/planet.svg" width="55" height="39" alt="">Inkmosphere</a>
+    <span class="hand">See you on paper.</span>
+    <nav aria-label="More information">
+      <a href="#privacy">Privacy</a><a href="#contribute">Contribute</a>
+      <button type="button" id="terms">Licenses</button>
+    </nav>
+  </footer>
+
+  
+  <dialog class="movie" id="film" aria-labelledby="film-title">
+    <div class="popup-bar"><h2 id="film-title">Draw what you mean</h2>
+      <button class="close" type="button" aria-label="Close film" autofocus><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <video controls playsinline preload="none" poster="assets/cover.webp" aria-label="Inkmosphere feature film" src="assets/film.mp4">
+      <track kind="captions" label="English" srclang="en" src="assets/film.vtt" default>
+    </video>
+    <details><summary>Transcript and production notes</summary>
+      <p>What if this part fails? It’s easier to ask when you can point. This is Inkmosphere. Draw a system the way you’d explain it to a friend. Press play. Follow a request from the client, through the API, to the worker. Right here. If it fails, try three more times, two seconds apart. Sketch the change. Then say what you’d like to do. Please implement the retry policy and run the tests. Share the whole sheet, or just the part that matters, in the coding conversation you already have. Here’s our working example. The invoice has to wait. But the receipt goes straight through. And when your agent suggests a change on paper? Preview it. You decide what stays. Inkmosphere. A sheet of paper for you and your coding agent.</p>
+      <p>Linux app capture with simulated input, a real Python worker and a scripted OpenCode reply. Titles and callouts are part of the film.</p>
+    </details>
+  </dialog>
+  
+  <dialog class="terms" id="licenses" aria-labelledby="license-title">
+    <div class="popup-bar"><h2 id="license-title">Project &amp; font licenses</h2>
+      <button class="close" type="button" aria-label="Close licenses" autofocus><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <p>Inkmosphere software and documentation</p>
+    <pre>MIT License
+
+Copyright (c) 2026 Inkmosphere contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+</pre>
+    <p>Latin web fonts · SIL Open Font License 1.1</p>
+    <div class="licenses">
+      <a href="assets/fraunces-LICENSE.txt" download="Fraunces-LICENSE.txt">Fraunces</a>
+      <a href="assets/dm-sans-LICENSE.txt" download="DM-Sans-LICENSE.txt">DM Sans</a>
+      <a href="assets/caveat-LICENSE.txt" download="Caveat-LICENSE.txt">Caveat</a>
+    </div>
+  </dialog>
+  <script>(() => {
+"use strict"
+const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
+
+// Locate a hand-drawn tip that the pen visited twice, with one wing on
+// each side of the shaft. Project onto the shaft so vertical arrows work.
+function arrow(points) {
+  if(points.length<5)return null
+  const origin=points[0], end=points.at(-1)
+  let i=1,span=0
+  for(let n=1;n<points.length-3;n++){
+    const d=distance(origin,points[n])
+    if(d>span){span=d;i=n}
+  }
+  if(span<18||distance(end,origin)<span*.45)return null
+  const tip=points[i]
+  // The tip follows the last part of a bend, not the chord of the curve.
+  let j=i-1
+  while(j>0&&distance(tip,points[j])<span*.22)j--
+  const [x0,y0]=points[j], last=distance(tip,points[j])
+  if(!last)return null
+  const dx=(tip[0]-x0)/last,dy=(tip[1]-y0)/last
+  const side=([x,y])=>(x-tip[0])*dy-(y-tip[1])*dx
+  const back=([x,y])=>(tip[0]-x)*dx+(tip[1]-y)*dy
+  if(Math.abs(side(end))<2||back(end)<2||distance(tip,end)>span*.48)return null
+  let wing=false, retraced=false
+  for(let n=i+1;n<points.length-1;n++){
+    const p=points[n]
+    if(distance(tip,p)>span*.48)return null
+    if(back(p)>2&&side(p)*side(end)<-4)wing=true
+    if(wing&&distance(p,tip)<Math.max(3,span*.045))retraced=true
+  }
+  return retraced ? points.slice(0,i+1) : null
+}
+
+function path(c,p,color="#202d3b",width=3.5) {
+  if(!p.length)return
+  c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(...p[0])
+  if(p.length===1)c.lineTo(p[0][0]+.01,p[0][1])
+  for(let i=1;i<p.length;i++)c.lineTo(...p[i])
+  c.stroke()
+}
+
+function travel(c,points,progress,reveal=false) {
+  let total=0
+  for(let i=1;i<points.length;i++)total+=distance(points[i-1],points[i])
+  if(!total)return
+  const run=Math.min(1,Math.max(0,progress))
+  let remaining=total*run
+  const trail=[points[0]]
+  if(!reveal)path(c,points,"#b5c9c6")
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],len=distance(a,b)
+    if(!len)continue
+    if(remaining>len&&i<points.length-1){trail.push(b);remaining-=len;continue}
+    const dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len
+    const tip=[a[0]+dx*remaining,a[1]+dy*remaining]
+    path(c,[...trail,tip])
+    if(!reveal){
+      const l=Math.min(18,total*.22,total*run)
+      const wing=sign=>[tip[0]-dx*l+sign*dy*l*.6,tip[1]-dy*l-sign*dx*l*.6]
+      path(c,[wing(1),tip,wing(-1)],"#0d756c",4.5)
+    }
+    return
+  }
+}
+
+const sample = [[[71,124],[80,124],[90,124],[99,124],[108,123],[118,123],[127,123],[136,123],[145,124],[153,124],[162,124],[171,124],[180,125],[188,125],[197,125],[206,126],[214,126],[224,126],[234,126],[243,126],[253,125],[262,125],[272,125],[279,127],[282,132],[282,141],[282,150],[282,158],[282,167],[282,176],[282,186],[282,195],[281,204],[281,214],[281,223],[278,230],[274,232],[265,232],[256,232],[247,232],[237,233],[228,233],[219,233],[210,233],[201,233],[192,233],[183,232],[173,232],[164,232],[155,232],[146,232],[137,231],[128,231],[118,231],[109,231],[100,231],[91,232],[81,232],[72,232],[66,229],[64,222],[64,212],[65,203],[65,193],[65,184],[64,175],[64,167],[63,158],[63,149],[64,140],[64,132],[67,126],[72,124]],[[132,167],[127,162],[119,160],[111,165],[106,171],[103,183],[104,192],[108,196],[117,198],[127,194],[132,189]],[[137,184],[145,170],[146,161],[144,157],[141,159],[138,170],[136,193],[140,198],[145,195]],[[156,175],[152,188],[152,195],[156,197],[158,195]],[[157,164],[157,166]],[[164,185],[177,182],[185,178],[183,173],[179,171],[172,173],[166,180],[166,189],[169,196],[178,196],[186,192]],[[194,172],[192,195],[196,181],[203,172],[210,170],[214,174],[213,190],[217,195]],[[234,159],[229,188],[230,195],[237,195],[242,190]],[[224,172],[244,170]],[[299,180],[306,181],[313,181],[320,182],[328,182],[335,182],[342,181],[349,181],[356,180],[364,180],[371,179],[378,178],[385,178],[370,167],[385,178],[368,191]],[[410,124],[419,124],[429,124],[438,124],[447,123],[457,123],[466,123],[475,123],[484,124],[492,124],[501,124],[510,124],[519,125],[527,125],[536,125],[545,126],[553,126],[563,126],[573,126],[582,126],[592,125],[601,125],[611,125],[618,127],[621,132],[621,141],[621,150],[621,158],[621,167],[621,176],[621,186],[620,195],[620,204],[620,214],[620,223],[617,230],[613,232],[604,232],[595,232],[586,232],[576,233],[567,233],[558,233],[549,233],[540,233],[531,233],[522,232],[512,232],[503,232],[494,232],[485,232],[476,231],[467,231],[458,231],[448,231],[439,231],[430,232],[420,232],[411,232],[405,229],[403,222],[403,212],[404,203],[404,193],[404,184],[403,175],[403,167],[402,158],[402,149],[402,140],[403,132],[406,126],[411,124]],[[468,196],[476,178],[489,160],[491,162],[497,196]],[[476,183],[496,180]],[[506,200],[510,161],[523,161],[530,164],[531,170],[529,175],[521,179],[508,182]],[[539,164],[557,161]],[[548,164],[542,197]],[[533,197],[554,197]],[[638,180],[645,181],[652,181],[660,182],[667,182],[674,182],[681,181],[688,181],[695,180],[702,180],[710,179],[717,178],[724,178],[709,167],[724,178],[707,191]],[[749,124],[758,124],[768,124],[777,124],[786,123],[796,123],[805,123],[814,123],[823,124],[831,124],[840,124],[849,124],[858,125],[866,125],[875,125],[884,126],[892,126],[902,126],[912,126],[921,126],[931,125],[940,125],[950,125],[957,127],[960,132],[960,141],[960,150],[960,158],[960,167],[960,176],[960,186],[960,195],[959,204],[959,214],[959,223],[956,230],[952,232],[943,232],[934,232],[925,232],[915,233],[906,233],[897,233],[888,233],[879,233],[870,233],[861,232],[851,232],[842,232],[833,232],[824,232],[815,231],[806,231],[796,231],[787,231],[778,231],[769,232],[759,232],[750,232],[744,229],[742,222],[742,212],[743,203],[743,193],[743,184],[742,175],[742,167],[741,158],[741,149],[742,140],[742,132],[745,126],[750,124]],[[769,160],[768,171],[771,196],[773,196],[784,178],[789,169],[791,196],[793,196],[801,180],[810,160]],[[827,173],[820,173],[813,179],[812,191],[816,198],[825,198],[832,191],[835,182],[831,175],[825,173]],[[841,175],[838,197],[839,186],[845,177],[852,173],[859,175]],[[867,158],[863,196]],[[886,171],[867,185],[884,196]],[[889,183],[903,181],[910,177],[908,172],[904,170],[897,172],[892,179],[891,188],[895,195],[904,195],[911,190]],[[920,172],[917,195],[919,184],[924,175],[931,170],[938,172]],[[875,248],[898,272],[905,288],[904,306],[897,319],[885,330],[855,338],[856,323],[855,338],[870,350]],[[626,377],[624,402],[625,390],[631,380],[639,375],[646,377]],[[647,391],[663,389],[671,384],[669,378],[664,376],[656,378],[650,386],[650,396],[654,404],[664,404],[672,399]],[[690,363],[685,396],[687,404],[694,404],[700,399]],[[679,378],[702,376]],[[707,377],[704,402],[705,390],[711,380],[719,374],[727,377]],[[732,373],[730,391],[735,398],[740,398],[748,391],[757,376],[752,398],[749,411],[740,419],[733,419],[728,414]],[[794,365],[816,365],[802,380],[810,380],[817,385],[816,392],[810,400],[803,403],[795,403],[788,397]],[[825,379],[845,404]],[[848,376],[823,404]],[[640,448],[640,473],[643,475],[657,455],[658,470],[660,475],[669,463],[675,448]],[[703,454],[696,449],[688,449],[680,457],[676,467],[678,474],[685,477],[693,472],[702,459],[703,449],[699,469],[700,477],[706,474]],[[715,451],[712,467],[711,474],[716,477],[718,474]],[[717,439],[716,441]],[[737,435],[731,468],[733,475],[741,475],[746,470]],[[726,450],[748,447]],[[779,444],[785,436],[795,434],[802,439],[804,446],[798,456],[779,474],[804,474]],[[834,453],[832,448],[822,448],[816,453],[818,458],[828,463],[830,468],[824,473],[816,476],[809,470]]]
+// The page builder adds the application's motion functions and sample ink.
+const $ = selector => document.querySelector(selector)
+const canvas = $("#practice")
+const ctx = canvas.getContext("2d", {alpha: false})
+const run = $("#run")
+const undo = $("#undo-stroke")
+const blank = $("#blank")
+const restore = $("#restore")
+const save = $("#save")
+const suggest = $("#suggest")
+const discard = $("#discard")
+const hint = $("#paper-tip")
+const initialHint = hint.textContent
+const stroke = (points, color) => ({points, color, shaft: arrow(points)})
+const diagram = sample.map(points => stroke(points, "#202d3b"))
+// Playback of the public example. The same single-stroke return route as
+// the SDK check, placed in this site's example coordinates. No client call.
+const reply = stroke([[610,389],[587,385],[571,378],[558,364],[554,346],
+  [558,333],[568,323],[583,317],[610,314],[725,312],[749,306],[765,296],
+  [775,277],[777,249],[764,265],[777,249],[789,267]],"#202d3b")
+let ink = diagram
+let reviewing = false
+let draft = null
+let frame = 0
+const history = []
+
+function paint(active = null, progress = 0) {
+  ctx.setTransform(2, 0, 0, 2, 0, 0)
+  ctx.fillStyle = "#fdfcf8"
+  ctx.fillRect(0, 0, 1024, 600)
+  ctx.lineCap = ctx.lineJoin = "round"
+  for (const item of ink) {
+    if (item === active) travel(ctx, item.shaft, progress)
+    else path(ctx, item.points, item.color)
+  }
+  if (reviewing) path(ctx,reply.points,"#0d756c",4)
+  if (draft) path(ctx, draft.points, "#244bdd")
+}
+
+function update(message) {
+  hint.textContent = message
+  run.disabled = reviewing
+  undo.disabled = reviewing || !history.length
+  save.disabled = blank.disabled = reviewing || !ink.length
+  restore.disabled = ink === diagram || reviewing
+  suggest.hidden = ink !== diagram
+  suggest.textContent = reviewing ? "Keep arrow" : "Try a reply"
+  discard.hidden = !reviewing
+  canvas.setAttribute("aria-label", reviewing
+    ? "Preview of an arrow leading from retry back to the worker. Still unsaved."
+    : ink === diagram
+    ? "Practice drawing of Client to API to Worker. Retry three times, wait two seconds."
+    : ink.length ? "Practice drawing with " + ink.length + " strokes" : "Blank practice sheet")
+  paint()
+}
+
+function stop() {
+  if (!frame) return
+  cancelAnimationFrame(frame)
+  frame = 0
+  run.querySelector("span").textContent = "Play arrows"
+  run.querySelector("use").setAttribute("href", "#play")
+  update(initialHint)
+}
+
+function play() {
+  if (reviewing || draft) return
+  if (frame) return stop()
+  const routes = ink.filter(s => s.shaft)
+  if (!routes.length) {
+    hint.textContent = "Try drawing an arrow in one stroke. Go from tail to tip, draw one wing, return to the tip and draw the other."
+    return
+  }
+  const start = performance.now()
+  function animate(now) {
+    const phase = Math.max(0, (now - start) / 1550)
+    if (phase >= routes.length) return stop()
+    paint(routes[Math.floor(phase)], (phase % 1) * 1.15)
+    frame = requestAnimationFrame(animate)
+  }
+  run.querySelector("span").textContent = "Stop playback"
+  run.querySelector("use").setAttribute("href", "#stop")
+  hint.textContent = "Playing " + routes.length + (routes.length === 1 ? " arrow." : " arrows in drawing order.")
+  frame = requestAnimationFrame(animate)
+}
+
+function edit(next, message) {
+  stop()
+  history.push(ink)
+  if (history.length > 100) history.shift()
+  ink = next
+  update(message)
+}
+
+function at(event) {
+  const rect = canvas.getBoundingClientRect()
+  return [Math.round((event.clientX - rect.left) * 1024 / rect.width),
+          Math.round((event.clientY - rect.top) * 600 / rect.height)]
+}
+
+function cancel() {
+  if (!draft) return
+  draft = null
+  paint()
+}
+
+canvas.addEventListener("pointerdown", event => {
+  if (!event.isPrimary || event.button !== 0 || draft) return
+  if (reviewing) dismiss()
+  stop()
+  canvas.setPointerCapture(event.pointerId)
+  draft = {id: event.pointerId, points: [at(event)]}
+  paint()
+})
+function extend(event) {
+  if (event.pointerId !== draft?.id) return
+  const point = at(event)
+  if (draft.points.length < 16384 && distance(point, draft.points.at(-1))) {
+    draft.points.push(point)
+    paint()
+  }
+}
+canvas.addEventListener("pointermove", extend)
+canvas.addEventListener("pointerup", event => {
+  if (event.pointerId !== draft?.id) return
+  extend(event)
+  const item = stroke(draft.points, "#244bdd")
+  draft = null
+  edit([...ink, item], item.shaft ? "Arrow added. Press play to follow it." : initialHint)
+})
+for (const name of ["pointercancel", "lostpointercapture"]) canvas.addEventListener(name, cancel)
+window.addEventListener("blur", cancel)
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { cancel(); stop() }
+})
+window.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !document.querySelector("dialog[open]")) {
+    cancel(); stop()
+    if (reviewing) {dismiss();suggest.focus({preventScroll:true})}
+  }
+})
+
+function dismiss() {
+  reviewing=false
+  update("Preview discarded. The drawing is unchanged.")
+}
+suggest.addEventListener("click",()=>{
+  if (ink!==diagram || draft) return
+  stop()
+  if (!reviewing) {
+    reviewing=true
+    update("The teal arrow returns to Worker. Keep it to play the loop, or discard it.")
+  } else {
+    reviewing=false
+    edit([...ink,reply],"Return arrow kept. Play the four arrows or undo that change.")
+    run.focus({preventScroll:true})
+  }
+})
+discard.addEventListener("click",()=>{dismiss();suggest.focus({preventScroll:true})})
+run.addEventListener("click", play)
+undo.addEventListener("click", () => {
+  stop()
+  if (history.length) {
+    ink = history.pop()
+    update("Undid your last change.")
+  }
+})
+blank.addEventListener("click", () => edit([], "An empty sheet. Use Reset to bring back the example."))
+restore.addEventListener("click", () => edit(diagram, initialHint))
+save.addEventListener("click", () => {
+  stop()
+  const link = document.createElement("a")
+  link.download = "Inkmosphere-sketch.png"
+  link.href = canvas.toDataURL("image/png")
+  link.click()
+})
+update(initialHint)
+
+// Arrow keys move between all three parts of the worked example.
+const tabs = Array.from(document.querySelectorAll('[role="tab"]'))
+function select(tab) {
+  for (const button of tabs) {
+    const active = button === tab
+    button.setAttribute("aria-selected", String(active))
+    button.tabIndex = active ? 0 : -1
+    document.getElementById(button.getAttribute("aria-controls")).hidden = !active
+  }
+}
+for (const [i, tab] of tabs.entries()) {
+  tab.addEventListener("click", () => select(tab))
+  tab.addEventListener("keydown", event => {
+    const n = tabs.length
+    const next = {ArrowUp: (i + n - 1) % n, ArrowDown: (i + 1) % n, Home: 0, End: n - 1}
+    if (!Object.hasOwn(next, event.key)) return
+    event.preventDefault()
+    const target = tabs[next[event.key]]
+    select(target)
+    target.focus()
+  })
+}
+
+function copyFrom(trigger,content,status,success) {
+  $(trigger).addEventListener("click", async () => {
+    const block = $(content)
+    try {
+      await navigator.clipboard.writeText(block.textContent)
+      $(status).textContent = success
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(block)
+      const selection = getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      $(status).textContent = "Text selected. Use your device’s Copy command."
+    }
+  })
+}
+copyFrom("#copy","#commands","#copy-note","Commands copied. Review them before running.")
+copyFrom("#ask-copy","#ask","#ask-note","Prompt copied. Review it in your project chat.")
+for (const link of document.querySelectorAll(".bottom nav a")) {
+  link.addEventListener("click", () => { $(link.hash).open = true })
+}
+for (const popup of document.querySelectorAll("dialog")) {
+  popup.querySelector(".close").addEventListener("click", () => popup.close())
+  popup.addEventListener("click", event => {
+    if (event.target !== popup) return
+    const r = popup.getBoundingClientRect()
+    if (event.clientX < r.left || event.clientX > r.right ||
+        event.clientY < r.top || event.clientY > r.bottom) popup.close()
+  })
+}
+$("#terms").addEventListener("click", () => $("#licenses").showModal())
+const film = $("#film")
+if (film) {
+  const video = film.querySelector("video")
+  $("#watch").addEventListener("click", event => {
+    event.preventDefault()
+    stop()
+    film.showModal()
+    video.play().catch(() => video.focus())
+  })
+  film.addEventListener("close", () => video.pause())
+}
+
+})()</script>
+</body>
+</html>
