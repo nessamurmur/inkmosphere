@@ -2,10 +2,14 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
+	"strings"
 )
 
 // A project link never contains a private path, credentials or a chat ID.
@@ -40,6 +44,45 @@ func plainFile(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
+// Check names, not every ancestor of a different local plugin. Leave
+// ambiguous JSONC syntax alone and flag a possible collision for review.
+func configuredPlugin(data []byte) bool {
+	var config struct {
+		MCP     map[string]json.RawMessage
+		Plugins []json.RawMessage
+	}
+	if json.Unmarshal(data, &config) != nil {
+		return bytes.Contains(bytes.ToLower(data), []byte("inkmosphere"))
+	}
+	for name := range config.MCP {
+		if strings.EqualFold(name, "inkmosphere") {
+			return true
+		}
+	}
+	for _, raw := range config.Plugins {
+		var ref string
+		if json.Unmarshal(raw, &ref) != nil {
+			var entry struct{ Package string }
+			if json.Unmarshal(raw, &entry) != nil {
+				if bytes.Contains(bytes.ToLower(raw), []byte("inkmosphere")) {
+					return true
+				}
+				continue
+			}
+			ref = entry.Package
+		}
+		if decoded, err := url.PathUnescape(ref); err == nil {
+			ref = decoded
+		}
+		ref = strings.ToLower(strings.ReplaceAll(ref, `\`, "/"))
+		base := path.Base(ref)
+		if strings.Contains(base, "inkmosphere") || (base == "opencode" && strings.Contains(ref, "inkmosphere")) {
+			return true
+		}
+	}
+	return false
+}
+
 func checkProject(project, home, id string, remove bool) (string, error) {
 	root, err := filepath.Abs(project)
 	if err != nil {
@@ -68,7 +111,7 @@ func checkProject(project, home, id string, remove bool) (string, error) {
 	if remove {
 		return link, nil
 	}
-	// Do not parse, merge, reformat or print any user settings. Treat an
+	// Do not merge, reformat or print any user settings. Treat an
 	// existing definition, even one in JSONC or disabled, conservatively.
 	for _, folder := range []string{root, filepath.Join(root, ".opencode")} {
 		for _, name := range []string{"opencode.json", "opencode.jsonc"} {
@@ -80,7 +123,7 @@ func checkProject(project, home, id string, remove bool) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			if bytes.Contains(bytes.ToLower(data), []byte("inkmosphere")) {
+			if configuredPlugin(data) {
 				return "", fmt.Errorf("check the existing Inkmosphere reference in %s first. Keep only one plugin and no separate Inkmosphere server", path)
 			}
 		}

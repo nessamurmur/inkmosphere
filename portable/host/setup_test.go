@@ -103,6 +103,27 @@ func TestProjectInstallIsScoped(t *testing.T) {
 	if _, err := checkProject(project, home, "one", false); err == nil {
 		t.Fatal("ignored an existing server")
 	}
+	for _, data := range []string{
+		`{"plugins":["/work/inkmosphere/source/proofs/terminal"]}`,
+		`{"plugins":[{"package":"./charts"}],"name":"Inkmosphere trial"}`,
+		`{"mcp":{"other":{"enabled":false}}}`,
+	} {
+		putSetupFile(t, config, data)
+		if _, err := checkProject(project, home, "one", false); err != nil {
+			t.Fatal("unrelated plugin blocked", err)
+		}
+	}
+	for _, data := range []string{
+		`{"plugins":["/opt/Inkmosphere/opencode"]}`,
+		`{"plugins":[{"package":"@team/inkmosphere@2"}]}`,
+		`{"plugins":["C:\\Apps\\Inkmosphere\\opencode\\"]}`,
+		`{"plugins":["file:///usr/share/.inkmosphere/versions/v1/opencode"]}`,
+	} {
+		putSetupFile(t, config, data)
+		if _, err := checkProject(project, home, "one", false); err == nil {
+			t.Fatal("replaced another plugin")
+		}
+	}
 	putSetupFile(t, config, "{}")
 	putSetupFile(t, filepath.Join(filepath.Dir(path), "inkmosphere.ts"), "existing")
 	if _, err := checkProject(project, home, "one", false); err == nil {
