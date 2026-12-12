@@ -137,6 +137,22 @@ These checks exercise the portable engines. They cannot establish physical
 microphone quality, screen-reader behavior, native phone delivery or a live
 provider's interpretation of a drawing.
 
+## Optional Codex discovery on Linux
+
+With a trusted extracted package and the Codex CLI on PATH, run this
+from the source root. Tested with Python 3.12 and Codex 0.172.0-alpha.2.
+
+```sh
+python3 -B portable/tests/codex_catalog.py "/path to/Inkmosphere/inkmosphere"
+```
+
+This uses disposable empty homes and process-only settings. It checks
+`codex mcp get` and the [app server](https://developers.openai.com/codex/app-server/)
+`mcpServerStatus/list` response over stdio. A missing launcher must
+offer no tools. The extracted launcher must expose the two scoped reads
+and the proposal schema. The check never opens a coding thread, calls a
+tool or submits a prompt. Live delivery still needs the check below.
+
 ## Live acceptance in one existing conversation
 
 1. Use a disposable project already available in the intended agent chat.
