@@ -1,4 +1,4 @@
-"""Build the trusted checkout on Linux or use a verified desktop archive."""
+"""Install from a desktop source checkout or a verified desktop archive."""
 
 import argparse
 import hashlib
@@ -84,15 +84,13 @@ def install(opts):
             raise ValueError("Supply --sha256 from the trusted release checksums with --archive")
     elif opts.sha256:
         raise ValueError("Use --sha256 only with --archive")
-    elif platform.system() != "Linux":
-        raise ValueError(f"Use the extracted {label} launcher or give --archive and --sha256")
     else:
-        missing = [name for name in ("bash", "cargo", "rustc", "go", "python3") if not shutil.which(name)]
+        missing = [name for name in ("cargo", "rustc", "go") if not shutil.which(name)]
         if missing:
             raise ValueError("Build tools missing: " + ", ".join(missing) + ". See INSTALL.md.")
     print(f"Inkmosphere {RELEASE['version']} · {label}", flush=True)
     if opts.dry_run:
-        print("Use the specified release ZIP." if opts.archive else "Build this checkout with portable/build.sh.")
+        print("Use the specified release ZIP." if opts.archive else "Build this checkout with portable/build.py.")
         print("Install in ~/.inkmosphere/versions and check the sample and MCP tools.")
         if opts.project:
             print("Link", opts.project.resolve() / ".opencode/plugins/inkmosphere.js")
@@ -102,7 +100,8 @@ def install(opts):
         path = opts.archive
         if path is None:
             env = dict(os.environ, PAPER_DIST=str(folder / "dist"))
-            subprocess.run(["bash", "portable/build.sh", target], check=True, cwd=ROOT, env=env)
+            subprocess.run([sys.executable, "-IB", "-X", "utf8", "portable/build.py", target],
+                           check=True, cwd=ROOT, env=env)
             path = folder / "dist" / f"Inkmosphere-{label}.zip"
         with path.open("rb") as stream:
             if opts.archive:

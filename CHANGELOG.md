@@ -9,6 +9,10 @@ V first. Your agent can offer a question or a change for review.
 
 - Listening never submits a prompt or changes the drawing. One share
   can receive one response. The reply expires with its share.
+- An agent can use the same `scripts/install.py` entry point from a
+  desktop checkout on Linux, Windows or Apple silicon. Missing Rust
+  target support is reported before building. Linux x64 was tested on
+  the host. Windows and macOS still need native verification.
 - Playback needs a local English browser voice or, on Linux, the system
   FFmpeg with Flite. The usual chat remains available without a local voice.
 - The Linux check uses OpenCode 2.5.1, synthetic speech and a scripted

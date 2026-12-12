@@ -35,20 +35,33 @@ The Windows and Mac packages are cross-builds. Native checks, code signing
 and Mac notarization remain open. Never disable OS protections to run a build.
 See [platform status](PLATFORMS.md) for Android and iOS.
 
-## One command from a Linux checkout
+## One command from a desktop checkout
 
 Use this path when a release has no matching binary. Install dependencies in
-the usual approved way first. You need Bash, Python 3.12, Go and Rust with
+the usual approved way first. You need Python 3.12, Go and Rust with
 `wasm32-unknown-unknown`. Check [tested versions](portable/VERIFY.md).
 The first build retrieves dependencies and a local English speech model.
-From the root of the trusted checkout run
+From the root of the trusted checkout, choose the command for the computer
+where OpenCode runs. Replace the project path. Use a writable checkout
+outside the project as the build creates local files.
 
-```sh
-python3 -IB scripts/install.py --project "/path/to/project"
-```
+| Desktop | Command |
+| --- | --- |
+| Linux or Apple silicon Mac | `python3 -IB scripts/install.py --project "/path/to/project"` |
+| Windows PowerShell | `py -3.12 -IB scripts/install.py --project "C:\path\to\project"` |
 
-This builds for the host and runs the same native installer. `--dry-run`
-prints a plan without building or downloading. For a local release ZIP
+The script picks the desktop CPU and builds with the Python interpreter
+you used to launch it. Windows doesn't need Bash or WSL. Linux x64 has
+been run end to end. Package checks and simulated platform selection
+do not establish a native Windows or macOS install.
+
+Add `--dry-run` to see the target and proposed link without building or
+downloading. A build checks for the Rust WebAssembly target before it
+fetches the speech model. With a rustup-managed toolchain the command
+to add it is `rustup target add wasm32-unknown-unknown`. Follow your
+normal approval policy before changing development tools.
+
+This runs the same native installer as the packaged ZIP. For a local release ZIP
 you can instead pass `--archive PATH --sha256 EXPECTED_HASH`, with the
 64-character digest from the trusted release. The script never signs in,
 downloads a launcher from a moving branch or pipes a remote script to a shell.

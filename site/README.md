@@ -30,6 +30,10 @@ Optionally pass `--film` and `--captions` together. Review the actual frames
 and captions for public use. Pages mode rejects `--source`. It includes
 `.nojekyll` and relative asset paths so the site also works under a project
 subdirectory. Check the setup prompt, sample, film and licenses there.
+The Pages folder links directly to the setup guide, and to the release for
+a version tag. Use a tag with a matching release. The optional single-file
+preview keeps the prompt but has no outbound links. Test all three desktop
+choices and check that the copied command matches the selected system.
 
 Only the contents of `paper-site` belong in the root of a separate `gh-pages`
 branch with its own history. Never publish the checkout or a release archive

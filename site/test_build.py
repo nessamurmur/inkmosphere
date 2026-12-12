@@ -81,11 +81,24 @@ class PageTests(TestCase):
         self.args.project = "owner/inkmosphere@v0.2.0-alpha.2"
         page = self.page()
         self.assertIn("https://github.com/owner/inkmosphere at v0.2.0-alpha.2", page)
+        page = (self.args.out / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("@@", page)
+        self.assertIn('href="https://github.com/owner/inkmosphere/releases/tag/v0.2.0-alpha.2"', page)
+        self.assertIn('href="https://github.com/owner/inkmosphere/blob/v0.2.0-alpha.2/INSTALL.md"', page)
+        self.assertIn('id="desktop"', page)
         self.assertIn("Try a reply", page)
         self.assertIn("Copy install prompt", page)
         self.assertTrue((self.args.out / ".nojekyll").is_file())
         self.assertNotIn("source.zip", page)
         self.assertFalse(list(self.args.out.rglob("*.zip")))
+
+    def test_branch_preview_links_only_to_a_guide(self):
+        self.args.pages = True
+        self.args.project = "owner/demo@alpha/changes"
+        self.page()
+        page = (self.args.out / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="https://github.com/owner/demo/blob/alpha/changes/INSTALL.md"', page)
+        self.assertNotIn("/releases/tag/", page)
 
     def test_pages_refuses_archives_and_untrusted_prompt_text(self):
         self.args.pages = True

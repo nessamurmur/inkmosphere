@@ -11,10 +11,11 @@ import tarfile
 import urllib.request
 import zipfile
 
-from sample import example_events
-from static_speech import static_worker
-
 here = Path(__file__).resolve().parent
+sys.path.insert(0, str(here))
+from sample import example_events  # noqa: E402
+from static_speech import static_worker  # noqa: E402
+
 root = here.parent
 cache = Path(sys.argv[1]).resolve()
 cache.mkdir(parents=True, exist_ok=True)

@@ -15,6 +15,18 @@ ambiguous diagram and uses a second, smaller picture to answer a question.
 
 ## Build from source
 
+To install for a project use the [one-command installer](../INSTALL.md).
+To build just a desktop ZIP, use `python3 -IB portable/build.py`
+(Windows users can use `py -3.12 -IB portable/build.py`). It chooses the
+host target from Go by default. `bash portable/build.sh` forwards to
+the same code. The installer and builder don't sign in or change the
+toolchain. The full release and verification steps below use Linux.
+
+Run `python3 -IB scripts/test_install.py` to exercise target selection,
+packaging, checksum failure and setup refusals without downloading.
+These tests simulate the OS and CPU, intercept the compiler and launcher
+and inspect the actual archive extraction. They do not run a foreign OS.
+
 Run from the checkout on x86-64 Linux. The tested tools were Rust 1.100.1
 with the wasm32-unknown-unknown target, Go 1.27.5, Python 3.12, Bash, Node
 26.4 and esbuild 0.25.12. Android also uses JDK 21, Maven, curl, unzip,

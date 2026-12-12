@@ -199,13 +199,18 @@ for (const [i, tab] of tabs.entries()) {
   })
 }
 
+let copyAttempt = 0
 function copyFrom(trigger,content,status,success) {
   $(trigger).addEventListener("click", async () => {
+    if (status === "#ask-note") desktopSetup()
+    else $("#ask-note").textContent = ""
+    const attempt = ++copyAttempt
     const block = $(content)
     try {
       await navigator.clipboard.writeText(block.textContent)
-      $(status).textContent = success
+      if (attempt === copyAttempt) $(status).textContent = success
     } catch {
+      if (attempt !== copyAttempt) return
       const range = document.createRange()
       range.selectNodeContents(block)
       const selection = getSelection()
@@ -215,7 +220,22 @@ function copyFrom(trigger,content,status,success) {
     }
   })
 }
-copyFrom("#copy","#commands","#copy-note","Commands copied. Review them before running.")
+function desktopSetup() {
+  const host = $("#desktop").value
+  $("#commands code").textContent = host === "windows"
+    ? 'py -3.12 -IB scripts/install.py --project "C:\\path\\to\\project"'
+    : 'python3 -IB scripts/install.py --project "/path/to/project"'
+  $("#copy-note").textContent = host === "linux"
+    ? "Tested on Linux x64. See INSTALL.md for the setup check."
+    : "Cross-built on Linux. Native installation still needs testing."
+}
+$("#desktop").addEventListener("change", () => { copyAttempt++; desktopSetup() })
+window.addEventListener("pageshow", () => {
+  copyAttempt++
+  $("#ask-note").textContent = ""
+  desktopSetup()
+})
+copyFrom("#copy","#commands","#copy-note","Command copied. Check the project path before running it.")
 copyFrom("#ask-copy","#ask","#ask-note","Prompt copied. Review it in your project chat.")
 for (const link of document.querySelectorAll(".bottom nav a")) {
   link.addEventListener("click", () => { $(link.hash).open = true })

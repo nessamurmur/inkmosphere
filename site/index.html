@@ -153,7 +153,8 @@
           <p class="fine">ZIP · MIT license · Build required</p>
           <!-- /source -->
           <!-- no-source -->
-          <p class="fine">This alpha needs project access. Anyone can try the playground above.</p>
+          <p class="fine">Installation needs access to the private repository. Anyone can try the playground above.</p>
+          <div class="get-links">@@LINKS@@</div>
           <!-- /no-source -->
         </div>
         <div class="terminal">
@@ -163,12 +164,17 @@
           <button type="button" id="ask-copy" aria-controls="ask">Copy install prompt</button>
           <div class="fine" id="ask-note" role="status"></div>
           <details class="manual">
-          <summary>Install from source on Linux</summary>
-          <p>Use the Inkmosphere checkout with Bash, Rust, Go, Python 3.12 and Chromium. Replace the project path with yours. The first build downloads dependencies.</p>
-          <pre id="commands"><code>rustup target add wasm32-unknown-unknown
-python3 -IB scripts/install.py --project "/path/to/project"</code></pre>
-          <button type="button" id="copy" aria-controls="commands">Copy commands</button>
-          <p class="fine" id="copy-note" role="status">See portable/VERIFY.md for all build targets.</p>
+          <summary>Install from source yourself</summary>
+          <p>Use a trusted Inkmosphere checkout, Python 3.12, Go, Rust with <code>wasm32-unknown-unknown</code> and Chromium. Replace the project path with yours. The first build downloads dependencies.</p>
+          <label for="desktop">Your computer</label>
+          <select id="desktop" aria-controls="commands">
+            <option value="linux">Linux</option>
+            <option value="mac">Mac with Apple silicon</option>
+            <option value="windows">Windows · PowerShell</option>
+          </select>
+          <pre id="commands"><code>python3 -IB scripts/install.py --project "/path/to/project"</code></pre>
+          <button type="button" id="copy" aria-controls="commands">Copy command</button>
+          <p class="fine" id="copy-note" role="status">Tested on Linux x64. See INSTALL.md for the setup check.</p>
           </details>
         </div>
       </div>
@@ -184,6 +190,7 @@ python3 -IB scripts/install.py --project "/path/to/project"</code></pre>
         <details>
           <summary>How do I use my existing chat?</summary>
           <p>In an OpenCode chat with the desktop plugin, type <code>/paper</code>. Press R and drag to choose a region, or use the whole sheet. Hold Shift+V and speak. Release V first to send one prompt with your words and picture. Release Shift first to cancel. For a private draft, hold only V and use Ctrl+Enter when ready.</p>
+          <p>When the agent offers a short question on paper, press A to hear it and Esc to stop. Reply with Shift+V. Playback uses a local English voice or the Linux Flite fallback. The chat keeps the full conversation.</p>
           <p>The Linux test used OpenCode 2.5.1 with a scripted provider and synthetic speech. Other desktop clients can use the picture shortcut Ctrl+Shift+Enter or the local MCP tools. Phones use the system share sheet. Check the destination. Your client controls permissions, models and any costs.</p>
         </details>
         <details>

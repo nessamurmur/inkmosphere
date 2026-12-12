@@ -12,13 +12,13 @@ Give an agent with access to this repository and your desktop a single prompt.
 
 > Install Inkmosphere for my user account using [INSTALL.md](INSTALL.md). Connect only this OpenCode project, preserve my settings and permissions, and check the sample and MCP tools. Tell me how to open it here. Don't sign me in or send a prompt.
 
-From this checkout on Linux, the agent can run `python3 -IB scripts/install.py --project "/path/to/project"`. With a verified desktop ZIP, run the extracted launcher with `install --project "/path/to/project"`. Use the path of the project you're working on. Then reopen **that same chat** and type `/paper sample`. To draw without an agent, open the standalone sample below.
+The [desktop installer](INSTALL.md#one-command-from-a-desktop-checkout) chooses the target for Linux, Windows or Apple silicon. With a verified desktop ZIP, the agent can run the extracted launcher with `install --project "/path/to/project"`. Use the path of the project you're working on. Then reopen **that same chat** and type `/paper sample`. To draw without an agent, open the standalone sample below.
 
 ## Try one change
 
 Suppose an invoice fails. Should the next receipt have to wait? Draw **Client → API → Worker** and write *retry 3×, wait 2s* next to the worker. In the conversation, keep your earlier constraint about an in-memory queue. Now you can point to the rule instead of describing the whole system again.
 
-**Looking for a build?** Check **Releases** for your [system and architecture](CHANGELOG.md) and verify a ZIP against `SHA256SUMS`. If the version is source-only, use the [Linux installer](INSTALL.md#one-command-from-a-linux-checkout).
+**Looking for a build?** Check **Releases** for your [system and architecture](CHANGELOG.md) and verify a ZIP against `SHA256SUMS`. If the version is source-only, use the [desktop installer](INSTALL.md#one-command-from-a-desktop-checkout).
 
 **Already have a desktop package?** Extract it with its `speech` folder and follow the [two-minute guide](portable/START-HERE.md). On Linux, start with `./inkmosphere --sample`. Run without `--sample` for your own blank sheet.
 
@@ -42,11 +42,11 @@ python3 examples/worker/demo.py --real-time
 python3 -B scripts/check.py
 ```
 
-**Build the desktop alpha on Linux x64.** Use Bash, Rust with rustup, Go, Python 3.12, unzip and a recent Chromium browser. The first build downloads dependencies and a local speech model. See the [tested tool versions and other targets](portable/VERIFY.md).
+**Build the desktop alpha on Linux x64.** Use Rust with rustup, Go, Python 3.12, unzip and a recent Chromium browser. The first build downloads dependencies and a local speech model. See the [tested tool versions and other targets](portable/VERIFY.md).
 
 ```sh
 rustup target add wasm32-unknown-unknown
-bash portable/build.sh linux/amd64
+python3 -IB portable/build.py linux/amd64
 unzip portable/dist/Inkmosphere-Linux-x64.zip -d portable/dist/try
 portable/dist/try/Inkmosphere/inkmosphere --sample
 ```

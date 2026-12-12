@@ -72,11 +72,16 @@ def content(film, captions, source, project=None):
     if project and not re.fullmatch(r"[\w-]+/[\w.-]+@[a-zA-Z0-9][\w./-]{0,119}",project,re.ASCII):
         raise ValueError("Use a GitHub owner/repository@ref")
     target = "my existing Inkmosphere checkout"
+    links = ""
     if project:
         slug, ref = project.split("@")
         if ".." in project or "//" in project or ref.endswith(("/",".")):
             raise ValueError("Invalid project or revision")
         target = f"https://github.com/{slug} at {ref}"
+        url = f"https://github.com/{slug}"
+        links = f'<a rel="noreferrer" href="{url}/blob/{ref}/INSTALL.md">Setup guide</a>'
+        if re.fullmatch(r"v\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?", ref):
+            links += f'<a rel="noreferrer" href="{url}/releases/tag/{ref}">Release on GitHub</a>'
     template = template.replace("@@PROJECT@@", escape(target))
     files = {p.name: p.read_bytes() for p in (HERE / "assets").iterdir()
              if p.suffix in (".woff2", ".svg", ".webp", ".png") or p.name.endswith("-LICENSE.txt")}
@@ -103,7 +108,7 @@ def content(film, captions, source, project=None):
                 .replace("@@LICENSE@@", escape(read(ROOT / "LICENSE")))
                 .replace("@@JS@@", js))
     needed = set(re.findall(r"@@([\w.-]+)@@", template))
-    return template, {key: files[key] for key in sorted(needed)}
+    return template, {key: files[key] for key in sorted(needed) if key != "LINKS"}, links
 
 
 def address(name, data):
@@ -130,12 +135,12 @@ def build(args):
     project = getattr(args, "project", None)
     if pages and (args.source or not project):
         raise ValueError("A Pages build needs a project reference and excludes source downloads")
-    template, files = content(args.film, args.captions, args.source, project)
+    template, files, links = content(args.film, args.captions, args.source, project)
     out = args.out.resolve()
     check_output(out, args.single, files)
     (out / "assets").mkdir(parents=True, exist_ok=True)
-    page = template
-    single = template
+    page = template.replace("@@LINKS@@", links if pages else "")
+    single = template.replace("@@LINKS@@", "")
     for name, data in files.items():
         link = "assets/" + name
         (out / link).write_bytes(data)
