@@ -476,7 +476,7 @@ video{width:100%;height:auto;aspect-ratio:16/9;display:block;background:var(--in
         <div>
           <span class="hand">Ask your agent</span>
           <h2 id="start-title">Take it to <br>your project.</h2>
-          <p>Already working in OpenCode? Ask your agent to set up the desktop alpha. Then open <code>/paper sample</code> in that same chat.</p>
+          <p>Already working in OpenCode? Give your agent the setup prompt. Reopen that chat and type <code>/paper sample</code>. Your drawing stays with the conversation.</p>
           
           
           <p class="fine">This alpha needs project access. Anyone can try the playground above.</p>
@@ -485,16 +485,14 @@ video{width:100%;height:auto;aspect-ratio:16/9;display:block;background:var(--in
         <div class="terminal">
           <h3>One prompt to get started</h3>
           <p>Use a coding agent with access to the project and your computer. Linux x64 has the most testing.</p>
-          <p class="install" id="ask">Set up Inkmosphere for my user account from https://github.com/nessamurmur/inkmosphere at alpha/connected-ink. Follow the setup instructions in README.md. Connect this OpenCode project, preserve my settings and permissions, and verify the sample. Don’t sign me in or publish anything.</p>
+          <p class="install" id="ask">Install Inkmosphere from https://github.com/nessamurmur/inkmosphere at v0.2.0-alpha.2 for my user account. Follow INSTALL.md, link only this OpenCode project and verify the sample and MCP tools. Keep my settings and permissions. Don’t sign me in, send a prompt or publish anything.</p>
           <button type="button" id="ask-copy" aria-controls="ask">Copy install prompt</button>
           <div class="fine" id="ask-note" role="status"></div>
           <details class="manual">
-          <summary>Build manually on Linux x64</summary>
-          <p>Use the extracted source folder, Rust, rustup, Go, Python 3.12, Bash, unzip and Chromium. The first build downloads dependencies.</p>
+          <summary>Install from source on Linux</summary>
+          <p>Use the Inkmosphere checkout with Bash, Rust, Go, Python 3.12 and Chromium. Replace the project path with yours. The first build downloads dependencies.</p>
           <pre id="commands"><code>rustup target add wasm32-unknown-unknown
-bash portable/build.sh linux/amd64
-unzip portable/dist/Inkmosphere-Linux-x64.zip -d portable/dist/try
-portable/dist/try/Inkmosphere/inkmosphere --sample</code></pre>
+python3 -IB scripts/install.py --project "/path/to/project"</code></pre>
           <button type="button" id="copy" aria-controls="commands">Copy commands</button>
           <p class="fine" id="copy-note" role="status">See portable/VERIFY.md for all build targets.</p>
           </details>
