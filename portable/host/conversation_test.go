@@ -1,9 +1,29 @@
 package main
 
 import (
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestLinkedDirectory(t *testing.T) {
+	sheets := t.TempDir()
+	a, b := strings.Repeat("a", 64), strings.Repeat("0", 64)
+	first, err := linkedDirectory(sheets, a)
+	if err != nil || first != filepath.Join(sheets, "linked", a) {
+		t.Fatal("unexpected linked directory", err)
+	}
+	other, err := linkedDirectory(sheets, b)
+	if err != nil || other == first || other == sheets {
+		t.Fatal("paper collision", err)
+	}
+	for _, key := range []string{"", "..", a[:63], a + "0", strings.ToUpper(a), strings.Repeat("/", 64), strings.Repeat("g", 64)} {
+		if _, err := linkedDirectory(sheets, key); err == nil {
+			t.Fatal("accepted invalid key")
+		}
+	}
+}
 
 func ask(s *server, ticket uint64) object {
 	return object{"op": "ask", "ticket": ticket, "picture": object{

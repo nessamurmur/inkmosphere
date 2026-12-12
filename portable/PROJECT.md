@@ -32,6 +32,11 @@ In the chat with your existing requirements, run `/paper sample` for the
 editable worker example or `/paper` for your regular sheet. Check that the
 browser title mentions Shift+V. Opening paper sends nothing.
 
+Paper follows this conversation. After `/paper stop`, the same command in
+another chat opens its own local drawing. Return to the first chat and use
+`/paper` there to pick up where you left off. Each chat's `/paper sample`
+has a separate journal. The standalone launcher still opens earlier paper.
+
 1. Leave the sheet as is, or press **R** and drag a rectangle first.
 2. Hold **Shift+V**. Allow microphone access, then speak after the tone.
    Release **V first**. On successful local transcription the plugin queues

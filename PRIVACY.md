@@ -26,6 +26,13 @@ and image, including the speech caption. Use **V** alone to dictate a
 private draft. Raw audio and the conversation history stay on their own
 sides of the link. Check the conversation before retrying an uncertain send.
 
+Linked drawings use a local subdirectory for each conversation, keyed by a
+hash of its OpenCode session ID. This separates ordinary use across chats.
+Anyone with local file access can still read the journals. The launcher
+receives the hash. The browser and image do not need the chat ID. Removing
+the project link leaves saved sheets on disk. Standalone and earlier
+unscoped journals remain available through the standalone launcher.
+
 **In a standalone window Ctrl+Enter** prepares a request for a local Model Context Protocol (MCP)
 receiver. It can include a dictated instruction and a short-lived identifier.
 Treat it like the drawing. A local client holding that ID can read the active

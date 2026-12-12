@@ -1,10 +1,25 @@
 package main
 
 import (
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 )
+
+func linkedDirectory(sheets, key string) (string, error) {
+	// A missing or malformed key must never reopen the standalone journal.
+	if _, err := hex.DecodeString(key); err != nil || len(key) != 64 || key != strings.ToLower(key) {
+		return "", errors.New("update the project plugin and reopen paper from the original chat")
+	}
+	if err := checkDirs(sheets, "linked", key); err != nil {
+		return "", err
+	}
+	return filepath.Join(sheets, "linked", key), nil
+}
 
 // The plugin owns both pipes. No HTTP consumer can attach a session or ask
 // which one owns the window. The agent's ID and transcript stay with it.

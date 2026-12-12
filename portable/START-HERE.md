@@ -73,6 +73,9 @@ One launcher uses private IPv4 loopback port 49837. A normal window closure
 allows a few seconds for reload. If a stale launcher remains, close it first.
 Use `--data DIR` for a separate private project directory. By default the
 files live in Inkmosphere/sheets under the user configuration directory.
+Each linked chat has separate regular and sample sheets. Reopen `/paper`
+in the original conversation to continue. Older standalone sheets still
+open from the launcher without linking a chat.
 The journal contains prior ink, including erased strokes. Share a snapshot,
 never the journal. Earlier copies can remain in clipboard history or chat.
 

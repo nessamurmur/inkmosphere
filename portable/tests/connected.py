@@ -68,7 +68,8 @@ def worker(opts, home):
 
 def check(opts, home, pw):
     (home/"project").mkdir()
-    inspect=worker(opts,home)
+    if not opts.switch:
+        inspect=worker(opts,home)
     (home/"node_modules").symlink_to(opts.tools.resolve()/"node_modules", target_is_directory=True)
     shutil.copyfile(Path(__file__).resolve().parents[2]/"proofs/opencode/check.mjs", home/"check.mjs")
     env = {k: os.environ[k] for k in ("PATH","LANG","DISPLAY","XAUTHORITY") if k in os.environ}
@@ -96,6 +97,8 @@ def check(opts, home, pw):
         assert not (home/"project"/"opencode.json").exists()
         discovery=["--installed"]
         print("PASS fresh install, installed stdio tools and repeat install. OpenCode must discover the project plugin.")
+    if opts.switch:
+        discovery.append("--switch")
     audio=home/"test.wav"
     shutil.copyfile(opts.audio/"voice.wav",audio)
     browser = pw.chromium.launch(executable_path="/usr/bin/chromium", chromium_sandbox=True, headless=False,
@@ -109,7 +112,7 @@ def check(opts, home, pw):
     host=subprocess.Popen(["node",home/"check.mjs",opts.package.resolve(),"-",opts.output.resolve(),"connected",*discovery],
         cwd=home/"project",env=env,text=True,stdin=subprocess.PIPE,stdout=subprocess.PIPE)
     seen=[]
-    book=home/"CONFIG_HOME"/"Inkmosphere"/"sheets"/"sample.paper"
+    sheets=home/"CONFIG_HOME"/"Inkmosphere"/"sheets"
     def reload():
         page.reload()
         title(page,"Paper ready. Shift",16000)
@@ -121,6 +124,17 @@ def check(opts, home, pw):
         page.keyboard.press("Control+z")
         page.wait_for_timeout(250)
         reload()
+    def open_link():
+        opened=home/"browser-url"
+        for _ in range(100):
+            if opened.is_file() and opened.stat().st_size:break
+            time.sleep(.1)
+        url=opened.read_text().strip()
+        opened.unlink()
+        assert url.startswith("http://127.0.0.1:49837/#")
+        page.goto(url)
+        title(page,"Paper ready. Shift",16000)
+        assert page.locator("body > *").count()==page.locator("canvas").count()==1
     try:
         for line in host.stdout:
             if line.startswith("PASS"):
@@ -129,16 +143,30 @@ def check(opts, home, pw):
                 continue
             step=line.strip().split()[-1]
             seen.append(step)
-            if step=="private":
-                opened=home/"browser-url"
-                for _ in range(100):
-                    if opened.is_file() and opened.stat().st_size:break
-                    time.sleep(.1)
-                url=opened.read_text().strip()
-                assert url.startswith("http://127.0.0.1:49837/#")
-                page.goto(url)
-                title(page,"Paper ready. Shift",16000)
-                assert page.locator("body > *").count()==page.locator("canvas").count()==1
+            if opts.switch:
+                open_link()
+                if step=="original":
+                    blank=frame("blank")
+                    gesture(page,[(185,292),(420,292),(392,274),(420,292),(392,310)])
+                    reload()
+                    first=frame("original")
+                    assert first!=blank
+                elif step=="other":
+                    assert frame("other-before")==blank,"A second chat inherited the first chat's drawing"
+                    gesture(page,[(628,504),(629,346),(610,377),(629,346),(650,377)])
+                    reload()
+                    second=frame("other")
+                    assert second not in (blank,first)
+                elif step=="resume":
+                    assert frame("original-return")==first
+                elif step=="resume-other":
+                    assert frame("other-return")==second
+                else:
+                    raise ValueError("Unexpected opening")
+                page.goto("about:blank")
+            elif step=="private":
+                open_link()
+                book,=sheets.rglob("sample.paper")
                 page.evaluate("navigator.clipboard.writeText('no transfer')")
                 plain=frame("paper")
                 original=book.read_bytes()
@@ -258,6 +286,12 @@ def check(opts, home, pw):
                 raise ValueError("Unexpected stage")
             print(step,file=host.stdin,flush=True)
         assert host.wait(timeout=15)==0
+        if opts.switch:
+            assert seen==["original","other","resume","resume-other"] and not errors
+            journals=list(sheets.rglob("page.paper"))
+            assert len(journals)==2 and all(p.read_bytes().count(b"\n")==1 for p in journals)
+            print("PASS each chat opened a blank page, recovered its exact drawing and wrote its own journal")
+            return
         assert seen==["private","speak","repair","offline","retry","draw","discard","region-offline","again",
                       "keep","stale","correct","fresh","restore","line","finish"] and not errors
         if opts.installed:
@@ -280,6 +314,7 @@ if __name__=="__main__":
     if not __debug__:
         raise RuntimeError("Run with Python assertions enabled")
     parser=argparse.ArgumentParser()
+    parser.add_argument("--switch",action="store_true",help="Switch between two conversations without sending")
     parser.add_argument("--installed",action="store_true",help="Test automatic project discovery from a fresh native installation")
     parser.add_argument("--properties",action="store_true",help="Also run the worker's Hypothesis and Z3 checks")
     for name in ("package","tools","audio","output"):

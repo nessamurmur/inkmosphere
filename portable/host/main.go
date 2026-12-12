@@ -267,10 +267,14 @@ func main() {
 	sample := flag.Bool("sample", false, "open the editable project example separately")
 	manual := flag.Bool("no-open", false, "print a private link instead of opening the browser")
 	connected := flag.Bool("conversation", false, "open from the agent's conversation plugin over its private pipes")
+	key := flag.String("paper-key", "", "local journal key provided by the conversation plugin")
 	dir := flag.String("data", "", "directory for this user's paper")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		log.Fatal("Use --sample, --data DIR, or mcp")
+	}
+	if *key != "" && (!*connected || *dir != "") {
+		log.Fatal("Only the linked launcher can choose a paper key")
 	}
 	if *dir == "" {
 		root, err := os.UserConfigDir()
@@ -278,6 +282,12 @@ func main() {
 			log.Fatal(err)
 		}
 		*dir = filepath.Join(root, "Inkmosphere", "sheets")
+		if *connected {
+			*dir, err = linkedDirectory(*dir, *key)
+			if err != nil {
+				log.Fatal(err)
+			}
+		}
 	}
 	ln, err := net.Listen("tcp4", address)
 	if err != nil {

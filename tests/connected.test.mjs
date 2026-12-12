@@ -20,7 +20,8 @@ function fixture() {
   }
   const paper = connection(ctx, "/my app/paper", shares, ()=>true, (exe, args, {stdio})=>{
     assert.equal(exe,"/my app/paper")
-    assert.deepEqual(args,["--conversation","--sample"])
+    assert.deepEqual(args,["--conversation","--paper-key",args[2],"--sample"])
+    assert.match(args[2],/^[a-f0-9]{64}$/)
     assert.deepEqual(stdio,["pipe","pipe","ignore"])
     queueMicrotask(()=>write({kind:"ready"}))
     return child

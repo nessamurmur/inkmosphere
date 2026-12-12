@@ -367,6 +367,23 @@ async function dialogue(to, other, problem) {
   console.log("PASS earlier constraint, question and", pictures.length, "spoken turns at provider boundary, images in order")
 }
 
+async function switchPaper(first, other) {
+  const a = await host.session.context({ sessionID:first })
+  const b = await host.session.context({ sessionID:other })
+  const command = (sessionID, text) => host.session.command({sessionID, name:"paper", text, delivery:"queue"})
+  for (const [id, step] of [[first,"original"],[other,"other"],[first,"resume"],[other,"resume-other"]]) {
+    await command(id, "")
+    try {
+      await stage(step)
+    } finally {
+      await command(id, "stop")
+    }
+    assert.deepEqual(await host.session.context({ sessionID:first }), a)
+    assert.deepEqual(await host.session.context({ sessionID:other }), b)
+  }
+  console.log("PASS four real /paper openings in two chats. No dispatch or conversation changes.")
+}
+
 async function connected(sessionID, other) {
   const constraint = "Keep the queue in memory. No new datastore."
   const untouched = await host.session.context({ sessionID:other })
@@ -541,7 +558,8 @@ try {
   assert.notEqual(a.id, b.id)
   console.log("PASS OpenCode discovered",tools.length,"tools and opened two isolated test records")
   if (variant === "connected") {
-    await connected(a.id,b.id)
+    if (process.argv.includes("--switch")) await switchPaper(a.id,b.id)
+    else await connected(a.id,b.id)
   } else if (Object.hasOwn(problems, variant)) {
     await dialogue(a.id, b.id, problems[variant])
   } else if (variant === "race") {

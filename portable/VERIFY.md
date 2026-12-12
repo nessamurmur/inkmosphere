@@ -124,6 +124,11 @@ step disconnects and compares the project settings and saved drawing byte
 for byte. Omit this option to exercise the manual plugin configuration.
 Run `python3 -IB scripts/test_install.py` for the target and ZIP checks.
 
+Repeat the installed run with a fresh output folder and `--switch` to
+open two regular sheets alternately. It draws in each with simulated input,
+compares the recovered frames and verifies that both conversation histories
+are unchanged and the journals are distinct. This mode sends no prompts.
+
 The actual OpenCode SDK receives `/paper sample`, starts the selected
 launcher and stores the text and inline PNG in a disposable chat. The
 test opens the launch URL in an instrumented browser and supplies an

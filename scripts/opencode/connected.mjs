@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process"
+import { createHash } from "node:crypto"
 import { createInterface } from "node:readline"
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -88,7 +89,10 @@ export function connection(ctx, executable, shares, configured, launch = spawn) 
       active = link
       try {
         if (!await available(sessionID) || active !== link) throw Error("Check this chat and /mcps before opening paper.")
-        const args = mode === "sample" ? ["--conversation", "--sample"] : ["--conversation"]
+        // The local launcher needs a stable journal key, never the chat ID.
+        const key = createHash("sha256").update("inkmosphere/opencode/paper/v1\0").update(sessionID).digest("hex")
+        const args = ["--conversation", "--paper-key", key]
+        if (mode === "sample") args.push("--sample")
         const child = link.child = launch(executable, args, { stdio: ["pipe", "pipe", "ignore"], windowsHide: true })
         await new Promise((resolve, reject) => {
           const lines = createInterface({input: child.stdout})
