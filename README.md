@@ -41,6 +41,8 @@ The agent can offer a moving right arrow or a plain left-to-right reveal. If you
 
 [See platform evidence and adapter boundaries](PLATFORMS.md). The gesture assignments are provisional. The Linux tests include simulated touch and stylus events. No physical pen is required to run the checks.
 
+The source checkout also has an Android prototype. See `android/README.md` to replay its Activity on Linux or build it on a host with the Android SDK and NDK. The device install and system share sheet still need a native run.
+
 ## Build from source
 
 Use a Linux desktop with a C toolchain, Rust and Cargo, Gleam, and Erlang/OTP 27 or later. The verified build uses Rust 1.100.1, Gleam 1.19.2, and OTP 27.3.4.1. The first build downloads dependencies. From the checkout run

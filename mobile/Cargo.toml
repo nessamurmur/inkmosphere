@@ -1,0 +1,15 @@
+[package]
+name = "inkmosphere-mobile"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+[dependencies]
+inkmosphere-core = { path = "../core" }
+crc32fast = "1"
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+hegeltest = { version = "0.54", features = ["static-engine"] }

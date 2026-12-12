@@ -1,0 +1,32 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+def paperAbi = providers.gradleProperty('abi').getOrElse('arm64-v8a')
+
+android {
+    namespace 'dev.inkmosphere'
+    compileSdk 35
+    ndkVersion '28.2.13676358'
+
+    defaultConfig {
+        applicationId 'dev.inkmosphere'
+        minSdk 30
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+        ndk { abiFilters paperAbi }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.jniLibs.srcDirs = ['build/native']
+}
+
+def ndkPath = androidComponents.sdkComponents.ndkDirectory
+def rust = tasks.register('buildPaper', Exec) {
+    doFirst { environment 'PAPER_NDK', ndkPath.get().asFile.absolutePath }
+    commandLine 'bash', 'build-native.sh', paperAbi
+}
+tasks.named('preBuild').configure { dependsOn rust }

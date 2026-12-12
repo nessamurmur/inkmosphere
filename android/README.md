@@ -1,0 +1,52 @@
+# Inkmosphere on Android
+
+This prototype opens one app-private sheet. It draws, navigates, saves and offers a PNG to the Android share sheet. The Activity has run under Robolectric on Linux. The APK build, install, real input and delivery to another app still need verification on an Android host.
+
+## Try the paper
+
+- Write with one finger or a recognized stylus. A circle is ordinary ink. Each completed stroke saves automatically.
+- Drag with two fingers to pan. Pinch to zoom. Reopening or resizing fits the saved drawing.
+- Place three fingers together near the middle, slide them up at least 80 dp and lift. On the last lift, Android offers **all** the ink, including anything outside the view. With a keyboard use **Ctrl+Enter**. A blank page has nothing to send.
+- Choose a trusted destination. To use an existing coding conversation, attach the picture there and ask for the action in that conversation. If the target opens a new chat, cancel and use a private local file destination to attach the image yourself.
+
+The gesture is provisional. The three fingers must arrive within 220 ms, move up together with at most 44 dp of sideways drift and finish within 1.2 s. Start away from the screen edges. Android or accessibility services may reserve that gesture. Pauses, a closed loop, a third finger added during a pan and cancelled swipes leave the sheet private.
+
+The app keeps `drawing.paper` in its no-backup directory. The system chooser gets a read grant to one frozen PNG. The provider refuses new reads after five minutes, another share or process death. A recipient can keep its copy. Cancel the chooser or repeat the gesture to try again. No account, network permission or agent starts here. The mobile UI has no region selection, agent edit, Keep or Undo yet. For those use the [Linux app](../README.md).
+
+## Replay the Activity on Linux
+
+From the checkout root, use Linux x86-64, Bash, Python 3, unzip, Rust 1.100.1, a JDK with the Java compiler (tested with 21) and Maven 3.9. The first run retrieves the test dependencies in `verification/pom.xml`. It needs no Android SDK, device, model account or running desktop.
+
+```sh
+HEGEL_TEST_CASES=500 cargo test --locked -p inkmosphere-mobile
+bash android/verify-linux.sh
+```
+
+The script links the manifest with [AAPT2](https://developer.android.com/tools/aapt2), compiles app bytecode with D8 and runs the Activity under Android 15 Robolectric with native graphics and the host JNI library. It dispatches synthetic [MotionEvents](https://developer.android.com/develop/ui/views/touch-and-input/gestures/multi) through the Activity. It checks the window pixels, saved file, chooser request and provider bytes. The system chooser UI and receiving apps are outside this simulation.
+
+The last line gives the output directory. Set `PAPER_RECORD=true` to capture intermediate frames too. The architecture replay draws 47 strokes beyond the original viewport, pans to blank paper and requests a share. Compare `android-share.png` with `reopened.png`. The former is the attachment and the latter is a window capture. The test checks both shares against the digest of the Linux MCP image of the same ink.
+
+## Build for a disposable Android device
+
+Use Linux or macOS with Bash, Rust 1.100.1, JDK 17, Gradle 8.9, Android SDK platform 35, Build Tools 35.0.0, platform tools and NDK 28.2.13676358. Set `ANDROID_HOME` to the SDK and put `adb` on PATH. See [Android Gradle plugin 8.7](https://developer.android.com/build/releases/agp-8-7-0-release-notes) and [NDK Clang target names](https://developer.android.com/ndk/guides/other_build_systems). Gradle calls `build-native.sh` before packaging. For one attached ARM64 test device running Android 11 or newer, run from the checkout root
+
+```sh
+rustup target add aarch64-linux-android
+gradle -p android --no-daemon assembleDebug
+adb install -r android/build/outputs/apk/debug/*-debug.apk
+adb shell am start -n dev.inkmosphere/.PaperActivity
+```
+
+For an already configured x86-64 emulator, use `rustup target add x86_64-linux-android` and add `-Pabi=x86_64` to the Gradle command. Use a fresh test profile. Uninstalling or clearing app data loses the sheet.
+
+1. Give an existing authorized coding conversation the constraint “Keep the worker queue in memory. No new datastore.” Use a disposable project.
+2. On the blank sheet, pan right twice with two fingers. Draw Client → API → Worker and handwrite a retry note. Pause, pinch and pan back to the blank area. Expect no stray lines or chooser.
+3. Swipe up with three fingers. Expect one [system chooser](https://developer.android.com/training/sharing/send) and a complete diagram. Cancel it once. Repeat and attach the PNG to the same chat. Ask the agent to explain the drawing and implement it in the fixture. Check the diff and tests for delayed retry, continued ready work and no datastore. Share alone approves no code changes.
+4. After lifting the pen and dismissing the chooser, force-stop and relaunch. Expect the original ink fitted to the screen, without a new share.
+
+```sh
+adb shell am force-stop dev.inkmosphere
+adb shell am start -n dev.inkmosphere/.PaperActivity
+```
+
+If no chooser is available, the drawing stays saved. If saving fails, the app closes the sheet. Preserve its data, check available storage, then reopen. A complete record with a bad checksum blocks opening to protect the original data.

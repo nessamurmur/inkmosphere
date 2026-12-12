@@ -1,6 +1,6 @@
 [workspace]
-members = ["core"]
-default-members = [".", "core"]
+members = ["core", "mobile", "android/native"]
+default-members = [".", "core", "mobile"]
 resolver = "3"
 
 [package]

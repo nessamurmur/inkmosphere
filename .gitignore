@@ -5,3 +5,7 @@
 /.hegel/
 *.paper
 *.paper.lock
+/android/.gradle/
+/android/build/
+/android/local.properties
+/android/verification/target/

@@ -1233,6 +1233,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkmosphere-android"
+version = "0.1.0"
+dependencies = [
+ "inkmosphere-mobile",
+ "jni",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "inkmosphere-core"
 version = "0.1.0"
 dependencies = [
@@ -1240,6 +1249,17 @@ dependencies = [
  "serde",
  "tiny-skia",
  "uuid",
+]
+
+[[package]]
+name = "inkmosphere-mobile"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "hegeltest",
+ "inkmosphere-core",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
