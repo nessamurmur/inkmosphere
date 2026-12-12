@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import select
 import subprocess
 import tempfile
 import time
@@ -72,7 +73,7 @@ def audit(rows, book):
     check(all(p["paperOnly"] and p["passive"] and p["local"] for _, p in ready),
           "Unexpected UI, submission or network activity")
     counts = {kind:sum(kind in a for a in actions) for kind in
-              ("MouseDrag", "SetViewport", "lostFocus", "PressKey")}
+              ("MouseDrag", "SetViewport", "lostFocus", "lostShift", "PressKey")}
     playing = [i for i, p in ready if p["playing"]]
     check(all(counts.values()) and playing, "Incomplete action coverage. Run longer.")
     total, changed = journal(book)
@@ -95,10 +96,26 @@ def run(args, control):
         root = Path(temp)
         env = dict(PATH=os.environ["PATH"], HOME=temp, TMPDIR=temp, LANG="C.UTF-8", NO_COLOR="1")
         data, profile, trace = root/"data", root/"profile", root/"trace.bin"
-        paper = stack.enter_context(process(
-            [args.launcher.resolve(), "--no-open", "--data", data, "--sample"], env,
-            stdout=subprocess.PIPE, text=True))
-        private = next((line.split()[-1] for line in paper.stdout if "http://127.0.0.1:" in line), "")
+        flags = [args.launcher.resolve(), "--data", data, "--sample"]
+        if args.linked:
+            # Observe the launch and fail on even an offer. No conversation,
+            # prompt relay or provider is needed for this negative property.
+            opener = root/"open"
+            opener.write_text('#!/bin/sh\numask 077\nprintf "%s\\n" "$1" >"$HOME/launch"\n')
+            opener.chmod(0o700)
+            env.update(BROWSER=str(opener)+" %s", XDG_CURRENT_DESKTOP="X-Generic")
+            paper = stack.enter_context(process(flags+["--conversation"], env,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0))
+            check(paper.stdout.readline().strip()==b'{"kind":"ready"}', "No ready signal")
+            for _ in range(80):
+                if (root/"launch").exists() and (root/"launch").stat().st_size:
+                    break
+                time.sleep(.1)
+            check((root/"launch").exists(), "No test browser launch")
+            private = (root/"launch").read_text().strip()
+        else:
+            paper = stack.enter_context(process(flags+["--no-open"],env,stdout=subprocess.PIPE,text=True))
+            private = next((line.split()[-1] for line in paper.stdout if "http://127.0.0.1:" in line), "")
         check(re.fullmatch(r"http://127\.0\.0\.1:49837/#[0-9a-f-]{36}", private),
               "Cannot start private launcher. Close any other running Inkmosphere first.")
         browser = stack.enter_context(process(
@@ -124,6 +141,8 @@ def run(args, control):
         except subprocess.TimeoutExpired:
             raise SystemExit("Bombadil timed out")
         output = result.stdout + result.stderr
+        if args.linked:
+            check(not select.select([paper.stdout],[],[],0)[0], "Unexpected linked offer or closed pipe")
         if control:
             check(result.returncode == 2 and "mustFailWhenReady was violated" in output,
                   "Negative control did not flag a loaded sheet")
@@ -148,6 +167,7 @@ if __name__ == "__main__":
     parser.add_argument("launcher", type=Path)
     parser.add_argument("--chromium", default="chromium")
     parser.add_argument("--seconds", type=int, default=30)
+    parser.add_argument("--linked", action="store_true", help="Observe linked mode without accepting any offers")
     parser.add_argument("--frames", type=Path)
     options = parser.parse_args()
     run(options, True)

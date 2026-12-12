@@ -42,6 +42,7 @@ if [[ $# == 0 ]]; then
   options=(--seconds "${INK_SECONDS:-35}")
   if [[ -n "${INK_FRAMES:-}" ]]; then options+=(--frames "$INK_FRAMES"); fi
   python3 proofs/hegel/browser.py "$work/Inkmosphere/inkmosphere" "${options[@]}"
+  python3 proofs/hegel/browser.py "$work/Inkmosphere/inkmosphere" --linked --seconds "${INK_SECONDS:-35}"
 else
   echo "Logic checks only. Skipped the package and Bombadil."
 fi

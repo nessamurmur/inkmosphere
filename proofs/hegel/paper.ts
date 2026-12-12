@@ -17,7 +17,8 @@ const page = extract(({document,window}) => {
     playing: title === "Playing the arrows",
     paperOnly: document.body?.children.length === 1 && !!canvas &&
       canvas.clientWidth === window.innerWidth && canvas.clientHeight === window.innerHeight,
-    passive: ["Paper ready","Playing the arrows","Playback stopped","Draw an arrow in a single stroke"].includes(title)
+    passive: title.startsWith("Paper ready. Shift+V") ||
+      ["Paper ready","Playing the arrows","Playback stopped","Draw an arrow in a single stroke"].includes(title)
   }
 })
 
@@ -36,6 +37,16 @@ const interrupted = registerCustomAction("lostFocus",async (_document,window) =>
   input("keyup","Control")
 })
 
+const released = registerCustomAction("lostShift",async (_document,window) => {
+  const input = (type:string,key:string) => window.dispatchEvent(
+    new KeyboardEvent(type,{key,shiftKey:true,bubbles:true,cancelable:true}))
+  input("keydown","Shift")
+  window.dispatchEvent(new Event("blur"))
+  input("keydown","V")
+  input("keyup","V")
+  input("keyup","Shift")
+})
+
 // Stop adding strokes before the driver stops. This lets pending saves
 // drain so the request count can be checked exactly against the journal.
 export const loading = actions(() => ["Wait"]).when(() => !page.current.ready)
@@ -49,6 +60,7 @@ export const navigate = weighted([
   [1,{ScrollDown:{origin:{x:400,y:180},distance:[20,120]}}],
   [2,{PressKey:{code:32}}],
   [2,interrupted()],
+  [2,released()],
   [1,{PressKey:{code:70}}],
   [1,{PressKey:{code:65}}],
   [1,"Wait"]

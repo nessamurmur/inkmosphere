@@ -28,13 +28,24 @@ if bash proofs/check-revision.sh >lynx.log 2>&1 ||
 fi
 echo 'Lynx caught wrong retry revision'
 
-sed -i 's/s.phase.Decoding? && s.ticket == job/s.phase.Decoding?/' proofs/Voice.dfy
+cp proofs/Voice.dfy clean-voice.dfy
+sed -i 's/) \&\& s.ticket == job/)/' proofs/Voice.dfy
 if dafny verify proofs/Voice.dfy >dafny.log 2>&1 ||
    ! grep -q 'postcondition could not be proved' dafny.log; then
   tail -20 dafny.log >&2
   exit 1
 fi
 echo 'Dafny caught stale transcript acceptance'
+
+cp clean-voice.dfy proofs/Voice.dfy
+sed -i 's/s.phase.Recording? then s.(phase := Decoding)/s.phase.Recording? then s.(phase := ForChat)/' proofs/Voice.dfy
+if dafny verify proofs/Voice.dfy >talk.log 2>&1 ||
+   ! grep -q 'postcondition could not be proved' talk.log ||
+   ! grep -q 'Listen(s,Stop).phase.ForChat?' talk.log; then
+  tail -22 talk.log >&2
+  exit 1
+fi
+echo 'Dafny caught ordinary dictation arming a chat prompt'
 
 sed -i 's/!r.success && r.attempt == b.attempt/!r.success/' proofs/Binding.dfy
 if dafny verify proofs/Binding.dfy >binding.log 2>&1 ||
@@ -58,6 +69,14 @@ fi
 
 # The original bug: acknowledge an existing event ID at a fresh base.
 cd portable/host
+sed -i 's/if kind == "claim" {/if kind == "claim" || kind == "unknown" {/' conversation.go
+if go test -count=1 -tags hegel -modfile=../../proofs/hegel/host.mod \
+    -run '^TestHegelOnePrivateClaim$' . >claim.log 2>&1 ||
+   ! grep -q 'receipt violated dispatch model' claim.log; then
+  tail -18 claim.log >&2
+  exit 1
+fi
+echo 'Hegel caught disclosure on an unrecognized receipt'
 sed -i '/^\s*if j.seen\[item.ID\] {$/,+2d' journal.go
 if go test -count=1 -tags hegel -modfile=../../proofs/hegel/host.mod \
     -run '^TestHegelRecoverOneHistory$' . >go.log 2>&1 ||

@@ -52,6 +52,15 @@ def voice(inputs):
     captures = {}
     result = []
     for key in inputs:
+        if key == "Talk":
+            if state.phase.is_Idle:
+                state = model.Listen(state, d.Input_Start())
+                captures[state.ticket] = len(captures) + 1
+                waiting.append(state.ticket)
+                state = model.Listen(state, d.Input_ReleaseToChat())
+            result.append([len(captures), state.sends, captures.get(state.note, 0),
+                           state.phase.is_Recording, state.phase.is_Decoding or state.phase.is_ForChat])
+            continue
         if key in ("oldest", "latest", "fail"):
             ticket = waiting.pop(-1 if key == "latest" else 0) if waiting else 0
             event = d.Input_Complete(ticket, key != "fail")
@@ -64,8 +73,16 @@ def voice(inputs):
         if event.is_Stop and old.phase.is_Recording:
             waiting.append(old.ticket)
         result.append([len(captures), state.sends, captures.get(state.note, 0),
-                       state.phase.is_Recording, state.phase.is_Decoding])
+                       state.phase.is_Recording, state.phase.is_Decoding or state.phase.is_ForChat])
     return result
+
+
+def preview_ink(origin, size, revision, points):
+    pic = d.Picture_Picture(d.Point_Point(*origin), *size, 1)
+    offer = d.InkOffer_InkOffer(revision, [d.Point_Point(*p) for p in points])
+    if model.ShowInk(pic, offer):
+        return list(model.TranslateInk(pic, offer))
+    return None
 
 
 def binding(succeed, order, age):
@@ -116,7 +133,7 @@ def motion(points, times):
 if not __debug__:
     raise RuntimeError("The worker model needs Python assertions")
 operations = {"voice": voice, "review": review, "worker": worker, "crop": crop,
-              "binding": binding, "motion": motion}
+              "binding": binding, "motion": motion, "preview_ink": preview_ink}
 for line in sys.stdin:
     name, *args = json.loads(line)
     print(json.dumps(operations[name](*args), separators=(",", ":")), flush=True)
