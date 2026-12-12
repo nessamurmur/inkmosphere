@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tarfile
 import urllib.request
@@ -54,6 +55,9 @@ if not dest.exists():
                 info.size = len(data)
                 tar.addfile(info,io.BytesIO(data))
     Path(str(dest)+".part").replace(dest)
+with gzip.open(dest, "rb") as data:
+    if hashlib.file_digest(data, "sha256").hexdigest() != "c16fdddf54ed4182ffc50858c0bba108d8f669ae07272b458089b2d5532f5003":
+        raise ValueError("Unexpected speech archive. Choose a fresh output directory.")
 
 # Trace both arrowheads as part of their shafts to support directional playback.
 paths = []
@@ -68,4 +72,6 @@ sample = [dict(id=f"sample-{i+1}",base=i,change=dict(kind="draw",points=p)) for 
 for script in (here/"web").iterdir():
     if script.suffix in {".html",".js",".css"}:
         shutil.copyfile(script,assets/script.name)
-shutil.copyfile(root/"target/wasm32-unknown-unknown/release/inkmosphere_web.wasm",assets/"paper.wasm")
+target = Path(json.loads(subprocess.check_output(
+    ["cargo","metadata","--format-version=1","--locked","--no-deps"], cwd=root))["target_directory"])
+shutil.copyfile(target/"wasm32-unknown-unknown/release/inkmosphere_web.wasm",assets/"paper.wasm")

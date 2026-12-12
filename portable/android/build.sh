@@ -27,11 +27,13 @@ printf '%s  %s\n' \
   58366f77067207c39a17d469de7b05701d2877212a9c55201bcb0af43e59e903 "$r8" \
   c070ed1394629d74641aa0906f60b2ffa1ee77e6366a1f93437f59717b1aeb89 "$sig" | sha256sum --check --quiet
 work="$(mktemp -d "$out/work.XXXXXXXX")"
-mkdir -p "$work/classes/com/android/tools" "$work/dex" "$work/home"
+mkdir -p "$work/classes/com/android/tools" "$work/dex" "$work/home" "$work/speech"
+ln "$speech/model.tar.gz" "$work/speech/model.tar.gz" 2>/dev/null || cp "$speech/model.tar.gz" "$work/speech/model.tar.gz"
+cp "$(dirname "$speech")/THIRD-PARTY.txt" "$work/speech/THIRD-PARTY.txt"
 unzip -p "$aapt" aapt2 >"$work/aapt2"
 chmod u+x "$work/aapt2"
 "$work/aapt2" link -I "$api" --min-sdk-version 30 --target-sdk-version 35 --version-code 2 \
-  --version-name 0.2 --manifest AndroidManifest.xml -A ../host/assets -A "$speech" -o "$work/app.apk"
+  --version-name 0.2 --manifest AndroidManifest.xml -A ../host/assets -A "$work/speech" -o "$work/app.apk"
 compile=(java --module jdk.compiler/com.sun.tools.javac.Main -source 17 -target 17 -Xlint:-options -proc:none -d "$work/classes")
 "${compile[@]}" -classpath "$api" ProjectActivity.java ../../android/src/main/java/dev/inkmosphere/SnapshotProvider.java
 java -cp "$r8" com.android.tools.r8.D8 --min-api 30 --lib "$api" --output "$work/dex" \

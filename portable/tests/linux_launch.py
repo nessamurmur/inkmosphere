@@ -1,0 +1,127 @@
+"""Launch --sample through xdg-open and drive actual X11 windows with XTest.
+
+Run with an absolute package path and a new evidence directory. A private
+Xvfb, profile, clipboard and home are always created by the outer command.
+"""
+from pathlib import Path
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def launch(args):
+    args.output.mkdir(exist_ok=False)
+    with tempfile.TemporaryDirectory(prefix="paper-launch-") as name:
+        home = Path(name)
+        env = {k:os.environ[k] for k in ("PATH","LANG","PYTHONPATH") if k in os.environ}
+        env.update(HOME=name, TMPDIR=name, XDG_CURRENT_DESKTOP="X-Generic")
+        for key in ("CONFIG_HOME","DATA_HOME","CACHE_HOME","STATE_HOME","RUNTIME_DIR"):
+            (home/key).mkdir(mode=0o700)
+            env["XDG_"+key] = str(home/key)
+        env["BROWSER"] = ("/usr/bin/chromium --no-first-run --no-default-browser-check "
+                          "--disable-background-networking --disable-sync --window-position=0,0 "
+                          "--window-size=1024,720 --user-data-dir="+str(home/"browser")+" --app=%s")
+        subprocess.run(["xvfb-run","-a","-s","-screen 0 1024x720x24 -nolisten tcp -noreset",
+                        sys.executable,"-Bu",Path(__file__).resolve(),args.package.resolve(),
+                        args.output.resolve(),"--private"], cwd=home, env=env, check=True)
+
+
+def verify(args):
+    from PIL import Image
+    from Xlib import X, XK, display, protocol
+    from Xlib.ext import xtest
+    assert Path(os.environ["XAUTHORITY"]).is_relative_to(Path(os.environ["HOME"]))
+    d = display.Display()
+    root = d.screen().root
+    assert not root.query_tree().children
+    book = Path(os.environ["XDG_CONFIG_HOME"])/"Inkmosphere/sheets/sample.paper"
+    assert not book.exists()
+
+    def key(name, pressed):
+        code = d.keysym_to_keycode(XK.string_to_keysym(name))
+        assert code
+        xtest.fake_input(d, X.KeyPress if pressed else X.KeyRelease, code)
+        d.sync()
+        time.sleep(.04)
+
+    def press(*keys):
+        for k in keys:
+            key(k, True)
+        for k in reversed(keys):
+            key(k, False)
+        time.sleep(.3)
+
+    def screenshot(name):
+        r = root.get_image(0,0,1024,720,X.ZPixmap,0xffffffff)
+        pixels = Image.frombytes("RGB",(1024,720),r.data,"raw","BGRX")
+        pixels.save(args.output/name)
+        return pixels.tobytes()
+
+    def clipboard():
+        return subprocess.check_output(["xclip","-selection","clipboard","-out","-target","UTF8_STRING"],
+                                       timeout=5).decode()
+
+    app = subprocess.Popen(["./inkmosphere","--sample"], cwd=args.package,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        name_atom = d.intern_atom("_NET_WM_NAME")
+        for _ in range(350):
+            assert app.poll() is None
+            windows = [w for w in root.query_tree().children
+                       if w.get_attributes().map_state == X.IsViewable]
+            paper = [w for w in windows if (p:=w.get_full_property(name_atom,X.AnyPropertyType))
+                     and b"Paper ready" in p.value]
+            if len(paper)==1 and book.is_file():
+                break
+            time.sleep(.08)
+        else:
+            raise AssertionError("The launched paper did not appear in the private display")
+        window, = paper
+        window.set_input_focus(X.RevertToParent, X.CurrentTime)
+        d.sync()
+        time.sleep(.7)
+        seed = book.read_bytes()
+        assert seed.count(b"\n")==44
+        still = screenshot("start.png")
+        subprocess.run(["xclip","-selection","clipboard","-in"],input=b"sentinel",
+                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5,check=True)
+        press("x")
+        press("space")
+        assert screenshot("motion.png")!=still
+        press("space")
+        assert clipboard()=="sentinel"
+        press("Control_L","Return")
+        time.sleep(.4)
+        uid,=re.findall(r"share_id=([0-9a-f-]{36})",clipboard())
+        payload = {"id":1,"jsonrpc":"2.0","method":"tools/call","params":{
+            "name":"read_sheet","arguments":{"share_id":uid}}}
+        def read():
+            res=subprocess.check_output(["./inkmosphere","mcp"],cwd=args.package,
+                input=(json.dumps(payload)+"\n").encode(),timeout=5)
+            return json.loads(res)["result"]
+        assert read()["structuredContent"]["paths"]==44 and book.read_bytes()==seed
+        print("PASS first extraction, xdg-open, sandboxed Chromium window, XTest playback and clipboard, real MCP")
+        window.send_event(protocol.event.ClientMessage(window=window.id,
+            client_type=d.intern_atom("WM_PROTOCOLS"),data=(32,[d.intern_atom("WM_DELETE_WINDOW"),X.CurrentTime,0,0,0])))
+        d.flush()
+        assert app.wait(timeout=18)==0
+        assert read()["isError"]
+        print("PASS closing the app window stopped the launcher and the share became unavailable")
+    finally:
+        if app.poll() is None:
+            app.terminate()
+            app.wait(timeout=5)
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("package",type=Path)
+    parser.add_argument("output",type=Path)
+    parser.add_argument("--private",action="store_true",help=argparse.SUPPRESS)
+    args=parser.parse_args()
+    verify(args) if args.private else launch(args)

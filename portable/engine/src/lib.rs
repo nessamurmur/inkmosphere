@@ -161,6 +161,52 @@ mod wasm {
 mod tests {
     use super::*;
     use inkmosphere_core::paper::Change;
+
+    #[test]
+    fn voice_can_replace_handwriting_but_cannot_pick_the_target_or_approve_it() {
+        let mut paper = Paper::default();
+        for y in [30, 130] {
+            let change = Change::Draw {
+                points: vec![Point(10, y), Point(115, y)],
+            };
+            paper.apply(Event::new(paper.revision(), change)).unwrap();
+        }
+        let circle = vec![
+            Point(0, 0),
+            Point(127, 0),
+            Point(127, 60),
+            Point(0, 60),
+            Point(0, 0),
+        ];
+        let capture = |voice| Request::Line {
+            circle: circle.clone(),
+            note: vec![],
+            voice,
+        };
+        assert!(call(&mut paper, capture(None)).is_err());
+        assert!(call(&mut paper, capture(Some(" ".into()))).is_err());
+        let shot = call(&mut paper, capture(Some("Move to the right".into()))).unwrap();
+        assert_eq!(shot["ink"]["stroke_id"], 1);
+        assert_eq!(shot["ink"]["revision"], 2);
+        assert!(paper.animation().is_none());
+        assert_eq!(paper.revision(), 2);
+        let mut ambiguous = circle;
+        ambiguous[2].1 = 150;
+        ambiguous[3].1 = 150;
+        assert!(
+            call(
+                &mut paper,
+                Request::Line {
+                    circle: ambiguous,
+                    note: vec![],
+                    voice: Some("Move to the right".into())
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(paper.revision(), 2);
+    }
+
     #[test]
     fn an_invalid_crop_never_widens_and_a_replayed_event_is_idempotent() {
         let mut p = Paper::default();
