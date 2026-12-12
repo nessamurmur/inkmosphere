@@ -47,7 +47,8 @@ async function respond(event) {
     event.response = Response.json({ error: { message: "Simulated provider outage" } }, { status: 503 })
     return
   }
-  const call = current.calls.shift()
+  const step = current.calls.shift()
+  const call = typeof step === "function" ? await step(lastTool(body.messages)) : step
   const delta = call ? {
     role: "assistant",
     tool_calls: [{ index: 0, id: randomUUID(), type: "function", function: {
@@ -93,6 +94,13 @@ function images(messages) {
     })
 }
 
+function lastTool(messages) {
+  const index = messages.findLastIndex(m => m.role === "tool")
+  assert.ok(index >= 0)
+  const content = messages[index].content
+  return { result: content.startsWith("{") ? JSON.parse(content) : content, png: images(messages.slice(index + 1)) }
+}
+
 async function run(sessionID, text, calls, command = false) {
   current = { sessionID, calls: [...calls], requests: [] }
   const prompt = { sessionID, text, delivery: "queue" }
@@ -104,20 +112,21 @@ async function run(sessionID, text, calls, command = false) {
   assert.equal(requests.length, calls.length + 1, "Unexpected provider request count")
   const available = tools.filter(t => sessionID !== denied || t !== "inkmosphere_read_ink")
   for (const request of requests) assert.deepEqual(request.names, available)
-  return requests.slice(1).map(({ messages }) => {
-    const index = messages.findLastIndex(m => m.role === "tool")
-    assert.ok(index >= 0)
-    return { result: JSON.parse(messages[index].content), png: images(messages.slice(index + 1)) }
-  })
+  return requests.slice(1).map(({ messages }) => lastTool(messages))
 }
 
-async function check(label, to, other, expected) {
+async function clipboard(label) {
   await stage(label)
   const text = execFileSync("xclip", ["-selection", "clipboard", "-out", "-target", "UTF8_STRING"],
     { encoding: "utf8", timeout: 5000 })
   assert.doesNotMatch(text, /datastore|Worker|Client|retry 3/)
   const share_id = text.match(/share_id=([a-f0-9-]{36})/)[1]
-  const args = { share_id }
+  return { text, args: { share_id } }
+}
+
+async function check(label, to, other, expected) {
+  const { text, args } = await clipboard(label)
+  const { share_id } = args
   const calls = [
     { name: "read_sheet", args }, { name: "read_ink", args },
     { name: "propose_edit", args: {
@@ -203,13 +212,59 @@ async function check(label, to, other, expected) {
   console.log("PASS", label, "withdrawn share cannot be read again")
 }
 
-async function verifyHistory(sessionID, label) {
+async function verifyHistory(sessionID, ...labels) {
   const history = await host.session.context({ sessionID })
   const files = history.flatMap(m => m.content ?? [])
     .flatMap(part => part.state?.content ?? []).filter(p => p.type === "file")
-  assert.equal(files.length, 1)
-  const expected = readFileSync(join(out, label + ".png")).toString("base64")
-  assert.ok(files[0].uri === "data:image/png;base64," + expected)
+  assert.equal(files.length, labels.length)
+  for (const [i, label] of labels.entries()) {
+    const expected = readFileSync(join(out, label + ".png")).toString("base64")
+    assert.ok(files[i].uri === "data:image/png;base64," + expected)
+  }
+}
+
+async function checkRace(to, other) {
+  const untouched = await host.session.context({ sessionID: other })
+  const proposal = args => ({ name: "propose_edit", args })
+  const seen = new Set()
+  async function share(label, revision, stroke) {
+    const { text, args } = await clipboard(label)
+    assert.ok(!seen.has(args.share_id))
+    seen.add(args.share_id)
+    const calls = [{ name: "read_sheet", args }]
+    if (!stroke) calls.push({ name: "read_ink", args })
+    else calls.push(async ({ result }) => {
+      const { read_id, ...target } = result
+      assert.ok(read_id)
+      assert.deepEqual(target, { scope: "line", revision, stroke_id: stroke })
+      // Hold the actual turn after the read. Release only once the correction is on disk.
+      const edit = proposal({ ...args, read_id, revision, stroke_id: stroke, action: "animate_arrow_right" })
+      if (label === "old") await stage("correct")
+      return edit
+    })
+    const [image, reply] = await run(to, text, calls, true)
+    assert.equal(image.png.length, 1)
+    writeFileSync(join(out, label + ".png"), image.png[0])
+    if (!stroke) {
+      assert.deepEqual(image.result, { scope: "region", revision, paths: 35, size: [586, 396] })
+      writeFileSync(join(out, label + ".json"), JSON.stringify(reply.result, null, 2) + "\n")
+    } else if (label === "old") {
+      assert.match(reply.result.error.message, /unavailable or expired/)
+      console.log("PASS delayed proposal rejected after the drawing changed")
+    } else {
+      assert.match(reply.result, /Rightward arrow preview requested/)
+      console.log("PASS same chat received a fresh preview for the replacement connector")
+    }
+    await assert.rejects(host.session.command({ sessionID: other, name: "ink", text }), /another chat/)
+  }
+  await share("before", 46)
+  await share("old", 46, 19)
+  await share("after", 48)
+  await share("fresh", 48, 47)
+  await verifyHistory(to, "before", "old", "after", "fresh")
+  assert.deepEqual(await host.session.context({ sessionID: other }), untouched)
+  console.log("PASS all four images in order in one chat, second chat unchanged")
+  await stage("reviewed")
 }
 
 try {
@@ -218,16 +273,20 @@ try {
   const b = await host.session.create({ location, model, title: "Transport B" })
   assert.notEqual(a.id, b.id)
   console.log("PASS OpenCode discovered three tools and opened two isolated test records")
-  if (variant === "distant") {
+  if (variant === "race") {
+    await checkRace(a.id, b.id)
+  } else if (variant === "distant") {
     await check("whole", a.id, b.id, { scope: "sheet", revision: 54, paths: 54, size: [3463, 390] })
     await check("region", b.id, a.id, { scope: "region", revision: 54, paths: 36, size: [614, 410] })
   } else {
     await check("whole", a.id, b.id, { scope: "sheet", revision: 47, paths: 47, size: [933, 390] })
     await check("region", b.id, a.id, { scope: "region", revision: 47, paths: 9, size: [246, 140] })
   }
-  await verifyHistory(a.id, "whole")
-  await verifyHistory(b.id, "region")
-  console.log("PASS each disposable history contains only the image explicitly sent there")
+  if (variant !== "race") {
+    await verifyHistory(a.id, "whole")
+    await verifyHistory(b.id, "region")
+    console.log("PASS each disposable history contains only the image explicitly sent there")
+  }
 } finally {
   await host.close()
   await input.return()

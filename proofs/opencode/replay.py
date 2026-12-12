@@ -1,6 +1,6 @@
 """Replay synthetic input on a private X server and check the real OpenCode host.
 
-Usage from the checkout: python3 -B proofs/opencode/replay.py PACKAGE TOOLS OUTPUT [--distant]
+Usage from the checkout: python3 -B proofs/opencode/replay.py PACKAGE TOOLS OUTPUT [--distant | --race]
 See CONNECT.md for the two test dependencies to install under TOOLS.
 """
 import argparse
@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 INK = HERE.parents[1] / "examples/workflow.txt"
 
 
-def launch(package, tools, out, distant):
+def launch(package, tools, out, variant):
     assert (package / "inkmosphere").is_file() and (package / "opencode/index.js").is_file()
     assert (tools / "node_modules/@opencode/sdk").is_dir()
     assert (tools / "node_modules/.bin/mcporter").is_file()
@@ -34,13 +34,13 @@ def launch(package, tools, out, distant):
             path = home / key
             path.mkdir(mode=0o700)
             env["XDG_" + key] = str(path)
-        flags = ["--distant"] if distant else []
+        flags = ["--" + variant] if variant else []
         return sp.call(["xvfb-run", "-a", "-s", "-screen 0 1024x720x24 -nolisten tcp -noreset",
                         sys.executable, "-B", "-u", str(Path(__file__).resolve()), "--private",
                         package, tools, out, *flags], cwd=home / "project", env=env, stdin=sp.DEVNULL)
 
 
-def verify(package, tools, out, distant):
+def verify(package, tools, out, variant):
     from PIL import Image, ImageChops
     from Xlib import X, XK, display, protocol
     from Xlib.ext import xtest
@@ -75,11 +75,18 @@ def verify(package, tools, out, distant):
             drag([(start + round(distance*i/20), 510) for i in range(21)], 2)
         wait()
 
-    def key(name):
+    def press(name, down):
         code = d.keysym_to_keycode(XK.string_to_keysym(name))
-        xtest.fake_input(d, X.KeyPress, code)
+        xtest.fake_input(d, X.KeyPress if down else X.KeyRelease, code)
         wait(.05)
-        xtest.fake_input(d, X.KeyRelease, code)
+
+    def key(name, ctrl=False):
+        if ctrl:
+            press("Control_L", True)
+        press(name, True)
+        press(name, False)
+        if ctrl:
+            press("Control_L", False)
         wait()
 
     def canvas():
@@ -100,18 +107,25 @@ def verify(package, tools, out, distant):
     def proceed(stage):
         print(stage, file=host.stdin, flush=True)
 
-    def share(label, total, left, top, ids):
+    def submit(label, total):
         drag([(926, 632)], 3)
         wait()
         assert count() == total and len(list(home.glob("inkmosphere-*/snapshot.json"))) == 1
         proceed(label)
-        ready("withdraw-" + label)
+
+    def check_ink(label, left, top, ids):
         # Independently compare every point with the known world coordinates.
         actual = json.loads((out / (label + ".json")).read_text())
         expected = [{"id": i, "points": [[x - left, y - top] for x, y in strokes[i-1]]}
                     for i in ids]
         assert actual["strokes"] == expected
         print("PASS", label, sum(len(s["points"]) for s in expected), "original points matched")
+        return actual
+
+    def share(label, total, left, top, ids):
+        submit(label, total)
+        ready("withdraw-" + label)
+        actual = check_ink(label, left, top, ids)
         if distant:
             with Image.open(out / (label + ".png")) as snapshot:
                 rgb = snapshot.convert("RGB")
@@ -134,8 +148,8 @@ def verify(package, tools, out, distant):
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(150)
-    variant = "distant" if distant else "standard"
-    host = sp.Popen(["node", home / "check.mjs", package, tools / "node_modules/.bin/mcporter", out, variant],
+    distant = variant == "distant"
+    host = sp.Popen(["node", home / "check.mjs", package, tools / "node_modules/.bin/mcporter", out, variant or "standard"],
                     stdin=sp.PIPE, stdout=sp.PIPE, text=True)
     app = None
 
@@ -172,8 +186,92 @@ def verify(package, tools, out, distant):
         wait()
         return canvas()
 
+    def finish():
+        host.stdin.close()
+        for line in host.stdout:
+            print(line.rstrip())
+        assert host.wait(timeout=15) == 0
+        close_app()
+
+    def race(paths):
+        def changed_only(a, b, area):
+            assert a.size == b.size
+            box = ImageChops.difference(a.convert("RGB"), b.convert("RGB")).getbbox()
+            assert box and box[0] >= area[0] and box[1] >= area[1] and box[2] <= area[2] and box[3] <= area[3], box
+
+        def changes():
+            lines = page.read_bytes().removeprefix(b"Digital Paper 1\t").splitlines()
+            return [json.loads(line.split(b"\t", 1)[1])["change"] for line in lines]
+
+        def request(region, line, total, ids):
+            key("r")
+            drag([(394, 175), (980, 571)])
+            submit(region, total)
+            ready(line)
+            check_ink(region, 394, 175, ids)
+            # Only the circled connector can request an edit. The region is read-only.
+            key("l")
+            drag([(628, 250), (636, 215), (681, 207), (727, 215), (734, 250),
+                  (726, 279), (682, 287), (636, 278), (628, 250)])
+            drag([(650, 312), (674, 314), (709, 312), (697, 303), (709, 312), (697, 322)])
+            submit(line, total + 1)
+
+        # Trace the shaft and head together, as one editable API → Worker arrow.
+        original = draw(paths[:18] + [paths[18] + paths[19]] + paths[20:], 0, 0, 0)
+        original.save(out / "original.png")
+        baseline = page.read_bytes()
+        assert [c["points"] for c in changes()] == strokes and count() == 0
+        request("before", "old", 1, range(12, 47))
+        ready("correct")
+        assert page.read_bytes() == baseline
+        # Draw a rising route while the answer is pending, then erase the old shaft.
+        draw([[(638, 262), (657, 243), (675, 230), (695, 226), (723, 226),
+               (710, 216), (723, 226), (710, 236)]], 0, 0, 0)
+        press("Shift_L", True)
+        drag([(681, 253)])
+        press("Shift_L", False)
+        wait()
+        corrected = canvas()
+        changed_only(original, corrected, (630, 210, 732, 270))
+        corrected.save(out / "corrected.png")
+        saved = page.read_bytes()
+        assert saved.startswith(baseline)
+        assert changes()[46:] == [{"kind": "draw", "points": strokes[46]}, {"kind": "erase", "stroke_id": 19}]
+        assert count() == 2 and not list(home.glob("inkmosphere-*/snapshot.json"))
+        proceed("correct")
+        ready("after")
+        key("k", ctrl=True)
+        assert "Preview only" not in log.read_text() and page.read_bytes() == saved
+        unchanged = canvas()
+        assert unchanged.tobytes() == corrected.tobytes()
+        unchanged.save(out / "late.png")
+        print("PASS stale Keep is inert, correction preserved, no automatic replacement share")
+        request("after", "fresh", 3, [i for i in range(12, 48) if i != 19])
+        ready("reviewed")
+        wait()
+        assert page.read_bytes() == saved and log.read_text().count("Preview only") == 1
+        with Image.open(out / "before.png") as before, Image.open(out / "after.png") as after:
+            # Same area as the paper check, translated and rendered at twice the resolution.
+            changed_only(before, after, (472, 70, 676, 190))
+        preview = canvas()
+        changed_only(corrected, preview, (625, 202, 738, 328))
+        preview.save(out / "preview.png")
+        key("k", ctrl=True)
+        assert page.read_bytes().startswith(saved)
+        assert changes()[48:] == [{"kind": "animate_arrow_right", "stroke_id": 47}]
+        changed_only(corrected, canvas(), (630, 203, 732, 270))
+        key("z", ctrl=True)
+        assert changes()[49:] == [{"kind": "undo", "animation": 49}]
+        restored = canvas()
+        assert restored.tobytes() == corrected.tobytes() and count() == 4
+        restored.save(out / "undo.png")
+        proceed("reviewed")
+        finish()
+        assert not list(home.glob("inkmosphere-*/snapshot.json"))
+        print("PASS preview wrote nothing, explicit Keep touched only stroke 47, Undo restored corrected ink")
+
     try:
-        ready("whole")
+        ready("before" if variant == "race" else "whole")
         window = open_app()
         blank = canvas()
         sp.run(["xclip", "-in", "-selection", "clipboard"], input=b"unchanged", check=True,
@@ -182,6 +280,8 @@ def verify(package, tools, out, distant):
         for line in INK.read_text().splitlines():
             coords = list(map(int, line.split()))
             paths.append(list(zip(coords[::2], coords[1::2], strict=True)))
+        if variant == "race":
+            return race(paths)
         if distant:
             # Client → API to the left of Home. API → Worker and the note to the right.
             pan(2, 720)
@@ -240,11 +340,7 @@ def verify(package, tools, out, distant):
         else:
             drag([(46 + round(246*i/22), 178 + round(140*i/22)) for i in range(23)])
             share("region", 2, 46 - 1356, 178, range(1, 10))
-        host.stdin.close()
-        for line in host.stdout:
-            print(line.rstrip())
-        assert host.wait(timeout=15) == 0
-        close_app()
+        finish()
         assert page.read_bytes() == original and count() == 2
         print("PASS two deliberate shares, incomplete region refused, journal unchanged, app and SDK exited")
         if distant:
@@ -267,8 +363,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("package", "tools", "output"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--distant", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    for variant in ("distant", "race"):
+        group.add_argument("--" + variant, action="store_const", dest="variant", const=variant)
     parser.add_argument("--private", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     run = verify if args.private else launch
-    sys.exit(run(args.package.resolve(), args.tools.resolve(), args.output.resolve(), args.distant))
+    sys.exit(run(args.package.resolve(), args.tools.resolve(), args.output.resolve(), args.variant))

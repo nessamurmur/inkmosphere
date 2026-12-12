@@ -92,11 +92,14 @@ tools="$(mktemp -d)"
 npm install --prefix "$tools" --ignore-scripts --no-audit --no-fund --save-exact @opencode/sdk@2.5.1 mcporter@0.18.0
 python3 -B proofs/opencode/replay.py target/Inkmosphere "$tools" "$tools/results"
 python3 -B proofs/opencode/replay.py target/Inkmosphere "$tools" "$tools/distant" --distant
+python3 -B proofs/opencode/replay.py target/Inkmosphere "$tools" "$tools/race" --race
 ```
 
 The second run draws Client → API and API → Worker on opposite sides of the starting view. It checks that reopening shows both groups, then selects Worker with its API and handwritten retry note. It pans back to Client before sharing. Compare `distant/whole.png` with `distant/region.png` to see what each disposable chat received. Open a copy of `distant/distant.paper` with `./inkmosphere --chat` to try panning through the same drawing.
 
-The check creates a private display and temporary home. Only synthetic output in the new results directory and the installed tools remain. The real terminal showed the plugin and connected server. A live model turn in an existing OpenCode conversation remains unverified.
+The third run shares the API → Worker region and circles its connector for a preview in the same chat. The scripted provider waits after reading the connector. The replay redraws the route and erases the old stroke before releasing the proposal. It checks that the late reply and **Ctrl+K** have no effect, then shares the correction deliberately. The new preview must leave the journal unchanged. Only **Ctrl+K** can keep the new motion. **Ctrl+Z** must restore the corrected drawing exactly.
+
+Each check creates a private display and temporary home. Only synthetic output in the new results directory and the installed tools remain. The real terminal showed the plugin and connected server. A live model turn in an existing OpenCode conversation remains unverified.
 
 ## Claude Code
 
