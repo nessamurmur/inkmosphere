@@ -17,6 +17,7 @@ tiny-skia = "0.11"
 [dev-dependencies]
 hegeltest = { version = "0.54", features = ["static-engine"] }
 iced_test = "0.14"
+toml = { version = "1", default-features = false, features = ["parse", "serde"] }
 
 [profile.dev]
 debug = 0

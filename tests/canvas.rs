@@ -1,3 +1,5 @@
+#[path = "support/cli.rs"]
+mod cli;
 #[path = "support/hand.rs"]
 mod hand;
 
@@ -144,13 +146,17 @@ fn directory(parent: &Path) -> PathBuf {
     paths[0].clone()
 }
 
-fn deliver(app: &mut App) {
+fn wait_for_reply(app: &mut App) {
     let start = Instant::now();
     while ui(app).find("Waiting for Codex…").is_ok() {
         assert!(start.elapsed() < Duration::from_secs(185));
         app.update(Message::Tick(Instant::now()));
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+fn deliver(app: &mut App) {
+    wait_for_reply(app);
     assert!(
         ui(app).find("Keep").is_ok(),
         "The agent did not propose an animation"
@@ -160,6 +166,7 @@ fn deliver(app: &mut App) {
 #[derive(Clone, Copy, PartialEq)]
 enum Driver {
     Fixture,
+    CliRetry,
     Handoff,
     Codex,
 }
@@ -172,8 +179,13 @@ fn exercise(driver: Driver) {
     let frames = std::env::var_os("PAPER_EVIDENCE")
         .map(PathBuf::from)
         .unwrap_or_else(|| temp.path().join("frames"));
+    let frames = if driver == Driver::CliRetry {
+        frames.join("cli-retry")
+    } else {
+        frames
+    };
     let mode = match driver {
-        Driver::Codex => Mode::Codex(BINARY.into()),
+        Driver::Codex | Driver::CliRetry => Mode::Codex(BINARY.into()),
         _ => Mode::Handoff(root.clone()),
     };
     let mut app = App::open(&path, mode).unwrap();
@@ -189,9 +201,29 @@ fn exercise(driver: Driver) {
     let before = fs::read(&path).unwrap();
     assert_eq!(before.iter().filter(|&&b| b == b'\n').count(), 2);
     selection(&mut app);
-    frame(&app, &frames, "02-request");
+    let draft = frame(&app, &frames, "02-request");
     assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
     click(&mut app, "Send");
+    if driver == Driver::CliRetry {
+        for (name, hint) in [
+            ("02-missing", "Put the Codex CLI on PATH."),
+            ("02-failed", "Codex failed. See the terminal."),
+        ] {
+            wait_for_reply(&mut app);
+            let failed = frame(&app, &frames, name);
+            assert!(ui(&app).find(hint).is_ok(), "{hint}");
+            assert!(ui(&app).find("Keep").is_err());
+            let retry = ui(&app).find("Retry").unwrap();
+            assert_eq!(retry.visible_bounds(), Some(retry.bounds()));
+            assert_eq!(fs::read(&path).unwrap(), before);
+            let ink = (failed.width() * 280 * 4) as usize;
+            assert!(draft.data()[ink..] == failed.data()[ink..], "Draft changed");
+            if name == "02-missing" {
+                cli::install();
+            }
+            click(&mut app, "Retry");
+        }
+    }
     frame(&app, &frames, "03-sent");
     if driver == Driver::Fixture {
         deterministic_proposal(&directory(&root), 1, "animate_left_to_right");
@@ -249,6 +281,11 @@ fn exercise(driver: Driver) {
 #[test]
 fn canvas_with_deterministic_mcp_peer() {
     exercise(Driver::Fixture);
+}
+
+#[test]
+fn automatic_send_retries_the_same_draft() {
+    cli::isolated(|| exercise(Driver::CliRetry));
 }
 
 #[test]
