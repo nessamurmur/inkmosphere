@@ -25,3 +25,12 @@ pub fn round_trip_test() {
   let decoded = line |> wire.encode |> json.to_string |> wire.parse
   assert decoded == Ok(line)
 }
+
+pub fn world_coordinates_round_trip_and_bound_test() {
+  let line = Event("far", 0, Draw([#(-524, 880), #(404_000, -103_400)]))
+  let assert Append(state) = paper.decide(paper.new(), line)
+  assert line |> wire.encode |> json.to_string |> wire.parse == Ok(line)
+  let assert Reject("invalid") =
+    paper.decide(state, Event("limit", 1, Draw([#(-4_000_001, 0)])))
+  assert state.revision == 1
+}

@@ -35,7 +35,7 @@ fn stale_preview_cannot_erase_new_ink() {
             .apply(Event::new(
                 base,
                 Change::Draw {
-                    points: vec![Point(40, 10 + base), Point(260, 25 + base)],
+                    points: vec![Point(40, 10 + base as i32), Point(260, 25 + base as i32)],
                 },
             ))
             .unwrap();

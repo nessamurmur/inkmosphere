@@ -7,8 +7,8 @@ fn edits_are_revision_bound_and_retries_do_not_change_ink(tc: TestCase) {
     let mut log = vec![];
     let mut paper = Paper::default();
     for base in 0..count {
-        let x = tc.draw(gs::integers::<u32>().max_value(1024));
-        let y = tc.draw(gs::integers::<u32>().max_value(700));
+        let x = tc.draw(gs::integers::<i32>().min_value(-50_000).max_value(1024));
+        let y = tc.draw(gs::integers::<i32>().min_value(-50_000).max_value(50_000));
         let ink = Event::new(
             base,
             Change::Draw {

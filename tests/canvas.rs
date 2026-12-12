@@ -51,14 +51,50 @@ fn stroke(app: &mut App, points: &[Point]) {
     }
 }
 
-fn click(app: &mut App, label: &str) {
+fn key(app: &mut App, key: keyboard::Key, mods: keyboard::Modifiers) {
     let mut sim = ui(app);
-    sim.click(label).unwrap();
-    let messages: Vec<_> = sim.into_messages().collect();
-    assert_eq!(messages.len(), 1, "{label}");
-    for m in messages {
-        app.update(m);
+    let mut press = iced_test::simulator::press_key(key, None);
+    if let Event::Keyboard(keyboard::Event::KeyPressed { modifiers, .. }) = &mut press {
+        *modifiers = mods;
     }
+    sim.simulate([press]);
+    let messages: Vec<_> = sim.into_messages().collect();
+    assert_eq!(messages.len(), 1);
+    for message in messages {
+        app.update(message);
+    }
+}
+
+fn letter(app: &mut App, c: &'static str) {
+    key(
+        app,
+        keyboard::Key::Character(c.into()),
+        keyboard::Modifiers::empty(),
+    )
+}
+
+fn send(app: &mut App) {
+    key(
+        app,
+        keyboard::Key::Named(keyboard::key::Named::Enter),
+        keyboard::Modifiers::CTRL,
+    )
+}
+
+fn keep(app: &mut App) {
+    key(
+        app,
+        keyboard::Key::Character("k".into()),
+        keyboard::Modifiers::CTRL,
+    )
+}
+
+fn cancel(app: &mut App) {
+    key(
+        app,
+        keyboard::Key::Named(keyboard::key::Named::Escape),
+        keyboard::Modifiers::empty(),
+    )
 }
 
 fn frame(app: &App, dir: &Path, name: &str) -> Pixmap {
@@ -101,6 +137,7 @@ fn ellipse(x: f32, y: f32, rx: f32, ry: f32) -> Vec<Point> {
 }
 
 fn selection(app: &mut App) {
+    letter(app, "l");
     stroke(app, &ellipse(478., 214., 316., 72.));
     assert!(ui(app).find("Send").is_err());
     for path in hand::request() {
@@ -155,7 +192,7 @@ fn directory(parent: &Path) -> PathBuf {
 
 fn wait_for_reply(app: &mut App) {
     let start = Instant::now();
-    while ui(app).find("Waiting for Codex…").is_ok() {
+    while app.waiting() {
         assert!(start.elapsed() < Duration::from_secs(185));
         app.update(Message::Tick(Instant::now()));
         std::thread::sleep(Duration::from_millis(50));
@@ -164,7 +201,7 @@ fn wait_for_reply(app: &mut App) {
 
 fn deliver(app: &mut App) {
     wait_for_reply(app);
-    if ui(app).find("Keep").is_err() {
+    if !app.previewing() {
         if let Some(dir) = std::env::var_os("PAPER_EVIDENCE") {
             frame(app, Path::new(&dir), "04-no-preview");
         }
@@ -212,30 +249,19 @@ fn exercise(driver: Driver) {
     selection(&mut app);
     let draft = frame(&app, &frames, "02-request");
     assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
-    click(&mut app, "Send");
+    send(&mut app);
     if driver == Driver::CliRetry {
-        for (name, hint) in [
-            ("02-missing", "Put the Codex CLI on PATH."),
-            ("02-failed", "Codex failed. See the terminal."),
-            ("02-no-proposal", "No proposal received."),
-        ] {
+        for name in ["02-missing", "02-failed", "02-no-proposal"] {
             wait_for_reply(&mut app);
             let failed = frame(&app, &frames, name);
-            assert!(ui(&app).find(hint).is_ok(), "{hint}");
-            assert!(ui(&app).find("Keep").is_err());
-            let retry = ui(&app).find("Retry").unwrap();
-            assert_eq!(
-                retry.visible_bounds().unwrap().width.round(),
-                retry.bounds().width.round()
-            );
+            assert!(!app.previewing());
             assert_eq!(fs::read(&path).unwrap(), before);
-            let ink = (failed.width() * 300 * 4) as usize;
-            assert!(draft.data()[ink..] == failed.data()[ink..], "Draft changed");
+            assert!(draft.data() == failed.data(), "Draft changed");
             cli::assert_request_removed();
             if name == "02-missing" {
                 cli::install();
             }
-            click(&mut app, "Retry");
+            send(&mut app);
         }
     }
     frame(&app, &frames, "03-sent");
@@ -265,7 +291,7 @@ fn exercise(driver: Driver) {
         end_of_ink(&original)
     );
     assert!(end_of_ink(&early) < 850 && end_of_ink(&late) > 1050 && end_of_ink(&late) < 1400);
-    click(&mut app, "Keep");
+    keep(&mut app);
     app.update(Message::Tick(Instant::now() + Duration::from_millis(830)));
     let kept = frame(&app, &frames, "06-kept");
     assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 3);
@@ -283,7 +309,11 @@ fn exercise(driver: Driver) {
     assert_eq!(paper.animation().unwrap().target, StrokeId(1));
     drop(recovered);
     let mut app = App::open(&path, Mode::Handoff(root)).unwrap();
-    click(&mut app, "Undo");
+    key(
+        &mut app,
+        keyboard::Key::Character("z".into()),
+        keyboard::Modifiers::CTRL,
+    );
     let undone = frame(&app, &frames, "07-undone");
     assert!(
         original.data() == undone.data(),
@@ -326,23 +356,25 @@ fn ambiguity_and_cancel_never_send_or_commit() {
     let mut app = App::open(&path, Mode::Handoff(root.clone())).unwrap();
     draw_lines(&mut app);
     let original = fs::read(&path).unwrap();
+    letter(&mut app, "l");
     stroke(&mut app, &ellipse(487., 396., 450., 309.));
-    assert!(ui(&app).find("Which line? Circle just one.").is_ok());
-    click(&mut app, "Dismiss");
+    send(&mut app);
+    keep(&mut app);
+    assert!(!app.waiting() && !app.previewing());
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+    cancel(&mut app);
     selection(&mut app);
-    click(&mut app, "Cancel");
+    cancel(&mut app);
     assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
     assert_eq!(fs::read(&path).unwrap(), original);
     selection(&mut app);
-    click(&mut app, "Send");
+    send(&mut app);
     deterministic_proposal(&directory(&root), 1, "unclear");
     app.update(Message::Tick(Instant::now()));
-    assert!(
-        ui(&app)
-            .find("What should this line do? Write it again.")
-            .is_ok()
-    );
-    assert!(ui(&app).find("Keep").is_err());
+    send(&mut app);
+    assert!(!app.waiting() && !app.previewing());
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
     assert_eq!(fs::read(&path).unwrap(), original);
 }
 
@@ -356,7 +388,7 @@ fn a_late_reply_and_a_stale_keep_cannot_replace_new_ink() {
         let mut app = App::open(&path, Mode::Handoff(root.clone())).unwrap();
         draw_lines(&mut app);
         selection(&mut app);
-        click(&mut app, "Send");
+        send(&mut app);
         let request = directory(&root);
         deterministic_proposal(&request, 1, "animate_left_to_right");
         if preview_already_visible {
@@ -365,7 +397,7 @@ fn a_late_reply_and_a_stale_keep_cannot_replace_new_ink() {
         stroke(&mut app, &[Point::new(30., 500.), Point::new(80., 520.)]);
         assert!(!request.exists());
         app.update(Message::Tick(Instant::now()));
-        assert!(ui(&app).find("Keep").is_err());
+        assert!(!app.previewing());
         app.update(Message::Keep);
         drop(app);
         let sheet = Sheet::open(&path).unwrap();
@@ -399,23 +431,24 @@ fn touch_path(app: &mut App, path: &[Point]) {
 }
 
 #[test]
-fn touch_can_choose_the_second_line_and_keyboard_undo_survives_the_hint() {
+fn touch_can_choose_the_second_line_and_keyboard_undo_survives_reopen() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("page.paper");
     let root = temp.path().join("requests");
     fs::create_dir(&root).unwrap();
     let mut app = App::open(&path, Mode::Handoff(root.clone())).unwrap();
     draw_lines(&mut app);
+    letter(&mut app, "l");
     touch_path(&mut app, &ellipse(502., 558., 340., 86.));
     assert!(ui(&app).find("Send").is_err());
     for path in hand::request() {
         touch_path(&mut app, &path);
     }
     assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
-    click(&mut app, "Send");
+    send(&mut app);
     deterministic_proposal(&directory(&root), 2, "animate_left_to_right");
     deliver(&mut app);
-    click(&mut app, "Keep");
+    keep(&mut app);
     drop(app);
     let saved = Sheet::open(&path).unwrap();
     assert_eq!(saved.paper().animation().unwrap().target, StrokeId(2));
@@ -440,4 +473,140 @@ fn touch_can_choose_the_second_line_and_keyboard_undo_survives_the_hint() {
     assert_eq!(saved.paper().revision(), 4);
     assert_eq!(saved.paper().strokes().count(), 2);
     assert!(saved.paper().animation().is_none());
+}
+
+#[test]
+fn fast_handwriting_does_not_join_consecutive_letters() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = App::open(&temp.path().join("strokes.paper"), Mode::Chat).unwrap();
+    let mut sim = ui(&app);
+    let moved = |x| {
+        Event::Mouse(mouse::Event::CursorMoved {
+            position: Point::new(x, 150.),
+        })
+    };
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    // Iced supplies the final cursor position for the entire batch of events.
+    sim.point_at(Point::new(700., 150.));
+    sim.simulate([
+        moved(100.),
+        press.clone(),
+        moved(140.),
+        release.clone(),
+        moved(200.),
+        press,
+        moved(260.),
+        release,
+        moved(700.),
+    ]);
+    let strokes: Vec<Vec<i32>> = sim
+        .into_messages()
+        .map(|msg| {
+            let Message::Stroke(points) = msg else {
+                panic!("Expected ink");
+            };
+            points.into_iter().map(|p| p.0).collect()
+        })
+        .collect();
+    assert_eq!(strokes, [vec![100, 140], vec![200, 260]]);
+}
+
+#[test]
+fn a_right_click_sends_once_and_other_mouse_actions_never_send() {
+    use mouse::{Button, Event as M, ScrollDelta};
+    let temp = tempfile::tempdir().unwrap();
+    let app = App::open(&temp.path().join("gestures.paper"), Mode::Chat).unwrap();
+    let mut sim = ui(&app);
+    let at = |x| {
+        Event::Mouse(M::CursorMoved {
+            position: Point::new(x, 124.),
+        })
+    };
+    let down = |b| Event::Mouse(M::ButtonPressed(b));
+    let up = |b| Event::Mouse(M::ButtonReleased(b));
+    sim.simulate([
+        at(80.),
+        down(Button::Left),
+        at(300.),
+        down(Button::Right),
+        up(Button::Right),
+        up(Button::Left),
+        down(Button::Middle),
+        at(425.),
+        up(Button::Middle),
+        Event::Mouse(M::WheelScrolled {
+            delta: ScrollDelta::Lines { x: 0., y: 1. },
+        }),
+        down(Button::Right),
+        at(700.),
+        up(Button::Right),
+        down(Button::Right),
+        Event::Window(iced::window::Event::Unfocused),
+        up(Button::Right),
+        at(195.),
+        down(Button::Right),
+        up(Button::Right),
+        up(Button::Right),
+    ]);
+    let messages: Vec<_> = sim.into_messages().collect();
+    assert!(matches!(
+        messages.as_slice(),
+        [
+            Message::Stroke(_),
+            Message::Pan(_),
+            Message::Zoom(..),
+            Message::Send
+        ]
+    ));
+}
+
+#[test]
+fn closing_an_ordinary_circle_and_pausing_only_writes_ink() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("normal.paper");
+    let root = temp.path().join("requests");
+    fs::create_dir(&root).unwrap();
+    let mut app = App::open(&path, Mode::Handoff(root.clone())).unwrap();
+    draw_lines(&mut app);
+    stroke(&mut app, &ellipse(478., 214., 316., 72.));
+    stroke(&mut app, &[Point::new(340., 340.), Point::new(360., 374.)]);
+    app.update(Message::Tick(Instant::now() + Duration::from_secs(600)));
+    keep(&mut app);
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+    assert!(!app.waiting() && !app.previewing());
+    drop(app);
+    let sheet = Sheet::open(&path).unwrap();
+    assert_eq!(sheet.paper().strokes().count(), 4);
+    assert!(sheet.paper().animation().is_none());
+}
+
+#[test]
+fn panning_and_zoom_preserve_world_ink_and_never_write_to_the_log() {
+    use digital_paper::paper::Point as World;
+    use iced::Vector;
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("view.paper");
+    let mut app = App::open(&path, Mode::Chat).unwrap();
+    let pan = Vector::new(1400., -1300.);
+    app.update(Message::Pan(pan));
+    let start = Point::new(120., 110.);
+    stroke(&mut app, &[start, Point::new(240., 140.)]);
+    let original = frame(&app, temp.path(), "away");
+    let log = fs::read(&path).unwrap();
+    app.update(Message::ResetView);
+    let blank = frame(&app, temp.path(), "home");
+    assert!(blank.pixels().iter().all(|p| *p == blank.pixels()[0]));
+    assert!(blank.data() != original.data());
+    app.update(Message::Pan(pan));
+    assert!(original.data() == frame(&app, temp.path(), "back").data());
+    app.update(Message::Zoom(start, 2.));
+    assert_eq!(log, fs::read(&path).unwrap());
+    stroke(&mut app, &[start, Point::new(360., 170.)]);
+    drop(app);
+    let sheet = Sheet::open(&path).unwrap();
+    let ink: Vec<_> = sheet.paper().strokes().map(|(_, p)| p).collect();
+    assert_eq!(ink.len(), 2);
+    assert_eq!(ink[0], [World(-1280, 1410), World(-1160, 1440)]);
+    assert_eq!(ink[0], ink[1]);
 }

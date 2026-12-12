@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Point(pub u32, pub u32);
+pub struct Point(pub i32, pub i32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StrokeId(pub u32);
@@ -73,6 +73,18 @@ impl Paper {
         })
     }
 
+    pub fn bounds(&self) -> Option<(Point, Point)> {
+        let mut points = self.strokes().flat_map(|(_, p)| p);
+        let &first = points.next()?;
+        let mut min = first;
+        let mut max = first;
+        for &Point(x, y) in points {
+            min = Point(min.0.min(x), min.1.min(y));
+            max = Point(max.0.max(x), max.1.max(y));
+        }
+        Some((min, max))
+    }
+
     pub fn stroke(&self, id: StrokeId) -> Option<&[Point]> {
         match &self.events.get(id.0.checked_sub(1)? as usize)?.change {
             Change::Draw { points } => Some(points),
@@ -127,7 +139,10 @@ impl Paper {
 }
 
 pub fn valid_stroke(points: &[Point]) -> bool {
-    (1..=16_384).contains(&points.len()) && points.iter().all(|p| p.0 <= 16_384 && p.1 <= 16_384)
+    (1..=16_384).contains(&points.len())
+        && points
+            .iter()
+            .all(|p| p.0.unsigned_abs() <= 4_000_000 && p.1.unsigned_abs() <= 4_000_000)
 }
 
 pub fn has_width(points: &[Point]) -> bool {

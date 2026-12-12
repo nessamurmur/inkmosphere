@@ -89,6 +89,9 @@ fn valid_points(points: List(#(Int, Int))) -> Bool {
   points != []
   && list.length(points) <= 16_384
   && list.all(points, fn(p) {
-    p.0 >= 0 && p.0 <= 16_384 && p.1 >= 0 && p.1 <= 16_384
+    p.0 >= -4_000_000
+    && p.0 <= 4_000_000
+    && p.1 >= -4_000_000
+    && p.1 <= 4_000_000
   })
 }

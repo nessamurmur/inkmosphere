@@ -1,74 +1,71 @@
-# Digital Paper
+# Inkmosphere for Linux
 
-Draw on a blank Linux canvas. Circle one line, add a handwritten request and choose **Send**. Codex can offer a left-to-right animation. **Keep** saves that animation as a separate operation. **Undo** restores the original view.
+Sketch an architecture, sequence, or workflow on blank paper. Share it with the coding conversation you already have. Your agent can use the requirements in that conversation, ask about unclear ink, or make a change you request.
 
-## Run from a checkout
+## Launch the alpha
 
-Use a Linux Wayland or X11 desktop with a C toolchain, Rust and Cargo, Gleam and Erlang/OTP 27 or later. The tested versions are Rust 1.100.1, Gleam 1.19.2 and OTP 27.3.4.1. The first build downloads dependencies and exports the sheet process under `sheet/build/erlang-shipment`. Keep that directory with the checkout while running the binary.
-
-```sh
-cargo run --locked -- sketch.paper
-```
-
-A new file starts blank. Reopen the same file to recover the page. With no path, the app uses `$XDG_DATA_HOME/digital-paper/page.paper`, falling back to `~/.local/share/digital-paper/page.paper`. The parent directory of an explicit path must already exist.
-
-Drawing and reopening a page work locally. **Send** requires the Codex CLI on your path, signed in on a host that can run `codex exec` and local stdio MCP servers. Check `codex login status` in that environment. Codex can require approval for tools. Keep its normal approval and trust settings.
-
-## Try the two-line example
-
-1. Draw two separate lines with a mouse or touch input. Try drawing the first from right to left.
-2. Circle one whole line in a single stroke. Close the loop without crossing any ink. A teal outline and a prompt appear. If the circle intersects ink or contains two lines, draw a tighter circle.
-3. Write **animate this line from left to right** in blue on the page. The next strokes after a selection are temporary instructions. Use **Ctrl+Z** to remove a note stroke or **Esc** to cancel.
-4. Choose **Send**. If Codex cannot read the note, the app asks you to write it again. If the CLI is missing or fails, keep the page open. The circle and note stay in memory. Check the terminal, fix the problem, then choose **Retry**. Only **Send** and **Retry** start a request.
-5. Inspect the looping reveal. **Cancel** leaves the saved page alone. **Keep** saves playback for just the selected stroke. **Undo** appears briefly after keeping or reopening. **Ctrl+Z** can undo the animation after that button disappears.
-
-The app supports one kept animation at a time. New ink while waiting or previewing cancels the pending change. The current canvas uses window coordinates, with no scrolling or zoom. A closed drawing around existing ink is treated as a selection gesture.
-
-## What crosses the boundary
-
-The Rust canvas redraws the selected stroke, circle and note into a PNG in a temporary private directory. It excludes other strokes even when they fall inside the crop bounds. The sheet journal stays local. The request image is shared with the configured Codex session when the session reads the selection.
-
-The binary also serves two stdio MCP tools. `read_selection` returns the PNG and structured `revision` and `stroke_ids`. `propose_edit` takes that revision, the selected `stroke_id` and one action from `animate_left_to_right`, `unclear` or `unsupported`. It can stage one proposal. Only the canvas can keep or undo it.
-
-For a separately connected client, use a private directory you own.
+Open a terminal in the extracted Linux package. Keep the runtime directory next to the executable.
 
 ```sh
-mkdir -m 700 requests
-cargo run --locked -- --handoff requests sketch.paper
+./inkmosphere --chat sketch.paper
 ```
 
-After **Send**, the terminal prints a one-use request path. Within three minutes, have the client launch `target/debug/digital-paper mcp <request-path>` over stdio. Ask it to inspect the blue handwriting with `read_selection`, then call `propose_edit` using the returned ID and revision. Cancel or finish the request to remove the temporary files. An abrupt app exit can leave a request directory behind.
+A new file opens blank. Reopen the same file to recover the drawing. This package targets x86-64 Linux with a desktop, X11 libraries, glibc, libstdc++, libtinfo 6 and zlib. The app includes the sheet runtime. It writes feedback to the terminal and keeps all controls off the paper.
 
-## Check the implementation
+## Share in the current conversation
+
+1. Draw with the left mouse button. Ordinary circles and handwriting stay on paper. Middle-drag to pan and scroll to zoom around the pointer. Press **F** to see all ink or **Home** for the original view.
+2. To share part of the drawing, press **R**, then drag between two opposite corners. The terminal confirms the selection. The rectangle stays active without an outline until you press **Esc** or choose another selection. An empty or incomplete selection cannot send the whole sheet.
+3. If your client has [Inkmosphere MCP](CONNECT.md), **right-click once** or press **Ctrl+Enter**. Paste the copied request into the current conversation within five minutes. Leave the drawing open. If the client cannot use local MCP, press **Ctrl+Shift+C** on the paper and paste the PNG into an image-capable chat.
+4. Add what you want the agent to do. For example, “Check this against the constraints we agreed on. If the diagram is clear, implement the retry policy and run the tests.” Sending the drawing alone authorizes no file changes.
+5. Press **Esc** to withdraw the share and clear the region. New ink also withdraws a share. The agent can retain information it has already read.
+
+The whole-sheet snapshot covers the ink, including points outside the viewport. The region snapshot clips lines at its edges. Neither includes window controls, conversation text, or the page journal. A PNG on the clipboard is a separate copy. Your clipboard manager and your chosen client control their copies.
+
+## Try a reviewable canvas edit
+
+1. Start a new drawing with `./inkmosphere --chat lines.paper`. Draw two separate lines. Try drawing the upper line from right to left.
+2. Press **L**, then circle exactly one whole line. Avoid crossing either line. If the circle is ambiguous, the terminal asks for a tighter circle. Draw it again or press **Esc**.
+3. Write “animate this line from left to right” in blue. **Ctrl+Z** removes the last note stroke. Right-click once or press **Ctrl+Enter**. Paste the request into the connected Codex conversation.
+4. Inspect the looping preview. **Ctrl+K** keeps it. **Esc** discards it. Closing during preview saves no animation. Reopen the same drawing and press **Ctrl+Z** to undo a kept animation.
+
+If the client is unavailable, keep the app open. During the wait, **Esc** restores the circle and note. Press **Ctrl+Enter** to retry. A second **Esc** discards the draft. A failed launch or timeout also preserves it. Drafts stay in memory. Drawing a new stroke while waiting or previewing cancels the pending edit.
+
+This alpha offers one canvas operation, a left-to-right reveal of one stroke. The agent can discuss or work on any diagram in chat. The canvas never runs instructions in the drawing. The current undo shortcut covers the note and kept animation. It does not erase ordinary strokes.
+
+## Build from source
+
+Use a Linux desktop with a C toolchain, Rust and Cargo, Gleam, and Erlang/OTP 27 or later. The verified build uses Rust 1.100.1, Gleam 1.19.2, and OTP 27.3.4.1. The first build downloads dependencies. From the checkout run
+
+```sh
+cargo run --locked -- --chat sketch.paper
+```
+
+The checkout binary is `target/debug/digital-paper`. Keep `sheet/build/erlang-shipment` with that checkout. Without a path the app reopens `$XDG_DATA_HOME/digital-paper/page.paper`, or `~/.local/share/digital-paper/page.paper`. The parent of an explicit path must exist.
+
+To build a portable directory with Python 3 and the local OTP runtime, use a new destination.
+
+```sh
+bash scripts/package-linux.sh target/Inkmosphere
+cd target/Inkmosphere
+./inkmosphere --chat sketch.paper
+```
+
+The paper stores signed world coordinates up to four million units on either side of the origin. Existing positive-coordinate pages open unchanged. Older builds can reject new out-of-range coordinates. Keep backups before switching versions.
+
+## Run the checks
 
 ```sh
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 HEGEL_TEST_CASES=500 ICED_TEST_BACKEND=tiny-skia cargo test --locked
 (cd sheet && gleam format --check src test && gleam test)
+cargo test --locked --lib sheet::tests::kill_beam_and_retry_kept_edit -- --exact --nocapture
 ```
 
-The default suite uses simulated Iced input and a deterministic MCP peer. It checks the rendered animation, both targets, untouched pixels, stale replies, recovery and undo. One test kills the BEAM process and retries the original operation. Another kills the supervised OTP worker. Every acknowledged edit is stored in a checksummed, synced journal. Edits refer to the revision of the original drawing and never replace its points.
+The default tests simulate input and use a deterministic MCP peer. No agent account is required. They check region privacy, world coordinates, ambiguous gestures, stale edits, failed sends, isolated previews, and undo. The crash test kills the BEAM process and retries the same operation. The journal stores one synced, checksummed record per accepted change. A Gleam test also kills the supervised worker.
 
-`automatic_send_retries_the_same_draft` runs with an isolated `PATH`. It checks a missing CLI, a failed process, an empty reply, and a retry through the compiled stdio server. A test process stands in for Codex. The default suite needs no Codex installation or account.
-
-### Check Send with live Codex
-
-Run this opt-in check from the checkout on a Linux host where the standalone Codex CLI is already signed in and can start local stdio MCP servers. Keep the usual sandbox, trust and approval settings. The check sends synthetic handwritten ink to Codex.
-
-```sh
-command -v codex
-codex --version
-codex login status
-evidence="$(mktemp -d)"
-echo "$evidence"
-PAPER_EVIDENCE="$evidence" ICED_TEST_BACKEND=tiny-skia \
-  cargo test --locked --test canvas canvas_with_codex_cli -- --ignored --exact --nocapture
-```
-
-Expect one passing test. Codex must call `read_selection` and `propose_edit` without a relay. Inspect the PNGs in the printed directory. Only the circled line should animate. The test checks that Preview leaves the journal untouched, **Keep** survives reopening, and **Undo** restores the original pixels.
-
-If `codex exec` reports a read-only file system while initializing its app server, the CLI could not start a turn. Use a host where Codex can initialize its own state. Keep the read-only sandbox for the request. The separate `canvas_with_external_client` test checks `--handoff` only.
+[Check live clients and recover failed requests](CONNECT.md) before treating a test peer as evidence of a real model turn.
 
 ## Optional proof checks
 

@@ -8,7 +8,7 @@ fn ink(paper: &mut Paper, points: Vec<Point>) {
         .unwrap();
 }
 
-fn circle(bottom: u32) -> Vec<Point> {
+fn circle(bottom: i32) -> Vec<Point> {
     vec![
         Point(10, 10),
         Point(250, 10),
@@ -34,7 +34,7 @@ fn selected_id_is_independent_of_drawing_direction(tc: TestCase) {
     } {
         ink(&mut paper, stroke);
     }
-    let mut polygon = circle(tc.draw(gs::integers::<u32>().min_value(85).max_value(175)));
+    let mut polygon = circle(tc.draw(gs::integers::<i32>().min_value(85).max_value(175)));
     if tc.draw(gs::booleans()) {
         polygon.reverse();
     }

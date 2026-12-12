@@ -1,16 +1,19 @@
 mod canvas;
+mod sharing;
 
 use crate::{
     agent::{Mode, Pending},
+    document::Region,
     mcp::{Action, Proposal},
     paper::{Change, Event, Point, StrokeId},
     selection::{Draft, Gesture, interpret},
+    share::Share,
     sheet::Sheet,
 };
 use iced::{
-    Alignment, Border, Color, Element, Fill, Shadow, Size, Subscription, Theme, Vector, color,
+    Color, Element, Fill, Point as Position, Size, Subscription, Vector, color,
     time::{self, Duration, Instant},
-    widget::{Canvas, Row, button, container, opaque, pin, row, stack, text},
+    widget::Canvas,
     window,
 };
 use std::{io, path::Path};
@@ -24,8 +27,10 @@ const PAPER: Color = color!(0xfdfcf8);
 pub struct App {
     sheet: Sheet,
     mode: Mode,
+    clipboard: Option<arboard::Clipboard>,
+    camera: canvas::Camera,
+    region: Option<Region>,
     phase: Phase,
-    notice: Option<String>,
     size: Size,
     started: Instant,
     now: Instant,
@@ -33,6 +38,9 @@ pub struct App {
 
 enum Phase {
     Drawing,
+    Selecting,
+    Lasso,
+    Published(Share),
     Writing(Draft),
     Waiting(Draft, Pending),
     Preview(Draft, Proposal),
@@ -41,7 +49,14 @@ enum Phase {
 #[derive(Debug, Clone)]
 pub enum Message {
     Stroke(Vec<Point>),
+    Pan(Vector),
+    Zoom(Position, f32),
+    ResetView,
+    Fit,
+    SelectRegion,
+    SelectLine,
     Send,
+    CopyImage,
     Cancel,
     Keep,
     Undo,
@@ -52,12 +67,20 @@ pub enum Message {
 impl App {
     pub fn open(path: &Path, mode: Mode) -> io::Result<Self> {
         let sheet = Sheet::open(path)?;
+        let mut camera = canvas::Camera::default();
+        if let Some((min, max)) = sheet.paper().bounds()
+            && (max.0 < 0 || max.1 < 0 || min.0 as f32 > SIZE.width || min.1 as f32 > SIZE.height)
+        {
+            camera.fit(sheet.paper(), SIZE);
+        }
         let now = Instant::now();
         Ok(Self {
             sheet,
             mode,
+            clipboard: None,
+            camera,
+            region: None,
             phase: Phase::Drawing,
-            notice: None,
             size: SIZE,
             started: now,
             now,
@@ -67,11 +90,50 @@ impl App {
     pub fn update(&mut self, message: Message) {
         match message {
             Message::Stroke(points) => self.stroke(points),
-            Message::Cancel => {
-                self.phase = Phase::Drawing;
-                self.notice = None;
+            Message::Pan(delta) => self.camera.offset += delta,
+            Message::Zoom(at, factor) => self.camera.zoom(at, factor),
+            Message::ResetView => self.camera = canvas::Camera::default(),
+            Message::Fit => self.camera.fit(self.sheet.paper(), self.size),
+            Message::SelectRegion | Message::SelectLine => {
+                if self.draft().is_none() {
+                    self.region = None;
+                    self.phase = if matches!(message, Message::SelectRegion) {
+                        eprintln!(
+                            "Drag between opposite corners to select an area. Esc clears it."
+                        );
+                        Phase::Selecting
+                    } else {
+                        eprintln!("Circle one whole line. Esc returns to drawing.");
+                        Phase::Lasso
+                    };
+                }
             }
-            Message::Send => self.send(),
+            Message::Cancel => {
+                if let Phase::Waiting(draft, _) = &self.phase {
+                    self.phase = Phase::Writing(draft.clone());
+                    eprintln!("Request stopped. Ctrl+Enter retries. Esc discards the note.");
+                } else {
+                    self.region = None;
+                    self.phase = Phase::Drawing;
+                    eprintln!("Back to drawing. No active share.");
+                }
+            }
+            Message::Send => match &self.phase {
+                Phase::Drawing | Phase::Published(_) => self.share_document(false),
+                Phase::Writing(_) => self.send(),
+                Phase::Waiting(_, pending) => {
+                    if let Some(share) = pending.share() {
+                        sharing::recopy(&mut self.clipboard, share);
+                    }
+                }
+                Phase::Selecting | Phase::Lasso => eprintln!("Select the ink first. Esc cancels."),
+                Phase::Preview(..) => {}
+            },
+            Message::CopyImage => {
+                if matches!(self.phase, Phase::Drawing | Phase::Published(_)) {
+                    self.share_document(true);
+                }
+            }
             Message::Keep => {
                 if let Phase::Preview(draft, proposal) = &self.phase {
                     if proposal
@@ -79,7 +141,7 @@ impl App {
                         .is_err()
                     {
                         self.phase = Phase::Drawing;
-                        self.notice = Some("The page changed. Circle the line again.".into());
+                        eprintln!("The page changed. Circle the line again.");
                         return;
                     }
                     self.commit(Event::new(
@@ -96,8 +158,7 @@ impl App {
                     if draft.note.pop().is_none() {
                         self.phase = Phase::Drawing;
                     }
-                    self.notice = None;
-                } else if !matches!(self.phase, Phase::Drawing) {
+                } else if !matches!(self.phase, Phase::Drawing) || self.region.is_some() {
                     self.update(Message::Cancel);
                 } else if let Some(animation) = self.sheet.paper().animation() {
                     self.commit(Event::new(
@@ -123,39 +184,42 @@ impl App {
 
     fn commit(&mut self, event: Event) {
         self.phase = Phase::Drawing;
-        self.notice = self
-            .sheet
-            .commit(event)
-            .err()
-            .map(|e| format!("Could not save this change. {e}"));
+        if let Err(error) = self.sheet.commit(event) {
+            eprintln!("Could not save this change. {error}");
+        }
     }
 
     fn stroke(&mut self, points: Vec<Point>) {
-        self.notice = None;
-        if let Phase::Writing(draft) = &mut self.phase {
-            draft.note.push(points);
-            return;
-        }
-        let paper = self.sheet.paper();
-        if matches!(self.phase, Phase::Drawing) {
-            match interpret(paper, &points) {
-                Gesture::Selected(draft) if paper.animation().is_none() => {
-                    self.phase = Phase::Writing(draft);
-                    return;
+        match &mut self.phase {
+            Phase::Selecting => {
+                if let Some(region) = points
+                    .first()
+                    .zip(points.last())
+                    .and_then(|(&a, &b)| Region::new(a, b))
+                {
+                    self.region = Some(region);
+                    self.phase = Phase::Drawing;
+                    eprintln!("Only the selected area will be shared. Esc clears it.");
+                } else {
+                    eprintln!("Drag a larger area. Esc cancels.");
                 }
-                Gesture::Selected(_) => {
-                    self.notice = Some("One animation at a time.".into());
-                    self.restart_playback();
-                    return;
-                }
-                Gesture::Unclear(hint) => {
-                    self.notice = Some(hint.into());
-                    return;
-                }
-                Gesture::Ink => {}
             }
+            Phase::Lasso => match interpret(self.sheet.paper(), &points) {
+                Gesture::Selected(draft) if self.sheet.paper().animation().is_none() => {
+                    self.phase = Phase::Writing(draft);
+                    eprintln!("Write a note. Ctrl+Enter sends it. Esc cancels.");
+                }
+                Gesture::Selected(_) => eprintln!("Undo the existing animation first."),
+                Gesture::Unclear(hint) => eprintln!("{hint}"),
+                Gesture::Ink => eprintln!("Circle one whole line. Esc cancels."),
+            },
+            Phase::Writing(draft) => draft.note.push(points),
+            // A normal stroke, even a closed loop, is always ink. New ink revokes a share.
+            _ => self.commit(Event::new(
+                self.sheet.paper().revision(),
+                Change::Draw { points },
+            )),
         }
-        self.commit(Event::new(paper.revision(), Change::Draw { points }));
     }
 
     fn send(&mut self) {
@@ -167,48 +231,58 @@ impl App {
             .and_then(|s| Pending::send(&self.mode, s))
         {
             Ok(pending) => {
-                self.notice = None;
+                if let Some(share) = pending.share()
+                    && !sharing::recopy(&mut self.clipboard, share)
+                {
+                    return;
+                }
                 self.phase = Phase::Waiting(draft.clone(), pending);
             }
-            Err(error) => {
-                eprintln!("Cannot send selection: {error}");
-                self.notice = Some(error.to_string());
-            }
+            Err(error) => eprintln!("Cannot send selection. {error} Ctrl+Enter retries."),
         }
     }
 
     fn poll(&mut self) {
+        if matches!(&self.phase, Phase::Published(share) if share.expired()) {
+            self.phase = Phase::Drawing;
+            eprintln!("Share expired. Ctrl+Enter creates a new share.");
+        }
         let Phase::Waiting(draft, pending) = &mut self.phase else {
             return;
         };
-        let result = pending.poll();
-        let issue = match result {
+        match pending.poll() {
             Ok(None) => return,
-            Ok(Some(proposal)) => match proposal.action {
-                Action::AnimateLeftToRight => {
-                    self.phase = Phase::Preview(draft.clone(), proposal);
-                    self.restart_playback();
-                    return;
+            Ok(Some(proposal)) => {
+                match proposal.action {
+                    Action::AnimateLeftToRight => {
+                        self.phase = Phase::Preview(draft.clone(), proposal);
+                        self.restart_playback();
+                        eprintln!("Preview only. Ctrl+K keeps it. Esc discards it.");
+                        return;
+                    }
+                    Action::Unclear => eprintln!("What should this line do? Write it again."),
+                    Action::Unsupported => eprintln!(
+                        "This preview supports left-to-right animation. Rewrite the note or press Esc."
+                    ),
                 }
-                Action::Unclear => "What should this line do? Write it again.".into(),
-                Action::Unsupported => "Only left-to-right animation is available.".into(),
-            },
-            Err(ref error) => {
-                eprintln!("No agent response: {error}");
-                error.to_string()
+                draft.note.clear();
             }
-        };
-        if result.is_ok() {
-            draft.note.clear();
+            Err(error) => eprintln!("{error} The note is intact. Ctrl+Enter retries."),
         }
         self.phase = Phase::Writing(draft.clone());
-        self.notice = Some(issue);
+    }
+
+    pub fn waiting(&self) -> bool {
+        matches!(self.phase, Phase::Waiting(..))
+    }
+    pub fn previewing(&self) -> bool {
+        matches!(self.phase, Phase::Preview(..))
     }
 
     fn draft(&self) -> Option<&Draft> {
         match &self.phase {
             Phase::Writing(d) | Phase::Waiting(d, _) | Phase::Preview(d, _) => Some(d),
-            Phase::Drawing => None,
+            _ => None,
         }
     }
 
@@ -230,8 +304,10 @@ impl App {
         let resize = window::resize_events().map(|(_, size)| Message::Resize(size));
         let interval = if self.animated().is_some() {
             16
-        } else if matches!(self.phase, Phase::Waiting(..)) {
+        } else if self.waiting() {
             100
+        } else if matches!(self.phase, Phase::Published(_)) {
+            500
         } else {
             return resize;
         };
@@ -242,121 +318,6 @@ impl App {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let surface = Canvas::new(self).width(Fill).height(Fill);
-        let mut page = stack![surface];
-        if let Some(controls) = self.controls() {
-            let panel = container(controls.align_y(Alignment::Center).spacing(6))
-                .padding([6, 8])
-                .style(|_| container::Style {
-                    background: Some(Color::WHITE.into()),
-                    text_color: Some(GRAPHITE),
-                    border: Border {
-                        radius: 24.0.into(),
-                        width: 1.0,
-                        color: color!(0xdadfdc),
-                    },
-                    shadow: Shadow {
-                        color: color!(0x173b36, 0.13),
-                        offset: Vector::new(0.0, 4.0),
-                        blur_radius: 14.0,
-                    },
-                    ..Default::default()
-                });
-            if let Some(draft) = self.draft() {
-                let right = draft.circle.iter().map(|p| p.0).max().unwrap_or(0) as f32;
-                let top = draft.circle.iter().map(|p| p.1).min().unwrap_or(0) as f32;
-                let bottom = draft.circle.iter().map(|p| p.1).max().unwrap_or(0) as f32;
-                let x = (right - 190.0).clamp(12.0, (self.size.width - 430.0).max(12.0));
-                let y = if top >= 74.0 {
-                    top - 64.0
-                } else {
-                    (bottom + 12.0).min(self.size.height - 66.0).max(8.0)
-                };
-                page = page.push(pin(opaque(panel)).x(x).y(y));
-            } else {
-                page = page.push(
-                    container(opaque(panel))
-                        .padding(24)
-                        .center_x(Fill)
-                        .align_bottom(Fill),
-                );
-            }
-        }
-        page.into()
+        Canvas::new(self).width(Fill).height(Fill).into()
     }
-
-    fn controls(&self) -> Option<Row<'_, Message>> {
-        let cancel = || control("Cancel", Message::Cancel, false);
-        let hint = |label: &str| {
-            container(text(label.to_owned()).size(15).color(GRAPHITE)).padding([4, 10])
-        };
-        let status = self.notice.as_deref();
-        match &self.phase {
-            Phase::Writing(draft) => {
-                let mut controls = Row::new();
-                if let Some(message) = status {
-                    controls = controls.push(hint(message));
-                } else if draft.note.is_empty() {
-                    controls = controls.push(hint("Write a request on the page"));
-                }
-                controls = controls.push(cancel());
-                if !draft.note.is_empty() {
-                    let label = if status.is_some() { "Retry" } else { "Send" };
-                    controls = controls.push(control(label, Message::Send, true));
-                }
-                Some(controls)
-            }
-            Phase::Waiting(..) => Some(row![hint("Waiting for Codex…"), cancel()]),
-            Phase::Preview(..) => Some(row![
-                hint("Preview · Left to right"),
-                cancel(),
-                control("Keep", Message::Keep, true)
-            ]),
-            Phase::Drawing => {
-                if let Some(message) = status {
-                    let controls = row![hint(message), control("Dismiss", Message::Cancel, false)];
-                    Some(if self.animated().is_some() {
-                        controls.push(control("Undo", Message::Undo, true))
-                    } else {
-                        controls
-                    })
-                } else if self.animated().is_some() && self.elapsed() < 7.0 {
-                    Some(row![
-                        hint("Animation kept"),
-                        control("Undo", Message::Undo, true)
-                    ])
-                } else {
-                    None
-                }
-            }
-        }
-    }
-}
-
-fn control(
-    label: &'static str,
-    message: Message,
-    primary: bool,
-) -> iced::widget::Button<'static, Message> {
-    button(text(label).size(15))
-        .padding([8, 17])
-        .on_press(message)
-        .style(move |_: &Theme, status| {
-            let hover = matches!(status, button::Status::Hovered | button::Status::Pressed);
-            let bg = match (primary, hover) {
-                (true, true) => color!(0x095952),
-                (true, false) => TEAL,
-                (false, true) => color!(0xe6f3ee),
-                (false, false) => Color::TRANSPARENT,
-            };
-            button::Style {
-                background: Some(bg.into()),
-                text_color: if primary { Color::WHITE } else { TEAL },
-                border: Border {
-                    radius: 18.0.into(),
-                    ..Default::default()
-                },
-                ..Default::default()
-            }
-        })
 }

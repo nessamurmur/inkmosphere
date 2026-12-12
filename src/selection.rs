@@ -2,7 +2,6 @@ use crate::paper::{Paper, Point, StrokeId, has_width, valid_stroke};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use std::io;
-use tiny_skia::{Color, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Gesture {
@@ -19,7 +18,7 @@ pub struct Draft {
     pub note: Vec<Vec<Point>>,
 }
 
-/// The only document data the MCP process receives.
+/// A line request includes only the circled stroke and its handwritten instruction.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Selection {
@@ -77,7 +76,8 @@ fn is_loop(points: &[Point]) -> bool {
     let twice_area: i64 = edges(points)
         .map(|(a, b)| i64::from(a.0) * i64::from(b.1) - i64::from(b.0) * i64::from(a.1))
         .sum();
-    let gap = first.0.abs_diff(last.0).pow(2) + first.1.abs_diff(last.1).pow(2);
+    let gap =
+        u64::from(first.0.abs_diff(last.0)).pow(2) + u64::from(first.1.abs_diff(last.1)).pow(2);
     twice_area.abs() >= 1_600 && gap <= 24 * 24
 }
 
@@ -88,7 +88,7 @@ fn orientation(a: Point, b: Point, p: Point) -> i64 {
 }
 
 fn intersects(a: Point, b: Point, c: Point, d: Point) -> bool {
-    let overlaps = |a: u32, b: u32, c: u32, d: u32| a.min(b) <= c.max(d) && c.min(d) <= a.max(b);
+    let overlaps = |a: i32, b: i32, c: i32, d: i32| a.min(b) <= c.max(d) && c.min(d) <= a.max(b);
     overlaps(a.0, b.0, c.0, d.0)
         && overlaps(a.1, b.1, c.1, d.1)
         && orientation(a, b, c).signum() * orientation(a, b, d).signum() <= 0
@@ -120,8 +120,8 @@ impl Draft {
                 1.7,
             )))
             .chain(self.note.iter().map(|s| (s.as_slice(), [28, 71, 119], 2.6)));
-        let mut min = Point(u32::MAX, u32::MAX);
-        let mut max = Point(0, 0);
+        let mut min = Point(i32::MAX, i32::MAX);
+        let mut max = Point(i32::MIN, i32::MIN);
         for (points, _, _) in paths.clone() {
             if !valid_stroke(points) {
                 return Err(io::Error::other("Invalid selection coordinates"));
@@ -131,44 +131,8 @@ impl Draft {
                 max = Point(max.0.max(x), max.1.max(y));
             }
         }
-        let width = (max.0 - min.0 + 36) as f32;
-        let height = (max.1 - min.1 + 36) as f32;
-        let scale = 2.0_f32.min(1600.0 / width.max(height));
-        let mut pixmap = Pixmap::new(
-            (width * scale).ceil() as u32,
-            (height * scale).ceil() as u32,
-        )
-        .ok_or_else(|| io::Error::other("Cannot render selection"))?;
-        pixmap.fill(Color::WHITE);
-        let map = |Point(x, y): Point| {
-            (
-                ((x - min.0 + 18) as f32) * scale,
-                ((y - min.1 + 18) as f32) * scale,
-            )
-        };
-        for (points, [r, g, b], weight) in paths {
-            let mut paint = Paint::default();
-            paint.set_color_rgba8(r, g, b, 255);
-            let (x, y) = map(points[0]);
-            let mut path = PathBuilder::new();
-            path.move_to(x, y);
-            for point in &points[1..] {
-                let (x, y) = map(*point);
-                path.line_to(x, y);
-            }
-            if points.len() == 1 {
-                path.line_to(x + 0.1, y);
-            }
-            let style = Stroke {
-                width: weight * scale,
-                line_cap: LineCap::Round,
-                line_join: LineJoin::Round,
-                ..Stroke::default()
-            };
-            if let Some(path) = path.finish() {
-                pixmap.stroke_path(&path, &paint, &style, Transform::identity(), None);
-            }
-        }
+        let size = [max.0.abs_diff(min.0) + 36, max.1.abs_diff(min.1) + 36];
+        let pixmap = crate::document::render(size, min, 18, paths)?;
         Ok(Selection {
             revision: self.revision,
             stroke_ids: [self.target],

@@ -6,10 +6,15 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
 
-const ENTRYPOINT: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/sheet/build/erlang-shipment/entrypoint.sh"
-);
+fn entrypoint() -> io::Result<PathBuf> {
+    if option_env!("INKMOSPHERE_PORTABLE").is_some() {
+        Ok(std::env::current_exe()?
+            .with_file_name("runtime")
+            .join("sheet.sh"))
+    } else {
+        Ok(Path::new(env!("CARGO_MANIFEST_DIR")).join("sheet/build/erlang-shipment/entrypoint.sh"))
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
@@ -26,7 +31,7 @@ struct Worker {
 
 impl Worker {
     fn start(path: &Path) -> io::Result<(Self, Paper)> {
-        let mut beam = Command::new(ENTRYPOINT)
+        let mut beam = Command::new(entrypoint()?)
             .arg("run")
             .env("PAPER_LOG_PATH", path)
             .env("ERL_CRASH_DUMP", "/dev/null")
