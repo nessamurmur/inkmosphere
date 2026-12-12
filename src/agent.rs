@@ -69,7 +69,15 @@ impl Pending {
                         .stdin(Stdio::null())
                         .stdout(Stdio::null())
                         .stderr(Stdio::inherit())
-                        .spawn()?,
+                        .spawn()
+                        .map_err(|error| {
+                            eprintln!("Cannot start codex exec: {error}");
+                            let hint = match error.kind() {
+                                io::ErrorKind::NotFound => "Put the Codex CLI on PATH.",
+                                _ => "Check the Codex executable.",
+                            };
+                            io::Error::new(error.kind(), hint)
+                        })?,
                 )
             }
             Mode::Handoff(_) => {
@@ -88,15 +96,16 @@ impl Pending {
 
     pub fn poll(&mut self) -> io::Result<Option<Proposal>> {
         if self.started.elapsed() > Duration::from_secs(180) {
-            return Err(io::Error::other("No reply yet. Send again to retry."));
+            return Err(io::Error::other("The request timed out."));
         }
         if let Some(child) = &mut self.child {
             match child.try_wait()? {
                 None => return Ok(None),
                 Some(status) if !status.success() => {
-                    return Err(io::Error::other(
-                        "Codex could not finish. Check the terminal and sign-in.",
-                    ));
+                    eprintln!(
+                        "codex exec failed ({status}). Check the error above and `codex login status`."
+                    );
+                    return Err(io::Error::other("Codex failed. See the terminal."));
                 }
                 _ => {}
             }
@@ -105,14 +114,11 @@ impl Pending {
             Err(e) if self.child.is_none() && e.kind() == io::ErrorKind::NotFound => {
                 return Ok(None);
             }
-            Err(_) => {
-                return Err(io::Error::other(
-                    "No proposal. Try writing the request again.",
-                ));
-            }
+            Err(_) => return Err(io::Error::other("No proposal received.")),
             Ok(bytes) => bytes,
         };
-        let proposal: Proposal = serde_json::from_slice(&reply)?;
+        let proposal: Proposal =
+            serde_json::from_slice(&reply).map_err(|_| io::Error::other("Invalid proposal."))?;
         proposal
             .check(self.revision, self.target)
             .map_err(io::Error::other)?;

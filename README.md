@@ -19,7 +19,7 @@ Drawing and reopening a page work locally. **Send** requires the Codex CLI on yo
 1. Draw two separate lines with a mouse or touch input. Try drawing the first from right to left.
 2. Circle one whole line in a single stroke. Close the loop without crossing any ink. A teal outline and a prompt appear. If the circle intersects ink or contains two lines, draw a tighter circle.
 3. Write **animate this line from left to right** in blue on the page. The next strokes after a selection are temporary instructions. Use **Ctrl+Z** to remove a note stroke or **Esc** to cancel.
-4. Choose **Send**. Only this action starts a request. If Codex cannot read the note, the app asks you to write it again. A failed connection leaves the note available to retry.
+4. Choose **Send**. If Codex cannot read the note, the app asks you to write it again. If the CLI is missing or fails, keep the page open. The circle and note stay in memory. Check the terminal, fix the problem, then choose **Retry**. Only **Send** and **Retry** start a request.
 5. Inspect the looping reveal. **Cancel** leaves the saved page alone. **Keep** saves playback for just the selected stroke. **Undo** appears briefly after keeping or reopening. **Ctrl+Z** can undo the animation after that button disappears.
 
 The app supports one kept animation at a time. New ink while waiting or previewing cancels the pending change. The current canvas uses window coordinates, with no scrolling or zoom. A closed drawing around existing ink is treated as a selection gesture.
@@ -50,11 +50,25 @@ HEGEL_TEST_CASES=500 ICED_TEST_BACKEND=tiny-skia cargo test --locked
 
 The default suite uses simulated Iced input and a deterministic MCP peer. It checks the rendered animation, both targets, untouched pixels, stale replies, recovery and undo. One test kills the BEAM process and retries the original operation. Another kills the supervised OTP worker. Every acknowledged edit is stored in a checksummed, synced journal. Edits refer to the revision of the original drawing and never replace its points.
 
-For an opt-in test with live Codex, the following command sends synthetic handwritten strokes through the same **Send** path as the app. Set `PAPER_EVIDENCE` to a new empty directory to keep the rendered PNGs. Select `canvas_with_external_client` instead to use the handoff described above.
+`automatic_send_retries_the_same_draft` runs with an isolated `PATH`. It checks a missing CLI, a failed process, an empty reply, and a retry through the compiled stdio server. A test process stands in for Codex. The default suite needs no Codex installation or account.
+
+### Check Send with live Codex
+
+Run this opt-in check from the checkout on a Linux host where the standalone Codex CLI is already signed in and can start local stdio MCP servers. Keep the usual sandbox, trust and approval settings. The check sends synthetic handwritten ink to Codex.
 
 ```sh
-ICED_TEST_BACKEND=tiny-skia cargo test --locked --test canvas canvas_with_codex_cli -- --ignored --nocapture
+command -v codex
+codex --version
+codex login status
+evidence="$(mktemp -d)"
+echo "$evidence"
+PAPER_EVIDENCE="$evidence" ICED_TEST_BACKEND=tiny-skia \
+  cargo test --locked --test canvas canvas_with_codex_cli -- --ignored --exact --nocapture
 ```
+
+Expect one passing test. Codex must call `read_selection` and `propose_edit` without a relay. Inspect the PNGs in the printed directory. Only the circled line should animate. The test checks that Preview leaves the journal untouched, **Keep** survives reopening, and **Undo** restores the original pixels.
+
+If `codex exec` reports a read-only file system while initializing its app server, the CLI could not start a turn. Use a host where Codex can initialize its own state. Keep the read-only sandbox for the request. The separate `canvas_with_external_client` test checks `--handoff` only.
 
 ## Optional proof checks
 

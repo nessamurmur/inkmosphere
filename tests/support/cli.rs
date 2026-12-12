@@ -44,22 +44,38 @@ pub fn isolated(test: impl FnOnce()) {
     fs::create_dir(&temp).unwrap();
     let thread = std::thread::current();
     let name = thread.name().unwrap();
-    let status = Command::new(&runner)
+    let output = Command::new(&runner)
         .args(["--exact", name, "--nocapture"])
         .env("PAPER_TEST_RUNNER", &runner)
         .env("PAPER_TEST_CASE", name)
         .env("PAPER_TEST_PATH", env::var_os("PATH").unwrap())
         .env("PATH", bin.path())
-        .env("TMPDIR", temp)
-        .status()
+        .env("TMPDIR", &temp)
+        .output()
         .unwrap();
-    assert!(status.success());
+    print!("{}", String::from_utf8_lossy(&output.stdout));
+    eprint!("{}", String::from_utf8_lossy(&output.stderr));
+    assert!(output.status.success());
+    assert!(
+        temp.join("first-request").exists(),
+        "The CLI test did not run"
+    );
 }
 
 pub fn install() {
     executable(
         &Path::new(&env::var_os("PATH").unwrap()).join("codex"),
         r#"exec "$PAPER_TEST_RUNNER" --exact "$PAPER_TEST_CASE" --nocapture -- "$@""#,
+    );
+}
+
+pub fn assert_request_removed() {
+    assert!(
+        fs::read_dir(env::temp_dir()).unwrap().all(|entry| !entry
+            .unwrap()
+            .path()
+            .join("selection.json")
+            .exists())
     );
 }
 
@@ -74,6 +90,8 @@ fn peer(args: Vec<String>) {
         args.windows(2)
             .any(|pair| pair == ["--disable", "shell_tool"])
     );
+    let prompt = args.last().unwrap();
+    assert!(prompt.contains("read_selection") && prompt.contains("propose_edit"));
     let config: toml::Table = args
         .windows(2)
         .filter(|pair| pair[0] == "-c")
@@ -85,11 +103,17 @@ fn peer(args: Vec<String>) {
     assert_eq!(config["web_search"].as_str(), Some("disabled"));
     let server = &config["mcp_servers"]["digital_paper"];
     assert_eq!(server["required"].as_bool(), Some(true));
-    assert_eq!(server["command"].as_str(), Some(super::BINARY));
-    let args = server["args"].as_array().unwrap();
+    let binary = server["command"].as_str().unwrap();
+    assert_eq!(binary, super::BINARY);
+    let args: Vec<_> = server["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| value.as_str().unwrap())
+        .collect();
     assert_eq!(args.len(), 2);
-    assert_eq!(args[0].as_str(), Some("mcp"));
-    let dir = Path::new(args[1].as_str().unwrap());
+    assert_eq!(args[0], "mcp");
+    let dir = Path::new(args[1]);
     assert_eq!(dir.parent().unwrap(), env::temp_dir());
     assert_eq!(fs::metadata(dir).unwrap().permissions().mode() & 0o077, 0);
 
@@ -103,5 +127,10 @@ fn peer(args: Vec<String>) {
         fs::read(first).unwrap() == image,
         "Retry changed the selection"
     );
-    super::deterministic_proposal(dir, 1, "animate_left_to_right");
+    let empty = env::temp_dir().join("empty-reply");
+    if !empty.exists() {
+        fs::write(empty, []).unwrap();
+        return;
+    }
+    super::propose_over_stdio(Command::new(binary).args(args), 1, "animate_left_to_right");
 }

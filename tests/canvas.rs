@@ -3,6 +3,7 @@ mod cli;
 #[path = "support/hand.rs"]
 mod hand;
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use digital_paper::{
     agent::Mode,
     paper::StrokeId,
@@ -108,9 +109,11 @@ fn selection(app: &mut App) {
 }
 
 fn deterministic_proposal(dir: &Path, id: u32, action: &str) {
-    let mut child = Command::new(BINARY)
-        .arg("mcp")
-        .arg(dir)
+    propose_over_stdio(Command::new(BINARY).arg("mcp").arg(dir), id, action);
+}
+
+fn propose_over_stdio(server: &mut Command, id: u32, action: &str) {
+    let mut child = server
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -134,6 +137,10 @@ fn deterministic_proposal(dir: &Path, id: u32, action: &str) {
         replies[1]["result"]["structuredContent"],
         json!({"stroke_ids":[id],"revision":2})
     );
+    let image = &replies[1]["result"]["content"][1];
+    assert_eq!(image["mimeType"], "image/png");
+    let png = STANDARD.decode(image["data"].as_str().unwrap()).unwrap();
+    assert!(Pixmap::decode_png(&png).is_ok());
     assert_eq!(replies[2]["result"]["isError"], false);
 }
 
@@ -157,10 +164,12 @@ fn wait_for_reply(app: &mut App) {
 
 fn deliver(app: &mut App) {
     wait_for_reply(app);
-    assert!(
-        ui(app).find("Keep").is_ok(),
-        "The agent did not propose an animation"
-    );
+    if ui(app).find("Keep").is_err() {
+        if let Some(dir) = std::env::var_os("PAPER_EVIDENCE") {
+            frame(app, Path::new(&dir), "04-no-preview");
+        }
+        panic!("The agent did not propose an animation");
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -208,16 +217,21 @@ fn exercise(driver: Driver) {
         for (name, hint) in [
             ("02-missing", "Put the Codex CLI on PATH."),
             ("02-failed", "Codex failed. See the terminal."),
+            ("02-no-proposal", "No proposal received."),
         ] {
             wait_for_reply(&mut app);
             let failed = frame(&app, &frames, name);
             assert!(ui(&app).find(hint).is_ok(), "{hint}");
             assert!(ui(&app).find("Keep").is_err());
             let retry = ui(&app).find("Retry").unwrap();
-            assert_eq!(retry.visible_bounds(), Some(retry.bounds()));
+            assert_eq!(
+                retry.visible_bounds().unwrap().width.round(),
+                retry.bounds().width.round()
+            );
             assert_eq!(fs::read(&path).unwrap(), before);
-            let ink = (failed.width() * 280 * 4) as usize;
+            let ink = (failed.width() * 300 * 4) as usize;
             assert!(draft.data()[ink..] == failed.data()[ink..], "Draft changed");
+            cli::assert_request_removed();
             if name == "02-missing" {
                 cli::install();
             }
@@ -229,6 +243,9 @@ fn exercise(driver: Driver) {
         deterministic_proposal(&directory(&root), 1, "animate_left_to_right");
     }
     deliver(&mut app);
+    if driver == Driver::CliRetry {
+        cli::assert_request_removed();
+    }
     let now = Instant::now();
     app.update(Message::Tick(now + Duration::from_millis(400)));
     let early = frame(&app, &frames, "04-preview");

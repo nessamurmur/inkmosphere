@@ -172,7 +172,7 @@ impl App {
             }
             Err(error) => {
                 eprintln!("Cannot send selection: {error}");
-                self.notice = Some("Could not send. Check Codex and retry.".into());
+                self.notice = Some(error.to_string());
             }
         }
     }
@@ -190,19 +190,19 @@ impl App {
                     self.restart_playback();
                     return;
                 }
-                Action::Unclear => "What should this line do? Write it again.",
-                Action::Unsupported => "Only left-to-right animation is available.",
+                Action::Unclear => "What should this line do? Write it again.".into(),
+                Action::Unsupported => "Only left-to-right animation is available.".into(),
             },
             Err(ref error) => {
                 eprintln!("No agent response: {error}");
-                "No reply from Codex. Retry or cancel."
+                error.to_string()
             }
         };
         if result.is_ok() {
             draft.note.clear();
         }
         self.phase = Phase::Writing(draft.clone());
-        self.notice = Some(issue.into());
+        self.notice = Some(issue);
     }
 
     fn draft(&self) -> Option<&Draft> {
@@ -301,7 +301,8 @@ impl App {
                 }
                 controls = controls.push(cancel());
                 if !draft.note.is_empty() {
-                    controls = controls.push(control("Send", Message::Send, true));
+                    let label = if status.is_some() { "Retry" } else { "Send" };
+                    controls = controls.push(control(label, Message::Send, true));
                 }
                 Some(controls)
             }
