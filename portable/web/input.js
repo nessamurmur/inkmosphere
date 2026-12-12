@@ -4,6 +4,7 @@ import {distance} from "./motion.js"
 // gesture cannot turn into a click when the last finger leaves.
 export function bind(canvas,paper) {
   let contacts=new Map(), mode="", start=0, base, typing=false, command=false
+  let exploring=false
   const all=()=>[...contacts.values()]
   const chord=()=> {
     const [a,b]=all().map(p=>p.now)
@@ -14,12 +15,33 @@ export function bind(canvas,paper) {
     Math.abs(p.now[1-axis]-p.down[1-axis])<=42)
   const valid=()=>performance.now()-start<1240
   function cancel() {
-    if(mode==="talk"||typing)paper.cancelVoice()
+    paper.cancelVoice()
     contacts.clear()
     mode="";command=false;typing=false
     paper.cancelStroke()
   }
+  function screenReader(enabled) {
+    exploring=Boolean(enabled)
+    if(exploring)cancel()
+    canvas.style.touchAction=document.body.style.touchAction=
+      document.documentElement.style.touchAction=exploring?"auto":"none"
+  }
+  screenReader(window.InkAndroid?.screenReader?.()||window.inkScreenReader)
+  window.addEventListener("inkexplore",e=>screenReader(e.detail))
+  // Native accessibility actions have no gesture dependency. Stopping a
+  // recording only starts transcription. A separate action offers the PNG.
+  window.addEventListener("inkcommand",e=>{
+    if(document.hidden)return
+    if(e.detail==="cancel"){cancel();return}
+    if(e.detail==="stop"){typing=false;paper.stopVoice();return}
+    if(contacts.size)return
+    if(e.detail==="start")paper.startVoice()
+    else if(e.detail==="share")paper.share()
+    else if(e.detail==="read")paper.readBack()
+    else if(e.detail==="play")paper.play()
+  })
   function down(e) {
+    if(exploring && e.pointerType==="touch")return
     if(e.pointerType==="touch"&&mode==="pen")return
     if(e.pointerType==="pen"&&contacts.size)cancel()
     const p=point(e)
@@ -105,7 +127,7 @@ export function bind(canvas,paper) {
   window.addEventListener("keydown",e=>{
     if(e.repeat||e.isComposing||document.hidden)return
     if(e.key==="Control"||e.key==="Meta"){command=true;return}
-    if(e.key==="Escape"){cancel();paper.escape();return}
+    if(e.key==="Escape"){paper.escape();cancel();return}
     if(contacts.size||e.altKey)return
     const key=e.key.toLowerCase()
     if(e.ctrlKey||e.metaKey){

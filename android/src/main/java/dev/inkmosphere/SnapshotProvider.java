@@ -16,15 +16,21 @@ import java.util.UUID;
 // One immutable image in memory. Neither the journal nor a file path is addressable.
 public final class SnapshotProvider extends ContentProvider {
     private static final class Picture {
-        final Uri uri = Uri.parse("content://dev.inkmosphere.snapshot/" + UUID.randomUUID());
+        final Uri uri;
         final long expires = SystemClock.elapsedRealtime() + 300_000;
         final byte[] png;
-        Picture(byte[] png) { this.png = png; }
+        Picture(String authority, byte[] png) {
+            this.uri = new Uri.Builder().scheme("content").authority(authority)
+                .appendPath(UUID.randomUUID().toString()).build();
+            this.png = png;
+        }
     }
     private static volatile Picture current;
 
-    static Uri freeze(byte[] png) {
-        Picture picture = new Picture(png);
+    static Uri freeze(byte[] png) { return freeze("dev.inkmosphere.snapshot", png); }
+
+    static Uri freeze(String authority, byte[] png) {
+        Picture picture = new Picture(authority, png);
         current = picture;
         return picture.uri;
     }

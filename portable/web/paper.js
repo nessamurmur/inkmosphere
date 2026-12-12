@@ -11,6 +11,8 @@ let state, run, pending=[], selection=null, line=null, choosing="", note="", pre
 let writes=Promise.resolve(), failed=false, shareID="", generation=0, voiceRevision=0
 function notify(text,warning=false) {
   document.title=text+" · Inkmosphere"
+  window.InkAndroid?.announce?.(text)
+  window.webkit?.messageHandlers?.announce?.postMessage(text)
   if(warning)voice.tone(175)
 }
 const world=([x,y])=>[Math.round((x-offset[0])/scale),Math.round((y-offset[1])/scale)]
@@ -75,6 +77,7 @@ function project(value){
 }
 function cancelVoice(){
   voiceRevision++
+  if(voice.listening())notify("Recording cancelled")
   voice.cancel()
 }
 function withdraw(){
@@ -203,7 +206,7 @@ const paper={
     commit(run({op:"erase",at,scale,offset}))
   },
   escape(){
-    if(voice.listening()){cancelVoice();notify("Recording cancelled");return}
+    if(voice.listening()){cancelVoice();return}
     if(shareID){withdraw();notify("Withdrawn. Selection retained");return}
     if(preview||line){preview=null;line=null;changeScope()}
     else if(choosing){choosing=""}
@@ -266,7 +269,7 @@ async function start() {
   if(events.length)fit()
   bind(canvas,paper)
   addEventListener("resize",resize)
-  addEventListener("pagehide",()=>{cancelVoice();withdraw()})
+  addEventListener("pagehide",()=>{cancelVoice();withdraw();if(!mobile)api("close").catch(()=>{})})
   notify("Paper ready")
 }
 start().catch(e=>{console.error(e);notify("Could not open paper. Check the launcher",true)})

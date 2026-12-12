@@ -38,6 +38,7 @@ type server struct {
 	book     *journal
 	active   *share
 	model    string
+	stop     func()
 }
 
 func token() string {
@@ -71,6 +72,19 @@ func (s *server) local(r *http.Request) (any, error) {
 		return nil, errors.New("another window opened this sheet")
 	}
 	switch cmd.Op {
+	case "close":
+		s.active = nil
+		s.tab = ""
+		// A reload opens its own tab before the grace period expires.
+		if s.stop != nil {
+			time.AfterFunc(5*time.Second, func() {
+				s.Lock()
+				defer s.Unlock()
+				if s.tab == "" {
+					s.stop()
+				}
+			})
+		}
 	case "save":
 		s.active = nil
 		if err := s.book.append(cmd.Event); err != nil {
@@ -247,9 +261,13 @@ func main() {
 	fmt.Println("Inkmosphere  ·  Hold V to talk. Space plays the arrows. Ctrl+Shift+Enter copies a picture. Ctrl+Enter copies an MCP request. Keep this launcher open.")
 	fmt.Println("Your paper stays on this computer. Paste into your chosen chat to share. Ctrl+C here stops the launcher.")
 	url := origin + "/#" + app.key
+	host := &http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 90 * time.Second}
 	if *manual || openBrowser(url) != nil {
 		fmt.Println("Open this private link on this computer:", url)
+	} else {
+		app.stop = func() { _ = host.Close() }
 	}
-	host := &http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 90 * time.Second}
-	log.Fatal(host.Serve(ln))
+	if err = host.Serve(ln); err != nil && err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
 }

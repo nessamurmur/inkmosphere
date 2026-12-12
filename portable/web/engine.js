@@ -133,7 +133,9 @@ export async function offer(picture,stillCurrent) {
       reader.readAsDataURL(file)
     })
     if(!stillCurrent()) return false
-    if(android) android.offer(data)
+    if(android) {
+      if (!android.offer(data)) throw Error("Cannot attach the picture")
+    }
     else apple.postMessage(data)
   } else {
     await navigator.clipboard.write([new ClipboardItem({"image/png":file})])

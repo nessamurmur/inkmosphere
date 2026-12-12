@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.inkmosphere.project">
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <queries>
+        <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+    </queries>
+    <application android:allowBackup="false" android:usesCleartextTraffic="false"
+        android:label="Inkmosphere" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name="dev.inkmosphere.ProjectActivity" android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <provider android:name="dev.inkmosphere.SnapshotProvider"
+            android:authorities="dev.inkmosphere.project.snapshot"
+            android:exported="false" android:grantUriPermissions="true"/>
+    </application>
+</manifest>

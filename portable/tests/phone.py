@@ -1,0 +1,264 @@
+"""Replay Chromium touch input on assets taken from a signed Android APK.
+
+The Android bridge and microphone are simulated. The drawing, media recorder,
+recognizer, event storage, gesture code, playback and exported PNGs run here.
+No emulator or remote page. Every resource is fulfilled from the APK.
+"""
+import argparse
+import base64
+from pathlib import Path
+import re
+import zipfile
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+ORIGIN = "https://appassets.androidplatform.net"
+POLICY = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; "
+          "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+TYPES = dict(js="text/javascript", html="text/html", wasm="application/wasm",
+             gz="application/gzip", css="text/css", json="application/json")
+BRIDGE = """
+window.files = []
+window.spoken = []
+window.tracks = []
+window.InkAndroid = {
+  offer(data){files.push(data);return true},
+  readBack(text){spoken.push(text)}
+}
+const get = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+navigator.mediaDevices.getUserMedia = async constraints => {
+  const mic = await get(constraints)
+  tracks.push(...mic.getTracks())
+  return mic
+}
+"""
+
+
+def title(page, message, timeout=5000):
+    expect(page).to_have_title(re.compile("^" + re.escape(message)), timeout=timeout)
+
+
+class Fingers:
+    def __init__(self, page):
+        self.page = page
+        self.device = page.context.new_cdp_session(page)
+        self.positions = []
+
+    def event(self, kind, points):
+        self.device.send("Input.dispatchTouchEvent", {
+            "type": "touch" + kind,
+            "touchPoints": [dict(id=i+1, x=x, y=y) for i, (x, y) in enumerate(points)],
+        })
+
+    def down(self, points):
+        self.positions = points
+        self.event("Start", points)
+
+    def move(self, points):
+        self.positions = points
+        self.event("Move", points)
+
+    def up(self):
+        self.event("End", [])
+        self.page.wait_for_timeout(85)
+
+    def stroke(self, points):
+        self.down(points[:1])
+        for point in points[1:]:
+            self.move([point])
+        self.up()
+
+    def chord(self, count, dx=0, dy=0, hold=False):
+        base = [(154 + i*44, 400) for i in range(count)]
+        self.down(base)
+        if dx or dy:
+            for i in range(1, 5):
+                self.move([(x+dx*i/4, y+dy*i/4) for x, y in base])
+        if not hold:
+            self.up()
+
+    def share(self, path):
+        calls = self.page.evaluate("files.length")
+        self.chord(3, dy=-120)
+        title(self.page, "Choose where to attach")
+        assert self.page.evaluate("files.length") == calls+1
+        path.write_bytes(base64.b64decode(self.page.evaluate("files.at(-1)")))
+
+
+def run(page, output, voice):
+    page.goto(ORIGIN+"/index.html?sample")
+    title(page, "Paper ready")
+    tap = Fingers(page)
+    assert page.locator("body > *").count() == page.locator("canvas").count() == 1
+    page.screenshot(path=output/"sample.png")
+    tap.chord(3)
+    title(page, "Playing")
+    page.wait_for_timeout(550)
+    page.screenshot(path=output/"playing.png")
+    tap.chord(3)
+    title(page, "Playback stopped")
+    tap.chord(3, dy=-42)
+    tap.chord(3, dx=75, dy=-115)
+    page.wait_for_timeout(1300)
+    assert page.evaluate("files.length + tracks.length") == 0
+    print("PASS touch play, stop, partial and diagonal gestures, pause. No recording or share.")
+    if voice:
+        tap.chord(3, dy=116, hold=True)
+        title(page, "Listening")
+        page.wait_for_timeout(4300)
+        assert page.evaluate("tracks.length===1 && tracks[0].readyState==='live'")
+        tap.up()
+        title(page, "Voice note ready", 65000)
+        assert page.evaluate("tracks[0].readyState==='ended' && files.length===0")
+        tap.chord(4)
+        note = page.evaluate("spoken.at(-1)")
+        assert note == "please implement the retry policy and run the tests", note
+        print("PASS deliberate talk, local recognition, stopped microphone, readback request. No share.")
+    tap.share(output/"whole.png")
+    tap.chord(2)
+    title(page, "Drag a rectangle")
+    tap.stroke([(12, 330), (112, 411), (116, 418)])
+    title(page, "Region selected")
+    tap.share(output/"region.png")
+    page.wait_for_timeout(100)
+    tap.share(output/"retry.png")
+    assert (output/"region.png").read_bytes() == (output/"retry.png").read_bytes()
+    assert page.evaluate("files.length") == 3
+    print("PASS explicit share once each, identical region retry.")
+    if voice:
+        tap.chord(3, dy=110, hold=True)
+        title(page, "Listening")
+        page.evaluate("window.dispatchEvent(new Event('blur'))")
+        tap.up()
+        assert page.evaluate("tracks.every(t=>t.readyState==='ended') && files.length===3")
+        print("PASS interrupted recording stopped on focus loss, no further dispatch.")
+    page.goto(ORIGIN+"/index.html")
+    title(page, "Paper ready")
+    page.screenshot(path=output/"blank.png")
+    tap.stroke([(40, 246), (170, 247), (323, 247), (293, 228), (323, 247), (293, 266)])
+    page.wait_for_timeout(400)
+    page.screenshot(path=output/"first.png")
+    tap.chord(3)
+    title(page, "Playing")
+    tap.chord(3)
+    for _ in range(3):
+        tap.down([(95, 620), (218, 620)])
+        tap.move([(95, 410), (218, 410)])
+        tap.move([(95, 195), (218, 195)])
+        tap.up()
+    page.screenshot(path=output/"panned.png")
+    assert (output/"panned.png").read_bytes() == (output/"blank.png").read_bytes()
+    tap.stroke([(100, 140), (185, 140), (185, 195), (100, 195), (100, 140)])
+    page.wait_for_timeout(1300)
+    assert page.evaluate("files.length+tracks.length") == 0
+    page.screenshot(path=output/"second.png")
+    tap.chord(3, dx=-106)
+    page.screenshot(path=output/"undo.png")
+    assert (output/"undo.png").read_bytes() == (output/"blank.png").read_bytes()
+    tap.chord(3, dx=105)
+    page.screenshot(path=output/"redo.png")
+    assert (output/"redo.png").read_bytes() == (output/"second.png").read_bytes()
+    tap.share(output/"distance.png")
+    page.reload()
+    title(page, "Paper ready")
+    page.screenshot(path=output/"reopen.png")
+    assert page.evaluate("files.length+tracks.length") == 0
+    tap.share(output/"reopened.png")
+    assert (output/"distance.png").read_bytes() == (output/"reopened.png").read_bytes()
+    print("PASS separate blank sheet, hand arrow, three pans beyond viewport, undo/redo, exact reopen.")
+
+
+def named_commands(page, output):
+    page.goto(ORIGIN+"/index.html?sample")
+    title(page, "Paper ready")
+    touch = Fingers(page)
+    command = lambda name: page.evaluate(
+        "name=>window.dispatchEvent(new CustomEvent('inkcommand',{detail:name}))",name)
+    page.evaluate("window.dispatchEvent(new CustomEvent('inkexplore',{detail:true}))")
+    page.evaluate("""window.prevented=0
+    window.addEventListener('pointerdown',e=>{if(e.defaultPrevented)window.prevented++})""")
+    touch.chord(3, dy=120)
+    touch.chord(3, dy=-120)
+    page.wait_for_timeout(200)
+    assert page.evaluate("!prevented && !files.length && !tracks.length")
+    print("PASS simulated exploration active, neither three-finger gesture intercepted.")
+    command("start")
+    title(page, "Listening")
+    page.wait_for_timeout(4250)
+    command("share")
+    title(page, "Wait until")
+    assert page.evaluate("!files.length && tracks.at(-1).readyState==='live'")
+    command("stop")
+    command("share")
+    assert page.evaluate("!files.length && tracks.at(-1).readyState==='ended'")
+    title(page, "Voice note ready", 65000)
+    command("read")
+    assert page.evaluate("!files.length && spoken.at(-1)==='please implement the retry policy and run the tests'")
+    command("share")
+    title(page, "Choose where to attach")
+    assert page.evaluate("files.length") == 1
+    result = base64.b64decode(page.evaluate("files.at(-1)"))
+    (output/"accessible.png").write_bytes(result)
+    assert result == (output/"whole.png").read_bytes()
+    print("PASS named start, stop and readback. Share blocked while recording or transcribing. One explicit handoff.")
+    for stop in ("cancel","blur"):
+        command("start")
+        title(page, "Listening")
+        if stop == "cancel":
+            command("cancel")
+        else:
+            page.evaluate("window.dispatchEvent(new Event('blur'))")
+        title(page, "Recording cancelled")
+        assert page.evaluate("tracks.every(t=>t.readyState==='ended') && files.length===1")
+    print("PASS separate cancellation and focus loss with no new offers or active microphones.")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("apk", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--chromium")
+    parser.add_argument("--wav", type=Path, help="Synthetic test voice named in the instructions")
+    args = parser.parse_args()
+    args.output.mkdir(exist_ok=False)
+    flags = ["--disable-background-networking", "--use-fake-device-for-media-stream"]
+    if args.wav:
+        flags.append("--use-file-for-fake-audio-capture=" + str(args.wav.resolve()) + "%noloop")
+    violations = []
+    with zipfile.ZipFile(args.apk) as source, sync_playwright() as pw:
+        def local(route):
+            request = route.request
+            if not request.url.startswith(ORIGIN+"/") or request.method != "GET":
+                violations.append("nonlocal request")
+                route.abort()
+                return
+            name = "assets"+urlsplit(request.url).path
+            if name not in source.namelist():
+                route.fulfill(status=404)
+                return
+            route.fulfill(content_type=TYPES[name.split(".")[-1]],
+                          headers={"Content-Security-Policy": POLICY, "Cache-Control": "no-store"},
+                          body=source.read(name))
+
+        browser = pw.chromium.launch(headless=True, executable_path=args.chromium,
+                                     chromium_sandbox=True, args=flags)
+        try:
+            ctx = browser.new_context(viewport={"width": 412, "height": 845}, has_touch=True,
+                                      is_mobile=True, service_workers="block")
+            ctx.grant_permissions(["microphone"], origin=ORIGIN)
+            ctx.route("**/*", local)
+            ctx.add_init_script(BRIDGE)
+            page = ctx.new_page()
+            page.on("pageerror", lambda err: violations.append(str(err)[:160]))
+            run(page, args.output, args.wav)
+            if args.wav:
+                named_commands(page, args.output)
+            assert not violations, violations
+            print("PASS APK resource replay with no nonlocal request or unhandled page error.")
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()

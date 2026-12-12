@@ -1,0 +1,256 @@
+package dev.inkmosphere;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
+import android.util.Base64;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.accessibility.AccessibilityManager;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.FrameLayout;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+/** This WebView has no INTERNET permission and only loads bundled content. */
+public final class ProjectActivity extends Activity {
+    static final String ORIGIN = "https://appassets.androidplatform.net";
+    static final String SAMPLE = "dev.inkmosphere.project.SAMPLE";
+    private static final int ASK_AUDIO = 21;
+    private static final String POLICY = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; " +
+        "worker-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+    private static final Map<String, String> TYPES = Map.of(
+        "html", "text/html", "js", "text/javascript", "wasm", "application/wasm",
+        "json", "application/json", "css", "text/css", "gz", "application/gzip");
+    WebView paper;
+    PermissionRequest pending;
+    private TextToSpeech speaker;
+    private boolean sample, foreground;
+    private AccessibilityManager accessibility;
+    private final AccessibilityManager.TouchExplorationStateChangeListener exploration =
+        enabled -> paper.evaluateJavascript("window.dispatchEvent(new CustomEvent('inkexplore',{detail:"
+                                            + enabled + "}))", null);
+    static final int FIRST_ACTION = 0x7f0b0100;
+    private static final String[][] ACTIONS = {
+        {"Start recording", "start"}, {"Stop recording", "stop"}, {"Cancel recording", "cancel"},
+        {"Read voice note", "read"}, {"Share with agent", "share"}, {"Play or stop diagram", "play"}
+    };
+    FrameLayout surface;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        paper = new WebView(this);
+        paper.setBackgroundColor(0xfffdfcf8);
+        WebSettings settings = paper.getSettings();
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setGeolocationEnabled(false);
+        paper.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r) {
+                return true;
+            }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest r) {
+                return local(r.getUrl(), r.getMethod());
+            }
+        });
+        paper.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest r) { ask(r); }
+            @Override public void onPermissionRequestCanceled(PermissionRequest r) {
+                if (pending == r) pending = null;
+            }
+        });
+        paper.addJavascriptInterface(new Device(), "InkAndroid");
+        accessibility = getSystemService(AccessibilityManager.class);
+        accessibility.addTouchExplorationStateChangeListener(exploration);
+        surface = new FrameLayout(this);
+        surface.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        surface.setContentDescription("Inkmosphere paper");
+        surface.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                for (int i = 0; i < ACTIONS.length; ++i) {
+                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(FIRST_ACTION+i, ACTIONS[i][0]));
+                }
+            }
+            @Override public boolean performAccessibilityAction(View host, int action, Bundle args) {
+                int index = action - FIRST_ACTION;
+                if (index >= 0 && index < ACTIONS.length) {
+                    if (!foreground) return false;
+                    paper.evaluateJavascript("window.dispatchEvent(new CustomEvent('inkcommand',{detail:'"
+                            + ACTIONS[index][1] + "'}))", null);
+                    return true;
+                }
+                return super.performAccessibilityAction(host, action, args);
+            }
+        });
+        surface.addView(paper);
+        setContentView(surface);
+        showPage(state != null ? state.getBoolean("sample") : isSample(getIntent()));
+
+        ShortcutManager manager = getSystemService(ShortcutManager.class);
+        if (manager != null) {
+            ShortcutInfo example = new ShortcutInfo.Builder(this, "workflow")
+                .setShortLabel("Example diagram")
+                .setIntent(new Intent(this, ProjectActivity.class).setAction(SAMPLE)).build();
+            try { manager.addDynamicShortcuts(List.of(example)); }
+            catch (IllegalStateException ignored) { /* Device locked. */ }
+        }
+    }
+
+    private boolean isSample(Intent intent) { return SAMPLE.equals(intent.getAction()); }
+    private void showPage(boolean example) {
+        sample = example;
+        paper.loadUrl(ORIGIN + "/index.html" + (sample ? "?sample" : ""));
+    }
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("sample", sample);
+        super.onSaveInstanceState(state);
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (sample != isSample(intent)) showPage(!sample);
+    }
+
+    WebResourceResponse local(Uri uri, String method) {
+        String path = uri.getEncodedPath();
+        if ("GET".equals(method) && "https".equals(uri.getScheme())
+                && "appassets.androidplatform.net".equals(uri.getEncodedAuthority())
+                && path != null && path.matches("/[a-z]+(?:[.][a-z]+){1,2}")) {
+            String type = TYPES.get(path.substring(path.lastIndexOf('.')+1));
+            if (type != null) {
+                try {
+                    InputStream stream = getAssets().open(path.substring(1));
+                    return new WebResourceResponse(type, null, 200, "OK",
+                        Map.of("Content-Security-Policy", POLICY, "Cache-Control", "no-store",
+                               "X-Content-Type-Options", "nosniff"), stream);
+                } catch (IOException ignored) { /* Never fall through to network. */ }
+            }
+        }
+        return new WebResourceResponse("text/plain", "UTF-8", 404, "Missing",
+            Map.of(), new ByteArrayInputStream(new byte[0]));
+    }
+
+    void ask(PermissionRequest req) {
+        String origin = req.getOrigin().toString();
+        if (!foreground || pending != null || !(origin.equals(ORIGIN) || origin.equals(ORIGIN+"/"))
+                || !Arrays.equals(req.getResources(), new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE})) {
+            req.deny();
+        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            req.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+        } else {
+            pending = req;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, ASK_AUDIO);
+        }
+    }
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        super.onRequestPermissionsResult(code, names, results);
+        if (code != ASK_AUDIO || pending == null) return;
+        PermissionRequest target = pending;
+        pending = null;
+        if (results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                && foreground) {
+            target.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+        } else target.deny();
+    }
+
+    final class Device {
+        @JavascriptInterface public boolean screenReader() {
+            return accessibility.isTouchExplorationEnabled();
+        }
+        @JavascriptInterface public void announce(String status) {
+            if (status == null || status.length() > 200 || !screenReader()) return;
+            runOnUiThread(() -> { if (foreground) surface.announceForAccessibility(status); });
+        }
+        @JavascriptInterface public boolean offer(String encoded) {
+            if (encoded == null || encoded.length() > 24 * 1024 * 1024) return false;
+            final byte[] png;
+            try { png = Base64.decode(encoded, Base64.NO_WRAP); }
+            catch (IllegalArgumentException e) { return false; }
+            byte[] magic = {(byte)137, 80, 78, 71, 13, 10, 26, 10};
+            if (png.length < 32 || !Arrays.equals(Arrays.copyOf(png, 8), magic)) return false;
+            runOnUiThread(() -> attach(png));
+            return true;
+        }
+
+        @JavascriptInterface public void readBack(String text) {
+            if (text == null || text.isEmpty() || text.length() > 4000) return;
+            runOnUiThread(() -> {
+                if (!foreground) return;
+                if (speaker != null) speaker.shutdown();
+                speaker = new TextToSpeech(ProjectActivity.this, result -> {
+                    if (!foreground || result != TextToSpeech.SUCCESS || speaker == null ||
+                            speaker.getVoices() == null) return;
+                    for (Voice voice : speaker.getVoices()) {
+                        if (!voice.isNetworkConnectionRequired() && "en".equals(voice.getLocale().getLanguage())
+                                && speaker.setVoice(voice) == TextToSpeech.SUCCESS) {
+                            speaker.speak(text, TextToSpeech.QUEUE_FLUSH, null, "request");
+                            break;
+                        }
+                    }
+                });
+            });
+        }
+    }
+
+    void attach(byte[] png) {
+        if (!foreground) return;
+        Uri uri = SnapshotProvider.freeze("dev.inkmosphere.project.snapshot", png);
+        Intent send = new Intent(Intent.ACTION_SEND).setType("image/png")
+            .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        send.setClipData(ClipData.newRawUri("Drawing", uri));
+        try { startActivity(Intent.createChooser(send, null)); }
+        catch (ActivityNotFoundException e) { SnapshotProvider.clear(); }
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        foreground = true;
+        paper.onResume();
+        WindowInsetsController controller = getWindow().getInsetsController();
+        if (controller != null) {
+            controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(WindowInsets.Type.systemBars());
+        }
+    }
+    @Override protected void onPause() {
+        foreground = false;
+        if (speaker != null) speaker.stop();
+        paper.evaluateJavascript("window.dispatchEvent(new Event('blur'))", null);
+        paper.onPause();
+        super.onPause();
+    }
+    @Override protected void onDestroy() {
+        accessibility.removeTouchExplorationStateChangeListener(exploration);
+        if (pending != null) pending.deny();
+        pending = null;
+        if (speaker != null) speaker.shutdown();
+        speaker = null;
+        paper.destroy();
+        super.onDestroy();
+    }
+}

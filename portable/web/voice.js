@@ -1,3 +1,4 @@
+import {mobile} from "./engine.js"
 // No microphone is acquired or model opened until a push-to-talk gesture.
 let context, model, current
 export function tone(hz) {
@@ -47,6 +48,7 @@ async function decode(chunks,rate) {
 
 function close(capture) {
   clearTimeout(capture.limit)
+  if(capture.recorder?.state==="recording")capture.recorder.stop()
   capture.node?.disconnect()
   capture.input?.disconnect()
   capture.stream?.getTracks().forEach(track=>track.stop())
@@ -64,13 +66,27 @@ export async function start(onNote,notify) {
     capture.stream=mic
     if(current!==capture){close(capture);return}
     await context.resume()
-    worklet ||= context.audioWorklet.addModule("./record.js")
-    await worklet
     if(current!==capture){close(capture);return}
-    capture.node=new AudioWorkletNode(context,"ink-recorder")
-    capture.node.port.onmessage=e=>{if(current===capture && !capture.done)capture.chunks.push(e.data)}
-    capture.input=context.createMediaStreamSource(mic)
-    capture.input.connect(capture.node).connect(context.destination)
+    if(mobile && typeof MediaRecorder!=="undefined") {
+      // WebView worklets can load outside a wrapper's asset handler.
+      // Keep the compressed clip in memory only until it has been decoded.
+      const recorder=capture.recorder=new MediaRecorder(mic)
+      capture.clip=new Promise(resolve=>{
+        const parts=[]
+        recorder.ondataavailable=event=>{if(event.data.size)parts.push(event.data)}
+        recorder.onstop=()=>resolve(new Blob(parts,{type:recorder.mimeType}))
+        recorder.onerror=()=>resolve(null)
+      })
+      recorder.start()
+    }else{
+      worklet ||= context.audioWorklet.addModule("./record.js")
+      await worklet
+      if(current!==capture){close(capture);return}
+      capture.node=new AudioWorkletNode(context,"ink-recorder")
+      capture.node.port.onmessage=e=>{if(current===capture && !capture.done)capture.chunks.push(e.data)}
+      capture.input=context.createMediaStreamSource(mic)
+      capture.input.connect(capture.node).connect(context.destination)
+    }
     capture.limit=setTimeout(()=>{if(current===capture)stop()},30000)
     notify("Listening")
   } catch {
@@ -83,9 +99,17 @@ export async function stop() {
   if(!c || c.done)return
   c.done=true
   close(c)
-  if(!c.chunks.length) {current=null;c.notify("Hold to talk after permission",true);return}
+  if(!c.clip&&!c.chunks.length) {current=null;c.notify("Hold to talk after permission",true);return}
   c.notify("Transcribing locally")
   try{
+    if(c.clip){
+      const clip=await timeout(c.clip,5000)
+      if(current!==c)return
+      if(!clip?.size)throw Error("No recording")
+      const sound=await context.decodeAudioData(await clip.arrayBuffer())
+      if(current!==c)return
+      c.chunks.push(sound.getChannelData(0))
+    }
     const words=await decode(c.chunks,context.sampleRate)
     if(current!==c)return
     if(!words)throw Error("Nothing heard")
@@ -102,6 +126,7 @@ export function cancel(){
   if(current){close(current);current.chunks.length=0;current=null}
 }
 export function readBack(note) {
+  if(note && window.InkAndroid?.readBack){window.InkAndroid.readBack(note);return}
   const synth=window.speechSynthesis
   const speaker=synth?.getVoices().find(v=>v.localService&&v.lang.startsWith("en"))
   if (!speaker||!note){tone(175);return}
