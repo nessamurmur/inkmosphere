@@ -37,6 +37,10 @@ func openJournal(path string) (*journal, error) {
 	if len(b) == 0 {
 		return j, nil
 	}
+	if len(b) < len(header) && bytes.HasPrefix([]byte(header), b) {
+		// A crash in the first write can precede the first complete header.
+		return j, os.Truncate(path, 0)
+	}
 	if !bytes.HasPrefix(b, []byte(header)) {
 		return nil, errors.New("invalid paper header")
 	}

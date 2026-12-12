@@ -34,9 +34,13 @@ pub enum Request {
     Capture {
         region: Option<[Point; 2]>,
     },
+    Circle {
+        circle: Vec<Point>,
+    },
     Line {
         circle: Vec<Point>,
         note: Vec<Vec<Point>>,
+        voice: Option<String>,
     },
 }
 
@@ -74,16 +78,32 @@ pub fn call(p: &mut Paper, request: Request) -> Result<Value, String> {
             let png = image.encode_png().map_err(|e| e.to_string())?;
             return Ok(json!({"png":STANDARD.encode(png),"ink":doc}));
         }
-        Request::Line { circle, note } => {
+        Request::Circle { circle } => {
+            return match interpret(p, &circle) {
+                Gesture::Selected(draft) => Ok(json!(draft.target)),
+                _ => Err("Circle just one complete line".into()),
+            };
+        }
+        Request::Line {
+            circle,
+            note,
+            voice,
+        } => {
             let mut draft = match interpret(p, &circle) {
                 Gesture::Selected(draft) => draft,
                 _ => return Err("Circle just one complete line".into()),
             };
             draft.note = note;
-            let selection = draft.capture(p).map_err(|e| e.to_string())?;
+            if draft.note.is_empty() && voice.as_deref().is_none_or(|s| s.trim().is_empty()) {
+                return Err("Write or dictate a request for this line".into());
+            }
+            let image = draft
+                .render_requested(p, voice.as_deref())
+                .map_err(|e| e.to_string())?;
+            let png = image.encode_png().map_err(|e| e.to_string())?;
             return Ok(
-                json!({"png":selection.png, "ink":{"scope":"line", "revision":selection.revision,
-              "stroke_id":selection.stroke_ids[0]}}),
+                json!({"png":STANDARD.encode(png), "ink":{"scope":"line", "revision":draft.revision,
+              "stroke_id":draft.target}}),
             );
         }
     }

@@ -109,7 +109,18 @@ impl Draft {
     /// The clipboard and MCP must expose the same ink, even when other strokes
     /// fall between the circle and the handwritten note.
     pub fn render(&self, paper: &Paper) -> io::Result<tiny_skia::Pixmap> {
-        if self.revision != paper.revision() || self.note.is_empty() {
+        self.render_requested(paper, None)
+    }
+
+    /// The host adds a dictated request separately, without synthesizing ink.
+    pub fn render_requested(
+        &self,
+        paper: &Paper,
+        voice: Option<&str>,
+    ) -> io::Result<tiny_skia::Pixmap> {
+        if self.revision != paper.revision()
+            || (self.note.is_empty() && voice.is_none_or(|s| s.trim().is_empty()))
+        {
             return Err(io::Error::other("Circle a line and write a fresh request."));
         }
         let target = paper

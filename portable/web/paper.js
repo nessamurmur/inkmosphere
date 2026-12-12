@@ -8,7 +8,7 @@ const context=canvas.getContext("2d",{alpha:false})
 const background="#fdfcf8", accent="#0d756c", blue="#215184"
 let scale=1, offset=[0,0], dpi=1, paintID, started=0, playing=false
 let state, run, pending=[], selection=null, line=null, choosing="", note="", preview=null
-let writes=Promise.resolve(), failed=false, shareID="", generation=0, voiceRevision=0
+let writes=Promise.resolve(), unsaved=0, failed=false, shareID="", generation=0, voiceRevision=0
 function notify(text,warning=false) {
   document.title=text+" · Inkmosphere"
   window.InkAndroid?.announce?.(text)
@@ -99,18 +99,20 @@ function commit(change){
     changeScope()
     line=null
     project(next)
+    unsaved++
     writes=writes.then(async()=>{
       if(failed)return
       try {await save(event)}
       catch {failed=true;notify("Save failed. Reopen the paper before editing",true)}
-    })
+    }).finally(()=>unsaved--)
+    return writes
   }catch{notify("Cannot apply that change",true)}
 }
 function capture() {
   if(choosing||pending.length)throw Error("Finish selecting the ink")
   if(voice.listening())throw Error("Wait until the voice note is ready")
   if(failed)throw Error("Reopen the saved sheet")
-  const shot=run(line?{op:"line",...line}:{op:"capture",region:selection})
+  const shot=run(line?{op:"line",...line,voice:note}:{op:"capture",region:selection})
   if(note)shot.voice=note
   return shot
 }
@@ -128,8 +130,8 @@ async function poll(id,epoch) {
       notify("Check the question in your chat",true)
       return
     }
-    const snap=run({op:"line",...line})
-    const change=run({op:"keep",proposal:p,target:snap.ink.stroke_id})
+    const target=run({op:"circle",circle:line.circle})
+    const change=run({op:"keep",proposal:p,target})
     preview={...p,change}
     started=performance.now()
     notify("Preview only. Ctrl+K keeps it. Esc discards it")
@@ -190,9 +192,9 @@ const paper={
       notify("Region selected");voice.tone(630)
     }else if(choosing==="line"){
       try{
-        run({op:"line",circle:points,note:[[points[0]]]})
+        run({op:"circle",circle:points})
         line={circle:points,note:[]};choosing=""
-        notify("Write a note for the circled line")
+        notify("Write or dictate a request for this line")
       }catch{notify("Circle one complete line",true)}
     }else if(line&&!shareID&&!preview){
       changeScope()
@@ -224,7 +226,8 @@ const paper={
   },
   line(){
     if(state.animation||line||preview)return
-    changeScope();choosing="line";selection=null;notify("Circle a connector")
+    if(selection||choosing){notify("Clear the selection first",true);return}
+    changeScope();choosing="line";notify("Circle a connector")
   },
   undo(){
     if(shareID||preview||choosing){paper.escape();return}
@@ -232,7 +235,14 @@ const paper={
     commit(run({op:"undo"}))
   },
   redo(){if(!line&&!preview&&!choosing)commit(run({op:"redo"}))},
-  keep(){if(preview){commit(preview.change);started=performance.now();notify("Motion kept")}},
+  keep(){
+    if(!preview)return
+    const saved=commit(preview.change)
+    if(!saved)return
+    const revision=state.revision
+    started=performance.now()
+    saved.then(()=>{if(!failed&&revision===state.revision)notify("Motion kept")})
+  },
   pinch(from,to,factor) {
     const next=Math.max(.00001,Math.min(8,scale*factor))
     offset=offset.map((v,i)=>to[i]+(v-from[i])*(next/scale))
@@ -269,7 +279,13 @@ async function start() {
   if(events.length)fit()
   bind(canvas,paper)
   addEventListener("resize",resize)
-  addEventListener("pagehide",()=>{cancelVoice();withdraw();if(!mobile)api("close").catch(()=>{})})
+  addEventListener("beforeunload",e=>{
+    if(unsaved&&!mobile){e.preventDefault();e.returnValue=true}
+  })
+  addEventListener("pagehide",()=>{
+    cancelVoice();withdraw()
+    if(!mobile)writes.then(()=>api("close")).catch(()=>{})
+  })
   notify("Paper ready")
 }
 start().catch(e=>{console.error(e);notify("Could not open paper. Check the launcher",true)})

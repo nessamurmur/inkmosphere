@@ -33,10 +33,12 @@ if (fragment && !mobile) {
 }
 let tab, store, sample
 export async function api(op,fields = {}) {
+  const body=JSON.stringify({op,tab,...fields})
   const response = await fetch("/paper",{
-    method:"POST",cache:"no-store",keepalive:op==="withdraw"||op==="close",headers:{"Content-Type":"application/json",
+    method:"POST",cache:"no-store",keepalive:op==="withdraw"||op==="close"||(op==="save"&&body.length<48000),
+    headers:{"Content-Type":"application/json",
       "X-Inkmosphere":sessionStorage.getItem("paperKey") || ""},
-    body:JSON.stringify({op,tab,...fields})
+    body
   })
   const data = await response.json()
   if (!response.ok || data.error) throw Error(data.error || "Paper unavailable")
@@ -62,7 +64,14 @@ async function phoneOpen() {
   return events
 }
 export async function save(event) {
-  if (!mobile) return api("save",{event})
+  if (!mobile) {
+    try{return await api("save",{event})}
+    catch(err){
+      // A dropped transport acknowledgement must use the same event ID.
+      if(!(err instanceof TypeError))throw err
+      return api("save",{event})
+    }
+  }
   const tx=store("readwrite")
   return new Promise((resolve,reject)=>{
     tx.oncomplete=resolve
