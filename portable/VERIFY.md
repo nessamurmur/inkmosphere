@@ -138,6 +138,23 @@ MCP image equality, a correction between read and reply, both proposal
 types, no save on preview or discard, explicit Keep, reload and pixel-exact
 Undo. No account or live reasoning is involved.
 
+To exercise the terminal UI too, use an isolated Linux test machine with
+`xfce4-terminal`, Xvfb, xdg-open, Tesseract and the same desktop dependencies.
+Run from the project root with the tool directory prepared above.
+
+```sh
+python3 -Bu portable/tests/terminal.py \
+  ../tools/node_modules/@opencode/cli-linux-x64/bin/opencode \
+  ../Inkmosphere ../audio ../terminal-1
+```
+
+This opens a private X11 display and fresh home. It checks the configured
+model list before typing an earlier constraint and `/paper sample` in
+OpenCode. Chromium receives a synthetic mic and simulated keys. The
+offline fixture provides scripted answers at the model boundary. The
+terminal runs the installed plugin and the read and proposal tools.
+No automatic tool approval is enabled. Keep the output private.
+
 OpenCode's real read and edit tools fix a disposable worker with four
 retries and a one-second delay. The script supplies the answer. The
 verifier requires failing tests and a counterexample first. It checks

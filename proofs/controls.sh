@@ -9,7 +9,7 @@ cp proofs/{*.erl,*.dfy,check-revision.sh} "$work/proofs/"
 cp proofs/hegel/host.{mod,sum} "$work/proofs/hegel/"
 cp -R sheet/src sheet/test sheet/{gleam,manifest}.toml "$work/sheet/"
 if [[ -d sheet/build/packages ]]; then cp -R sheet/build/packages "$work/sheet/build/"; fi
-cp portable/host/{*.go,go.mod,version.json} "$work/portable/host/"
+cp portable/host/{*.go,go.mod,version.json,bundle.json} "$work/portable/host/"
 cp portable/web/index.html "$work/portable/host/assets/"
 if [[ -n "${INK_DAFNY:-}" ]]; then
   mkdir -p "$work"/{portable/web,examples/worker}
@@ -85,3 +85,11 @@ if go test -count=1 -tags hegel -modfile=../../proofs/hegel/host.mod \
   exit 1
 fi
 echo 'Hegel caught rebased edit ID'
+sed -i 's/if !bytes.Equal(current, projectPlugin(id)) {/if false \&\& !bytes.Equal(current, projectPlugin(id)) {/' link.go
+if go test -count=1 -tags hegel -modfile=../../proofs/hegel/host.mod \
+    -run '^TestHegelInstallOwnership$' . >link.log 2>&1 ||
+   ! grep -q 'wrong result for {foreign' link.log; then
+  tail -18 link.log >&2
+  exit 1
+fi
+echo 'Hegel caught a foreign plugin being treated as owned'

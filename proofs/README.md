@@ -78,8 +78,8 @@ bash proofs/controls.sh
 
 The full command includes the negative controls. Temporary copies change a
 retry's revision, accept a late transcript, let an older failure cancel a
-newer retry, arm an ordinary dictation, disclose ink on an unknown receipt
-or rebase a reused ID. Each must fail its intended check.
+newer retry, arm an ordinary dictation, disclose ink on an unknown receipt,
+rebase a reused ID or claim a foreign plugin file. Each must fail its intended check.
 A full run with the translated model also reverses the horizontal offset
 of the arrow wings in a copy of the renderer. Hegel must detect the mismatch.
 A separate intentionally false Bombadil property
