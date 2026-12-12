@@ -1,5 +1,6 @@
 name = "paper_sheet"
 version = "0.1.0"
+licences = ["MIT"]
 target = "erlang"
 gleam = ">= 1.14.0"
 

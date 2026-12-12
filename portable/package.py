@@ -50,6 +50,7 @@ def main():
                   '#!/bin/sh\ncd "$(dirname "$0")" || exit 1\nexec "./'+exe+'" --sample\n', True)
         write(bundle, "START-HERE.md", (root/"portable/START-HERE.md").read_bytes())
         write(bundle, "PROJECT.md", (root/"portable/PROJECT.md").read_bytes())
+        write(bundle, "LICENSE", (root/"LICENSE").read_bytes())
         write(bundle, "THIRD-PARTY.txt", (out/"THIRD-PARTY.txt").read_bytes())
         config = json.loads((root/"scripts/mcporter.json").read_bytes())
         config["mcpServers"]["inkmosphere"]["command"] = "./"+exe

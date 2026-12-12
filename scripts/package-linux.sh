@@ -35,7 +35,7 @@ done
 (cd "$run" && erl -noshell -eval '
   {ok, [_|_]} = beam_lib:strip_files(filelib:wildcard("sheet/*/ebin/*.beam")),
   halt().')
-cp START-HERE.md CONNECT.md scripts/mcporter.json "$dest/"
+cp LICENSE START-HERE.md CONNECT.md scripts/mcporter.json "$dest/"
 # The native package has its own entry point. Leave checkout-only links
 # to other shells in the source guide.
 awk '/^## Paper and voice$/ {skip=1} /^## Launch the native Linux alpha$/ {skip=0} !skip' README.md > "$dest/README.md"

@@ -77,6 +77,8 @@ def check(path):
             if file.suffix in (".py", ".md", ".txt"):
                 assert archive.read(folder + "example/" + file.name) == file.read_bytes()
         assert archive.read(folder + "PROJECT.md") == (root / "portable/PROJECT.md").read_bytes()
+        assert archive.read(folder + "LICENSE") == (root / "LICENSE").read_bytes()
+        assert archive.read(folder + "THIRD-PARTY.txt").strip()
         if tag in machines:
             desktop(archive, tag)
         elif tag == "Android":
