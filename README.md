@@ -4,13 +4,21 @@
 
 ![Draw what you mean. A pencil sketches a loop between three boxes while the smiling Inkmosphere planet looks over the page.](docs/cover.webp)
 
-[First drawing](portable/START-HERE.md) · [Connect a project](portable/PROJECT.md) · [Platforms](PLATFORMS.md) · [Release notes](CHANGELOG.md) · [Contribute](CONTRIBUTING.md) · [MIT](LICENSE)
+[Install](INSTALL.md) · [First drawing](portable/START-HERE.md) · [Connect a project](portable/PROJECT.md) · [Platforms](PLATFORMS.md) · [Release notes](CHANGELOG.md) · [Contribute](CONTRIBUTING.md) · [MIT](LICENSE)
+
+## Ask your coding agent to set it up
+
+Give an agent with access to this repository and your desktop a single prompt.
+
+> Install Inkmosphere for my user account using [INSTALL.md](INSTALL.md). Connect only this OpenCode project, preserve my settings and permissions, and check the sample and MCP tools. Tell me how to open it here. Don't sign me in or send a prompt.
+
+From this checkout on Linux, the agent can run `python3 -IB scripts/install.py --project "/path/to/project"`. With a verified desktop ZIP, run the extracted launcher with `install --project "/path/to/project"`. Use the path of the project you're working on. Then reopen **that same chat** and type `/paper sample`. To draw without an agent, open the standalone sample below.
 
 ## Try one change
 
 Suppose an invoice fails. Should the next receipt have to wait? Draw **Client → API → Worker** and write *retry 3×, wait 2s* next to the worker. In the conversation, keep your earlier constraint about an in-memory queue. Now you can point to the rule instead of describing the whole system again.
 
-**Looking for a build?** Open **Releases** on the project’s GitHub page. Each version groups its available platform downloads together. Choose the matching [system and architecture](CHANGELOG.md) and check the ZIP against `SHA256SUMS`. If you have a source checkout, [build locally](#start-from-source).
+**Looking for a build?** Check **Releases** for your [system and architecture](CHANGELOG.md) and verify a ZIP against `SHA256SUMS`. If the version is source-only, use the [Linux installer](INSTALL.md#one-command-from-a-linux-checkout).
 
 **Already have a desktop package?** Extract it with its `speech` folder and follow the [two-minute guide](portable/START-HERE.md). On Linux, start with `./inkmosphere --sample`. Run without `--sample` for your own blank sheet.
 

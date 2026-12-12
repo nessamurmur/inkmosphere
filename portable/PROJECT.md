@@ -10,7 +10,15 @@ the correct thread yourself. Check the visible caption before sending.
 
 Use a trusted desktop package, OpenCode 2.5.1 and an image-capable model in
 an already authorized local project. Close any standalone paper first.
-Add the **absolute path** to this package's `opencode` folder to the
+From the extracted folder, run the [desktop launcher](START-HERE.md)
+with `install --project PATH`, replacing PATH with your existing project.
+For example on Linux, run `./inkmosphere install --project "/path/to/project"`.
+This verifies the package and links a user-local copy. Keep the generated
+`.opencode/plugins/inkmosphere.js` file out of commits. Use the installed
+launcher's `unlink --project PATH` to disconnect later.
+
+**Manual alternative.** If you prefer to keep the package in place, skip the
+project installer. Add the **absolute path** to this package's `opencode` folder to the
 `plugins` list in the project's `opencode.json`. For example, merge this
 entry with your own settings, preserving the other plugins.
 
@@ -18,7 +26,7 @@ entry with your own settings, preserving the other plugins.
 { "plugins": ["/home/me/Inkmosphere/opencode"] }
 ```
 
-Load the plugin, reopen the intended conversation if needed and check
+Use only one setup method. Restart OpenCode, resume the intended conversation and check
 `/mcps`. Leave a separate `inkmosphere` server entry out of this configuration.
 In the chat with your existing requirements, run `/paper sample` for the
 editable worker example or `/paper` for your regular sheet. Check that the

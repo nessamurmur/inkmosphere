@@ -115,10 +115,16 @@ directory for every run. Close any other local paper first.
 
 ```sh
 xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp -noreset' \
-  python3 -B portable/tests/connected.py ../Inkmosphere ../tools ../audio ../linked-1
+  python3 -B portable/tests/connected.py ../Inkmosphere ../tools ../audio ../linked-1 --installed
 ```
 
-The actual OpenCode SDK receives `/paper sample`, starts the extracted
+With `--installed`, a disposable home gets two setup runs from the extracted
+package. The client must discover the generated project plugin. The last
+step disconnects and compares the project settings and saved drawing byte
+for byte. Omit this option to exercise the manual plugin configuration.
+Run `python3 -IB scripts/test_install.py` for the target and ZIP checks.
+
+The actual OpenCode SDK receives `/paper sample`, starts the selected
 launcher and stores the text and inline PNG in a disposable chat. The
 test opens the launch URL in an instrumented browser and supplies an
 offline scripted provider and synthetic microphone. It checks the earlier

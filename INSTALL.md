@@ -1,0 +1,90 @@
+# Install Inkmosphere for a project
+
+Use the same computer and user account as the coding client. For a connected
+desktop, use an already authorized OpenCode project, an image-capable model
+and a recent Chromium browser. The recommended test path is Linux x64 with
+OpenCode 2.5.1. A standalone sheet works without an account.
+
+**For an agent doing setup**, keep the intended project directory before
+entering the Inkmosphere checkout. Work outside the user's project until the
+link step. Use the trusted repository and requested release or branch. Do
+not create a second conversation, change permissions, install global plugins,
+open the microphone or send a test prompt. Respect OS warnings. If access or
+a prerequisite is missing, report exactly which one.
+
+## One command from a trusted desktop ZIP
+
+Verify the ZIP against `SHA256SUMS` from the matching release. Extract the
+whole folder. From inside `Inkmosphere`, use the row for the host and
+replace the example directory with the actual project. The packaged launcher
+handles setup without a compiler, Python, package manager or admin rights.
+
+| Host | Command |
+| --- | --- |
+| Linux | `./inkmosphere install --project "/path/to/project"` |
+| Apple silicon Mac | `./Inkmosphere.app/Contents/MacOS/inkmosphere install --project "/path/to/project"` |
+| Windows PowerShell | `.\inkmosphere.exe install --project "C:\path\to\project"` |
+
+Use `--dry-run` to see the plan before writing. Leave out `--project PATH`
+to install only the local drawing app. The installer checks companion files,
+copies the application into a versioned folder in `~/.inkmosphere/versions`
+and starts its stdio MCP server just long enough to check the four tools.
+It verifies the sample data without opening a user's drawing.
+
+The Windows and Mac packages are cross-builds. Native checks, code signing
+and Mac notarization remain open. Never disable OS protections to run a build.
+See [platform status](PLATFORMS.md) for Android and iOS.
+
+## One command from a Linux checkout
+
+Use this path when a release has no matching binary. Install dependencies in
+the usual approved way first. You need Bash, Python 3.12, Go and Rust with
+`wasm32-unknown-unknown`. Check [tested versions](portable/VERIFY.md).
+The first build retrieves dependencies and a local English speech model.
+From the root of the trusted checkout run
+
+```sh
+python3 -IB scripts/install.py --project "/path/to/project"
+```
+
+This builds for the host and runs the same native installer. `--dry-run`
+prints a plan without building or downloading. For a local release ZIP
+you can instead pass `--archive PATH --sha256 EXPECTED_HASH`, with the
+64-character digest from the trusted release. The script never signs in,
+downloads a launcher from a moving branch or pipes a remote script to a shell.
+
+## Check the result
+
+1. Record the exact installed launcher path printed by setup. Run that
+   launcher with `--version`. The installer checks sample data and tools.
+   A visual check needs the browser.
+2. Close any standalone launcher. Restart OpenCode if necessary and resume
+   the **same** project conversation. Check `/mcps` and run `/paper sample`.
+   The sheet shows Client → API → Worker. Press Space to play its arrows.
+   Opening paper never sends. Use `/paper stop` in this chat to close it.
+3. When you want an answer, use `/paper` for your regular sheet. Hold
+   **Shift+V** to talk to that chat. Release V with Shift still down to send
+   the words and current picture. Hold **V** alone for a private draft.
+   [The project guide](portable/PROJECT.md) covers retries, corrections and
+   proposals. A user keeps a preview with **Ctrl+K** or discards it with **Esc**.
+
+## What changes, and how to undo it
+
+Linking creates **one** project file, `.opencode/plugins/inkmosphere.js`.
+OpenCode [discovers project plugins](https://opencode.ai/docs/plugins/).
+It can also load the link in subdirectories. Choose the narrowest suitable
+root. The file points to this local build and contains no home path or
+conversation ID. Leave it out of commits. Setup leaves `opencode.json(c)`,
+approvals and global configuration alone.
+
+If a plugin already exists, avoid adding a second one. A conflicting
+link, separate Inkmosphere MCP server or existing Inkmosphere reference
+needs review. Check for additional inherited or disabled definitions.
+A collision never authorizes the installer to replace someone else's file.
+
+Run the same installed launcher with `unlink --project "/path/to/project"`
+and restart OpenCode to disconnect. This removes only an exact match for
+the managed file. It preserves settings, papers, the sample and other links.
+Reinstalling the same package is safe. When changing builds, unlink with
+the old launcher first. Remove its version directory only after disconnecting
+every project that uses it. Keep your paper data and backups.
