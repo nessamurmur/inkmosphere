@@ -2,37 +2,8 @@
 // intended actions. This simulates the DOM, not physical assistive technology.
 import test from "node:test"
 import assert from "node:assert/strict"
-import {bind} from "../web/input.js"
+import {surface} from "./surface.mjs"
 import {arrow, travel} from "../web/motion.js"
-
-function surface() {
-  const canvas = new EventTarget()
-  globalThis.window = new EventTarget()
-  globalThis.document = Object.assign(new EventTarget(), {
-    body:{style:{}}, documentElement:{style:{}}, hidden:false
-  })
-  canvas.style = {}
-  canvas.setPointerCapture = () => {}
-  const calls = []
-  bind(canvas, new Proxy({}, {get:(_,method) => () => calls.push(method)}))
-  function fire(target, name, data) {
-    const event = Object.assign(new Event(name, {cancelable:true}), data)
-    target.dispatchEvent(event)
-    return event.defaultPrevented
-  }
-  const touch = (type, id, [x,y]=[0,0]) => fire(canvas, "pointer"+type, {
-    pointerType:"touch", pointerId:id, button:0, clientX:50+75*id+x, clientY:240+y
-  })
-  const signal = (name, detail) => fire(window, name, {detail})
-  const chord = (end, order, after=()=>{}) => {
-    const caught = end.map((_,i)=>touch("down",i))
-    end.forEach((point,i)=>touch("move",i,point))
-    after()
-    for (const i of order) touch("up",i,end[i])
-    return caught
-  }
-  return {calls, signal, chord, touch, canvas}
-}
 
 const releaseOrders = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]]
 const up = [0,-95], down = [0,95]

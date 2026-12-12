@@ -1,0 +1,81 @@
+"""Line protocol adapters for the verified Dafny functions and worker fixture."""
+import json
+import sys
+from pathlib import Path
+
+# The runner supplies only this build's translated Dafny files.
+sys.path.insert(0, sys.argv[1])
+import module_ as d
+from module_ import default__ as model
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/worker"))
+from check_model import initial, step
+
+ACTIONS = {
+    "animate_arrow_right": d.Action_ArrowRight(),
+    "animate_left_to_right": d.Action_Reveal(),
+    "unclear": d.Action_Unclear(),
+    "unsupported": d.Action_Unsupported(),
+}
+
+
+def project(page):
+    effect = page.effect
+    motion = None if effect.is_Still else {
+        "action": "animate_arrow_right" if effect.arrow else "animate_left_to_right",
+        "stroke_id": effect.stroke,
+    }
+    ink = [dict(id=s.id_, points=s.points) for s in page.ink]
+    return dict(revision=page.revision, strokes=ink, animation=motion)
+
+
+def review(strokes, target, proposal, approval):
+    ink = [d.Stroke_Stroke(i+1, [d.Point_Point(*p) for p in path])
+           for i, path in enumerate(strokes)]
+    page = d.Page_Page(ink, d.Playback_Still(), len(ink))
+    view = d.Review_Review(page, target, d.Draft_None())
+    offer = d.Offer_Offer(proposal["revision"], proposal["stroke_id"], ACTIONS[proposal["action"]])
+    shown = model.Receive(view, offer)
+    final = model.Decide(shown, approval)
+    retry = model.Decide(model.Receive(final, offer), approval)
+    return dict(preview=shown.draft.is_Preview, before=project(shown.page),
+                final=project(final.page), retry=project(retry.page),
+                undo=None if final.page.effect.is_Still else project(
+                    model.Undo(final.page, final.page.revision)))
+
+
+def voice(inputs):
+    state = d.Voice_Voice(d.Phase_Idle(), 0, 0, 0)
+    waiting = []
+    captures = {}
+    result = []
+    for key in inputs:
+        if key in ("oldest", "latest", "fail"):
+            ticket = waiting.pop(-1 if key == "latest" else 0) if waiting else 0
+            event = d.Input_Complete(ticket, key != "fail")
+        else:
+            event = getattr(d, "Input_" + key)()
+        old = state
+        state = model.Listen(state, event)
+        if event.is_Start and old.phase.is_Idle:
+            captures[state.ticket] = len(captures) + 1
+        if event.is_Stop and old.phase.is_Recording:
+            waiting.append(old.ticket)
+        result.append([len(captures), state.sends, captures.get(state.note, 0),
+                       state.phase.is_Recording, state.phase.is_Decoding])
+    return result
+
+
+def worker(commands):
+    system = initial()
+    for command in commands:
+        system = step(system, command)
+    return [item.status for item in system[0]]
+
+
+if not __debug__:
+    raise RuntimeError("The worker model needs Python assertions")
+operations = {"voice": voice, "review": review, "worker": worker}
+for line in sys.stdin:
+    name, *args = json.loads(line)
+    print(json.dumps(operations[name](*args), separators=(",", ":")), flush=True)
