@@ -1,6 +1,6 @@
 //! The activity and all view callbacks run on the same UI thread. Keeping
 //! one sheet there avoids exposing Rust pointers or ownership to Java.
-use inkmosphere_mobile::{Document, Phase, Pointer, Surface, Tool};
+use inkmosphere_mobile::{Document, Phase, Point, Pointer, Surface, Tool};
 use jni::{
     Env, EnvUnowned,
     errors::ThrowRuntimeExAndDefault,
@@ -133,14 +133,21 @@ pub extern "system" fn Java_dev_inkmosphere_Paper_touch<'a>(
 pub extern "system" fn Java_dev_inkmosphere_Paper_frame<'a>(
     mut jvm: EnvUnowned<'a>,
     _: JClass,
+    saved: bool,
 ) -> JFloatArray<'a> {
     jvm.with_env(|env| {
         let values = sheet(|s| {
             let mut values = vec![s.camera().scale()];
-            let saved = s.paper().strokes().map(|(_, points)| points);
-            for line in saved.chain([s.ink()]).filter(|line| !line.is_empty()) {
+            let mut append = |line: &[Point]| {
                 values.push(line.len() as f32);
                 values.extend(line.iter().flat_map(|&point| s.camera().screen(point)));
+            };
+            if saved {
+                for (_, line) in s.paper().strokes() {
+                    append(line);
+                }
+            } else if !s.ink().is_empty() {
+                append(s.ink());
             }
             Ok(values)
         })?;

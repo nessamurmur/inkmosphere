@@ -3,6 +3,7 @@ package dev.inkmosphere;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Picture;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
@@ -12,6 +13,8 @@ final class PaperView extends View {
     private final float density;
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path line = new Path();
+    private final Picture saved = new Picture();
+    private boolean refresh = true;
     private boolean closed;
 
     PaperView(PaperActivity activity) {
@@ -25,13 +28,28 @@ final class PaperView extends View {
     }
 
     @Override protected void onSizeChanged(int width, int height, int oldW, int oldH) {
-        if (!closed && width > 0 && height > 0) Paper.fit(width / density, height / density);
+        if (!closed && width > 0 && height > 0) {
+            Paper.fit(width / density, height / density);
+            refresh = true;
+        }
     }
 
     @Override protected void onDraw(Canvas canvas) {
         canvas.drawColor(0xfffdfcf8);
         if (closed) return;
-        float[] frame = Paper.frame();
+        // Replay the saved paths while writing. Only the moving stroke needs
+        // to cross the native boundary on each single-pointer move.
+        if (refresh) {
+            drawPaths(saved.beginRecording(getWidth(), getHeight()), Paper.frame(true));
+            saved.endRecording();
+            refresh = false;
+        }
+        canvas.drawPicture(saved);
+        drawPaths(canvas, Paper.frame(false));
+    }
+
+    private void drawPaths(Canvas canvas, float[] frame) {
+        if (frame.length == 1) return;
         float weight = Math.max(1 / density, 3.5f * frame[0]);
         ink.setStrokeWidth(weight);
         int save = canvas.save();
@@ -76,8 +94,10 @@ final class PaperView extends View {
 
         int changed = event.getPointerId(event.getActionIndex());
         float[] samples = new float[4 * event.getPointerCount()];
+        boolean navigating = event.getPointerCount() == 2;
         for (int i = 0; i < event.getPointerCount(); i++) {
             int tool = event.getToolType(i);
+            navigating &= tool == MotionEvent.TOOL_TYPE_FINGER;
             if (tool != MotionEvent.TOOL_TYPE_FINGER && tool != MotionEvent.TOOL_TYPE_STYLUS) {
                 cancel();
                 return true;
@@ -85,6 +105,8 @@ final class PaperView extends View {
             samples[4 * i] = event.getPointerId(i);
             samples[4 * i + 1] = tool == MotionEvent.TOOL_TYPE_STYLUS ? 1 : 0;
         }
+        // The saved projection changes on a completed stroke or a pinch/pan.
+        if (phase == MotionEvent.ACTION_UP || navigating) refresh = true;
         try {
             for (int h = 0; h <= event.getHistorySize(); h++) {
                 boolean current = h == event.getHistorySize();

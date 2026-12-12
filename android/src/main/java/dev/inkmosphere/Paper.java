@@ -12,6 +12,7 @@ final class Paper {
     // Each sample carries pointer ID, stylus flag, x and y in display-independent units.
     static native byte[] touch(int phase, int id, long millis, float[] samples);
 
-    // Zoom followed by each path's point count and projected coordinate pairs.
-    static native float[] frame();
+    // Request the saved page or just the stroke in progress. Each reply carries
+    // zoom followed by each path's point count and projected coordinate pairs.
+    static native float[] frame(boolean saved);
 }

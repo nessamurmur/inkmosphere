@@ -26,6 +26,8 @@ The script links the manifest with [AAPT2](https://developer.android.com/tools/a
 
 The first suite also removes the chooser from the simulated profile, retries the gesture and checks that later ink cannot change a previously offered picture. A second JVM starts with a copy of the first suite’s saved page. It verifies that an incomplete final append recovers the exact same window and a damaged complete record leaves the file untouched.
 
+While a stroke is in progress, the view replays saved paths from an Android [Picture](https://developer.android.com/reference/android/graphics/Picture). The drawing stays in the journal. A test with 12,000 saved points checks that the two-point stroke crosses the JNI boundary as six floats and cancelling it restores the same window. Check actual drawing latency and memory use on hardware.
+
 The last line gives the output directory. Set `PAPER_RECORD=true` to capture intermediate frames too. The architecture replay draws 47 strokes beyond the original viewport, pans to blank paper and requests a share. Compare `android-share.png` with `reopened.png`. The former is the attachment and the latter is a window capture. The test checks both shares against the digest of the Linux MCP image of the same ink.
 
 ## Build for a disposable Android device

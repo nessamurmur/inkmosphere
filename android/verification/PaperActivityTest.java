@@ -355,7 +355,7 @@ public class PaperActivityTest {
             event(ACTION_POINTER_UP, 3,F,250,220, 7,F,50,220);
             event(ACTION_MOVE, 7,F,200,460);
             event(ACTION_UP, 7,F,200,460);
-            assertEquals(2.0, Paper.frame()[0], 1e-6);
+            assertEquals(2.0, Paper.frame(false)[0], 1e-6);
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(45));
             assertArrayEquals(bytes, Files.readAllBytes(journal()));
             assertNull(shadowOf(activity).peekNextStartedActivity());
@@ -400,6 +400,37 @@ public class PaperActivityTest {
             event(ACTION_UP, 8,pen,210,90);
             assertEquals(1, Files.readAllLines(journal()).size());
             assertTrue(Files.readString(journal()).contains("[[40,120],[110,130],[170,100],[210,90]]"));
+            assertNull(shadowOf(activity).peekNextStartedActivity());
+        }
+    }
+
+    @Test public void writingOverASavedPageOnlyTransfersTheMovingStroke() throws Exception {
+        try (var ctl = Robolectric.buildActivity(PaperActivity.class).setup()) {
+            launch(ctl.get());
+            for (int i = 0; i < 100; ++i) {
+                int y = 40 + i * 5;
+                event(ACTION_DOWN, 3,F,40,y);
+                for (int n = 1; n < 119; ++n) event(ACTION_MOVE, 3,F,40+n*2,y+n%2);
+                event(ACTION_UP, 3,F,278,y+1);
+            }
+            Bitmap saved = frame("dense");
+            assertEquals(0xff202d3b, saved.getPixel(40,40));
+            assertEquals(0xfffdfcf8, saved.getPixel(100,615));
+            event(ACTION_DOWN, 3,F,40,615);
+            event(ACTION_MOVE, 3,F,190,615);
+            Bitmap live = frame("dense-in-progress");
+            assertEquals(saved.getPixel(40,40), live.getPixel(40,40));
+            assertEquals(0xff202d3b, live.getPixel(100,615));
+            // Zoom, point count and two coordinate pairs, independent of saved ink.
+            int liveFloats = Paper.frame(false).length;
+            int savedFloats = Paper.frame(true).length;
+            assertEquals(6, liveFloats);
+            assertEquals(24101, savedFloats);
+            System.out.printf("12,000 saved points. Saved layer %d floats. Live stroke %d floats.%n",
+                    savedFloats, liveFloats);
+            event(ACTION_CANCEL, 3,F,210,615);
+            assertTrue(saved.sameAs(frame("dense-canceled")));
+            assertEquals(100, Files.readAllLines(journal()).size());
             assertNull(shadowOf(activity).peekNextStartedActivity());
         }
     }
