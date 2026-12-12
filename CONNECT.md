@@ -91,7 +91,10 @@ Use Node.js 26.4+, Python 3.10+ with Pillow and python-xlib, Xvfb, xvfb-run, xau
 tools="$(mktemp -d)"
 npm install --prefix "$tools" --ignore-scripts --no-audit --no-fund --save-exact @opencode/sdk@2.5.1 mcporter@0.18.0
 python3 -B proofs/opencode/replay.py target/Inkmosphere "$tools" "$tools/results"
+python3 -B proofs/opencode/replay.py target/Inkmosphere "$tools" "$tools/distant" --distant
 ```
+
+The second run draws Client → API and API → Worker on opposite sides of the starting view. It checks that reopening shows both groups, then selects Worker with its API and handwritten retry note. It pans back to Client before sharing. Compare `distant/whole.png` with `distant/region.png` to see what each disposable chat received. Open a copy of `distant/distant.paper` with `./inkmosphere --chat` to try panning through the same drawing.
 
 The check creates a private display and temporary home. Only synthetic output in the new results directory and the installed tools remain. The real terminal showed the plugin and connected server. A live model turn in an existing OpenCode conversation remains unverified.
 

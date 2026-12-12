@@ -1,8 +1,9 @@
 """Replay synthetic input on a private X server and check the real OpenCode host.
 
-Usage from the checkout: python3 -B proofs/opencode/replay.py PACKAGE TOOLS OUTPUT
+Usage from the checkout: python3 -B proofs/opencode/replay.py PACKAGE TOOLS OUTPUT [--distant]
 See CONNECT.md for the two test dependencies to install under TOOLS.
 """
+import argparse
 import json
 import os
 from pathlib import Path
@@ -17,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 INK = HERE.parents[1] / "examples/workflow.txt"
 
 
-def launch(package, tools, out):
+def launch(package, tools, out, distant):
     assert (package / "inkmosphere").is_file() and (package / "opencode/index.js").is_file()
     assert (tools / "node_modules/@opencode/sdk").is_dir()
     assert (tools / "node_modules/.bin/mcporter").is_file()
@@ -33,13 +34,14 @@ def launch(package, tools, out):
             path = home / key
             path.mkdir(mode=0o700)
             env["XDG_" + key] = str(path)
+        flags = ["--distant"] if distant else []
         return sp.call(["xvfb-run", "-a", "-s", "-screen 0 1024x720x24 -nolisten tcp -noreset",
                         sys.executable, "-B", "-u", str(Path(__file__).resolve()), "--private",
-                        package, tools, out], cwd=home / "project", env=env, stdin=sp.DEVNULL)
+                        package, tools, out, *flags], cwd=home / "project", env=env, stdin=sp.DEVNULL)
 
 
-def verify(package, tools, out):
-    from PIL import Image
+def verify(package, tools, out, distant):
+    from PIL import Image, ImageChops
     from Xlib import X, XK, display, protocol
     from Xlib.ext import xtest
     home = Path(os.environ["HOME"])
@@ -67,9 +69,10 @@ def verify(package, tools, out):
         xtest.fake_input(d, X.ButtonRelease, button)
         wait(.055)
 
-    def pan():
-        for _ in range(2):
-            drag([(136 + round(678*i/20), 510) for i in range(21)], 2)
+    def pan(steps=2, distance=678):
+        start = 136 if distance > 0 else 900
+        for _ in range(steps):
+            drag([(start + round(distance*i/20), 510) for i in range(21)], 2)
         wait()
 
     def key(name):
@@ -97,21 +100,31 @@ def verify(package, tools, out):
     def proceed(stage):
         print(stage, file=host.stdin, flush=True)
 
-    def share(label, total):
+    def share(label, total, left, top, ids):
         drag([(926, 632)], 3)
         wait()
         assert count() == total and len(list(home.glob("inkmosphere-*/snapshot.json"))) == 1
         proceed(label)
         ready("withdraw-" + label)
-        # The two clients could agree on the same wrong result. Compare every
-        # point with the original input too. Only the first nine paths lie
-        # inside the selected Client box, and none cross this rectangle.
+        # Independently compare every point with the known world coordinates.
         actual = json.loads((out / (label + ".json")).read_text())
-        left, top, paths = (45, 177, 47) if label == "whole" else (46, 178, 9)
-        expected = [{"id": i + 1, "points": [[x + 1356 - left, y - top] for x, y in path]}
-                    for i, path in enumerate(strokes[:paths])]
+        expected = [{"id": i, "points": [[x - left, y - top] for x, y in strokes[i-1]]}
+                    for i in ids]
         assert actual["strokes"] == expected
         print("PASS", label, sum(len(s["points"]) for s in expected), "original points matched")
+        if distant:
+            with Image.open(out / (label + ".png")) as snapshot:
+                rgb = snapshot.convert("RGB")
+            ink = ImageChops.difference(rgb, Image.new("RGB", rgb.size, "white"))
+            if label == "whole":
+                assert rgb.size == (1600, 181)
+                assert ink.crop((300, 0, 1300, 181)).getbbox() is None
+                assert ink.crop((0, 0, 300, 181)).getbbox() and ink.crop((1300, 0, 1600, 181)).getbbox()
+            else:
+                # The crop has 28 units of padding. At 2x, the brush leaves 52 px on each edge.
+                assert rgb.size == tuple(2 * n for n in actual["size"])
+                assert ink.getbbox() == (52, 52, rgb.width - 52, rgb.height - 52)
+            print("PASS", label, rgb.size, "PNG framing")
         key("Escape")
         assert not list(home.glob("inkmosphere-*/snapshot.json"))
         proceed("withdraw-" + label)
@@ -121,12 +134,14 @@ def verify(package, tools, out):
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(150)
-    host = sp.Popen(["node", home / "check.mjs", package, tools / "node_modules/.bin/mcporter", out],
+    variant = "distant" if distant else "standard"
+    host = sp.Popen(["node", home / "check.mjs", package, tools / "node_modules/.bin/mcporter", out, variant],
                     stdin=sp.PIPE, stdout=sp.PIPE, text=True)
     app = None
-    try:
-        ready("whole")
-        with log.open("wb") as terminal:
+
+    def open_app():
+        nonlocal app
+        with log.open("ab") as terminal:
             app = sp.Popen([package / "inkmosphere", "--chat", page], cwd=package,
                            stdout=terminal, stderr=sp.STDOUT)
         for _ in range(300):
@@ -139,50 +154,103 @@ def verify(package, tools, out):
         window, = windows
         window.set_input_focus(X.RevertToParent, X.CurrentTime)
         wait(.6)
+        return window
+
+    def close_app():
+        close = protocol.event.ClientMessage(window=window.id, client_type=d.intern_atom("WM_PROTOCOLS"),
+            data=(32, [d.intern_atom("WM_DELETE_WINDOW"), X.CurrentTime, 0, 0, 0]))
+        window.send_event(close, event_mask=X.NoEventMask)
+        d.flush()
+        assert app.wait(timeout=12) == 0
+        wait()
+
+    def draw(paths, dx, dy, offset):
+        for path in paths:
+            points = [(x + dx, y + dy) for x, y in path]
+            drag(points)
+            strokes.append([[x - offset, y] for x, y in points])
+        wait()
+        return canvas()
+
+    try:
+        ready("whole")
+        window = open_app()
         blank = canvas()
         sp.run(["xclip", "-in", "-selection", "clipboard"], input=b"unchanged", check=True,
                stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-        pan()
-        strokes = []
+        paths, strokes = [], []
         for line in INK.read_text().splitlines():
             coords = list(map(int, line.split()))
-            points = list(zip(coords[::2], coords[1::2], strict=True))
-            drag(points)
-            strokes.append([[x - 1356, y] for x, y in points])
+            paths.append(list(zip(coords[::2], coords[1::2], strict=True)))
+        if distant:
+            # Client → API to the left of Home. API → Worker and the note to the right.
+            pan(2, 720)
+            left = draw(paths[:18], 170, 80, 1440)
+            left.save(out / "left.png")
+            pan(4, -720)
+            assert canvas().tobytes() == blank.tobytes()
+            draw(paths[11:30], -180, 20, -1440)
+            picture = draw(paths[30:], -180, 20, -1440)
+        else:
+            pan()
+            picture = draw(paths, 0, 0, 1356)
         wait(2.2)
         original = page.read_bytes()
         rows = original.removeprefix(b"Digital Paper 1\t").splitlines()
-        assert len(strokes) == 47
+        assert len(strokes) == (54 if distant else 47)
         assert [json.loads(r.split(b"\t", 1)[1])["change"]["points"] for r in rows] == strokes
-        picture = canvas()
         picture.save(out / "canvas.png")
         key("Home")
         assert canvas().tobytes() == blank.tobytes() != picture.tobytes()
         assert count() == 0 and not list(home.glob("inkmosphere-*/snapshot.json"))
         assert sp.check_output(["xclip", "-out", "-selection", "clipboard"], timeout=4) == b"unchanged"
-        print("PASS 47 simulated strokes beyond the viewport, pause and reset produced zero shares")
-        share("whole", 1)
+        print("PASS", len(strokes), "simulated strokes beyond the viewport, pause and reset produced zero shares")
+        if distant:
+            key("f")
+            overview = canvas()
+            overview.save(out / "fit.png")
+            key("Home")
+            share("whole", 1, -1225, 197, range(1, 55))
+        else:
+            share("whole", 1, 45 - 1356, 177, range(1, 48))
         ready("region")
-        pan()
+        if distant:
+            close_app()
+            window = open_app()
+            reopened = canvas()
+            reopened.save(out / "reopened.png")
+            assert page.read_bytes() == original
+            key("f")
+            assert canvas().tobytes() == overview.tobytes()
+            key("Home")
+            pan(2, -720)
+        else:
+            pan()
         assert canvas().tobytes() == picture.tobytes()
         key("r")
         drag([(926, 632)], 3)
         wait()
         assert count() == 1 and not list(home.glob("inkmosphere-*/snapshot.json"))
         key("r")
-        drag([(46 + round(246*i/22), 178 + round(140*i/22)) for i in range(23)])
-        share("region", 2)
+        if distant:
+            drag([(808, 597), (194, 187)])
+            pan(4, 720)
+            assert canvas().tobytes() == left.tobytes()
+            share("region", 2, 1440 + 194, 187, range(19, 55))
+        else:
+            drag([(46 + round(246*i/22), 178 + round(140*i/22)) for i in range(23)])
+            share("region", 2, 46 - 1356, 178, range(1, 10))
         host.stdin.close()
         for line in host.stdout:
             print(line.rstrip())
         assert host.wait(timeout=15) == 0
-        close = protocol.event.ClientMessage(window=window.id, client_type=d.intern_atom("WM_PROTOCOLS"),
-            data=(32, [d.intern_atom("WM_DELETE_WINDOW"), X.CurrentTime, 0, 0, 0]))
-        window.send_event(close, event_mask=X.NoEventMask)
-        d.flush()
-        assert app.wait(timeout=12) == 0
+        close_app()
         assert page.read_bytes() == original and count() == 2
         print("PASS two deliberate shares, incomplete region refused, journal unchanged, app and SDK exited")
+        if distant:
+            shutil.copyfile(page, out / "distant.paper")
+            assert reopened.tobytes() == overview.tobytes() != blank.tobytes(), "Reopened on empty space"
+            print("PASS reopened at Fit, both distant views pixel-exact, selected region survived panning away")
     finally:
         signal.alarm(0)
         for process in (app, host):
@@ -196,7 +264,11 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Assertions must be enabled")
     os.umask(0o077)
-    if sys.argv[1:2] == ["--private"]:
-        verify(*map(Path, sys.argv[2:]))
-    else:
-        sys.exit(launch(*(Path(p).resolve() for p in sys.argv[1:])))
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("package", "tools", "output"):
+        parser.add_argument(name, type=Path)
+    parser.add_argument("--distant", action="store_true")
+    parser.add_argument("--private", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    run = verify if args.private else launch
+    sys.exit(run(args.package.resolve(), args.tools.resolve(), args.output.resolve(), args.distant))

@@ -27,6 +27,14 @@ impl Region {
         (self.min.0..=self.max.0).contains(&x) && (self.min.1..=self.max.1).contains(&y)
     }
 
+    /// A stroke can cross the view even when both endpoints lie outside it.
+    pub fn intersects(self, points: &[Point]) -> bool {
+        points.first().is_some_and(|&p| self.contains(p))
+            || points
+                .windows(2)
+                .any(|pair| self.clip(pair[0], pair[1]).is_some())
+    }
+
     // Intersect the segment's parameter range with each axis, then rebase to the crop.
     fn clip(self, a: Point, b: Point) -> Option<(Point, Point)> {
         let (mut start, mut end) = (0.0_f64, 1.0_f64);

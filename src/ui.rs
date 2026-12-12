@@ -56,8 +56,14 @@ impl App {
     pub fn open(path: &Path, mode: Mode) -> io::Result<Self> {
         let sheet = Sheet::open(path)?;
         let mut camera = Camera::default();
-        if let Some((min, max)) = sheet.paper().bounds()
-            && (max.0 < 0 || max.1 < 0 || min.0 as f32 > SIZE.width || min.1 as f32 > SIZE.height)
+        let viewport = Region {
+            min: Point(0, 0),
+            max: Point(SIZE.width as i32, SIZE.height as i32),
+        };
+        if !sheet
+            .paper()
+            .strokes()
+            .any(|(_, ink)| viewport.intersects(ink))
         {
             camera.fit(sheet.paper(), [SIZE.width, SIZE.height]);
         }
@@ -368,6 +374,38 @@ mod tests {
     use super::*;
     use crate::document::Document;
     use iced::{Event, Settings, keyboard, mouse};
+
+    #[test]
+    fn reopening_fits_ink_on_opposite_sides_of_an_empty_view() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("distant.paper");
+        let mut app = App::open(&path, Mode::Chat).unwrap();
+        app.update(Message::Stroke(vec![Point(-1200, 200), Point(-650, 300)]));
+        app.update(Message::Stroke(vec![Point(1660, 240), Point(2220, 560)]));
+        drop(app);
+
+        let original = std::fs::read(&path).unwrap();
+        let reopened = App::open(&path, Mode::Chat).unwrap();
+        let (min, max) = reopened.sheet.paper().bounds().unwrap();
+        assert!(reopened.camera.screen(min)[0] > 0.);
+        assert!(reopened.camera.screen(max)[0] < SIZE.width);
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+    }
+
+    #[test]
+    fn reopening_keeps_the_starting_view_for_a_dot_or_crossing_segment() {
+        for visible in [vec![Point(40, 60)], vec![Point(-60, 250), Point(1300, 250)]] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("visible.paper");
+            let mut app = App::open(&path, Mode::Chat).unwrap();
+            app.update(Message::Stroke(vec![Point(-1200, 200), Point(-650, 300)]));
+            app.update(Message::Stroke(visible));
+            drop(app);
+            let reopened = App::open(&path, Mode::Chat).unwrap();
+            assert_eq!(reopened.camera.scale(), 1.);
+            assert_eq!(reopened.camera.screen(Point(0, 0)), [0., 0.]);
+        }
+    }
 
     #[test]
     fn withdrawing_a_live_region_keeps_the_crop_for_a_retry() {

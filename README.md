@@ -27,7 +27,7 @@ This build reads older pages. Earlier builds cannot read the new erase and histo
 
 ## Share in the current conversation
 
-1. Draw with the left mouse button. Ordinary circles and handwriting stay on paper. Middle-drag to pan and scroll to zoom around the pointer. Press **F** to see all ink or **Home** for the original view.
+1. Draw with the left mouse button. Ordinary circles and handwriting stay on paper. Middle-drag to pan and scroll to zoom around the pointer. Press **F** to see all ink or **Home** for the original view. If that view would be empty when you reopen a drawing, the app fits all the ink into the window.
 2. To share part of the drawing, press **R**, then drag between two opposite corners. The terminal confirms the selection. The rectangle stays active without an outline until you clear it or choose another selection. An empty or incomplete selection cannot send the whole sheet.
 3. Press **Ctrl+Shift+C** for an image. Confirm the terminal reports the intended scope. Paste into an image-capable chat. For [Inkmosphere MCP](CONNECT.md), **right-click once** or press **Ctrl+Enter** instead. Paste the request into the current conversation within five minutes. In OpenCode with the bundled plugin, type `/ink` and a space before pasting. Leave the drawing open.
 4. Add what you want the agent to do. For example, “Check this against the constraints we agreed on. If the diagram is clear, implement the retry policy and run the tests.” Sending the drawing alone authorizes no file changes.

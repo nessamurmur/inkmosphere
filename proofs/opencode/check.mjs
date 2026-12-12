@@ -8,7 +8,7 @@ import { createInterface } from "node:readline"
 import { setTimeout as delay } from "node:timers/promises"
 import { OpenCode } from "@opencode/sdk"
 
-const [pkg, client, out] = process.argv.slice(2)
+const [pkg, client, out, variant] = process.argv.slice(2)
 const home = process.env.HOME
 assert.equal(home, process.env.TMPDIR)
 assert.equal(process.cwd(), join(home, "project"))
@@ -121,7 +121,7 @@ async function check(label, to, other, expected) {
   const calls = [
     { name: "read_sheet", args }, { name: "read_ink", args },
     { name: "propose_edit", args: {
-      ...args, read_id: randomUUID(), revision: 47, stroke_id: 1, action: "animate_arrow_right",
+      ...args, read_id: randomUUID(), revision: expected.revision, stroke_id: 1, action: "animate_arrow_right",
     } },
   ]
   const otherBefore = await host.session.context({ sessionID: other })
@@ -218,8 +218,13 @@ try {
   const b = await host.session.create({ location, model, title: "Transport B" })
   assert.notEqual(a.id, b.id)
   console.log("PASS OpenCode discovered three tools and opened two isolated test records")
-  await check("whole", a.id, b.id, { scope: "sheet", revision: 47, paths: 47, size: [933, 390] })
-  await check("region", b.id, a.id, { scope: "region", revision: 47, paths: 9, size: [246, 140] })
+  if (variant === "distant") {
+    await check("whole", a.id, b.id, { scope: "sheet", revision: 54, paths: 54, size: [3463, 390] })
+    await check("region", b.id, a.id, { scope: "region", revision: 54, paths: 36, size: [614, 410] })
+  } else {
+    await check("whole", a.id, b.id, { scope: "sheet", revision: 47, paths: 47, size: [933, 390] })
+    await check("region", b.id, a.id, { scope: "region", revision: 47, paths: 9, size: [246, 140] })
+  }
   await verifyHistory(a.id, "whole")
   await verifyHistory(b.id, "region")
   console.log("PASS each disposable history contains only the image explicitly sent there")
