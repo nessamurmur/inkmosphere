@@ -9,6 +9,10 @@ Run the [formal models and generated checks](../proofs/README.md) with
 package with Bombadil. The device and speech replays below test additional
 paths.
 
+For two problems from Inkmosphere's own code, try the [conversation
+exercises](../proofs/opencode/CONVERSATIONS.md). Each starts with an
+ambiguous diagram and uses a second, smaller picture to answer a question.
+
 ## Build from source
 
 Run from the checkout on x86-64 Linux. The tested tools were Rust 1.100.1

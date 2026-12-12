@@ -6,8 +6,10 @@ No emulator or remote page. Every resource is fulfilled from the APK.
 """
 import argparse
 import base64
+import json
 from pathlib import Path
 import re
+import shutil
 import zipfile
 from urllib.parse import urlsplit
 
@@ -235,6 +237,47 @@ def follow_up(page, output):
     print("PASS one cropped, dictated follow-up delivered to the simulated chooser")
 
 
+def conversation(page, args, mic):
+    from PIL import Image
+    from sketches import late, undo
+
+    page.goto(ORIGIN+"/index.html")
+    title(page, "Paper ready")
+    tap = Fingers(page)
+    first, more, region = {"late":late, "undo":undo}[args.case]()
+    received = json.loads((args.compare/"dialogue.json").read_text())["turns"]
+    for i, label in enumerate(["ask","clarify"]):
+        for stroke in (more if i else first):
+            tap.stroke(stroke)
+        if i:
+            tap.chord(2)
+            title(page, "Drag a rectangle")
+            tap.stroke(region)
+            title(page, "Region selected")
+            shutil.copyfile(args.reply, mic)
+        page.wait_for_timeout(450)
+        assert page.evaluate("files.length") == i
+        tap.chord(3, dy=116, hold=True)
+        title(page, "Listening")
+        page.wait_for_timeout(4300)
+        tap.up()
+        title(page, "Voice note ready", 65000)
+        tap.chord(4)
+        assert page.evaluate("tracks.every(t=>t.readyState==='ended')")
+        assert page.evaluate("files.length") == i
+        text = page.evaluate("spoken.at(-1)")
+        (args.output/(label+".txt")).write_text(text)
+        tap.share(args.output/(label+".png"))
+        with Image.open(args.output/(label+".png")) as offered, Image.open(args.compare/(label+".png")) as mcp:
+            # Android centers the image above an additional voice caption.
+            left = (offered.width - mcp.width)//2
+            assert left >= 0 and offered.height > mcp.height
+            ink = offered.crop((left,0,left+mcp.width,mcp.height))
+            assert ink.convert("RGB").tobytes() == mcp.convert("RGB").tobytes()
+        assert text == received[i]["voice_note"], (text, received[i]["voice_note"])
+        print("PASS simulated tablet", label, "matches OpenCode ink pixels and dictated words")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("apk", type=Path)
@@ -242,11 +285,20 @@ def main():
     parser.add_argument("--chromium")
     parser.add_argument("--wav", type=Path, help="Synthetic test voice named in the instructions")
     parser.add_argument("--follow-up", action="store_true", help="Replay a second, scoped request")
+    parser.add_argument("--case", choices=["late","undo"])
+    parser.add_argument("--reply", type=Path)
+    parser.add_argument("--compare", type=Path, help="Desktop dialogue capture for this case")
     args = parser.parse_args()
+    if args.case and (args.follow_up or not all([args.wav, args.reply, args.compare])):
+        parser.error("Use --case with --wav, --reply and --compare")
     args.output.mkdir(exist_ok=False)
     flags = ["--disable-background-networking", "--use-fake-device-for-media-stream"]
-    if args.wav:
-        flags.append("--use-file-for-fake-audio-capture=" + str(args.wav.resolve()) + "%noloop")
+    mic = args.wav
+    if args.case:
+        mic = args.output/"synthetic.wav"
+        shutil.copyfile(args.wav, mic)
+    if mic:
+        flags.append("--use-file-for-fake-audio-capture=" + str(mic.resolve()) + "%noloop")
     violations = []
     with zipfile.ZipFile(args.apk) as source, sync_playwright() as pw:
         def local(route):
@@ -266,14 +318,17 @@ def main():
         browser = pw.chromium.launch(headless=True, executable_path=args.chromium,
                                      chromium_sandbox=True, args=flags)
         try:
-            ctx = browser.new_context(viewport={"width": 412, "height": 845}, has_touch=True,
+            viewport = {"width":1024, "height":720} if args.case else {"width":412, "height":845}
+            ctx = browser.new_context(viewport=viewport, has_touch=True,
                                       is_mobile=True, service_workers="block")
             ctx.grant_permissions(["microphone"], origin=ORIGIN)
             ctx.route("**/*", local)
             ctx.add_init_script(BRIDGE)
             page = ctx.new_page()
             page.on("pageerror", lambda err: violations.append(str(err)[:160]))
-            if args.follow_up:
+            if args.case:
+                conversation(page, args, mic)
+            elif args.follow_up:
                 if not args.wav:
                     parser.error("A follow-up needs a synthetic WAV")
                 follow_up(page, args.output)

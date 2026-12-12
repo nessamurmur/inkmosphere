@@ -54,7 +54,7 @@ async function respond(event) {
     tool_calls: [{ index: 0, id: randomUUID(), type: "function", function: {
       name: "inkmosphere_" + call.name, arguments: JSON.stringify(call.args),
     } }],
-  } : { role: "assistant", content: "End of scripted transport check." }
+  } : { role: "assistant", content: current.reply ?? "End of scripted transport check." }
   const chunk = {
     id: "fixture", object: "chat.completion.chunk", created: 1, model: "tape",
     choices: [{ index: 0, delta, finish_reason: call ? "tool_calls" : "stop" }],
@@ -69,7 +69,14 @@ const host = await OpenCode.create({
   fetch: async () => { throw Error("External network disabled for this check") },
   plugins: [{ id: "offline-response", async setup(c) {
     ctx = c
-    await c.session.hook("http.request", respond)
+    await c.session.hook("http.request", async event => {
+      try { await respond(event) }
+      catch (error) {
+        // Keep fixture assertion failures distinct from an SDK interruption.
+        if (current) current.failure = error
+        throw error
+      }
+    })
     await c.session.hook("retry", e => { e.decision = { retry: false } })
   } }],
 })
@@ -101,15 +108,20 @@ function lastTool(messages) {
   return { result: content.startsWith("{") ? JSON.parse(content) : content, png: images(messages.slice(index + 1)) }
 }
 
-async function run(sessionID, text, calls, command = false) {
-  current = { sessionID, calls: [...calls], requests: [] }
+async function run(sessionID, text, calls, command = false, script = {}) {
+  current = { sessionID, calls: [...calls], requests: [], reply: script.reply }
   const prompt = { sessionID, text, delivery: "queue" }
   if (command) await host.session.command({ ...prompt, name: "ink" })
   else await host.session.prompt(prompt)
   await host.experimental.session.wait({ sessionID })
-  const { requests } = current
+  const { requests, failure } = current
   current = undefined
+  if (failure) throw failure
   assert.equal(requests.length, calls.length + 1, "Unexpected provider request count")
+  for (const [role, phrase] of script.prior ?? []) {
+    assert.ok(requests[0].messages.some(m => m.role === role && JSON.stringify(m.content).includes(phrase)),
+      "Earlier turn missing at the provider boundary")
+  }
   const available = tools.filter(t => sessionID !== denied || t !== "inkmosphere_read_ink")
   for (const request of requests) assert.deepEqual(request.names, available)
   return requests.slice(1).map(({ messages }) => lastTool(messages))
@@ -267,13 +279,93 @@ async function checkRace(to, other) {
   await stage("reviewed")
 }
 
+// These responses are a conversation fixture. Only the installed client
+// can supply its own earlier turns. No answer is pasted into the drawing.
+const problems = {
+  late: {
+    context: "Two prompts can overlap. Preserve the original five-minute deadline and chat.",
+    question: "I see the check mark before the cross. Should the second send still work if the first fails later?",
+    decision: "Keep the second send in this chat. I would test both reply orders against that same deadline.",
+    words: [/first one fails/, /second one should work fix it and run the tests/],
+  },
+  undo: {
+    context: "The desktop journal must open existing drawings without a format change.",
+    question: "The stroke reached disk but the reply got lost. If you undo it before the retry, should it stay gone?",
+    decision: "Keep the undo. I would reopen the file and check that replaying the first stroke leaves every byte alone.",
+    words: [/same message comes back twice/, /just once fix it and run the tests/],
+  },
+}
+
+async function dialogue(to, other, problem) {
+  const untouched = await host.session.context({ sessionID: other })
+  const { context, question, decision, words } = problem
+  await run(to, context, [], false, { reply: "Show me the part you mean." })
+  const prior = [["user", context]]
+  const record = { provider: "scripted offline", context, turns: [] }
+  for (const [i, label] of ["ask", "clarify"].entries()) {
+    const { text, args } = await clipboard(label)
+    const ink = JSON.parse(readFileSync(join(out, label + "-ink.json"), "utf8"))
+    assert.ok(!text.includes(context) && !text.includes(question))
+    assert.equal(ink.scope, i === 0 ? "sheet" : "region")
+    const reply = i === 0 ? question : decision
+    const [picture, strokes] = await run(to, text, [
+      { name: "read_sheet", args }, { name: "read_ink", args },
+    ], true, { prior, reply })
+    assert.equal(picture.png.length, 1)
+    assert.deepEqual(strokes.result, ink)
+    const { voice_note, ...meta } = picture.result
+    assert.match(voice_note, words[i])
+    assert.ok(text.includes(voice_note))
+    assert.deepEqual(meta, { revision: ink.revision, paths: ink.strokes.length, size: ink.size, scope: ink.scope })
+    writeFileSync(join(out, label + ".png"), picture.png[0])
+    await assert.rejects(host.session.command({ sessionID: other, name: "ink", text }), /another chat/)
+    assert.deepEqual(await host.session.context({ sessionID: other }), untouched)
+    prior.push(["user", voice_note], ["assistant", reply])
+    record.turns.push({ ...picture.result, reply, sha256: sha(picture.png[0]) })
+    console.log("PASS", label, "in the original chat, exact ink and speech, second chat unchanged")
+  }
+  const pictures = ["ask", "clarify"]
+  if (variant === "late") {
+    const { text, args } = await clipboard("motion")
+    const reply = "The second arrow is moving in preview. You decide whether to keep it."
+    const [image, proposal] = await run(to, text, [
+      { name: "read_sheet", args }, ({ result }) => {
+        const { read_id, voice_note, ...target } = result
+        assert.deepEqual(target, { scope: "line", revision: 14, stroke_id: 7 })
+        assert.ok(read_id && text.includes(voice_note))
+        assert.match(voice_note, /arrow.*right/)
+        return { name: "propose_edit", args: { ...args, read_id, revision: target.revision,
+          stroke_id: target.stroke_id, action: "animate_arrow_right" } }
+      },
+    ], true, { prior, reply })
+    assert.equal(image.png.length, 1)
+    assert.match(proposal.result, /Nothing was saved/)
+    const { read_id, ...meta } = image.result
+    writeFileSync(join(out, "motion.png"), image.png[0])
+    prior.push(["user", meta.voice_note], ["assistant", reply])
+    pictures.push("motion")
+    record.turns.push({ ...meta, reply, sha256: sha(image.png[0]) })
+    await assert.rejects(host.session.command({ sessionID: other, name: "ink", text }), /another chat/)
+  }
+  await verifyHistory(to, ...pictures)
+  await stage("done")
+  // A final, text-only request checks that the answer made it into the
+  // same history. The former share IDs are already revoked.
+  await run(to, "Summarize the test plan.", [], false, { prior, reply: "End of offline check." })
+  assert.deepEqual(await host.session.context({ sessionID: other }), untouched)
+  writeFileSync(join(out, "dialogue.json"), JSON.stringify(record, null, 2) + "\n")
+  console.log("PASS earlier constraint, question and", pictures.length, "spoken turns at provider boundary, images in order")
+}
+
 try {
   await discover()
   const a = await host.session.create({ location, model, title: "Transport A" })
   const b = await host.session.create({ location, model, title: "Transport B" })
   assert.notEqual(a.id, b.id)
   console.log("PASS OpenCode discovered three tools and opened two isolated test records")
-  if (variant === "race") {
+  if (Object.hasOwn(problems, variant)) {
+    await dialogue(a.id, b.id, problems[variant])
+  } else if (variant === "race") {
     await checkRace(a.id, b.id)
   } else if (variant === "portable") {
     await check("whole", a.id, b.id, {
@@ -288,7 +380,7 @@ try {
     await check("whole", a.id, b.id, { scope: "sheet", revision: 47, paths: 47, size: [933, 390] })
     await check("region", b.id, a.id, { scope: "region", revision: 47, paths: 9, size: [246, 140] })
   }
-  if (variant !== "race") {
+  if (variant !== "race" && !Object.hasOwn(problems, variant)) {
     await verifyHistory(a.id, "whole")
     await verifyHistory(b.id, "region")
     console.log("PASS each disposable history contains only the image explicitly sent there")
