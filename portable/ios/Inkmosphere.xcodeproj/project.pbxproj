@@ -1,0 +1,57 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		A10000000000000000000001 = {isa = PBXBuildFile; fileRef = B10000000000000000000001; };
+		A10000000000000000000002 = {isa = PBXBuildFile; fileRef = B10000000000000000000002; };
+		A10000000000000000000003 = {isa = PBXBuildFile; fileRef = B10000000000000000000003; };
+		B10000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Paper.swift; sourceTree = "<group>"; };
+		B10000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineSpeech.swift; sourceTree = "<group>"; };
+		B10000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = folder; path = generated; sourceTree = "<group>"; };
+		B10000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B10000000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Inkmosphere.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C10000000000000000000001 = {
+			isa = PBXGroup;
+			children = (B10000000000000000000001, B10000000000000000000002, B10000000000000000000003, B10000000000000000000004, C10000000000000000000002,);
+			sourceTree = "<group>";
+		};
+		C10000000000000000000002 = {isa = PBXGroup; children = (B10000000000000000000005,); name = Products; sourceTree = "<group>"; };
+		D10000000000000000000001 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F10000000000000000000002;
+			buildPhases = (D10000000000000000000003, D10000000000000000000004, D10000000000000000000005,);
+			buildRules = ();
+			dependencies = ();
+			name = Inkmosphere;
+			productName = Inkmosphere;
+			productReference = B10000000000000000000005;
+			productType = "com.apple.product-type.application";
+		};
+		D10000000000000000000002 = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1600; };
+			buildConfigurationList = F10000000000000000000001;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base,);
+			mainGroup = C10000000000000000000001;
+			productRefGroup = C10000000000000000000002;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (D10000000000000000000001,);
+		};
+		D10000000000000000000003 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001, A10000000000000000000002,); runOnlyForDeploymentPostprocessing = 0; };
+		D10000000000000000000004 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		D10000000000000000000005 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000003,); runOnlyForDeploymentPostprocessing = 0; };
+		E10000000000000000000001 = {isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = YES; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
+		E10000000000000000000002 = {isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = YES; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; }; name = Release; };
+		E10000000000000000000003 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; INFOPLIST_FILE = Info.plist; PRODUCT_BUNDLE_IDENTIFIER = dev.inkmosphere.project; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+		E10000000000000000000004 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; INFOPLIST_FILE = Info.plist; PRODUCT_BUNDLE_IDENTIFIER = dev.inkmosphere.project; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+		F10000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (E10000000000000000000001, E10000000000000000000002,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		F10000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (E10000000000000000000003, E10000000000000000000004,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+	};
+	rootObject = D10000000000000000000002;
+}

@@ -1,0 +1,144 @@
+import AVFoundation
+import Speech
+
+/// The only native audio path. Audio buffers go directly to an on-device
+/// recognizer and are never written to disk or forwarded to a coding client.
+final class OfflineSpeech {
+    typealias Reply = (Any?, String?) -> Void
+    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    private let synth = AVSpeechSynthesizer()
+    private let audio = AVAudioSession.sharedInstance()
+    private var engine: AVAudioEngine?
+    private var input: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private var waiting: Reply?
+    private var finalText: String?
+    private var generation = 0
+
+    func receive(_ body: Any, _ reply: @escaping Reply) {
+        if let data = body as? [String: String], let text = data["read"], text.count <= 4000 {
+            synth.stopSpeaking(at: .immediate)
+            let line = AVSpeechUtterance(string: text)
+            line.voice = AVSpeechSynthesisVoice(language: "en-US")
+            synth.speak(line)
+            reply(true, nil)
+            return
+        }
+        switch body as? String {
+        case "start":
+            start(reply)
+        case "stop":
+            guard input != nil && waiting == nil else {
+                reply(nil, "No active recording")
+                return
+            }
+            stopMicrophone()
+            waiting = reply
+            input?.endAudio()
+            if let text = finalText { finish(text) }
+            let id = generation
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                guard let self, self.generation == id, self.waiting != nil else { return }
+                self.cancel()
+            }
+        case "cancel":
+            cancel()
+            reply(true, nil)
+        default:
+            reply(nil, "Unknown voice action")
+        }
+    }
+
+    private func start(_ reply: @escaping Reply) {
+        cancel()
+        if audio.recordPermission == .undetermined {
+            audio.requestRecordPermission { _ in }
+            reply(nil, "Repeat after microphone permission")
+            return
+        }
+        if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
+            SFSpeechRecognizer.requestAuthorization { _ in }
+            reply(nil, "Repeat after speech permission")
+            return
+        }
+        guard audio.recordPermission == .granted,
+              SFSpeechRecognizer.authorizationStatus() == .authorized,
+              let recognizer, recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
+            reply(nil, "Local English speech unavailable")
+            return
+        }
+        let id = generation
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = false
+        let capture = AVAudioEngine()
+        do {
+            try audio.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .mixWithOthers])
+            try audio.setActive(true)
+            let mic = capture.inputNode
+            let format = mic.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else {
+                try? audio.setActive(false)
+                reply(nil, "No audio input")
+                return
+            }
+            mic.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+                request.append(buffer)
+            }
+            engine = capture
+            input = request
+            task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+                DispatchQueue.main.async {
+                    guard let self, self.generation == id else { return }
+                    if let result, result.isFinal {
+                        self.stopMicrophone()
+                        let text = result.bestTranscription.formattedString
+                        if self.waiting != nil { self.finish(text) }
+                        else { self.finalText = text }
+                    } else if error != nil && self.finalText == nil {
+                        self.cancel()
+                    }
+                }
+            }
+            capture.prepare()
+            try capture.start()
+            // Also stop if the web content process stalls while holding the mic.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 31) { [weak self] in
+                guard let self, self.generation == id, self.engine != nil else { return }
+                self.cancel()
+            }
+            reply(true, nil)
+        } catch {
+            cancel()
+            reply(nil, "Unable to record")
+        }
+    }
+
+    private func stopMicrophone() {
+        guard let capture = engine else { return }
+        capture.stop()
+        capture.inputNode.removeTap(onBus: 0)
+        engine = nil
+        try? audio.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func finish(_ text: String) {
+        let reply = waiting
+        waiting = nil
+        cancel()
+        reply?(text, nil)
+    }
+
+    func cancel() {
+        generation += 1
+        stopMicrophone()
+        synth.stopSpeaking(at: .immediate)
+        task?.cancel()
+        task = nil
+        input = nil
+        finalText = nil
+        let pending = waiting
+        waiting = nil
+        pending?(nil, "Recording cancelled")
+    }
+}

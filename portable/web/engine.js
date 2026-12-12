@@ -1,8 +1,9 @@
 // All accepted edits and outgoing pixels come from inkmosphere-core.
 export async function engine() {
-  const response = await fetch("./paper.wasm")
-  if (!response.ok) throw Error("Missing drawing engine")
-  const {instance} = await WebAssembly.instantiate(await response.arrayBuffer())
+  const bytes = window.inkResources
+    ? Uint8Array.from(atob(window.inkResources.wasm),c=>c.charCodeAt(0))
+    : await (await fetch("./paper.wasm")).arrayBuffer()
+  const {instance} = await WebAssembly.instantiate(bytes)
   const {memory,input,output,run} = instance.exports
   const encoder = new TextEncoder(), decoder = new TextDecoder()
   return command => {
@@ -21,7 +22,8 @@ export function newID() {
   return Array.from(bytes,n=>n.toString(16).padStart(2,"0")).join("")
 }
 
-// A native wrapper exposes just the system chooser. It never sees microphone audio.
+// Native wrappers hand a frozen PNG to the system chooser. Only the Apple
+// wrapper handles its own offline speech and protected file storage.
 export const android = window.InkAndroid
 export const apple = window.webkit?.messageHandlers?.ink
 export const mobile = Boolean(android || apple)
@@ -64,6 +66,7 @@ async function phoneOpen() {
   return events
 }
 export async function save(event) {
+  if(apple) return window.webkit.messageHandlers.journal.postMessage({op:"save",sample,event})
   if (!mobile) {
     try{return await api("save",{event})}
     catch(err){
@@ -82,7 +85,10 @@ export async function save(event) {
 
 export async function open() {
   let events
-  if (mobile) {
+  if (apple) {
+    sample=Boolean(window.inkExample)
+    events=await window.webkit.messageHandlers.journal.postMessage({op:"open",sample})
+  } else if (mobile) {
     sample=new URLSearchParams(location.search).has("sample")
     events=await phoneOpen()
   } else {
@@ -92,7 +98,7 @@ export async function open() {
     sample=initial.sample
   }
   if (sample) {
-    const seed=await (await fetch("./sample.json")).json()
+    const seed=window.inkResources?.example || await (await fetch("./sample.json")).json()
     // An interrupted first launch can only resume an exact sample prefix.
     if (events.length<seed.length && events.every((e,i)=>e.id===seed[i].id)) {
       for (const event of seed.slice(events.length)) {
@@ -145,7 +151,7 @@ export async function offer(picture,stillCurrent) {
     if(android) {
       if (!android.offer(data)) throw Error("Cannot attach the picture")
     }
-    else apple.postMessage(data)
+    else await apple.postMessage(data)
   } else {
     await navigator.clipboard.write([new ClipboardItem({"image/png":file})])
   }

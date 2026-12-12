@@ -74,7 +74,7 @@ def opened(opts, browser, sample, audio):
         flags.append("--use-file-for-fake-audio-capture=" + str(audio.resolve()) + "%noloop")
     with tempfile.TemporaryDirectory() as home:
         env = dict(PATH=os.environ["PATH"], HOME=home, TMPDIR=home)
-        args = [str(opts.binary), "--no-open", "--data", str(folder)]
+        args = opts.program + ["--no-open", "--data", str(folder)]
         process = subprocess.Popen(args+(["--sample"] if sample else []), cwd=opts.binary.parent,
                                    env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
@@ -84,7 +84,7 @@ def opened(opts, browser, sample, audio):
                     break
             else:
                 raise RuntimeError(process.stderr.read()[:200])
-            engine = browser.chromium.launch(executable_path=opts.chromium, headless=True,
+            engine = browser.chromium.launch(executable_path=opts.chromium, headless=not opts.headful,
                                              chromium_sandbox=True, args=flags)
             try:
                 ctx = engine.new_context(viewport={"width": 1024, "height": 720})
@@ -113,7 +113,7 @@ def stdio(opts, tool, uid, **extra):
         dict(id=2, method="tools/call", params=dict(name=tool, arguments=dict(share_id=uid, **extra))),
     ]
     data = "".join(json.dumps(dict(jsonrpc="2.0", **r))+"\n" for r in cmd)
-    result = subprocess.run([str(opts.binary), "mcp"], input=data, text=True, timeout=20,
+    result = subprocess.run(opts.program + ["mcp"], input=data, text=True, timeout=20,
                             capture_output=True, check=True, cwd=opts.binary.parent)
     init, reply = map(json.loads, result.stdout.splitlines())
     assert init["id"] == 1 and reply["id"] == 2
@@ -126,7 +126,10 @@ def project(opts, page, folder, process):
     assert original.count(b"\n") == 44
     page.evaluate("navigator.clipboard.writeText('unchanged')")
     page.screenshot(path=folder/"sample.png")
-    page.keyboard.press("Space")
+    page.mouse.move(310,432)
+    page.mouse.down(button="right")
+    page.mouse.move(435,431,steps=6)
+    page.mouse.up(button="right")
     title(page, "Playing")
     start = time.monotonic()
     for i, t in enumerate([.35, 1, 2.36, 4.08]):
@@ -134,7 +137,13 @@ def project(opts, page, folder, process):
         page.screenshot(path=folder/f"flow-{i}.png")
     page.keyboard.press("Space")
     if opts.wav:
-        speak(page)
+        page.mouse.move(300,263)
+        page.mouse.down(button="right")
+        page.mouse.move(300,380,steps=6)
+        title(page,"Listening")
+        page.wait_for_timeout(4250)
+        page.mouse.up(button="right")
+        title(page,"Voice note ready",65000)
     assert page.evaluate("navigator.clipboard.readText()") == "unchanged"
     assert book.read_bytes() == original
     print("PASS playback and optional voice with zero automatic clipboard writes or saves")
@@ -166,11 +175,19 @@ def project(opts, page, folder, process):
     copy_image(page, folder/"attachment.png")
     assert stdio(opts, "read_sheet", uid)["isError"]
     print("PASS all 44 paths and 491 points, attachment copied separately, old request revoked")
-    page.keyboard.press("r")
+    page.mouse.move(565,410)
+    page.mouse.down(button="right")
+    page.mouse.move(430,410,steps=6)
+    page.mouse.up(button="right")
+    title(page,"Drag a rectangle")
     page.keyboard.press("Control+Enter")
     title(page, "Finish selecting")
     gesture(page, [(40,160), (295,320)])
     title(page, "Region selected")
+    page.mouse.down(button="right")
+    page.keyboard.press("Escape")
+    page.mouse.up(button="right")
+    page.wait_for_timeout(130)
     old, selected = request(page)
     assert "retry policy" not in selected
     cropped = stdio(opts, "read_ink", old)["structuredContent"]
@@ -304,6 +321,8 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--chromium")
+    parser.add_argument("--headful", action="store_true", help="Use a disposable display and clipboard")
+    parser.add_argument("--cpu", type=Path, help="Optional QEMU user-mode executable for a Linux target")
     parser.add_argument("--wav", type=Path)
     parser.add_argument("--line-wav", type=Path)
     parser.add_argument("--mcporter")
@@ -311,6 +330,7 @@ def main():
     opts = parser.parse_args()
     opts.output = opts.output.resolve()
     opts.binary = opts.binary.resolve()
+    opts.program = ([str(opts.cpu.resolve())] if opts.cpu else []) + [str(opts.binary)]
     opts.output.mkdir(exist_ok=False)
     with sync_playwright() as browser:
         if opts.only != "line":

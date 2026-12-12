@@ -50,7 +50,7 @@ export function bind(canvas,paper) {
     contacts.set(e.pointerId,record)
     canvas.setPointerCapture(e.pointerId)
     if(contacts.size===1){
-      mode=e.pointerType==="mouse"&&e.button===2&&!e.shiftKey&&!e.ctrlKey?"send":
+      mode=e.pointerType==="mouse"&&e.button===2&&!e.shiftKey&&!e.ctrlKey?"secondary":
         e.button===1?"pan":e.button===5||e.shiftKey?"erase":
         e.button===0?(e.pointerType==="pen"?"pen":"draw"):"cancel"
       if(mode==="draw"||mode==="pen")paper.begin(p)
@@ -76,7 +76,7 @@ export function bind(canvas,paper) {
       if(base.span>4&&next.span>4)paper.pinch(base.center,next.center,next.span/base.span)
       base=next
     }
-    if(!ending&&mode==="three"&&valid()&&all().every(q=>!q.up)&&direction(1,1)){
+    if(!ending&&(mode==="three"||mode==="secondary")&&valid()&&all().every(q=>!q.up)&&direction(1,1)){
       mode="talk"
       paper.startVoice()
     }
@@ -93,7 +93,11 @@ export function bind(canvas,paper) {
     if(all().some(q=>!q.up))return
     const tap=performance.now()-start<350&&all().every(p=>p.moved<=10)
     if(mode==="draw"||mode==="pen")paper.end()
-    else if(mode==="send"&&item.moved<=5)paper.share()
+    else if(mode==="secondary"&&valid()){
+      if(tap&&item.moved<=5)paper.share()
+      else if(direction(0,1))paper.play()
+      else if(direction(0,-1))paper.select()
+    }
     else if(mode==="erase")paper.erase(item.down)
     else if(mode==="pinch"&&tap)paper.select()
     else if(mode==="four"&&tap)paper.readBack()
@@ -127,7 +131,10 @@ export function bind(canvas,paper) {
   window.addEventListener("keydown",e=>{
     if(e.repeat||e.isComposing||document.hidden)return
     if(e.key==="Control"||e.key==="Meta"){command=true;return}
-    if(e.key==="Escape"){paper.escape();cancel();return}
+    if(e.key==="Escape"){
+      if(!contacts.size)paper.escape()
+      cancel();return
+    }
     if(contacts.size||e.altKey)return
     const key=e.key.toLowerCase()
     if(e.ctrlKey||e.metaKey){

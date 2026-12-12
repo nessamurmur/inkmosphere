@@ -1,6 +1,7 @@
 import {mobile} from "./engine.js"
 // No microphone is acquired or model opened until a push-to-talk gesture.
 let context, model, current
+const localSpeech=window.webkit?.messageHandlers?.offlineSpeech
 export function tone(hz) {
   try {
     context ||= new AudioContext({sampleRate:16000})
@@ -61,6 +62,14 @@ export async function start(onNote,notify) {
   current=capture
   try {
     tone(440)
+    if(localSpeech) {
+      capture.native=true
+      await localSpeech.postMessage("start")
+      if(current!==capture||capture.done)return
+      capture.limit=setTimeout(()=>{if(current===capture)stop()},30000)
+      notify("Listening")
+      return
+    }
     if(!navigator.mediaDevices?.getUserMedia)throw Error("No microphone available")
     const mic=await navigator.mediaDevices.getUserMedia({audio:true,video:false})
     capture.stream=mic
@@ -91,7 +100,7 @@ export async function start(onNote,notify) {
     notify("Listening")
   } catch {
     close(capture)
-    if(current===capture){current=null;notify("Microphone unavailable",true)}
+    if(current===capture){current=null;notify("Microphone unavailable. Check permission and try again",true)}
   }
 }
 export async function stop() {
@@ -99,7 +108,7 @@ export async function stop() {
   if(!c || c.done)return
   c.done=true
   close(c)
-  if(!c.clip&&!c.chunks.length) {current=null;c.notify("Hold to talk after permission",true);return}
+  if(!c.native&&!c.clip&&!c.chunks.length) {current=null;c.notify("Hold to talk after permission",true);return}
   c.notify("Transcribing locally")
   try{
     if(c.clip){
@@ -110,7 +119,8 @@ export async function stop() {
       if(current!==c)return
       c.chunks.push(sound.getChannelData(0))
     }
-    const words=await decode(c.chunks,context.sampleRate)
+    const words=c.native ? await timeout(localSpeech.postMessage("stop"),10000) :
+      await decode(c.chunks,context.sampleRate)
     if(current!==c)return
     if(!words)throw Error("Nothing heard")
     c.onNote(words)
@@ -123,9 +133,11 @@ export async function stop() {
   }
 }
 export function cancel(){
+  if(current?.native)localSpeech.postMessage("cancel").catch(()=>{})
   if(current){close(current);current.chunks.length=0;current=null}
 }
 export function readBack(note) {
+  if(note && localSpeech){localSpeech.postMessage({read:note}).catch(()=>tone(175));return}
   if(note && window.InkAndroid?.readBack){window.InkAndroid.readBack(note);return}
   const synth=window.speechSynthesis
   const speaker=synth?.getVoices().find(v=>v.localService&&v.lang.startsWith("en"))

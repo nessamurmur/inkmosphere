@@ -275,6 +275,12 @@ try {
   console.log("PASS OpenCode discovered three tools and opened two isolated test records")
   if (variant === "race") {
     await checkRace(a.id, b.id)
+  } else if (variant === "portable") {
+    await check("whole", a.id, b.id, {
+      scope: "sheet", revision: 44, paths: 44, size: [933, 390],
+      voice_note: "please implement the retry policy and run the tests",
+    })
+    await check("region", b.id, a.id, { scope: "region", revision: 44, paths: 9, size: [246, 140] })
   } else if (variant === "distant") {
     await check("whole", a.id, b.id, { scope: "sheet", revision: 54, paths: 54, size: [3463, 390] })
     await check("region", b.id, a.id, { scope: "region", revision: 54, paths: 36, size: [614, 410] })
