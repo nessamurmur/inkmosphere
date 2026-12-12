@@ -17,6 +17,8 @@ import zipfile
 
 root = Path(__file__).resolve().parents[2]
 assets = root / "portable/host/assets"
+metadata = (root / "portable/host/version.json").read_bytes()
+release = json.loads(metadata)
 machines = {"Linux-x64": 62, "Linux-x86": 3, "Linux-ARM64": 183, "Linux-ARMv7": 40,
             "Windows-x64": 0x8664, "Windows-x86": 0x14c, "Windows-ARM64": 0xaa64,
             "macOS-ARM64": 0x100000c}
@@ -51,12 +53,18 @@ def voice(data):
             "c16fdddf54ed4182ffc50858c0bba108d8f669ae07272b458089b2d5532f5003")
 
 
+def apple(plist):
+    assert plist["CFBundleVersion"] == str(release["build"])
+    assert plist["CFBundleShortVersionString"] == release["version"].split("-")[0]
+
+
 def desktop(archive, tag):
     exe = "inkmosphere.exe" if tag.startswith("Windows-") else "inkmosphere"
     speech = "speech/model.tar.gz"
     if tag.startswith("macOS-"):
         app = "Inkmosphere.app/Contents/"
         plist = plistlib.loads(archive.read("Inkmosphere/" + app + "Info.plist"))
+        apple(plist)
         assert plist["CFBundleExecutable"] == exe and plist["CFBundlePackageType"] == "APPL"
         exe = app + "MacOS/" + exe
         speech = app + "Resources/" + speech
@@ -64,13 +72,15 @@ def desktop(archive, tag):
     assert cmd == {"command": "./" + exe, "args": ["mcp"]}
     assert ("../"+exe).encode() in archive.read("Inkmosphere/opencode/index.js")
     assert archive.getinfo("Inkmosphere/" + exe).external_attr >> 16 & 0o111
-    headers(tag, archive.read("Inkmosphere/" + exe))
+    binary = archive.read("Inkmosphere/" + exe)
+    headers(tag, binary)
+    assert metadata in binary
     voice(archive.read("Inkmosphere/" + speech))
 
 
 def check(path):
-    tag = path.stem.removeprefix("Inkmosphere-")
-    folder = "Inkmosphere/" if tag in machines else path.stem + "/"
+    tag = path.stem.removeprefix("Inkmosphere-").removeprefix("v" + release["version"] + "-")
+    folder = "Inkmosphere/" if tag in machines else "Inkmosphere-" + tag + "/"
     with zipfile.ZipFile(path) as archive:
         clean(archive)
         for file in (root / "examples/worker").iterdir():
@@ -78,6 +88,7 @@ def check(path):
                 assert archive.read(folder + "example/" + file.name) == file.read_bytes()
         assert archive.read(folder + "PROJECT.md") == (root / "portable/PROJECT.md").read_bytes()
         assert archive.read(folder + "LICENSE") == (root / "LICENSE").read_bytes()
+        assert archive.read(folder + "version.json") == metadata
         assert archive.read(folder + "THIRD-PARTY.txt").strip()
         if tag in machines:
             desktop(archive, tag)
@@ -86,10 +97,13 @@ def check(path):
             with zipfile.ZipFile(io.BytesIO(data)) as apk:
                 clean(apk)
                 assert "classes.dex" in apk.namelist()
+                assert apk.read("assets/version.json") == metadata
+                assert apk.read("assets/LICENSE") == (root / "LICENSE").read_bytes()
                 voice(apk.read("assets/model.tar.gz"))
                 for name in ("paper.wasm", "sample.json", "vosk.js", "paper.js", "input.js", "voice.js"):
                     assert apk.read("assets/" + name) == (assets / name).read_bytes()
         elif tag == "iOS-Xcode":
+            apple(plistlib.loads(archive.read(folder + "Info.plist")))
             script = archive.read(folder + "generated/main.js")
             assert base64.b64encode((assets/"paper.wasm").read_bytes()) in script
             assert (assets/"sample.json").read_bytes() in script

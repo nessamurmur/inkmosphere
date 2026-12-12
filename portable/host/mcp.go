@@ -178,7 +178,7 @@ func rpc(row []byte) object {
 		default:
 			p.ProtocolVersion = "2025-06-18"
 		}
-		res["result"] = object{"protocolVersion": p.ProtocolVersion, "capabilities": object{"tools": object{}}, "serverInfo": object{"name": "inkmosphere", "version": "0.2.0"}}
+		res["result"] = object{"protocolVersion": p.ProtocolVersion, "capabilities": object{"tools": object{}}, "serverInfo": object{"name": "inkmosphere", "version": release.Version}}
 	case "ping":
 		res["result"] = object{}
 	case "tools/list":

@@ -26,6 +26,20 @@ import (
 //go:embed assets
 var files embed.FS
 
+//go:embed version.json
+var versionJSON []byte
+
+var release struct {
+	Version string `json:"version"`
+	Build   int    `json:"build"`
+}
+
+func init() {
+	if json.Unmarshal(versionJSON, &release) != nil || release.Version == "" || release.Build < 1 {
+		panic("Invalid embedded release metadata")
+	}
+}
+
 const address = "127.0.0.1:49837"
 const origin = "http://" + address
 const maxBody = 32 << 20
@@ -216,6 +230,10 @@ func openBrowser(url string) error {
 
 func main() {
 	log.SetFlags(0)
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Printf("Inkmosphere %s (build %d, %s/%s)\n", release.Version, release.Build, runtime.GOOS, runtime.GOARCH)
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "mcp" {
 		stdio()
 		return

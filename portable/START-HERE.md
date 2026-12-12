@@ -13,6 +13,8 @@ server setup or internet connection is needed to sketch and dictate in English.
 | Apple silicon macOS | `./Inkmosphere.app/Contents/MacOS/inkmosphere --sample` |
 
 On Linux, use `chmod +x inkmosphere` if the extractor lost execute permission.
+To identify a build without opening your drawing, use `--version` in place
+of `--sample`. Each package also includes a `version.json` file.
 If the default browser fails to open, add `--no-open` and open the private link
 in Chromium on this computer. Keep the terminal open. Use the browser's
 full-screen command to hide its frame. Close that tab to finish. With

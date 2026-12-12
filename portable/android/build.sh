@@ -30,10 +30,12 @@ work="$(mktemp -d "$out/work.XXXXXXXX")"
 mkdir -p "$work/classes/com/android/tools" "$work/dex" "$work/home" "$work/speech"
 ln "$speech/model.tar.gz" "$work/speech/model.tar.gz" 2>/dev/null || cp "$speech/model.tar.gz" "$work/speech/model.tar.gz"
 cp "$(dirname "$speech")/THIRD-PARTY.txt" "$work/speech/THIRD-PARTY.txt"
+cp ../../LICENSE ../host/version.json "$work/speech/"
+read -r version build < <(python3 -c 'import json; v=json.load(open("../host/version.json")); print(v["version"], v["build"])')
 unzip -p "$aapt" aapt2 >"$work/aapt2"
 chmod u+x "$work/aapt2"
-"$work/aapt2" link -I "$api" --min-sdk-version 30 --target-sdk-version 35 --version-code 2 \
-  --version-name 0.2 --manifest AndroidManifest.xml -A ../host/assets -A "$work/speech" -o "$work/app.apk"
+"$work/aapt2" link -I "$api" --min-sdk-version 30 --target-sdk-version 35 --version-code "$build" \
+  --version-name "$version" --manifest AndroidManifest.xml -A ../host/assets -A "$work/speech" -o "$work/app.apk"
 compile=(java --module jdk.compiler/com.sun.tools.javac.Main -source 17 -target 17 -Xlint:-options -proc:none -d "$work/classes")
 "${compile[@]}" -classpath "$api" ProjectActivity.java ../../android/src/main/java/dev/inkmosphere/SnapshotProvider.java
 java -cp "$r8" com.android.tools.r8.D8 --min-api 30 --lib "$api" --output "$work/dex" \
@@ -58,6 +60,8 @@ fi
 apk="$out/Inkmosphere-Android.apk"
 java -cp "$work/classes:$sig" SignTestBuild "$identity" "$work/app.apk" "$apk"
 "$work/aapt2" dump badging "$apk" >"$out/manifest.txt"
+grep -Fq "versionCode='$build'" "$out/manifest.txt"
+grep -Fq "versionName='$version'" "$out/manifest.txt"
 grep -E '^(package:|uses-permission|sdkVersion:|minSdkVersion|targetSdkVersion|launchable-activity:)' "$out/manifest.txt"
 if grep -q "android.permission.INTERNET" "$out/manifest.txt"; then exit 1; fi
 printf 'android_merged_manifest=%s\nandroid_resource_apk=%s\nandroid_custom_package=dev.inkmosphere.project\n' \

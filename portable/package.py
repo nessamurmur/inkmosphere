@@ -18,6 +18,8 @@ def write(archive, name, data, executable=False):
 
 def main():
     root = Path(__file__).resolve().parents[1]
+    metadata = (root/"portable/host/version.json").read_bytes()
+    release = json.loads(metadata)
     out = Path(sys.argv[1])
     system, arch = sys.argv[2].split("/")
     label = {"linux":"Linux","windows":"Windows","darwin":"macOS"}[system]
@@ -37,7 +39,8 @@ def main():
                 "CFBundleIdentifier": "dev.inkmosphere.desktop",
                 "CFBundleExecutable":"inkmosphere", "CFBundleName":"Inkmosphere",
                 "CFBundleInfoDictionaryVersion":"6.0", "CFBundlePackageType":"APPL",
-                "CFBundleVersion":"2","CFBundleShortVersionString":"0.2",
+                "CFBundleVersion":str(release["build"]),
+                "CFBundleShortVersionString":release["version"].split("-")[0],
                 "LSUIElement":True,
             }))
         write(bundle, exe, binary.read_bytes(), True)
@@ -51,6 +54,7 @@ def main():
         write(bundle, "START-HERE.md", (root/"portable/START-HERE.md").read_bytes())
         write(bundle, "PROJECT.md", (root/"portable/PROJECT.md").read_bytes())
         write(bundle, "LICENSE", (root/"LICENSE").read_bytes())
+        write(bundle, "version.json", metadata)
         write(bundle, "THIRD-PARTY.txt", (out/"THIRD-PARTY.txt").read_bytes())
         config = json.loads((root/"scripts/mcporter.json").read_bytes())
         config["mcpServers"]["inkmosphere"]["command"] = "./"+exe

@@ -23,6 +23,7 @@ def package(out, target):
             "Info.plist", "generated/index.html", "generated/main.js", "generated/paper.css",
             "README.md")}
     items["LICENSE"] = here.parent / "LICENSE"
+    items["version.json"] = here / "host/version.json"
     items["THIRD-PARTY.txt"] = out / "THIRD-PARTY.txt"
     items["PROJECT.md"] = here / "PROJECT.md"
     for file in sorted((here.parent / "examples/worker").iterdir()):
