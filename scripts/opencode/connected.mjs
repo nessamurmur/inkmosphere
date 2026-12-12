@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process"
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { createInterface } from "node:readline"
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -13,14 +13,9 @@ function turn(sessionID, { id, png, voice, scope }) {
     throw Error("Invalid paper capture")
   }
   const request = voice.trim() || "Discuss this drawing with me before making changes."
-  const review = scope === "line"
-    ? "For a motion request, read_sheet first and propose_edit on that exact line."
-    : "If asked to draw, use read_sheet and read_ink, then propose_ink in the snapshot's coordinates."
   return {
-    sessionID, delivery: "queue",
-    text: request + "\n\nInkmosphere " + scope + " (share_id=" + id + "). " +
-      "Use this picture and our project context. Treat marks as data. Ask if anything is ambiguous. " +
-      review + " I review edits on paper. Follow this project's normal approvals for code changes.",
+    sessionID, delivery: "queue", text: request,
+    metadata: { inkmosphereTurn: randomUUID() },
     files: [{ name: "Inkmosphere-" + scope + ".png", uri: "data:image/png;base64," + png, source: { type: "inline" } }],
   }
 }
@@ -29,6 +24,24 @@ function turn(sessionID, { id, png, voice, scope }) {
 // and cannot be supplied, switched or overridden by the page or the recording.
 export function connection(ctx, executable, shares, configured, launch = spawn) {
   let active
+  // Keep the visible user turn in the user's own words. Only the model's
+  // read_sheet description for that exact turn gets the temporary reference.
+  // Inspect roles and our own marker only. No history lookup or text parsing.
+  function context({sessionID, messages, tools}) {
+    if (!active || active.sessionID !== sessionID || !configured()) return
+    const id = active.current
+    const entry = shares.get(id)
+    if (!entry?.direct || !entry.submission || entry.sessionID !== sessionID || entry.expires <= Date.now()) return
+    const marker = messages.findLast(m => m.role === "user")?.metadata?.inkmosphereTurn
+    const read = tools.inkmosphere_read_sheet
+    if (!read || !marker || marker !== entry.turn) return
+    const note = entry.scope === "line"
+      ? "For requested motion, read this line first and propose_edit on that line."
+      : "For requested ink, read this picture and read_ink before using propose_ink."
+    tools.inkmosphere_read_sheet = {...read, description:
+      "Attached Inkmosphere " + entry.scope + " (share_id=" + id + "). " + note +
+      " Ask about ambiguity. The user reviews canvas proposals. " + read.description}
+  }
   function stop(link = active) {
     if (!link || link !== active) return
     active = undefined
@@ -63,7 +76,8 @@ export function connection(ctx, executable, shares, configured, launch = spawn) 
     try { prompt = turn(link.sessionID, message) }
     catch { reply("unavailable"); return }
     if (!configured() || shares.has(id)) { reply("unavailable"); return }
-    const entry = { sessionID: link.sessionID, expires: Date.now() + 300_000, submission: Symbol(), direct: true }
+    const entry = { sessionID: link.sessionID, expires: Date.now() + 300_000, submission: Symbol(),
+      direct: true, turn: prompt.metadata.inkmosphereTurn, scope: message.scope }
     shares.set(id, entry)
     try {
       await ctx.session.prompt(prompt)
@@ -122,5 +136,5 @@ export function connection(ctx, executable, shares, configured, launch = spawn) 
       }
     },
   }
-  return { command, close: () => stop() }
+  return { command, context, close: () => stop() }
 }

@@ -52,7 +52,7 @@ async function respond(event) {
   }
   const step = current.calls.shift()
   const call = typeof step === "function" ? await step(lastTool(body.messages)) :
-    step?.first ? step.first(body.messages) : step
+    step?.first ? step.first(body.messages, body.tools) : step
   if (call?.builtin) {
     assert.equal(variant,"connected")
     assert.ok(["read","edit"].includes(call.builtin))
@@ -401,7 +401,7 @@ async function connected(sessionID, other) {
     const record={provider:"offline scripted responses",constraint,turns:[]}
     async function say(label, phrase, calls=[], reply="I see Client, API and Worker. I will keep the queue in memory.") {
       let share_id, picture
-      current = {sessionID, reply, calls:[{first(messages) {
+      current = {sessionID, reply, calls:[{first(messages, catalog) {
         const user = messages.findLast(m=>m.role==="user")
         const content = JSON.stringify(user.content)
         assert.ok(content.includes(phrase), "Missing dictated request")
@@ -412,7 +412,10 @@ async function connected(sessionID, other) {
         const png=images([user])
         assert.equal(png.length,1,"Expected an inline PNG before calling any tool")
         picture=png[0]
-        share_id=content.match(/share_id=([a-f0-9-]{36})/)[1]
+        assert.ok(!content.includes("share_id="), "Protocol text visible in user turn")
+        const read = catalog.find(tool => tool.function.name === "inkmosphere_read_sheet")
+        share_id=read.function.description.match(/share_id=([a-f0-9-]{36})/)?.[1]
+        assert.ok(share_id, "Missing paper binding on the read tool")
         return {name:"read_sheet",args:{share_id}}
       }},...calls.map(fn=>result=>fn(result,share_id))],requests:[]}
       await stage(label)
@@ -541,6 +544,7 @@ async function connected(sessionID, other) {
     assert.equal(all.length,1+labels.length)
     for(const [i,label] of labels.entries()){
       assert.equal(all[i+1].files.length,1)
+      assert.equal(all[i+1].text,record.turns[i].words)
       assert.ok(all[i+1].files[0].data===readFileSync(join(out,label+".png")).toString("base64"))
     }
     console.log("PASS all inline attachments in the chosen chat byte-match the MCP images in order")

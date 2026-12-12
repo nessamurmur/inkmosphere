@@ -1,39 +1,8 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { EventEmitter } from "node:events"
-import { PassThrough } from "node:stream"
 import { setImmediate as tick } from "node:timers/promises"
 import test from "node:test"
-import { connection } from "../scripts/opencode/connected.mjs"
-import { connected } from "./opencode-fixture.mjs"
-
-// Only the two pipe ends and the host are simulated here. The packaged
-// SDK/browser test covers the real plugin, process, MCP and attached PNG.
-function fixture() {
-  const sent=[], replies=[], shares=new Map()
-  const child = Object.assign(new EventEmitter(), {stdout:new PassThrough(),stdin:new PassThrough()})
-  child.stdin.on("data",buf=>replies.push(JSON.parse(buf)))
-  const write = data => child.stdout.write(JSON.stringify(data)+"\n")
-  const ctx = {
-    session:{get:async ({sessionID})=>({id:sessionID}), prompt:async msg=>{sent.push(msg)}},
-    mcp:{list:async ()=>connected()},
-  }
-  const paper = connection(ctx, "/my app/paper", shares, ()=>true, (exe, args, {stdio})=>{
-    assert.equal(exe,"/my app/paper")
-    assert.deepEqual(args,["--conversation","--paper-key",args[2],"--sample"])
-    assert.match(args[2],/^[a-f0-9]{64}$/)
-    assert.deepEqual(stdio,["pipe","pipe","ignore"])
-    queueMicrotask(()=>write({kind:"ready"}))
-    return child
-  })
-  const run = (sessionID="bound", text="sample")=>paper.command.execute({sessionID,prompt:{text}})
-  const offer = async id=>{write({kind:"offer",id});await tick()}
-  const prompt = async (id, more={})=>{
-    write({kind:"prompt",id,png:"iVBORw0KGgo=",voice:"a request",scope:"region",...more})
-    await tick()
-  }
-  return {run,offer,prompt,ctx,sent,replies,shares,close:paper.close}
-}
+import { linkedFixture as fixture } from "./linked-fixture.mjs"
 
 test("only an accepted offer delivers text plus one image to the initiating chat", async () => {
   const {run,offer,prompt,sent,replies,shares,close}=fixture()
@@ -52,13 +21,42 @@ test("only an accepted offer delivers text plus one image to the initiating chat
   assert.equal(sent.length,1)
   assert.equal(sent[0].sessionID,"bound")
   assert.equal(sent[0].delivery,"queue")
-  assert.match(sent[0].text,/^a request\n/)
-  assert.ok(sent[0].text.includes(id))
+  assert.equal(sent[0].text,"a request")
+  assert.ok(!JSON.stringify(sent[0]).includes(id))
   assert.deepEqual(sent[0].files,[{name:"Inkmosphere-region.png",uri:"data:image/png;base64,iVBORw0KGgo=",source:{type:"inline"}}])
   assert.deepEqual(replies.at(-1),{kind:"queued",id})
   assert.equal(shares.get(id).sessionID,"bound")
   close()
   assert.equal(shares.size,0)
+})
+
+test("a paper reference appears only on its exact turn and permitted read tool", async () => {
+  const {run,offer,prompt,sent,context,shares,close}=fixture()
+  const id=randomUUID()
+  await run()
+  await offer(id)
+  await prompt(id)
+  const marker=sent[0].metadata
+  const read=Object.freeze({description:"read only",input:{}})
+  const user={role:"user",metadata:marker,get content(){throw Error("Do not read transcript text")}}
+  function tools(messages,sessionID="bound",grant=true){
+    const catalog=grant?{inkmosphere_read_sheet:read}:{}
+    context({sessionID,messages,tools:catalog})
+    return catalog.inkmosphere_read_sheet?.description
+  }
+  assert.ok(tools([user]).includes(id))
+  assert.equal(read.description,"read only")
+  assert.equal(tools([user],"other"),"read only")
+  assert.equal(tools([user,{role:"user"}]),"read only")
+  assert.equal(tools([{role:"user",metadata:{inkmosphereTurn:id}}]),"read only")
+  assert.equal(tools([user],"bound",false),undefined)
+  assert.ok(tools([user,{role:"assistant"},{role:"tool"}]).includes(id))
+  shares.get(id).expires=0
+  assert.equal(tools([user]),"read only")
+  await offer(randomUUID())
+  assert.equal(tools([user]),"read only")
+  close()
+  assert.equal(tools([user]),"read only")
 })
 
 test("a stale, missing or stopped conversation cannot inherit another offer", async () => {

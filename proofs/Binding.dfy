@@ -7,6 +7,19 @@ predicate MayUse(b: Binding, chat: nat, now: nat) {
   b.active && b.owner == chat && now < b.expires
 }
 
+// Marker zero denotes a regular chat turn, never a paper attachment.
+// Positive numbers distinguish the plugin's fresh, unguessable markers.
+predicate OfferReference(b: Binding, chat: nat, now: nat, marker: nat, readTool: bool) {
+  MayUse(b, chat, now) && marker != 0 && marker == b.attempt && readTool
+}
+
+lemma ReferenceNeedsMatchingTurn(b: Binding, chat: nat, now: nat, marker: nat, readTool: bool)
+  ensures (!readTool || marker == 0 || marker != b.attempt || chat != b.owner ||
+           now >= b.expires || !b.active) ==> !OfferReference(b, chat, now, marker, readTool)
+  ensures b.active && b.attempt != 0 && now < b.expires ==>
+          OfferReference(b, b.owner, now, b.attempt, true)
+{}
+
 function Submit(b: Binding, chat: nat, now: nat): Binding {
   if chat == b.owner && now < b.expires
   then b.(attempt := b.attempt + 1, active := true) else b
@@ -15,6 +28,11 @@ function Submit(b: Binding, chat: nat, now: nat): Binding {
 function Settle(b: Binding, r: Reply): Binding {
   if !r.success && r.attempt == b.attempt then b.(active := false) else b
 }
+
+lemma FreshTurnRetiresReference(b: Binding, now: nat, next: nat)
+  requires now < b.expires
+  ensures !OfferReference(Submit(b, b.owner, now), b.owner, next, b.attempt, true)
+{}
 
 function Replies(b: Binding, replies: seq<Reply>): Binding
   decreases |replies|

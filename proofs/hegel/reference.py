@@ -96,6 +96,11 @@ def binding(succeed, order, age):
     return states + [[model.MayUse(reserved, chat, age) for chat in (1, 2)]]
 
 
+def reference(current, active, probes):
+    entry = d.Binding_Binding(1, 300000, current, active)
+    return [model.OfferReference(entry, *item) for item in probes]
+
+
 def worker(commands):
     system = initial()
     for command in commands:
@@ -133,7 +138,7 @@ def motion(points, times):
 if not __debug__:
     raise RuntimeError("The worker model needs Python assertions")
 operations = {"voice": voice, "review": review, "worker": worker, "crop": crop,
-              "binding": binding, "motion": motion, "preview_ink": preview_ink}
+              "binding": binding, "reference": reference, "motion": motion, "preview_ink": preview_ink}
 for line in sys.stdin:
     name, *args = json.loads(line)
     print(json.dumps(operations[name](*args), separators=(",", ":")), flush=True)

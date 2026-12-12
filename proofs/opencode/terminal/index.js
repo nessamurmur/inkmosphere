@@ -51,8 +51,10 @@ export default {
         const user = messages.findLast(m => m.role === "user")
         const text = JSON.stringify(user.content)
         png = picture(user.content)
-        id = text.match(/share_id=([a-f0-9-]{36})/)?.[1]
-        if (!id || !png?.startsWith("data:image/png;base64,") || !text.includes(phrase) || text.includes(constraint)) {
+        const read = tools.find(t => t.function.name === "inkmosphere_read_sheet")
+        id = read?.function.description.match(/share_id=([a-f0-9-]{36})/)?.[1]
+        if (!id || !png?.startsWith("data:image/png;base64,") || !text.includes(phrase) ||
+            text.includes(constraint) || text.includes("share_id=")) {
           return record("missing linked prompt")
         }
         state = "sheet"

@@ -26,6 +26,14 @@ and image, including the speech caption. Use **V** alone to dictate a
 private draft. Raw audio and the conversation history stay on their own
 sides of the link. Check the conversation before retrying an uncertain send.
 
+The visible turn contains the words you dictated and one PNG. With no
+words, the app asks to discuss the drawing first. The plugin marks the turn
+with a random value in OpenCode message metadata. It checks the latest user
+turn's marker in the [OpenCode context hook](https://opencode.ai/docs/build/plugins/server).
+Only the matching turn in the linked chat gets the temporary share ID on
+the model's read tool. The plugin does not copy message text or add tools
+the client withheld. Tool requests can still contain temporary identifiers.
+
 Linked drawings use a local subdirectory for each conversation, keyed by a
 hash of its OpenCode session ID. This separates ordinary use across chats.
 Anyone with local file access can still read the journals. The launcher

@@ -13,6 +13,8 @@ export default {
     const shares = new Map()
     let configured = false
     const paper = connection(ctx, executable, shares, () => configured)
+    const linked = existsSync(new URL("../version.json", import.meta.url))
+    if (linked) await ctx.session.hook("context", paper.context)
     function binding(id) {
       const now = Date.now()
       for (const [key, entry] of shares) {
@@ -42,7 +44,7 @@ export default {
 
     await ctx.command.transform(editor => {
       // The original native edition has no connected launcher.
-      if (existsSync(new URL("../version.json", import.meta.url))) editor.add(paper.command)
+      if (linked) editor.add(paper.command)
       editor.add({
         name: "ink",
         description: "Paste one Inkmosphere request into this chat",
