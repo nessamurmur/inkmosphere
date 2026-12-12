@@ -223,6 +223,77 @@ fn damaged_complete_records_and_other_files_are_never_truncated() {
 }
 
 #[hegel::test]
+fn interrupted_mobile_saves_match_an_uninterrupted_history(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("restore.paper");
+    let coordinate = || {
+        gs::integers::<i32>()
+            .min_value(-3_999_000)
+            .max_value(3_999_000)
+    };
+    let x = tc.draw(coordinate());
+    let y = tc.draw(coordinate());
+    let draw = |dx| Change::Draw {
+        points: vec![Point(x + dx, y), Point(x + dx + 150, y + 50)],
+    };
+    let id = StrokeId(if tc.draw(gs::booleans()) { 1 } else { 2 });
+    let motion = if tc.draw(gs::booleans()) {
+        Motion::ArrowRight
+    } else {
+        Motion::Reveal
+    };
+    let events: Vec<_> = [
+        draw(0),
+        draw(250),
+        motion.change(id),
+        Change::Undo { animation: 3 },
+        Change::Redo { edit: 3 },
+        Change::Erase { stroke_id: id },
+        Change::UndoInk { edit: 6 },
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, change)| Event {
+        id: format!("edit-{i}"),
+        base: i as u32,
+        change,
+    })
+    .collect();
+    let mut saved = Journal::open(&path).unwrap();
+    for event in &events {
+        saved.commit(event.clone()).unwrap();
+    }
+    let bytes = fs::read(&path).unwrap();
+    let original = serde_json::to_value(Document::capture(saved.paper(), None).unwrap()).unwrap();
+    drop(saved);
+    let header = b"Digital Paper 1\t".len();
+    let cut = tc.draw(
+        gs::integers::<usize>()
+            .min_value(header)
+            .max_value(bytes.len()),
+    );
+    fs::write(&path, &bytes[..cut]).unwrap();
+    let mut journal = Journal::open(&path).unwrap();
+    assert_eq!(
+        journal.paper().revision() as usize,
+        bytes[..cut].iter().filter(|&&b| b == b'\n').count()
+    );
+    for event in events.iter().chain(events.iter().rev()) {
+        assert_eq!(journal.commit(event.clone()).unwrap(), event.base + 1);
+    }
+    let mut rebased = events[0].clone();
+    rebased.base = journal.paper().revision();
+    assert!(journal.commit(rebased).is_err());
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert_eq!(
+        serde_json::to_value(Document::capture(journal.paper(), None).unwrap()).unwrap(),
+        original
+    );
+    assert_eq!(journal.paper().animation().unwrap().target, id);
+}
+
+#[hegel::test]
 fn sharing_requires_all_three_fingers_to_finish_the_swipe(tc: hegel::TestCase) {
     use hegel::generators::integers;
     let dir = tempfile::tempdir().unwrap();

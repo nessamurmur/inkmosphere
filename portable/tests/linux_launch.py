@@ -23,6 +23,10 @@ def launch(args):
         for key in ("CONFIG_HOME","DATA_HOME","CACHE_HOME","STATE_HOME","RUNTIME_DIR"):
             (home/key).mkdir(mode=0o700)
             env["XDG_"+key] = str(home/key)
+        # xdg-open looks up a system .desktop handler before $BROWSER.
+        # Restrict discovery to this fixture so the intended profile, app
+        # window and startup flags are actually used.
+        env.update(XDG_DATA_DIRS=env["XDG_DATA_HOME"], XDG_CONFIG_DIRS=env["XDG_CONFIG_HOME"])
         env["BROWSER"] = ("/usr/bin/chromium --no-first-run --no-default-browser-check "
                           "--disable-background-networking --disable-sync --window-position=0,0 "
                           "--window-size=1024,720 --user-data-dir="+str(home/"browser")+" --app=%s")
@@ -85,6 +89,7 @@ def verify(args):
         else:
             raise AssertionError(f"Launcher did not finish. Windows {len(windows)}, sample present {book.exists()}")
         window, = paper
+        assert (Path.home()/"browser/Default").is_dir(), "Unexpected browser profile"
         window.set_input_focus(X.RevertToParent, X.CurrentTime)
         d.sync()
         time.sleep(.7)
@@ -111,7 +116,9 @@ def verify(args):
         print("PASS first extraction, xdg-open, sandboxed Chromium window, XTest playback and clipboard, real MCP")
         window.send_event(protocol.event.ClientMessage(window=window.id,
             client_type=d.intern_atom("WM_PROTOCOLS"),data=(32,[d.intern_atom("WM_DELETE_WINDOW"),X.CurrentTime,0,0,0])))
-        d.flush()
+        d.sync()
+        time.sleep(.6)
+        assert read()["isError"], "Share still available after closing the window"
         assert app.wait(timeout=18)==0
         assert read()["isError"]
         print("PASS closing the app window stopped the launcher and the share became unavailable")

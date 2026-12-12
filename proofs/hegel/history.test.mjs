@@ -11,14 +11,41 @@ const draw = points => ({kind:"draw",points})
 const ink = (base,points) => ({id:"stroke-"+base,base,change:draw(points)})
 const editID = change => change?.edit ?? change?.animation ?? null
 
-test("Hegel compares compiled Gleam and Rust Wasm after every operation, including rejection and retry", async () => {
+function withSheet(testCase) {
   const root = "sheet/build/erlang-shipment"
   const beams = readdirSync(root,{withFileTypes:true}).filter(d => d.isDirectory()).map(d=>root+"/"+d.name+"/ebin")
   const args = ["-noshell","-pa",process.env.INK_EBIN,...beams,"-s","history_oracle","main","-s","init","stop"]
+  return withOracle("erl",args,testCase)
+}
+
+test("Hegel cuts a native journal and retries every event through the supervised Gleam actor", async () => {
+  await withSheet(oracle => cases(7109, async tc => {
+    const events = Array.from({length:int(tc,2,5)},(_,i) => {
+      const x = int(tc,-3999000,3999000), y = int(tc,-3999000,3999000)
+      return ink(i,[[x,y],[x+int(tc,1,200),y+5]])
+    })
+    const add = change => events.push({id:"edit"+events.length,base:events.length,change})
+    const target = int(tc,1,events.length)
+    const kind = pick(tc,["animate_arrow_right","animate_left_to_right"])
+    add({kind,stroke_id:target})
+    const kept = events.length
+    add({kind:"undo",animation:kept})
+    if (pick(tc,[true,false])) add({kind:"redo",edit:kept})
+    add({kind:"erase",stroke_id:target})
+    add({kind:"undo_ink",edit:events.length})
+    const cut = pick(tc,[0,1000,int(tc,1,999),int(tc,1,999)])
+    const count = await oracle("recover",events,cut)
+    if (cut === 0) assert.equal(count,0)
+    if (cut === 1000) assert.equal(count,events.length)
+    tc.event(!count ? "empty" : count === events.length ? "all synced" : "partial")
+  }))
+})
+
+test("Hegel compares compiled Gleam and Rust Wasm after every operation, including rejection and retry", async () => {
   const run = await engine()
   const apply = event => run({op:"apply",event})
   const observed = new Set()
-  await withOracle("erl",args,oracle => cases(7104, async tc => {
+  await withSheet(oracle => cases(7104, async tc => {
     const first = ink(0,[[-42,0],[65,0]])
     let view = run({op:"load",events:[]})
     const accepted = [], trace = [], rust = []
