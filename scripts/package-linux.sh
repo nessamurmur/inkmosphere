@@ -20,6 +20,7 @@ install -m755 scripts/sheet.sh "$run/sheet.sh"
 install -m644 "$otp/bin/start.boot" "$run/bin/"
 for f in beam.smp erlexec erl_child_setup inet_gethost; do
   install -m755 "$otp/erts-$erts/bin/$f" "$run/erts/bin/$f"
+  if command -v strip >/dev/null; then strip --strip-debug "$run/erts/bin/$f"; fi
 done
 for lib in "$otp"/lib/{erts,kernel,stdlib}-*; do
   mkdir "$run/lib/$(basename "$lib")"
@@ -30,5 +31,9 @@ for lib in sheet/build/erlang-shipment/*/ebin; do
   mkdir "$run/sheet/$app"
   cp -RL "$lib" "$run/sheet/$app/"
 done
+# Leave build-machine paths and compiler debug information out of the shipment.
+(cd "$run" && erl -noshell -eval '
+  {ok, [_|_]} = beam_lib:strip_files(filelib:wildcard("sheet/*/ebin/*.beam")),
+  halt().')
 cp README.md CONNECT.md PLATFORMS.md scripts/mcporter.json "$dest/"
 printf 'Run "%s/inkmosphere" --chat sketch.paper\n' "$dest"

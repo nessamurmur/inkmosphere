@@ -79,7 +79,7 @@ Paste the request within five minutes. If the client cannot see the snapshot, ch
 
 ## Check standalone Codex separately
 
-Omit `--chat` to send a circled line request with `codex exec` on a signed-in host. Whole-sheet and region requests always use your existing conversation. Keep the normal sandbox, trust and approval settings. The following opt-in test sends synthetic handwriting to that standalone client from the checkout.
+Omit `--chat` to send a circled line request with `codex exec` on a signed-in host. Start the app from a worktree where you already use that CLI. An extracted package directory may lack the repository context Codex expects. Whole-sheet and region requests always use your existing conversation. Keep the normal sandbox, trust and approval settings. The following opt-in test sends synthetic handwriting to that standalone client from the checkout.
 
 ```sh
 command -v codex
