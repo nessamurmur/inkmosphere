@@ -9,6 +9,29 @@ const releaseOrders = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]]
 const up = [0,-95], down = [0,95]
 const triple = p => [p,p,p]
 
+test("listening is distinct from sharing and never accepts an edit", () => {
+  for(const linked of [true,false]){
+    const {calls,canvas,key,chord,signal}=surface(linked)
+    for(const opts of [{repeat:true},{isComposing:true},{ctrlKey:true},{altKey:true},{shiftKey:true}]){
+      key("down","a",opts)
+    }
+    assert.deepEqual(calls,[])
+    key("down","a")
+    const mouse=(type,y)=>canvas.dispatchEvent(Object.assign(new Event("pointer"+type),{
+      pointerType:"mouse",pointerId:3,button:2,clientX:180,clientY:y
+    }))
+    mouse("down",215);mouse("move",147);mouse("up",121)
+    assert.deepEqual(calls,linked?["listen","listen"]:[])
+    chord([[0,0],[0,0],[0,0],[0,0]],[1,0,3,2])
+    assert.equal(calls.at(-1),"readBack")
+    signal("inkexplore",true)
+    const before=calls.length
+    chord([[0,0],[0,0],[0,0],[0,0]],[0,1,2,3])
+    assert.equal(calls.length,before)
+    assert.ok(!calls.some(x=>["share","copy","talkToChat","keep","startVoice"].includes(x)))
+  }
+})
+
 test("push-to-talk requires its own recording and an uninterrupted, focused shortcut", () => {
   for (const connected of [true,false]) for (const admit of [true,false]) {
     for (const event of ["none","blur","hidden","Escape","Shift","stop","repeat","late","explore"]) {

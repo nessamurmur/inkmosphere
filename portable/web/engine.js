@@ -35,13 +35,13 @@ if (fragment && !mobile) {
 }
 let tab, store, sample
 export let connected=false
-export async function api(op,fields = {}) {
+export async function api(op,fields = {},signal) {
   const body=JSON.stringify({op,tab,...fields})
   const response = await fetch("/paper",{
     method:"POST",cache:"no-store",keepalive:op==="withdraw"||op==="close"||(op==="save"&&body.length<48000),
     headers:{"Content-Type":"application/json",
       "X-Inkmosphere":sessionStorage.getItem("paperKey") || ""},
-    body
+    body,signal
   })
   const data = await response.json()
   if (!response.ok || data.error) throw Error(data.error || "Paper unavailable")

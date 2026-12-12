@@ -1,5 +1,20 @@
 # Changes
 
+## 0.2.0-alpha.3
+
+**Hear a question without leaving the drawing.** On linked OpenCode
+paper, press **A** or drag up with the right mouse button to hear a
+short reply. Esc stops playback. Answer by holding Shift+V and releasing
+V first. Your agent can offer a question or a change for review.
+
+- Listening never submits a prompt or changes the drawing. One share
+  can receive one response. The reply expires with its share.
+- Playback needs a local English browser voice or, on Linux, the system
+  FFmpeg with Flite. The usual chat remains available without a local voice.
+- The Linux check uses OpenCode 2.5.1, synthetic speech and a scripted
+  provider. It compares the actual question audio with a separate render.
+  Physical speaker, mic, live provider and phone round trips remain open.
+
 ## 0.2.0-alpha.2
 
 **Talk to your project and let your agent draw back.** From the same

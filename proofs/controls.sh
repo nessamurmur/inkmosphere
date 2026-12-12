@@ -56,6 +56,14 @@ if dafny verify proofs/Binding.dfy >binding.log 2>&1 ||
 fi
 echo 'Dafny caught an older failure revoking a newer retry'
 
+sed -i 's/job == 0 || p.active != job/job == 0/' proofs/Answer.dfy
+if dafny verify proofs/Answer.dfy >answer.log 2>&1 ||
+   ! grep -q 'postcondition could not be proved' answer.log; then
+  tail -20 answer.log >&2
+  exit 1
+fi
+echo 'Dafny caught delayed playback after cancellation'
+
 if [[ -n "${INK_DAFNY:-}" ]]; then
   # Point a wing ahead of the tip in the renderer, leaving the model intact.
   sed -i 's/tip\[0\]-dx\*l/tip[0]+dx*l/' portable/web/motion.js
@@ -93,3 +101,11 @@ if go test -count=1 -tags hegel -modfile=../../proofs/hegel/host.mod \
   exit 1
 fi
 echo 'Hegel caught a foreign plugin being treated as owned'
+sed -i 's/a.delivery == "queued"/a.delivery != "unavailable"/' answer.go
+if go test -count=1 -tags hegel -modfile=../../proofs/hegel/host.mod \
+    -run '^TestHegelReplyNeverLeavesTheWrongSheet$' . >reply.log 2>&1 ||
+   ! grep -q 'violated the reply model' reply.log; then
+  tail -18 reply.log >&2
+  exit 1
+fi
+echo 'Hegel caught an answer released before confirmation'

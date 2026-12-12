@@ -40,7 +40,7 @@ export function connection(ctx, executable, shares, configured, launch = spawn) 
       : "For requested ink, read this picture and read_ink before using propose_ink."
     tools.inkmosphere_read_sheet = {...read, description:
       "Attached Inkmosphere " + entry.scope + " (share_id=" + id + "). " + note +
-      " Ask about ambiguity. The user reviews canvas proposals. " + read.description}
+      " The user reviews canvas proposals. If no paper edit is needed, use reply_on_paper after reading to offer a short answer or ask one specific question. Answer in chat too. " + read.description}
   }
   function stop(link = active) {
     if (!link || link !== active) return

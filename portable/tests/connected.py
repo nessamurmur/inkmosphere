@@ -4,6 +4,7 @@ The browser, existing test histories and model responses are disposable.
 No clipboard transfer, external service, real chat or human recording is used.
 """
 import argparse
+import base64
 import difflib
 import json
 import math
@@ -16,6 +17,52 @@ import tempfile
 import time
 
 from desktop import sync_playwright, title, speak, gesture
+
+
+def listen(page,folder):
+    # Use the actual Linux speech renderer. Simulate a browser with only an
+    # online voice. A successful test may never hand it the question.
+    question=(folder/"question.txt").read_text()
+    assert question=="After three retries, should the worker send the failure back to the API?"
+    page.evaluate("""()=>{
+      window.samples=[]
+      window.online=0
+      const synth=window.speechSynthesis
+      synth.getVoices=()=>[{lang:'en-US',localService:false}]
+      synth.speak=()=>{window.online++}
+      const start=AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start=function(...args) {
+        samples.push(this.buffer.length)
+        return start.apply(this,args)
+      }
+    }""")
+    matches=lambda r: r.request.method=="POST" and r.url.endswith("/paper") and r.request.post_data_json["op"]=="listen"
+    page.keyboard.press("Control+k")
+    page.wait_for_timeout(425)
+    assert page.evaluate("samples.length+online")==0
+    with page.expect_response(matches) as heard:
+        page.keyboard.press("a")
+    title(page,"Playing reply")
+    pcm=base64.b64decode(heard.value.json()["pcm"],validate=True)
+    assert len(pcm)>32000 and page.evaluate("samples")==[len(pcm)//2]
+    page.keyboard.press("Escape")
+    title(page,"Reply stopped")
+    expected=subprocess.check_output(["/usr/bin/ffmpeg","-nostdin","-loglevel","error","-f","lavfi","-i",
+        "flite=textfile=question.txt:voice=slt","-ar","16000","-ac","1","-f","s16le","pipe:1"],cwd=folder)
+    assert expected==pcm
+    import wave
+    with wave.open(str(folder/"question.wav"),"wb") as audio:
+        audio.setparams((1,2,16000,0,"NONE",""))
+        audio.writeframes(pcm)
+    page.mouse.move(700,415)
+    page.mouse.down(button="right")
+    page.mouse.move(700,299,steps=6)
+    page.mouse.up(button="right")
+    title(page,"Playing reply")
+    page.evaluate("window.dispatchEvent(new Event('blur'))")
+    title(page,"Reply stopped")
+    assert page.evaluate("samples")==[len(pcm)//2]*2 and page.evaluate("online")==0
+    print("PASS exact local PCM for one question. Key and mouse request playback. Escape and simulated focus loss stop.")
 
 
 def job(folder, *command):
@@ -108,6 +155,9 @@ def check(opts, home, pw):
     web.grant_permissions(["microphone","clipboard-read","clipboard-write"],origin="http://127.0.0.1:49837")
     page=web.new_page()
     errors=[]
+    reads=[]
+    page.on("request",lambda r:reads.append(1) if r.method=="POST" and r.url.endswith("/paper") and
+            r.post_data_json["op"]=="listen" else None)
     page.on("pageerror",lambda e:errors.append(type(e).__name__))
     host=subprocess.Popen(["node",home/"check.mjs",opts.package.resolve(),"-",opts.output.resolve(),"connected",*discovery],
         cwd=home/"project",env=env,text=True,stdin=subprocess.PIPE,stdout=subprocess.PIPE)
@@ -192,9 +242,17 @@ def check(opts, home, pw):
                 inspect()
             elif step in ("offline","region-offline","retry"):
                 page.keyboard.press("Control+Enter")
-                title(page,"Not sent" if step.endswith("offline") else "Queued in the linked chat",14000)
+                title(page,"Not sent" if step.endswith("offline") else "Reply ready",14000)
+            elif step=="listen":
+                assert not reads
+                listen(page,opts.output)
+                assert len(reads)==2 and book.read_bytes()==original
+                assert frame("question")==plain
+                print("PASS no playback on receipt, no automatic share or Keep, identical ink and journal")
             elif step=="draw":
                 page.keyboard.press("r")
+                page.keyboard.press("a")
+                assert len(reads)==2
                 gesture(page,[(393,155),(981,585)])
                 title(page,"Region selected")
                 shutil.copyfile(opts.audio/"return.wav",audio)
@@ -292,7 +350,7 @@ def check(opts, home, pw):
             assert len(journals)==2 and all(p.read_bytes().count(b"\n")==1 for p in journals)
             print("PASS each chat opened a blank page, recovered its exact drawing and wrote its own journal")
             return
-        assert seen==["private","speak","repair","offline","retry","draw","discard","region-offline","again",
+        assert seen==["private","speak","repair","offline","retry","listen","draw","discard","region-offline","again",
                       "keep","stale","correct","fresh","restore","line","finish"] and not errors
         if opts.installed:
             saved=book.read_bytes()

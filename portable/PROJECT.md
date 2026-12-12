@@ -62,6 +62,35 @@ The plugin receives the chosen conversation ID from OpenCode. It doesn't
 request the conversation history or transfer raw audio. This path has
 been checked on Linux using the real SDK with an offline scripted provider.
 
+## Hear an answer on paper
+
+Ask “Where should failed requests go?” on linked desktop paper. Your
+agent can send a short answer or a question back to this drawing with
+`reply_on_paper`. A high tone and the window title tell you a reply
+is ready. Nothing is spoken until you choose to listen.
+
+- Press **A**, or hold the right mouse button, drag straight up and
+  release. A four-finger tap on a linked touchscreen also plays a
+  waiting reply. With no reply it reads the draft. **T** reads the draft.
+- Press **Esc** or **A** to stop. Leaving the window stops playback too.
+  Answer with **Shift+V** and release V first. Listening never starts
+  recording, sends a new turn or approves a change.
+- A reply belongs to this share for up to five minutes. Changing the
+  scope, starting a recording, editing, sharing again or closing the tab
+  ends access. Look in the original chat for the full response.
+
+The browser needs a local English voice. Linux can also use a system
+`/usr/bin/ffmpeg` with the Flite filter and available shared memory.
+If neither works, read the answer in the chat. The phone picture chooser
+doesn't provide this return path. Touch actions have been simulated.
+
+**For the agent.** Read the picture with `read_sheet`. For a clarification
+or an answer without a canvas change, call `reply_on_paper` with the same
+`share_id`, `read_id`, `revision` and a single line of plain `text` up to
+240 characters. Include the answer in chat as well. For a stroke or
+motion use only the corresponding proposal tool. One share takes one
+answer or one proposal. A rejected request needs a fresh user share.
+
 ## A reusable project instruction
 
 Give the agent your requirements once in the project conversation. The sheet

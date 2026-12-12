@@ -28,7 +28,7 @@ handles setup without a compiler, Python, package manager or admin rights.
 Use `--dry-run` to see the plan before writing. Leave out `--project PATH`
 to install only the local drawing app. The installer checks companion files,
 copies the application into a versioned folder in `~/.inkmosphere/versions`
-and starts its stdio MCP server just long enough to check the four tools.
+and starts its stdio MCP server just long enough to check all five tools.
 It verifies the sample data without opening a user's drawing.
 
 The Windows and Mac packages are cross-builds. Native checks, code signing

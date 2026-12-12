@@ -26,7 +26,8 @@ Suppose an invoice fails. Should the next receipt have to wait? Draw **Client �
 2. **Choose what to show.** Press **R** and drag around the worker and the note, or leave the whole sheet in scope. Changing the scope clears an earlier voice note.
 3. **Talk directly to your project.** With the [desktop OpenCode plugin](portable/PROJECT.md#talk-directly-to-one-opencode-chat), open `/paper sample` in your existing chat instead of starting the launcher yourself. Hold **Shift+V** and say “Please implement the retry policy and run the tests.” Release V while holding Shift. The words and the current picture go to that chat together.
 4. **For a private draft**, hold just **V**. Release to transcribe English locally. Use **T** to listen back if a local English voice exists. **Ctrl+Enter** submits the draft on linked paper. In any desktop window, **Ctrl+Shift+Enter** copies a captioned picture you can inspect and attach yourself.
-5. **Check the result.** Ask why the receipt can proceed. Inspect the actual diff and run the tests. The [included worker](examples/worker/README.md) demonstrates one answer.
+5. **Listen for a question.** If the agent offers a short reply on paper, press **A** to hear it. **Esc** stops playback. Hold Shift+V to answer. [Local voice support](portable/PROJECT.md#hear-an-answer-on-paper) varies by desktop.
+6. **Check the result.** Ask why the receipt can proceed. Inspect the actual diff and run the tests. The [included worker](examples/worker/README.md) demonstrates one answer.
 
 **Ask your agent to draw back.** On linked paper, say “Draw an arrow from retry back to the worker.” A proposed stroke appears in teal. **Ctrl+K** keeps it as ordinary ink, **Esc** discards it and **Ctrl+Z** undoes a kept change. You can also [circle one connector to request motion](portable/PROJECT.md#review-a-canvas-proposal).
 

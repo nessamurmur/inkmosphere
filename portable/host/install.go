@@ -266,7 +266,7 @@ func checkTools(exe string) error {
 	for _, tool := range list.Result.Tools {
 		names[tool.Name] = true
 	}
-	for _, name := range []string{"read_sheet", "read_ink", "propose_ink", "propose_edit"} {
+	for _, name := range []string{"read_sheet", "read_ink", "propose_ink", "propose_edit", "reply_on_paper"} {
 		if !names[name] {
 			return fmt.Errorf("missing MCP tool %s", name)
 		}

@@ -101,6 +101,15 @@ def reference(current, active, probes):
     return [model.OfferReference(entry, *item) for item in probes]
 
 
+def playback(events):
+    state = d.Player_Player(0, 0, False, 0)
+    snapshots = []
+    for event, job in events:
+        state = model.HearStep(state, event, job)
+        snapshots.append([state.latest, state.audible, state.starts])
+    return snapshots
+
+
 def worker(commands):
     system = initial()
     for command in commands:
@@ -137,7 +146,7 @@ def motion(points, times):
 
 if not __debug__:
     raise RuntimeError("The worker model needs Python assertions")
-operations = {"voice": voice, "review": review, "worker": worker, "crop": crop,
+operations = {"voice": voice, "review": review, "worker": worker, "crop": crop, "playback": playback,
               "binding": binding, "reference": reference, "motion": motion, "preview_ink": preview_ink}
 for line in sys.stdin:
     name, *args = json.loads(line)

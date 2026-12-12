@@ -2,6 +2,7 @@ import {engine,newID,open,save,api,offer,mobile,touchHost,connected} from "./eng
 import {arrow,path,travel} from "./motion.js"
 import {bind} from "./input.js"
 import * as voice from "./voice.js"
+import {player} from "./answers.js"
 
 const canvas=document.querySelector("canvas")
 const context=canvas.getContext("2d",{alpha:false})
@@ -10,6 +11,8 @@ let scale=1, offset=[0,0], dpi=1, paintID, started=0, playing=false
 let state, run, pending=[], selection=null, line=null, choosing="", note="", preview=null
 let writes=Promise.resolve(), unsaved=0, failed=false, shareID="", generation=0, voiceRevision=0
 let ticket=0
+let answerID=""
+const answer=player(api,notify)
 function notify(text,warning=false) {
   document.title=text+" · Inkmosphere"
   window.InkAndroid?.announce?.(text)
@@ -79,12 +82,15 @@ function project(value){
   refresh()
 }
 function cancelVoice(){
+  if(answer.stop())notify("Reply stopped. A plays it again")
   voiceRevision++
   if(voice.listening())notify("Recording cancelled")
   voice.cancel()
 }
 function withdraw(){
-  const id=shareID
+  const id=shareID||answerID
+  answer.stop()
+  answerID=""
   generation++
   shareID=""
   if(id)api("withdraw",{id}).catch(()=>notify("Could not confirm withdrawal",true))
@@ -125,6 +131,12 @@ async function poll(id,epoch,previous="") {
     const reply=await api("poll",{id})
     if(shareID!==id||epoch!==generation)return
     if(reply.expired){shareID="";notify("Request expired. Share again");return}
+    if(connected&&reply.answer===true){
+      answerID=id;shareID=""
+      notify("Reply ready. A listens. Esc stops")
+      voice.tone(880)
+      return
+    }
     if(reply.delivery==="unavailable"||reply.delivery==="uncertain"){
       shareID=""
       notify(reply.delivery==="uncertain"?"Check the linked chat before retrying":"Not sent. Check the linked chat and retry with Ctrl+Enter",true)
@@ -239,6 +251,7 @@ const paper={
     commit(run({op:"erase",at,scale,offset}))
   },
   escape(){
+    if(answer.stop()){notify("Reply stopped. A plays it again");return}
     if(voice.listening()){cancelVoice();return}
     if(shareID){withdraw();notify("Withdrawn. Selection retained");return}
     if(preview?.action==="draw"){
@@ -306,7 +319,14 @@ const paper={
     const ready=await voice.stop()
     if(connected && send && ready && note && epoch===voiceRevision && !document.hidden)await share()
   },
-  readBack(){voice.readBack(note)},
+  listen(){
+    if(connected&&answerID&&!voice.listening()&&!pending.length)answer.play(answerID)
+  },
+  readBack(preferReply=false){
+    if(preferReply&&answerID){paper.listen();return}
+    answer.stop()
+    voice.readBack(note)
+  },
   cancelVoice,
   share:()=>share(false),
   copy:()=>share(true)

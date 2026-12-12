@@ -22,6 +22,13 @@ func scenario(t *testing.T) *server {
 }
 func issue(t *testing.T, s *server, command object, ok bool) object {
 	t.Helper()
+	body, code := pageRequest(s, command)
+	if body == nil || (code == 200) != ok {
+		t.Fatal("unexpected page response", code)
+	}
+	return body
+}
+func pageRequest(s *server, command object) (object, int) {
 	if command["tab"] == nil {
 		command["tab"] = s.tab
 	}
@@ -33,10 +40,10 @@ func issue(t *testing.T, s *server, command object, ok bool) object {
 	out := httptest.NewRecorder()
 	s.ServeHTTP(out, r)
 	var body object
-	if json.Unmarshal(out.Body.Bytes(), &body) != nil || (out.Code == 200) != ok {
-		t.Fatal("unexpected page response", out.Code)
+	if json.Unmarshal(out.Body.Bytes(), &body) != nil {
+		return nil, out.Code
 	}
-	return body
+	return body, out.Code
 }
 func execute(t *testing.T, s *server, tool string, args object, ok bool) object {
 	t.Helper()
@@ -165,7 +172,7 @@ func TestWrongOriginTabOrHostRejected(t *testing.T) {
 func TestAgentCannotDiscoverOpenPages(t *testing.T) {
 	response := rpc([]byte(`{"id":1,"method":"tools/list"}`))
 	list := response["result"].(object)["tools"].([]object)
-	if len(list) != 4 {
+	if len(list) != 5 {
 		t.Fatal("unexpected tool count")
 	}
 	for _, tool := range list {

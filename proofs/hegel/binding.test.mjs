@@ -7,7 +7,7 @@ import {linkedFixture} from "../../tests/linked-fixture.mjs"
 import {cases,int,pick,withDafny} from "./driver.mjs"
 
 const share = "11111111-2222-4333-a444-555555555555"
-const tools = ["inkmosphere_read_sheet","inkmosphere_read_ink","inkmosphere_propose_edit","inkmosphere_propose_ink"]
+const tools = ["inkmosphere_read_sheet","inkmosphere_read_ink","inkmosphere_propose_edit","inkmosphere_propose_ink","inkmosphere_reply_on_paper"]
 
 test("Hegel checks the current paper reference against Dafny across queued turns", async t => {
   let now=0

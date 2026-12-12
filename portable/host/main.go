@@ -73,6 +73,7 @@ func (s *server) local(r *http.Request) (any, error) {
 		ID      string
 		Picture snapshot
 		Ticket  uint64
+		Device  bool
 	}
 	if r.Header.Get("X-Inkmosphere") != s.key || r.Header.Get("Origin") != origin {
 		return nil, errors.New("open the window using the launcher")
@@ -136,9 +137,14 @@ func (s *server) local(r *http.Request) (any, error) {
 			}
 		})
 		return object{"id": a.id}, nil
+	case "listen":
+		return s.listen(cmd.ID, cmd.Device)
 	case "poll":
 		if s.active == nil || s.active.expired() || s.active.id != cmd.ID {
 			return object{"expired": true}, nil
+		}
+		if s.canListen(cmd.ID) {
+			return object{"answer": true}, nil
 		}
 		if s.active.proposal != nil {
 			edit := s.active.proposal
@@ -214,6 +220,9 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/paper":
 		res, err = s.local(r)
+		if job, ok := res.(speechJob); ok {
+			res, err = s.renderAnswer(r.Context(), job, localSpeech)
+		}
 	case r.URL.Path == "/tool" && r.Header.Get("Origin") == "" && r.Header.Get("Sec-Fetch-Site") == "":
 		var req toolRequest
 		err = json.NewDecoder(r.Body).Decode(&req)

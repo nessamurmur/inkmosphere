@@ -45,6 +45,7 @@ test("a paper reference appears only on its exact turn and permitted read tool",
     return catalog.inkmosphere_read_sheet?.description
   }
   assert.ok(tools([user]).includes(id))
+  assert.match(tools([user]),/reply_on_paper/)
   assert.equal(read.description,"read only")
   assert.equal(tools([user],"other"),"read only")
   assert.equal(tools([user,{role:"user"}]),"read only")

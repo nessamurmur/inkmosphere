@@ -15,7 +15,10 @@ assert.equal(process.cwd(), join(home, "project"))
 const location = { directory: process.cwd() }
 const model = { providerID: "inktest", id: "tape" }
 const tools = ["inkmosphere_propose_edit", "inkmosphere_read_ink", "inkmosphere_read_sheet"]
-if (existsSync(join(pkg,"version.json"))) tools.splice(1,0,"inkmosphere_propose_ink")
+if (existsSync(join(pkg,"version.json"))) {
+  tools.splice(1,0,"inkmosphere_propose_ink")
+  tools.push("inkmosphere_reply_on_paper")
+}
 const sha = data => createHash("sha256").update(data).digest("hex")
 const input = createInterface({ input: process.stdin })[Symbol.asyncIterator]()
 const stage = async name => {
@@ -473,7 +476,14 @@ async function connected(sessionID, other) {
     assert.deepEqual(await host.session.context({sessionID:other}),untouched)
     await host.mcp.connect(server)
     await discover()
-    const retry = await say("retry",whole.sheet.voice_note)
+    const question="After three retries, should the worker send the failure back to the API?"
+    const retry = await say("retry",whole.sheet.voice_note,[
+      ({result},share_id)=>({name:"reply_on_paper",args:{share_id,
+        revision:result.revision,read_id:result.read_id,text:question}})
+    ],question)
+    assert.match(retry.last,/offered for listening/)
+    writeFileSync(join(out,"question.txt"),question)
+    await stage("listen")
     assert.notEqual(retry.share_id,whole.share_id)
     assert.ok(readFileSync(join(out,"speak.png")).equals(readFileSync(join(out,"retry.png"))))
     await verifyHistory(sessionID,"speak","retry")

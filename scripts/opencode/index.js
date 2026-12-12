@@ -4,7 +4,7 @@ import { connection } from "./connected.mjs"
 
 const executable = fileURLToPath(new URL("../inkmosphere", import.meta.url))
 const copiedRequest = /^Read my Inkmosphere image [^()\n]*\(share_id=([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\)\./
-const tools = new Set(["inkmosphere_read_sheet", "inkmosphere_read_ink", "inkmosphere_propose_edit", "inkmosphere_propose_ink"])
+const tools = new Set(["inkmosphere_read_sheet", "inkmosphere_read_ink", "inkmosphere_propose_edit", "inkmosphere_propose_ink", "inkmosphere_reply_on_paper"])
 
 export default {
   id: "inkmosphere",

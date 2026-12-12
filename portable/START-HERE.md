@@ -4,6 +4,8 @@
 and open `/paper sample` from the intended chat. Hold **Shift+V** to talk.
 Release V first to send the spoken words and picture straight to that chat.
 Let go of Shift first or press Esc to cancel. **V** alone stays private.
+If a short reply is ready, press **A** to hear it or **Esc** to stop
+playback. [See local voice options](PROJECT.md#hear-an-answer-on-paper).
 The launch commands below open independent paper for offline use.
 
 ## Try a project in two minutes

@@ -98,12 +98,13 @@ export function bind(canvas,paper,connected=false) {
     if(mode==="draw"||mode==="pen")paper.end()
     else if(mode==="secondary"&&valid()){
       if(tap&&item.moved<=5)paper.share()
+      else if(connected&&direction(1,-1))paper.listen()
       else if(direction(0,1))paper.play()
       else if(direction(0,-1))paper.select()
     }
     else if(mode==="erase")paper.erase(item.down)
     else if(mode==="pinch"&&tap)paper.select()
-    else if(mode==="four"&&tap)paper.readBack()
+    else if(mode==="four"&&tap)paper.readBack(connected)
     else if(mode==="three"&&valid()){
       if(direction(1,-1))paper.share()
       else if(direction(0,-1))paper.undo()
@@ -155,6 +156,7 @@ export function bind(canvas,paper,connected=false) {
       else if(key==="l")paper.line()
       else if(key==="v"&&!typing){typing=paper.startVoice()}
       else if(key==="t")paper.readBack()
+      else if(connected&&key==="a")paper.listen()
       else if(key===" ")paper.play()
       else if(key==="f")paper.fit()
       else if(key==="home")paper.home()

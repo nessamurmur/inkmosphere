@@ -34,6 +34,15 @@ Only the matching turn in the linked chat gets the temporary share ID on
 the model's read tool. The plugin does not copy message text or add tools
 the client withheld. Tool requests can still contain temporary identifiers.
 
+A short answer comes from a tool call by the linked agent. The host
+stores it in memory for the current share, without writing it to the drawing
+or exposing it in the title. Polling returns a readiness flag. When you ask
+to listen, the page uses a local browser voice or the Linux host renders
+audio with its optional system Flite filter. The renderer reads an unnamed
+temporary file in shared memory. The words stay out of process arguments.
+Inkmosphere never falls back to a remote voice. Playback can be heard by
+people nearby. The coding client may retain the tool call and chat reply.
+
 Linked drawings use a local subdirectory for each conversation, keyed by a
 hash of its OpenCode session ID. This separates ordinary use across chats.
 Anyone with local file access can still read the journals. The launcher

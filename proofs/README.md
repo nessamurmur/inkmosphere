@@ -39,8 +39,8 @@ browser frames, set `INK_FRAMES` to a new directory. Set `INK_SECONDS=60`
 on slower hosts. A run that never settles or omits required actions fails.
 The raw trace can contain the launch address and is discarded.
 
-The standard run has 25 Hegel properties with 500 examples each. Seven
-are in Rust, four are in Go and fourteen use the JavaScript driver. The
+The standard run has 27 Hegel properties with 500 examples each. Seven
+are in Rust, five are in Go and fifteen use the JavaScript driver. The
 driver also exercises the compiled Gleam actor and the Python worker.
 These are generated examples, so different properties can cover the same
 input. Bombadil reports its own browser states and action counts.
@@ -63,6 +63,13 @@ input. Bombadil reports its own browser states and action counts.
 | Project code | Hegel drives the real Python worker against its independent retry model using nanosecond timing and several jobs. | The [worker checks](../examples/worker/README.md) also cover finite-state exploration, Hypothesis and Z3. This is an in-memory, single-owner example. |
 | Packaged front end | Bombadil generates drags, viewport changes, zoom, playback, focus interruption and lost modifiers. It checks for controls, unintended submission, off-origin resources, exceptions and HTTP errors. It reconciles a settled request trace with checksummed journal records. The linked run also checks the launcher's pipe for any unexpected offer. | The exploration has no Share or Keep action. The [packaged replays](../portable/VERIFY.md) cover deliberate sharing, actual offline recognition of synthetic voice and review. |
 
+For short replies, Lynx checks the availability and disclosure rules.
+Hegel exercises the 40 combinations of the executable reference against
+Go's actual poll and listen routes. Dafny models interruption, outstanding
+playback requests and late starts or stops. Hegel tests the browser player
+with delayed promises and fake device voices against the same model.
+The Linux package replay separately renders the text with Flite.
+
 Dafny verifies the models. The runner translates those same verified
 functions to Python and compares their results with the actual Rust Wasm,
 the web input path and the OpenCode adapter. This is differential testing.
@@ -80,7 +87,9 @@ bash proofs/controls.sh
 The full command includes the negative controls. Temporary copies change a
 retry's revision, accept a late transcript, let an older failure cancel a
 newer retry, arm an ordinary dictation, disclose ink on an unknown receipt,
-rebase a reused ID or claim a foreign plugin file. Each must fail its intended check.
+rebase a reused ID or claim a foreign plugin file. Two more allow cancelled
+sound to start or release a reply before delivery is confirmed. Each must
+fail its intended check.
 A full run with the translated model also reverses the horizontal offset
 of the arrow wings in a copy of the renderer. Hegel must detect the mismatch.
 A separate intentionally false Bombadil property

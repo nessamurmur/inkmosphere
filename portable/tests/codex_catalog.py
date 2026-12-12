@@ -76,13 +76,15 @@ def verify(server):
     assert server["serverInfo"]["name"] == "inkmosphere"
     assert not server["resources"] and not server["resourceTemplates"]
     tools = server["tools"]
-    assert set(tools) == {"read_sheet", "read_ink", "propose_edit", "propose_ink"}
+    assert set(tools) == {"read_sheet", "read_ink", "propose_edit", "propose_ink", "reply_on_paper"}
     string = {"type": "string"}
     positive = {"type": "integer", "minimum": 1}
     for name, tool in tools.items():
         schema = tool["inputSchema"]
         assert schema["type"] == "object" and schema["additionalProperties"] is False
         fields = {"share_id": string}
+        if name == "reply_on_paper":
+            fields.update(read_id=string, revision=positive, text={"type":"string","minLength":1,"maxLength":240})
         if name == "propose_ink":
             pair = {"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":0}}
             fields.update(read_id=string, revision=positive,
@@ -113,7 +115,7 @@ async def main():
         assert not missing["tools"], "Codex falsely reported tools for a missing executable"
         print("PASS missing launcher parsed as stdio but offered no tools")
         verify(await catalog(cli, launcher, root / "package"))
-        print("PASS Codex discovered read_sheet, read_ink, propose_ink and propose_edit with exact input fields")
+        print("PASS Codex discovered read_sheet, read_ink, propose_ink, propose_edit and reply_on_paper with exact input fields")
         print("PASS no Keep, arbitrary action, browsable resource or resource template")
         print("Catalog only. No thread, model turn or drawing was used.")
 

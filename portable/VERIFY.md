@@ -138,6 +138,14 @@ MCP image equality, a correction between read and reply, both proposal
 types, no save on preview or discard, explicit Keep, reload and pixel-exact
 Undo. No account or live reasoning is involved.
 
+The linked replay also expects `/usr/bin/ffmpeg` with Flite. It exercises
+`reply_on_paper` with a scripted question after the first retry. A simulated
+online-only voice list forces the actual Linux offline fallback. The check
+compares every PCM sample sent to Chromium with an independent render,
+checks the browser started the expected buffer and saves `question.wav`.
+It exercises Escape, simulated loss of focus and a change of scope. It
+doesn't measure physical speakers, acoustics or screen-reader output.
+
 To exercise the terminal UI too, use an isolated Linux test machine with
 `xfce4-terminal`, Xvfb, xdg-open, Tesseract and the same desktop dependencies.
 Run from the project root with the tool directory prepared above.
@@ -208,8 +216,8 @@ python3 -B portable/tests/codex_catalog.py "/path to/Inkmosphere/inkmosphere"
 This uses disposable empty homes and process-only settings. It checks
 `codex mcp get` and the [app server](https://developers.openai.com/codex/app-server/)
 `mcpServerStatus/list` response over stdio. A missing launcher must
-offer no tools. The extracted launcher must expose the two scoped reads
-and both proposal schemas. The check never opens a coding thread, calls a
+offer no tools. The extracted launcher must expose the two scoped reads,
+both proposal schemas and the short reply schema. The check never opens a coding thread, calls a
 tool or submits a prompt. Live delivery still needs the check below.
 
 ## Live acceptance in one existing conversation
@@ -244,3 +252,8 @@ tool or submits a prompt. Live delivery still needs the check below.
    reply is a temporary teal stroke. Discard with Esc, ask again and Keep.
    Reopen and undo it. Correct a stroke before a reply in a separate run.
    A late proposal must leave the corrected drawing alone.
+7. Ask “If the worker runs out of retries, what should we decide first?”
+   Request a question via `reply_on_paper` and in chat. Listen with **A**.
+   Confirm the question matches the reply in the same chat and nothing
+   changed on paper. Interrupt it with Esc and listen again. Reply using
+   Shift+V. Check that only this last action created a new turn.
