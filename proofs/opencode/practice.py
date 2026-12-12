@@ -29,8 +29,7 @@ CASES = {
         "test": ["node", "--test", "tests/opencode.test.mjs"],
     },
     "undo": {
-        "files": ["portable/host/" + n for n in (
-            "journal.go", "journal_test.go", "mcp.go", "mcp_test.go", "main.go", "conversation.go", "go.mod", "version.json")],
+        "files": ["portable/host/" + n for n in ("journal.go", "journal_test.go", "go.mod")],
         "undo": [('\tif j.seen[item.ID] {\n\t\treturn errors.New("edit id already used")\n\t}\n', "")],
         "hide": ("func TestLateStrokeAfterUndoAndReopen", "func TestRestartRetryAndTornTail"),
         "failure": "late stroke was appended again after Undo",
@@ -44,10 +43,6 @@ def copy_files(dest, name):
         path = dest / filename
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / filename, path)
-    if name == "undo":
-        assets = dest / "portable/host/assets"
-        assets.mkdir()
-        shutil.copyfile(ROOT / "portable/web/index.html", assets / "index.html")
 
 
 def start(base, name):

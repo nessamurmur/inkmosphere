@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"hash/crc32"
@@ -11,7 +12,7 @@ import (
 )
 
 func stroke(base int) event {
-	return event{token(), base, json.RawMessage(`{"kind":"draw","points":[[-1,3],[4,5]]}`)}
+	return event{rand.Text(), base, json.RawMessage(`{"kind":"draw","points":[[-1,3],[4,5]]}`)}
 }
 
 func TestLateStrokeAfterUndoAndReopen(t *testing.T) {
@@ -21,7 +22,7 @@ func TestLateStrokeAfterUndoAndReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	other, line := stroke(0), stroke(1)
-	undo := event{token(), 2, json.RawMessage(`{"kind":"undo_ink","edit":2}`)}
+	undo := event{rand.Text(), 2, json.RawMessage(`{"kind":"undo_ink","edit":2}`)}
 	for _, edit := range []event{other, line, undo} {
 		if err = j.append(edit); err != nil {
 			t.Fatal(err)
@@ -129,7 +130,7 @@ func TestRestartRetryAndTornTail(t *testing.T) {
 			t.Fatalf("cut %d: duplicated first stroke", i)
 		}
 	}
-	keep := event{token(), 1, json.RawMessage(`{"kind":"animate_arrow_right","stroke_id":1}`)}
+	keep := event{rand.Text(), 1, json.RawMessage(`{"kind":"animate_arrow_right","stroke_id":1}`)}
 	if err = j.append(keep); err != nil {
 		t.Fatal(err)
 	}

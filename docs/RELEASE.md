@@ -7,9 +7,12 @@ is local. Publishing or changing repository visibility is a separate decision.
 
 Use one GitHub Release per version, with one asset for each supported platform
 and architecture. The upstream bundle is built on Linux x64, with Python 3.12,
-Git, the [desktop and Android tools](../portable/VERIFY.md) and esbuild
+Git, Node 26, the [desktop and Android tools](../portable/VERIFY.md) and esbuild
 0.25.12 for the Xcode resources. No Apple compiler is needed to prepare the
 Xcode project. Describe that project as source until an Apple build passes.
+Preparation runs both [practice projects](../proofs/opencode/CONVERSATIONS.md).
+Each starter must pass its visible tests, fail on the intended hidden case
+and pass the full check with the reference fix.
 
 1. Choose a new semantic version and increase the mobile build number in
    [version.json](../portable/host/version.json). Match the numeric version and

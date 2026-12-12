@@ -148,6 +148,7 @@ def prepare(folder):
         run(*PYTHON, "scripts/check.py")
         run(*PYTHON, "scripts/test_install.py")
         run(*PYTHON, "scripts/test_offline.py")
+        run(*PYTHON, "proofs/opencode/practice.py", "--verify")
         run(*PYTHON, "site/test_build.py")
         run("bash", "portable/build.sh", "all")
         run("bash", "portable/android/build.sh", dist / "speech", dist / "android")
