@@ -1,68 +1,67 @@
 WEBVTT
 
-00:00:00.500 --> 00:00:02.286
+00:00.491 --> 00:02.317
 What if this part fails?
 
-00:00:02.636 --> 00:00:04.912
+00:02.583 --> 00:05.081
 It’s easier to ask when you can point.
 
-00:00:05.490 --> 00:00:06.977
+00:05.383 --> 00:07.260
 This is Inkmosphere.
 
-00:00:07.609 --> 00:00:10.862
+00:07.743 --> 00:10.438
 Draw a system the way
 you’d explain it to a friend.
 
-00:00:11.640 --> 00:00:13.545
+00:11.699 --> 00:13.513
 Press play. Follow a request
 
-00:00:13.545 --> 00:00:16.809
+00:13.513 --> 00:16.625
 from the client,
 through the API, to the worker.
 
-00:00:17.357 --> 00:00:19.009
+00:17.307 --> 00:19.037
 Right here. If it fails,
 
-00:00:19.009 --> 00:00:21.764
+00:19.037 --> 00:21.922
 try three more times,
 two seconds apart.
 
-00:00:22.421 --> 00:00:25.763
+00:22.452 --> 00:25.664
 Sketch the change.
 Then say what you’d like to do.
 
-00:00:26.168 --> 00:00:29.845
+00:26.277 --> 00:29.501
 Please implement the retry policy
 and run the tests.
 
-00:00:30.407 --> 00:00:33.790
+00:30.564 --> 00:33.589
 Share the whole sheet,
 or just the part that matters,
 
-00:00:33.790 --> 00:00:36.599
+00:33.589 --> 00:36.101
 in the coding conversation
 you already have.
 
-00:00:37.122 --> 00:00:38.964
+00:37.108 --> 00:38.980
 Here’s our working example.
 
-00:00:38.964 --> 00:00:40.601
+00:38.980 --> 00:40.644
 The invoice has to wait.
 
-00:00:41.213 --> 00:00:43.258
+00:41.208 --> 00:43.276
 But the receipt goes straight through.
 
-00:00:44.516 --> 00:00:47.704
+00:44.628 --> 00:47.546
 And when your agent suggests
 a change on paper?
 
-00:00:47.704 --> 00:00:50.010
+00:47.546 --> 00:49.658
 Preview it. You decide what stays.
 
-00:00:51.058 --> 00:00:51.855
+00:51.026 --> 00:51.850
 Inkmosphere.
 
-00:00:51.855 --> 00:00:54.978
+00:51.850 --> 00:55.079
 A sheet of paper for you
 and your coding agent.
-
