@@ -165,7 +165,7 @@ func TestWrongOriginTabOrHostRejected(t *testing.T) {
 func TestAgentCannotDiscoverOpenPages(t *testing.T) {
 	response := rpc([]byte(`{"id":1,"method":"tools/list"}`))
 	list := response["result"].(object)["tools"].([]object)
-	if len(list) != 3 {
+	if len(list) != 4 {
 		t.Fatal("unexpected tool count")
 	}
 	for _, tool := range list {

@@ -50,7 +50,8 @@ function draw(now){
   context.fillRect(0,0,innerWidth,innerHeight)
   context.lineJoin="round";context.lineCap="round"
   context.translate(...offset);context.scale(scale,scale)
-  const motion=preview||state.animation
+  const drawing=preview?.action==="draw"
+  const motion=drawing?state.animation:preview||state.animation
   const clock=(now-started)/1000
   const routes=playing?state.strokes.filter(s=>s.arrow&&s.points.every(inside)):[]
   const phase=(clock/1.55)%(routes.length+.55)
@@ -64,6 +65,7 @@ function draw(now){
       travel(context,route,(clock%2.65)/1.8,motion.action==="animate_left_to_right")
     }else path(context,points)
   }
+  if(drawing)path(context,preview.change.points,accent,3.5)
   if(line) {
     path(context,line.circle,accent,1.7)
     for(const p of line.note)path(context,p,blue,2.6)
@@ -134,8 +136,16 @@ async function poll(id,epoch,previous="") {
     }
     if(!reply.proposal){setTimeout(()=>poll(id,epoch,reply.delivery),400);return}
     shareID=""
-    if(!line)return
     const p=reply.proposal
+    if(connected&&!line&&p.action==="draw") {
+      const change=run({op:"preview_ink",revision:p.revision,points:p.points,region:selection})
+      playing=false
+      preview={action:"draw",change}
+      notify("Ink preview. Ctrl+K keeps it. Esc discards it")
+      refresh()
+      return
+    }
+    if(!line)return
     if(p.action==="unclear"||p.action==="unsupported"){
       notify("Check the question in your chat",true)
       return
@@ -231,6 +241,9 @@ const paper={
   escape(){
     if(voice.listening()){cancelVoice();return}
     if(shareID){withdraw();notify("Withdrawn. Selection retained");return}
+    if(preview?.action==="draw"){
+      preview=null;notify("Ink preview discarded");refresh();return
+    }
     if(preview||line){preview=null;line=null;changeScope()}
     else if(choosing){choosing=""}
     else {changeScope();selection=null}
@@ -258,11 +271,12 @@ const paper={
   redo(){if(!line&&!preview&&!choosing)commit(run({op:"redo"}))},
   keep(){
     if(!preview)return
+    const result=preview.action==="draw"?"Ink kept":"Motion kept"
     const saved=commit(preview.change)
     if(!saved)return
     const revision=state.revision
     started=performance.now()
-    saved.then(()=>{if(!failed&&revision===state.revision)notify("Motion kept")})
+    saved.then(()=>{if(!failed&&revision===state.revision)notify(result)})
   },
   pinch(from,to,factor) {
     const next=Math.max(.00001,Math.min(8,scale*factor))

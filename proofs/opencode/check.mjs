@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
-import { readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
 import { setTimeout as delay } from "node:timers/promises"
@@ -15,6 +15,7 @@ assert.equal(process.cwd(), join(home, "project"))
 const location = { directory: process.cwd() }
 const model = { providerID: "inktest", id: "tape" }
 const tools = ["inkmosphere_propose_edit", "inkmosphere_read_ink", "inkmosphere_read_sheet"]
+if (existsSync(join(pkg,"version.json"))) tools.splice(1,0,"inkmosphere_propose_ink")
 const sha = data => createHash("sha256").update(data).digest("hex")
 const input = createInterface({ input: process.stdin })[Symbol.asyncIterator]()
 const stage = async name => {
@@ -90,7 +91,7 @@ async function discover() {
         tools.every(name => registered.includes(name))) return
     await delay(150)
   }
-  throw Error("OpenCode did not connect to all three Inkmosphere tools")
+  throw Error("OpenCode did not connect to all Inkmosphere tools")
 }
 
 function images(messages) {
@@ -372,9 +373,9 @@ async function connected(sessionID, other) {
     assert.deepEqual(await host.session.context({ sessionID }), before)
     assert.deepEqual(await host.session.context({ sessionID:other }), untouched)
     console.log("PASS only the chosen chat opened paper, no prompt on open, private dictation or cancel")
-    async function say(label, phrase, calls=[]) {
+    async function say(label, phrase, calls=[], reply="I see Client, API and Worker. I will keep the queue in memory.") {
       let share_id, picture
-      current = {sessionID, calls:[{first(messages) {
+      current = {sessionID, reply, calls:[{first(messages) {
         const user = messages.findLast(m=>m.role==="user")
         const content = JSON.stringify(user.content)
         assert.ok(content.includes(phrase), "Missing dictated request")
@@ -393,13 +394,14 @@ async function connected(sessionID, other) {
       current=undefined
       if(failure)throw failure
       assert.equal(requests.length,2+calls.length)
+      for(const request of requests)assert.deepEqual(request.names,tools)
       const sheet=lastTool(requests[1].messages)
       assert.equal(sheet.result.voice_note,phrase)
       assert.equal(sha(sheet.png[0]),sha(picture))
       assert.deepEqual(await host.session.context({sessionID:other}),untouched)
       writeFileSync(join(out,label+".png"),picture)
       console.log("PASS",label,"one user prompt with dictated text and inline PNG, equal MCP image, original constraint retained")
-      return {share_id, sheet:sheet.result}
+      return {share_id, sheet:sheet.result, last:lastTool(requests.at(-1).messages).result}
     }
     const whole=await say("speak","please implement the retry policy and run the tests")
     assert.equal(whole.sheet.paths,44)
@@ -423,6 +425,55 @@ async function connected(sessionID, other) {
     assert.ok(readFileSync(join(out,"speak.png")).equals(readFileSync(join(out,"retry.png"))))
     await verifyHistory(sessionID,"speak","retry")
     console.log("PASS unavailable MCP sent nothing. A deliberate retry used the same picture and request with a fresh ID")
+    const words = "show me the way back to the worker"
+    const points = [[217,294],[194,290],[178,283],[165,269],[161,251],[165,238],[175,228],
+      [190,222],[217,219],[332,217],[356,211],[372,201],[382,182],[384,154],[371,170],[384,154],[396,172]]
+    async function draw(label) {
+      let read_id,revision
+      const turn=await say(label,words,[
+        ({result},share_id)=>{
+          assert.equal(result.scope,"region")
+          assert.deepEqual(result.size,[588,430])
+          assert.equal(result.paths,34)
+          read_id=result.read_id
+          revision=result.revision
+          return {name:"read_ink",args:{share_id}}
+        },
+        ({result},share_id)=>{
+          assert.deepEqual(result.strokes.map(s=>s.id),Array.from({length:34},(_,i)=>i+11))
+          assert.deepEqual(Object.keys(result).sort(),["revision","scope","size","strokes"])
+          assert.equal(result.revision,revision)
+          return {name:"propose_ink",args:{share_id,read_id,revision,points}}
+        }
+      ],"I sketched a return arrow. You can review it on the paper.")
+      assert.match(turn.last,/Nothing was saved/)
+      return turn
+    }
+    const first=await draw("draw")
+    await stage("discard")
+    const second=await draw("again")
+    assert.notEqual(first.share_id,second.share_id)
+    assert.ok(readFileSync(join(out,"draw.png")).equals(readFileSync(join(out,"again.png"))))
+    console.log("PASS two deliberate region requests omitted the Client and its outgoing arrow, identical picture after discard")
+    await stage("keep")
+    const motion=await say("line","move this arrow to the right",[
+      ({result},share_id)=>{
+        assert.equal(result.scope,"line")
+        assert.equal(result.stroke_id,18)
+        return {name:"propose_edit",args:{share_id,read_id:result.read_id,revision:result.revision,
+          stroke_id:result.stroke_id,action:"animate_arrow_right"}}
+      }
+    ],"Only the circled connector is moving in preview.")
+    assert.match(motion.last,/Nothing was saved/)
+    const labels=["speak","retry","draw","again","line"]
+    await verifyHistory(sessionID,...labels)
+    const all=(await host.session.context({sessionID})).filter(m=>m.type==="user")
+    assert.equal(all.length,1+labels.length)
+    for(const [i,label] of labels.entries()){
+      assert.equal(all[i+1].files.length,1)
+      assert.ok(all[i+1].files[0].data===readFileSync(join(out,label+".png")).toString("base64"))
+    }
+    console.log("PASS all inline attachments in the chosen chat byte-match the MCP images in order")
     await stage("finish")
   } finally {
     await command(sessionID,"stop")
@@ -434,7 +485,7 @@ try {
   const a = await host.session.create({ location, model, title: "Transport A" })
   const b = await host.session.create({ location, model, title: "Transport B" })
   assert.notEqual(a.id, b.id)
-  console.log("PASS OpenCode discovered three tools and opened two isolated test records")
+  console.log("PASS OpenCode discovered",tools.length,"tools and opened two isolated test records")
   if (variant === "connected") {
     await connected(a.id,b.id)
   } else if (Object.hasOwn(problems, variant)) {

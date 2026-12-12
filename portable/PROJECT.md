@@ -108,6 +108,20 @@ original selection, copy again and check the same chat.
 
 ## Review a canvas proposal
 
+**Add a return path.** In `/paper sample` press **R** and drag a rectangle
+around API, Worker and the retry note. Hold **Shift+V**, say “Draw an arrow
+from retry back to the worker” and release V first. The agent can use
+`read_sheet`, `read_ink` and `propose_ink` to sketch a single new stroke in
+the region. The preview appears in teal. **Esc** discards it, preserving
+the note and region for a retry. **Ctrl+K** keeps it as ordinary ink.
+Play the arrows with Space. Press **Ctrl+Z** to undo even after reopening.
+Changing the drawing makes old proposals stale. A whole-sheet proposal
+uses the bounds of the shared image. This tool cannot overwrite existing
+strokes, change another area or save the proposal itself.
+
+**Animate a line.** The existing motion path works in linked and standalone
+desktop windows.
+
 On a fresh desktop page, draw two horizontal lines. Press **L**, circle
 exactly one, then write a note or hold V and say “Animate the arrow moving
 to the right.” Use Ctrl+Enter. A standalone window requires manual submission.

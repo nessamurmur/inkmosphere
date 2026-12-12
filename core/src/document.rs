@@ -1,7 +1,7 @@
 //! A frozen, explicitly shared view of the page. Both outputs use the same clipped ink.
 use crate::{
     arrow::{Arrow, drawn_arrow},
-    paper::{Motion, Paper, Point, StrokeId, valid_stroke},
+    paper::{Change, Motion, Paper, Point, StrokeId, valid_stroke},
 };
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -137,6 +137,48 @@ pub struct Document {
 
 impl Document {
     pub fn capture(paper: &Paper, region: Option<Region>) -> io::Result<Self> {
+        Self::capture_with_origin(paper, region).map(|(doc, _)| doc)
+    }
+
+    /// Return an ordinary drawing change for review. The origin stays on the
+    /// user's device. A provider never chooses a world position or an event ID.
+    pub fn preview_ink(
+        paper: &Paper,
+        region: Option<Region>,
+        revision: u32,
+        mut points: Vec<Point>,
+    ) -> io::Result<Change> {
+        if paper.revision() != revision
+            || !(2..=512).contains(&points.len())
+            || points.iter().all(|p| *p == points[0])
+        {
+            return Err(io::Error::other("Stale or empty drawing proposal"));
+        }
+        let (doc, origin) = Self::capture_with_origin(paper, region)?;
+        for point in &mut points {
+            if point.0 < 0
+                || point.1 < 0
+                || point.0 as u32 > doc.size[0]
+                || point.1 as u32 > doc.size[1]
+            {
+                return Err(io::Error::other("Proposed ink leaves this picture"));
+            }
+            point.0 = origin
+                .0
+                .checked_add(point.0)
+                .ok_or_else(|| io::Error::other("Invalid x"))?;
+            point.1 = origin
+                .1
+                .checked_add(point.1)
+                .ok_or_else(|| io::Error::other("Invalid y"))?;
+        }
+        if !valid_stroke(&points) {
+            return Err(io::Error::other("Proposed ink leaves the paper"));
+        }
+        Ok(Change::Draw { points })
+    }
+
+    fn capture_with_origin(paper: &Paper, region: Option<Region>) -> io::Result<(Self, Point)> {
         let mut strokes = Vec::new();
         // A kept arrow shares its stationary head under the original stroke ID.
         // Clip it with the same rules as ink. Preview never enters the Paper.
@@ -153,13 +195,14 @@ impl Document {
         let paths = paper
             .strokes()
             .chain(head.as_ref().map(|(id, points)| (*id, points.as_slice())));
-        let (scope, size) = if let Some(r) = region {
+        let (scope, size, origin) = if let Some(r) = region {
             for (id, points) in paths {
                 r.collect(id, points, &mut strokes);
             }
             (
                 Scope::Region,
                 [r.max.0.abs_diff(r.min.0), r.max.1.abs_diff(r.min.1)],
+                r.min,
             )
         } else {
             // The view can be anywhere on the sheet. Bound all of the actual ink.
@@ -184,17 +227,21 @@ impl Document {
             (
                 Scope::Sheet,
                 [max.0.abs_diff(min.0) + 36, max.1.abs_diff(min.1) + 36],
+                Point(min.0 - 18, min.1 - 18),
             )
         };
         if strokes.is_empty() {
             return Err(io::Error::other("No ink in this area."));
         }
-        Ok(Self {
-            scope,
-            revision: paper.revision(),
-            size,
-            strokes,
-        })
+        Ok((
+            Self {
+                scope,
+                revision: paper.revision(),
+                size,
+                strokes,
+            },
+            origin,
+        ))
     }
 
     pub fn render(&self) -> io::Result<Pixmap> {

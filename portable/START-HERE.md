@@ -57,6 +57,7 @@ follows the connectors in drawing order.
 | Copy a picture | Ctrl+Shift+Enter |
 | Share | Short right-click or Ctrl+Enter. Sends to the linked chat on `/paper`. Copies an MCP request in a standalone window. |
 | Talk and send on linked paper | Hold Shift+V and release V first, or right-drag down, speak, turn right at least 116 pixels and release |
+| Review proposed ink | On linked paper a new stroke appears in teal. Ctrl+K keeps the change. Esc discards it. |
 
 For directional mouse gestures, move about 100 pixels in the indicated
 direction. Use Ctrl or Command on Mac. Look at the browser tab title for

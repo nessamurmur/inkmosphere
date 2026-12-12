@@ -35,7 +35,7 @@ fi
   go test -count=1 -tags hegel -mod=readonly -modfile=../../proofs/hegel/host.mod -v .
 )
 npm --prefix proofs/hegel ci --ignore-scripts --no-audit --no-fund
-node --test --test-concurrency=1 tests/opencode.test.mjs portable/tests/input.test.mjs proofs/hegel/*.test.mjs
+node --test --test-concurrency=1 tests/opencode.test.mjs tests/connected.test.mjs portable/tests/input.test.mjs proofs/hegel/*.test.mjs
 bash proofs/controls.sh
 if [[ $# == 0 ]]; then
   unzip -q "$PAPER_DIST/Inkmosphere-Linux-x64.zip" -d "$work"

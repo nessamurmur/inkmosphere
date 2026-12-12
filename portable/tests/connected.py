@@ -4,6 +4,8 @@ The browser, existing test histories and model responses are disposable.
 No clipboard transfer, external service, real chat or human recording is used.
 """
 import argparse
+import json
+import math
 from pathlib import Path
 import os
 import shutil
@@ -11,7 +13,7 @@ import subprocess
 import tempfile
 import time
 
-from desktop import sync_playwright, title, speak
+from desktop import sync_playwright, title, speak, gesture
 
 
 def check(opts, home, pw):
@@ -45,6 +47,18 @@ def check(opts, home, pw):
     host=subprocess.Popen(["node",home/"check.mjs",opts.package.resolve(),"-",opts.output.resolve(),"connected"],
         cwd=home/"project",env=env,text=True,stdin=subprocess.PIPE,stdout=subprocess.PIPE)
     seen=[]
+    book=home/"CONFIG_HOME"/"Inkmosphere"/"sheets"/"sample.paper"
+    def reload():
+        page.reload()
+        title(page,"Paper ready. Shift",16000)
+        page.wait_for_timeout(180)
+    def frame(label):
+        page.wait_for_timeout(80)
+        return page.screenshot(path=opts.output/(label+".png"))
+    def undo():
+        page.keyboard.press("Control+z")
+        page.wait_for_timeout(250)
+        reload()
     try:
         for line in host.stdout:
             if line.startswith("PASS"):
@@ -64,7 +78,9 @@ def check(opts, home, pw):
                 title(page,"Paper ready. Shift",16000)
                 assert page.locator("body > *").count()==page.locator("canvas").count()==1
                 page.evaluate("navigator.clipboard.writeText('no transfer')")
-                page.screenshot(path=opts.output/"paper.png")
+                plain=frame("paper")
+                original=book.read_bytes()
+                assert original.count(b"\n")==44
                 page.keyboard.down("Shift")
                 page.keyboard.down("v")
                 title(page,"Listening")
@@ -85,14 +101,74 @@ def check(opts, home, pw):
             elif step in ("offline","retry"):
                 page.keyboard.press("Control+Enter")
                 title(page,"Not sent" if step=="offline" else "Queued in the linked chat",14000)
+            elif step=="draw":
+                page.keyboard.press("r")
+                gesture(page,[(393,155),(981,585)])
+                title(page,"Region selected")
+                shutil.copyfile(opts.audio/"return.wav",audio)
+                page.mouse.move(294,388)
+                page.mouse.down(button="right")
+                page.mouse.move(294,492,steps=6)
+                title(page,"Listening")
+                page.wait_for_timeout(4250)
+                page.mouse.move(436,492,steps=6)
+                page.mouse.up(button="right")
+                title(page,"Ink preview",65000)
+                preview=frame("preview")
+                assert preview!=plain and book.read_bytes()==original
+            elif step=="discard":
+                page.keyboard.press("Escape")
+                title(page,"Ink preview discarded")
+                assert frame("discarded")==plain and book.read_bytes()==original
+            elif step=="again":
+                page.keyboard.press("Control+Enter")
+                title(page,"Ink preview",16000)
+                assert frame("second-preview")==preview and book.read_bytes()==original
+            elif step=="keep":
+                page.keyboard.press("Control+k")
+                title(page,"Ink kept")
+                kept=frame("kept")
+                saved=book.read_bytes()
+                assert kept not in (plain,preview) and saved.startswith(original) and saved.count(b"\n")==45
+                change=json.loads(saved.splitlines()[-1].split(b"\t")[-1])["change"]
+                assert change["kind"]=="draw" and change["points"][0]==[610,461] and change["points"][-4]==[777,321]
+                reload()
+                assert frame("reopened")==kept
+                undo()
+                assert frame("restored")==plain
+                assert book.read_bytes().count(b"\n")==46
+                print("PASS private preview, discard and fresh retry, exactly one Keep, reopen and pixel-exact Undo")
+            elif step=="line":
+                shutil.copyfile(opts.audio/"line.wav",audio)
+                page.keyboard.press("l")
+                gesture(page,[(681+53*math.cos(i*math.pi/18),239+37*math.sin(i*math.pi/18)) for i in range(37)])
+                title(page,"Write or dictate")
+                page.keyboard.down("Shift")
+                page.keyboard.down("v")
+                title(page,"Listening")
+                page.wait_for_timeout(4250)
+                page.keyboard.up("v")
+                page.keyboard.up("Shift")
+                title(page,"Preview only",65000)
+                assert book.read_bytes().count(b"\n")==46
+                frame("moving-preview")
             elif step=="finish":
+                page.keyboard.press("Control+k")
+                title(page,"Motion kept")
+                reload()
+                motion=json.loads(book.read_bytes().splitlines()[-1].split(b"\t")[-1])["change"]
+                assert motion["stroke_id"]==18
+                assert frame("motion-reopened")!=plain
+                undo()
+                assert frame("motion-restored")==plain
+                print("PASS agent proposal, Keep and reopen for just the circled arrow, Undo restores the exact page")
                 assert page.evaluate("navigator.clipboard.readText()")=="no transfer"
                 print("PASS real foreground browser, synthetic mic, unchanged clipboard, only canvas in the page")
             else:
                 raise ValueError("Unexpected stage")
             print(step,file=host.stdin,flush=True)
         assert host.wait(timeout=15)==0
-        assert seen==["private","speak","offline","retry","finish"] and not errors
+        assert seen==["private","speak","offline","retry","draw","discard","again","keep","line","finish"] and not errors
     finally:
         browser.close()
         if host.poll() is None:

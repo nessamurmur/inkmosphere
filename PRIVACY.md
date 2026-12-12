@@ -39,7 +39,8 @@ editing the paper or creating another copy invalidates the old request. Press
 title before clearing a selection. Withdrawal cannot recall a copy that has
 already reached a recipient.
 
-An agent can propose a supported motion for a circled stroke. You decide
+An agent can propose a supported motion for a circled stroke. On a linked
+sheet it can also offer one new stroke inside the shared image. You decide
 whether to keep it. Control access to project files through your coding client.
 See the [project instructions](portable/PROJECT.md) and
 [security reporting guide](SECURITY.md).

@@ -14,7 +14,7 @@ function turn(sessionID, { id, png, voice, scope }) {
   const request = voice.trim() || "Discuss this drawing with me before making changes."
   const review = scope === "line"
     ? "For a motion request, read_sheet first and propose_edit on that exact line."
-    : "Use read_sheet for the original image and read_ink for the coordinates of this share."
+    : "If asked to draw, use read_sheet and read_ink, then propose_ink in the snapshot's coordinates."
   return {
     sessionID, delivery: "queue",
     text: request + "\n\nInkmosphere " + scope + " (share_id=" + id + "). " +

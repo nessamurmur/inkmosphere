@@ -62,7 +62,7 @@ HEGEL_STATISTICS=true cargo test --locked --workspace -- --nocapture
 cargo test --locked --lib sheet::tests::kill_beam_and_retry_kept_edit -- --exact
 cargo test --locked --lib sheet::tests::retry_after_synced_keep_with_a_lost_acknowledgement -- --exact
 (cd sheet && gleam format --check src test && gleam test)
-node --test tests/opencode.test.mjs portable/tests/input.test.mjs
+node --test tests/opencode.test.mjs tests/connected.test.mjs portable/tests/input.test.mjs
 (cd portable/host && go vet ./... && go test -race -count=1 ./...)
 bash android/verify-linux.sh
 ```
@@ -94,7 +94,7 @@ checks. This is separate from the two negative controls in the solver.
 On Linux, extract the desktop, Android and source ZIPs side by side.
 Run the following commands from the root of the extracted source.
 Use FFmpeg with the flite filter (tested with 7.1.5) to synthesize the
-seven local speech fixtures for this replay and the [two code exercises](../proofs/opencode/CONVERSATIONS.md).
+eight local speech fixtures for this replay and the [two code exercises](../proofs/opencode/CONVERSATIONS.md).
 Different voice builds can affect the recognized words. The test compares
 the actual transcript with each expected request. Install
 Xvfb, xauth, xclip, xdg-utils and a sandbox-capable `/usr/bin/chromium`.
@@ -109,6 +109,23 @@ python3 -m pip install playwright==1.62.0 Pillow==13.0.0 python-xlib==0.33
 mkdir ../tools
 npm install --prefix "$PWD/../tools" --ignore-scripts --no-audit --no-fund --save-exact @opencode/cli-linux-x64@2.5.1 @opencode/sdk@2.5.1 mcporter@0.18.0
 ```
+
+Try the linked Linux path with the same tools. Choose a new output
+directory for every run. Close any other local paper first.
+
+```sh
+xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp -noreset' \
+  python3 -B portable/tests/connected.py ../Inkmosphere ../tools ../audio ../linked-1
+```
+
+The actual OpenCode SDK receives `/paper sample`, starts the extracted
+launcher and stores the text and inline PNG in a disposable chat. The
+test opens the launch URL in an instrumented browser and supplies an
+offline scripted provider and synthetic microphone. It checks the earlier
+constraint, a second untouched chat, disconnection, retry, region privacy,
+MCP image equality, both proposal types, no save on preview or discard,
+explicit Keep, reload and pixel-exact Undo. No account or live reasoning
+is involved. Output pictures contain only the example.
 
 For the optional Apple simulation, copy the `generated` directory from the
 extracted Xcode project into `portable/ios/` or prepare it from
@@ -153,7 +170,7 @@ This uses disposable empty homes and process-only settings. It checks
 `codex mcp get` and the [app server](https://developers.openai.com/codex/app-server/)
 `mcpServerStatus/list` response over stdio. A missing launcher must
 offer no tools. The extracted launcher must expose the two scoped reads
-and the proposal schema. The check never opens a coding thread, calls a
+and both proposal schemas. The check never opens a coding thread, calls a
 tool or submits a prompt. Live delivery still needs the check below.
 
 ## Live acceptance in one existing conversation
@@ -164,7 +181,10 @@ tool or submits a prompt. Live delivery still needs the check below.
 2. Draw Client → API → Worker with a handwritten “retry 3x, wait 2s”.
    Play it. Dictate “Please implement the retry policy and run the tests.”
    Stop and review the note. There should be no new conversation message.
-3. Share deliberately using the [desktop](START-HERE.md) or
+3. In `/paper`, press Ctrl+Enter for the draft. Also try Shift+V alone
+   in a fresh trial, releasing V before Shift. Expect one user message
+   containing the spoken request and one picture. In a standalone window
+   share deliberately using the [desktop](START-HERE.md) or
    [phone](android/README.md) instructions. Check the image and target chat
    before submitting. A pasted image is enough. For local desktop MCP,
    paste the copied request instead. If the chat lacks the tool or a provider
@@ -180,3 +200,8 @@ tool or submits a prompt. Live delivery still needs the check below.
    finished jobs have no countdown and querying time leaves the queue alone.
    Try a note with an unreadable delay in a separate trial. The agent should
    ask for that delay before editing. Check the actual files and other chats.
+6. In `/paper`, select just API, Worker and the note. Hold Shift+V to ask
+   for a return arrow to Worker. Check the image excludes Client and the
+   reply is a temporary teal stroke. Discard with Esc, ask again and Keep.
+   Reopen and undo it. Correct a stroke before a reply in a separate run.
+   A late proposal must leave the corrected drawing alone.

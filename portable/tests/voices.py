@@ -7,6 +7,7 @@ LINES = {
     "voice": ("rms", "please implement the retry policy and run the tests"),
     "follow": ("rms", "show how many seconds each job has to wait"),
     "line": ("rms", "move this arrow to the right"),
+    "return": ("rms", "show me the way back to the worker"),
     "dialogue/late-ask": ("slt", "what happens when the first one fails"),
     "dialogue/late-clarify": ("slt", "the second one should work. fix it and run the tests"),
     "dialogue/undo-ask": ("slt", "what if the same message comes back twice"),
