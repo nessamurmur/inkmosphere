@@ -51,7 +51,7 @@ copy of the portable launcher before running the tests.
 ## Unit, property, model and restart checks
 
 The original native app needs Gleam 1.19.2, OTP 27 and the Rust desktop
-dependencies listed in the [root guide](../README.md). Use a Linux C
+dependencies listed in the [native guide](../NATIVE.md). Use a Linux C
 toolchain for the Go race detector. The Android checks run offline after
 their Maven dependencies are available.
 

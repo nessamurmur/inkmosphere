@@ -11,6 +11,7 @@ import tarfile
 import urllib.request
 import zipfile
 
+from sample import example_events
 from static_speech import static_worker
 
 here = Path(__file__).resolve().parent
@@ -59,16 +60,7 @@ with gzip.open(dest, "rb") as data:
     if hashlib.file_digest(data, "sha256").hexdigest() != "c16fdddf54ed4182ffc50858c0bba108d8f669ae07272b458089b2d5532f5003":
         raise ValueError("Unexpected speech archive. Choose a fresh output directory.")
 
-# Trace both arrowheads as part of their shafts to support directional playback.
-paths = []
-for line in (root/"examples/workflow.txt").read_text().splitlines():
-    c = list(map(int,line.split()))
-    paths.append(list(zip(c[::2],c[1::2],strict=True)))
-for index in [28,18,9]:
-    paths[index][-1] = paths[index+1][1]
-    paths[index] += paths.pop(index + 1)
-sample = [dict(id=f"sample-{i+1}",base=i,change=dict(kind="draw",points=p)) for i,p in enumerate(paths)]
-(assets/"sample.json").write_text(json.dumps(sample,separators=(",",":")))
+(assets/"sample.json").write_text(json.dumps(example_events(),separators=(",",":")))
 for script in (here/"web").iterdir():
     if script.suffix in {".html",".js",".css"}:
         shutil.copyfile(script,assets/script.name)

@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fffaf0">
+  <meta name="description" content="Sketch a system, play the arrows and talk through a change. Bring the part that matters to your existing coding conversation.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; font-src 'self' data:; media-src 'self' data:; style-src 'unsafe-inline'; script-src 'sha256-@@HASH@@'; base-uri 'none'; form-action 'none'">
+  <title>Inkmosphere — Draw what you mean</title>
+  <link rel="icon" type="image/svg+xml" href="@@planet.svg@@">
+  <style>@@CSS@@</style>
+</head>
+<body>
+  <a href="#main" class="skip">Skip to content</a>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <symbol id="right" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+    <symbol id="slant" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+    <symbol id="undo" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6m-5-6h10c5 0 7 3 7 8"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.6 19 12 7 19.4Z" fill="currentColor"/></symbol>
+    <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+    <symbol id="star" viewBox="0 0 44 52"><path d="M1 26Q21 21 21 2Q23 22 43 26Q23 29 23 50Q20 28 1 26Z"/></symbol>
+    <symbol id="wave" viewBox="0 0 1440 58" preserveAspectRatio="none"><path d="M0 23C240 75 423 -17 687 19S1160 70 1440 14V58H0Z"/></symbol>
+  </svg>
+  <header id="top" class="wrap mast">
+    <a class="brand" href="#top"><img src="@@planet.svg@@" width="65" height="46" alt="">Inkmosphere</a>
+    <nav aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#paper">Playground</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="btn outline" href="#start">Get started <svg class="icon" aria-hidden="true"><use href="#slant"/></svg></a>
+  </header>
+  <main id="main">
+    <section class="wrap hero" aria-labelledby="headline">
+      <div class="intro">
+        <h1 id="headline">Draw what<br><span>you mean.<svg viewBox="0 0 382 39" fill="none" aria-hidden="true"><path d="M4 28C80 11 235 2 377 15Q277 16 196 32" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h1>
+        <p>An infinite sheet of paper for you and your coding agent. Sketch a system, talk through a change, and bring it into the chat you’re already in.</p>
+        <div class="actions">
+          <a class="btn primary" href="#paper">Try the paper <svg class="icon" aria-hidden="true"><use href="#right"/></svg></a>
+          <!-- film -->
+          <a class="watch" id="watch" href="#film">
+            <span class="disc"><svg class="icon" aria-hidden="true"><use href="#play"/></svg></span>
+            Watch the film <span class="duration">0:56</span>
+          </a>
+          <!-- /film -->
+          <!-- no-film -->
+          <a class="watch" href="#how">See an example <svg class="icon" aria-hidden="true"><use href="#right"/></svg></a>
+          <!-- /no-film -->
+        </div>
+      </div>
+      <div class="drawing">
+        <img class="hero-art" src="@@together.webp@@" width="1510" height="1041" fetchpriority="high" alt="A smiling planet peers over a hand-drawn flowchart. A pencil draws a blue loop back to the previous step.">
+        <span class="scrawl" aria-hidden="true">what if it fails?</span>
+        <svg class="trail" aria-hidden="true" viewBox="0 0 1510 1041" fill="none">
+          <path d="M1303 86C1374 211 1191 187 1253 139C1294 108 1312 212 1189 223Q974 238 878 418M888 348Q876 395 878 418L932 380"/>
+        </svg>
+      </div>
+    </section>
+
+    <section id="paper" class="playground" aria-labelledby="play-title">
+      <svg class="wave" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 1440 58"><use href="#wave"/></svg>
+      <div class="wrap try">
+        <div class="try-text">
+          <span class="hand" aria-hidden="true">Your turn!</span>
+          <h2 id="play-title">Follow the <br>arrows.</h2>
+          <p>Press play to see how a request reaches the worker. Then sketch a different path right on the paper.</p>
+          <button type="button" id="run" class="btn yellow" aria-controls="practice">
+            <svg class="icon" aria-hidden="true"><use href="#play"/></svg><span>Play arrows</span>
+          </button>
+          <p class="fine">Practice here stays in this tab. <br>No microphone, account or agent needed.</p>
+        </div>
+        <div class="desk">
+          <svg class="shines" aria-hidden="true" viewBox="0 0 80 104">
+            <use href="#star" width="60" height="70" x="19" y="1" fill="#ffcb25"/>
+            <use href="#star" width="30" height="35" x="3" y="66" fill="white"/>
+          </svg>
+          <div class="page">
+            <canvas width="2048" height="1200" id="practice" aria-label="Practice drawing of Client to API to Worker. Retry three times, wait two seconds." aria-describedby="paper-tip">
+              Client sends a request through the API to the worker. The note says to retry three times and wait two seconds.
+            </canvas>
+          </div>
+          <div class="paper-tools" aria-label="Practice drawing actions" role="group">
+            <button id="undo-stroke" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#undo"/></svg>Undo</button>
+            <button id="blank" type="button">Blank sheet</button>
+            <button id="restore" type="button">Reset</button>
+            <button id="save" type="button"><svg class="icon" aria-hidden="true"><use href="#down"/></svg>Save PNG</button>
+          </div>
+          <p id="paper-tip" class="fine" role="status">Try one continuous stroke. Draw the shaft, one wing, back to the tip, then the other wing.</p>
+        </div>
+      </div>
+      <noscript>JavaScript is required for drawing. The full source and setup notes are below.</noscript>
+    </section>
+
+    <section id="how" class="wrap story" aria-labelledby="how-title">
+      <h2 id="how-title">Keep the conversation <em>going.</em></h2>
+      <p class="lede">You’ve already agreed to keep the queue in memory. Now the worker is failing. Can you retry one invoice without holding up every receipt?</p>
+      <div class="story-body">
+        <div class="steps" role="tablist" aria-label="An example conversation" aria-orientation="vertical">
+          <button id="step-1" type="button" role="tab" aria-selected="true" aria-controls="snapshot">
+            <span class="num">1</span><span class="step-copy"><strong>Point to the problem.</strong>
+            <span>Choose the whole sheet or draw a box around just the API, worker and retry note.</span></span>
+          </button>
+          <button id="step-2" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="chat">
+            <span class="num">2</span><span class="step-copy"><strong>Talk it through.</strong>
+            <span>Dictate a request on your device. Check the caption, paste into the same chat and clear up the one detail that matters.</span></span>
+          </button>
+          <button id="step-3" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="proof">
+            <span class="num">3</span><span class="step-copy"><strong>See what changed.</strong>
+            <span>Review the code and run the tests. On paper, preview a motion proposal before deciding whether to keep it.</span></span>
+          </button>
+        </div>
+        <div class="example">
+          <figure role="tabpanel" tabindex="0" id="snapshot" aria-labelledby="step-1">
+            <img src="@@share.png@@" width="1194" height="992" loading="lazy" alt="The actual cropped picture contains API, Worker, an arrow, retry three times, wait two seconds, and the voice note ‘please implement the retry policy and run the tests’. Client is outside the crop.">
+            <figcaption>Only the selected part.</figcaption>
+          </figure>
+          <div role="tabpanel" tabindex="0" id="chat" aria-labelledby="step-2" hidden>
+            <div class="chat-box">
+              <p class="label">Example conversation</p>
+              <p><b>You</b>Please implement the retry policy and run the tests.</p>
+              <p><b>Agent</b>Does “3×” mean three attempts in total, or three more after the first failure?</p>
+              <p><b>You</b>Three more. The receipt should go through while the invoice waits.</p>
+            </div>
+          </div>
+          <div role="tabpanel" tabindex="0" id="proof" aria-labelledby="step-3" hidden>
+            <div class="proof-box">
+              <span class="label">Included Python example</span>
+              <h3>The receipt goes<br>straight through.</h3>
+              <ol id="run-log">@@WORKER@@</ol>
+              <p>Run this in the source folder</p>
+              <code>python3 examples/worker/demo.py</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="get" id="start" aria-labelledby="start-title">
+      <svg class="wave" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 1440 58"><use href="#wave"/></svg>
+      <div class="wrap start-grid">
+        <div>
+          <span class="hand">Build it yourself</span>
+          <h2 id="start-title">Take it to <br>your project.</h2>
+          <p>Start with the Linux alpha. Bring your own coding client when you’re ready to share. The sample works offline after setup.</p>
+          <!-- source -->
+          <a class="btn primary" href="@@source.zip@@" id="source" download="Inkmosphere-source.zip"><svg class="icon" aria-hidden="true"><use href="#down"/></svg>Download source</a>
+          <p class="fine">ZIP · MIT license · Build required</p>
+          <!-- /source -->
+          <!-- no-source -->
+          <p class="fine">Use these commands from the project checkout.</p>
+          <!-- /no-source -->
+        </div>
+        <div class="terminal">
+          <h3>Open the sample on Linux x64</h3>
+          <p>From the extracted source folder, with Rust, rustup, Go, Python 3.12, Bash, unzip and Chromium installed. The first build downloads dependencies.</p>
+          <pre id="commands"><code>rustup target add wasm32-unknown-unknown
+bash portable/build.sh linux/amd64
+unzip portable/dist/Inkmosphere-Linux-x64.zip -d portable/dist/try
+portable/dist/try/Inkmosphere/inkmosphere --sample</code></pre>
+          <button type="button" id="copy" aria-controls="commands">Copy commands</button>
+          <p class="fine" id="copy-note" role="status">See portable/VERIFY.md for all build targets.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="wrap faq" aria-labelledby="questions">
+      <h2 id="questions">A few questions<span>.</span></h2>
+      <div class="answers">
+        <details>
+          <summary>Do I need an agent to draw?</summary>
+          <p>No. You can draw, erase, undo and animate arrows locally. On desktop, hold V to dictate in English and release to transcribe. You choose when to copy. Nothing about drawing or recording submits a request.</p>
+        </details>
+        <details>
+          <summary>How do I use my existing chat?</summary>
+          <p>On desktop, press R and drag to choose a region if needed. Dictate after selecting. Press Ctrl+Shift+Enter, paste the picture in your image-capable coding chat and review it there before submitting. On mobile, use the system share sheet. If a client starts a new conversation, save the image privately and attach it to the right one.</p>
+          <p>For supported canvas proposals, connect the optional local MCP tools. See portable/PROJECT.md for Codex and OpenCode instructions. Your client handles model access, project permissions and any provider costs.</p>
+        </details>
+        <details>
+          <summary>Can an agent change my drawing?</summary>
+          <p>A connected desktop agent can propose motion for a circled line. Preview first. Ctrl+K keeps the change, Esc discards it and Ctrl+Z undoes it even after reopening. An image attachment alone cannot send an edit back. Review code changes separately in your coding client.</p>
+        </details>
+        <details>
+          <summary>Which devices can I use?</summary>
+          <p>Linux x64 has the most hands-on testing. Other Linux builds cover ARM64, ARMv7 and 32-bit x86 under emulation. Windows x64, ARM64 and x86 and Apple silicon Mac packages have been cross-built. Native runs and signing remain open.</p>
+          <p>Android has a test APK. iPhone and iPad have an Xcode project awaiting an Apple build. Device testing, including physical pens, microphones and screen readers, remains open. See PLATFORMS.md for the full matrix.</p>
+        </details>
+        <details id="privacy">
+          <summary>What stays on my device?</summary>
+          <p>This practice sheet keeps your sketch in this tab. Download a PNG to keep it. In the full app, your journal retains earlier strokes for Undo, including erased ink. Keep the journal private. The local English speech model produces a caption that can be part of a shared picture.</p>
+          <p>A whole sheet includes ink beyond your viewport. Check the actual image before sending. A clipboard, recipient or client can keep their copy. A local MCP request is sensitive until it expires. See PRIVACY.md for details.</p>
+        </details>
+        <details id="contribute">
+          <summary>Can I fork it or help out?</summary>
+          <p>Yes. The software is MIT licensed. Keep the copyright notice, license and relevant third-party notices. Try <code>python3 -B scripts/check.py</code> in the source folder with Python 3.12. A short example using invented ink makes a great first report.</p>
+          <p>Start with CONTRIBUTING.md, CODE_OF_CONDUCT.md and SECURITY.md. Keep drawings, voice recordings, private links and chat history out of reports.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap bottom">
+    <a href="#top" class="brand"><img src="@@planet.svg@@" width="55" height="39" alt="">Inkmosphere</a>
+    <span class="hand">See you on paper.</span>
+    <nav aria-label="More information">
+      <a href="#privacy">Privacy</a><a href="#contribute">Contribute</a>
+      <button type="button" id="terms">Licenses</button>
+    </nav>
+  </footer>
+
+  <!-- film -->
+  <dialog class="movie" id="film" aria-labelledby="film-title">
+    <div class="popup-bar"><h2 id="film-title">Draw what you mean</h2>
+      <button class="close" type="button" aria-label="Close film" autofocus><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <video controls playsinline preload="none" poster="@@cover.webp@@" aria-label="Inkmosphere feature film" src="@@film.mp4@@">
+      <track kind="captions" label="English" srclang="en" src="@@film.vtt@@">
+    </video>
+    <details><summary>Transcript and production notes</summary>
+      <p>@@TRANSCRIPT@@</p>
+      <p>Linux app capture with simulated input, a real Python example and a scripted MCP proposal. Titles and callouts are part of the film.</p>
+    </details>
+  </dialog>
+  <!-- /film -->
+  <dialog class="terms" id="licenses" aria-labelledby="license-title">
+    <div class="popup-bar"><h2 id="license-title">Project &amp; font licenses</h2>
+      <button class="close" type="button" aria-label="Close licenses" autofocus><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <p>Inkmosphere software and documentation</p>
+    <pre>@@LICENSE@@</pre>
+    <p>Latin web fonts · SIL Open Font License 1.1</p>
+    <div class="licenses">
+      <a href="@@fraunces-LICENSE.txt@@" download="Fraunces-LICENSE.txt">Fraunces</a>
+      <a href="@@dm-sans-LICENSE.txt@@" download="DM-Sans-LICENSE.txt">DM Sans</a>
+      <a href="@@caveat-LICENSE.txt@@" download="Caveat-LICENSE.txt">Caveat</a>
+    </div>
+  </dialog>
+  <script>@@JS@@</script>
+</body>
+</html>

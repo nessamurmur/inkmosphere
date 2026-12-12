@@ -1,4 +1,4 @@
-# Inkmosphere · first drawing
+# Inkmosphere · first drawing on native Linux
 
 Open a terminal in the extracted **Inkmosphere** folder on a Linux desktop.
 Keep the folder together. Leave the terminal open for feedback.
@@ -37,4 +37,4 @@ MCP request. Check the terminal before pasting. A failed copy can leave an
 old clipboard item. Esc withdraws a live request. When idle, Esc clears
 the region, so skip Esc when retrying.
 
-[Paper gestures and review](README.md) · [Connecting a local agent](CONNECT.md)
+[Paper gestures and review](NATIVE.md) · [Connecting a local agent](CONNECT.md)

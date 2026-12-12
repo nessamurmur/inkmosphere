@@ -13,3 +13,16 @@
 /portable/host/assets/
 /portable/dist/
 /portable/ios/generated/
+/site/dist/
+__pycache__/
+.hypothesis/
+.venv/
+/examples/worker/env/
+.env
+.env.local
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+xcuserdata/
+.DS_Store

@@ -1,0 +1,27 @@
+name: Suggest an improvement
+description: Describe the moment when the paper got in your way.
+title: "[Idea] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please use an invented example. Leave out real project details, drawings, private links, recordings and chat history.
+  - type: textarea
+    id: story
+    attributes:
+      label: What were you trying to do?
+      description: Tell us about a drawing or a conversation where this would help.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would success look like?
+      description: Describe the smallest change you could try on a sheet and how you would check it.
+    validations:
+      required: true
+  - type: textarea
+    id: access
+    attributes:
+      label: Which devices or ways of interacting matter here?
+      description: Mention how you would draw, cancel and choose what to share.

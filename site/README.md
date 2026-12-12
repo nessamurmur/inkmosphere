@@ -1,0 +1,42 @@
+# Build the Inkmosphere landing page
+
+From the project root, use Python 3.12. The page is static. Building it locally
+needs no package manager, account, network connection or running agent.
+
+```sh
+python3 -B site/build.py
+```
+
+Open `site/dist/index.html` in a current browser. Where local file navigation
+is unavailable, run `python3 -m http.server --bind 127.0.0.1 --directory site/dist 8000`
+and open `http://127.0.0.1:8000/` on the same computer. Stop it with Ctrl+C.
+The practice sheet uses
+the app's sample ink and `portable/web/motion.js`. Draw, play, undo and
+download a PNG locally. It keeps strokes in memory and has no dictation,
+storage, agent or automatic submission. The project example illustrates the
+included Python worker. The optional film uses a scripted MCP preview.
+
+## Add a reviewed film and source download
+
+Create a [clean source archive](../docs/RELEASE.md) separately. Use an English
+WebVTT file matching the exact narration. To build a folder and a single
+portable HTML file from the same inputs, run the following with your own files.
+
+```sh
+python3 -B site/build.py --film /path/to/film.mp4 --captions /path/to/film.vtt \
+  --source /path/to/Inkmosphere-source.zip --single /path/to/Inkmosphere.html
+```
+
+Omit both video inputs to show the example link instead. Omit `--source` for
+build instructions without a download. Use `--out` for a fresh destination
+when changing the attachments, and a new filename for `--single`. The builder
+rejects a folder with leftover attachments. Run `python3 -B site/test_build.py`
+to check both variants, attachment handling and the local script digest.
+Review any ZIP before including it. A single-file preview embeds all requested
+media and downloads, so treat that HTML as a copy of its attachments.
+
+Keep captions, rights and platform claims current. Local font files and their
+notices are in `assets`. The site uses the Latin weight files for DM Sans and
+Caveat, and the Latin full-variable file for Fraunces, from Fontsource.
+[Project notices](../NOTICES.md) apply. No analytics, remote fonts, live
+credentials or deployment configuration are required.

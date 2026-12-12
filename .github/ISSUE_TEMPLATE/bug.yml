@@ -1,0 +1,45 @@
+name: Report an unexpected result
+description: Help us reproduce a problem with a synthetic drawing.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a possible security or privacy vulnerability, stop here and follow SECURITY.md privately.
+        Use invented ink. Exclude real conversations, screenshots of private work, audio, journals, private URLs, clipboard requests and credentials.
+  - type: input
+    id: setup
+    attributes:
+      label: What did you run?
+      description: Include the revision or package, OS, CPU, browser or WebView and input method.
+      placeholder: Linux x64, portable desktop alpha, Chromium, mouse
+    validations:
+      required: true
+  - type: dropdown
+    id: evidence
+    attributes:
+      label: How did you observe it?
+      multiple: true
+      options:
+        - Physical device
+        - Emulator
+        - Simulated input or recorded replay
+        - Local test or build
+        - Scripted conversation
+        - Live coding client
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Shortest steps with invented ink
+      description: Start from a fresh page or the example. Mention the selected area and any interruption or reopening.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened?
+      description: Include what you saw, what persisted and whether you could recover.
+    validations:
+      required: true

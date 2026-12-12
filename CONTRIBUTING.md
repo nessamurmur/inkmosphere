@@ -1,0 +1,66 @@
+# Contributing to Inkmosphere
+
+Pick a moment on the paper that could feel better. A short description of what you
+tried and what happened is useful even without a patch. We welcome documentation,
+accessibility reports, small test cases, fixes and new experiments.
+
+## Start with a small, offline change
+
+1. Work on a branch in your fork or a local copy. Start at the project root.
+2. Run `python3 -B scripts/check.py` with Python 3.12. It checks local guide
+   links and runs the example worker's unit tests and state exploration.
+   No account, microphone or paid API is involved.
+3. Follow the smallest path below that can reproduce the problem. For behavior
+   changes, add a failing example before the fix. Keep the change focused and
+   leave unrelated formatting alone.
+4. Run the same check again and exercise the actual entry point. For a packaging
+   fix, extract into a new directory and use a fresh `--data` directory.
+5. Review `git diff --check`, `git status --short` and the complete diff. Include
+   the user-visible result, reproduction steps, commands, failures and remaining
+   limits when you send the patch or open a pull request.
+
+## Find the right part
+
+| I want to work on… | Start here | A focused check |
+| --- | --- | --- |
+| The example project | [worker](examples/worker/README.md) | `python3 -B scripts/check.py` |
+| Arrow motion or input | [motion](portable/web/motion.js) and [gestures](portable/web/input.js) | `node --test portable/tests/input.test.mjs` with Node 24+ |
+| Cropping, revisions, Undo | [shared core](core/src/lib.rs) and [Wasm adapter](portable/engine/src/lib.rs) | `cargo test --locked -p inkmosphere-core -p inkmosphere-web` |
+| Desktop launch or MCP | [host](portable/host) and [connection guide](portable/PROJECT.md) | `bash portable/build.sh linux/amd64` then `(cd portable/host && go test -race ./...)` on Linux |
+| Conversation binding | [OpenCode adapter](scripts/opencode/index.js) | `node --test tests/opencode.test.mjs` |
+| Native Linux and Gleam | [native guide](NATIVE.md) | `(cd sheet && gleam format --check src test && gleam test)` |
+| Device inputs | [Android](portable/android/README.md) or [iOS](portable/ios/README.md) | Follow the platform checklist. Record the device and input source. |
+| The website | [site guide](site/README.md) | `python3 -B site/build.py` and open the generated page |
+
+The [build guide](portable/VERIFY.md) lists exact tools, heavier tests, crash recovery
+and speech fixtures. For complex decisions, describe the invariant and how a test
+can break it. [Model and property checks](proofs/README.md) link Lynx to the compiled
+Gleam decisions, Dafny to front-end behavior, Hegel to implementations and Bombadil
+to the packaged browser surface. Run the relevant subset and give a reproducible
+seed or minimized trace when a generated test finds a failure.
+
+## What to preserve
+
+- The app opens onto paper. Keep setup, prompts and persistent controls off it.
+  Give gestures a keyboard or accessibility path where possible.
+- Drawing, pausing, playback, speaking and transcription cannot submit. An explicit
+  region bounds everything the agent can read. An empty region shares nothing.
+- A new share requires a deliberate action. Keep the selected scope on retry.
+  Never guess a destination or silently send to a second conversation.
+- Separate previews, Keep, Undo and approval for project changes. Reject stale
+  proposals. Exercise cancellation, restart and repeated requests.
+- Keep device bindings at the edge and the document format portable. Describe
+  compatibility and recovery before changing stored data.
+
+## Safe reports and patches
+
+Use synthetic ink and a disposable project. Exclude real conversations, recordings,
+paper journals, private URLs, clipboard requests, local sign-in data and signing
+keys. [Privacy](PRIVACY.md) explains why. Send possible vulnerabilities through the
+[private reporting path](SECURITY.md). Follow the [community guidelines](CODE_OF_CONDUCT.md).
+
+Describe simulations, real clients with scripted replies, live model turns and
+physical devices separately. A real provider is optional. Keep ordinary tests
+offline once their dependencies are installed. Please include only work you are
+entitled to contribute under the [MIT License](LICENSE), and document the source
+and license of any third-party material.

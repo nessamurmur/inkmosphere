@@ -1,0 +1,45 @@
+# What leaves the paper
+
+The portable alpha draws and transcribes locally. **Copying a picture creates
+another copy.** Review its contents, the selected chat and its retention policy
+before submitting. Inkmosphere does not need your coding client's transcript
+or credentials.
+
+## What to protect
+
+| Data | What happens | What you can do |
+| --- | --- | --- |
+| Drawing | A local journal includes old revisions and erased strokes so Undo works after reopening. The example and blank paper use separate histories. | Use a private directory. Share a snapshot. A journal or backup can reveal deleted ink. |
+| Voice | The desktop and Android paths use a local English model. The iOS design requires supported on-device speech. Raw microphone audio is handled in memory. A transcript can appear in a shared image and in an MCP request. | Record after choosing a region. Check the caption. Cancel or replace an inaccurate note before sharing. Avoid sensitive speech even on a cropped page. |
+| Picture | Whole-sheet capture includes ink outside the viewport. A rectangular region clips the shared drawing at its edges. | Zooming is independent of selection. Press **R** and drag a region before dictating. Paste into a draft to inspect it. |
+| Clipboard and chooser | Your operating system, sync software or chosen app can keep a copy after the original is gone. | Use a trusted destination. Check whether your clipboard syncs between devices. |
+| Desktop page link | The launcher uses a local loopback address and a random key. The address can appear in the terminal or browser history. | Keep the entire URL private. Close the window and stop the launcher on shared machines. |
+| Agent work | The client controls models, tools, permissions and any retained copies. | Review the proposed action, the diff and the tests in that client. |
+
+## Optional desktop connection
+
+**Ctrl+Enter** prepares a request for a local Model Context Protocol (MCP)
+receiver. It can include a dictated instruction and a short-lived identifier.
+Treat it like the drawing. A local client holding that ID can read the active
+snapshot and cropped ink. Standard MCP alone cannot verify the conversation
+identity. Paste it only into the intended chat. The OpenCode adapter additionally
+binds a pasted request to one chat within the running plugin.
+
+A single snapshot remains available for at most five minutes. Withdrawing it,
+editing the paper or creating another copy invalidates the old request. Press
+**Esc** once to withdraw a pending request and retain the scope. Check the tab
+title before clearing a selection. Withdrawal cannot recall a copy that has
+already reached a recipient.
+
+An agent can propose a supported motion for a circled stroke. You decide
+whether to keep it. Control access to project files through your coding client.
+See the [project instructions](portable/PROJECT.md) and
+[security reporting guide](SECURITY.md).
+
+## While testing
+
+The landing page's practice sheet keeps strokes in memory and has no microphone
+or agent connection. Reopening the page clears that practice drawing. The full
+app saves your ordinary ink. Building from source can download dependencies and
+speech assets. Keep development logs, test recordings, journals and crash
+artifacts private. Use invented examples for public reports.

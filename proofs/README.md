@@ -8,7 +8,7 @@ launcher so the test can bind port 49837.
 
 ## Setup
 
-Use the [native build dependencies](../README.md) and the [portable build
+Use the [native build dependencies](../NATIVE.md) and the [portable build
 tools](../portable/VERIFY.md). Tested with Rust 1.100.1, Gleam 1.19.2, Erlang
 OTP 27.3.4.1, Go 1.27.5, Node 26.4, npm, Python 3.12, Bash, unzip and
 Chromium. The separate Go test module needs Go 1.26.12 or later.

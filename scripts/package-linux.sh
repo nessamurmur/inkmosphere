@@ -35,10 +35,11 @@ done
 (cd "$run" && erl -noshell -eval '
   {ok, [_|_]} = beam_lib:strip_files(filelib:wildcard("sheet/*/ebin/*.beam")),
   halt().')
-cp LICENSE START-HERE.md CONNECT.md scripts/mcporter.json "$dest/"
+cp LICENSE CONNECT.md scripts/mcporter.json "$dest/"
+sed 's/(NATIVE.md)/(README.md)/g' START-HERE.md > "$dest/START-HERE.md"
 # The native package has its own entry point. Leave checkout-only links
 # to other shells in the source guide.
-awk '/^## Paper and voice$/ {skip=1} /^## Launch the native Linux alpha$/ {skip=0} !skip' README.md > "$dest/README.md"
+awk '/^## Build from source$/ {exit} {print}' NATIVE.md > "$dest/README.md"
 awk '/^## Paper and voice$/ {skip=1} /^## Earlier native adapters$/ {skip=0} !skip' PLATFORMS.md > "$dest/PLATFORMS.md"
 install -Dm644 scripts/opencode/index.js "$dest/opencode/index.js"
 printf 'Try "%s/inkmosphere" --sample\n' "$dest"
