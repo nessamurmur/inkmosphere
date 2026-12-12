@@ -36,7 +36,7 @@
     <section class="wrap hero" aria-labelledby="headline">
       <div class="intro">
         <h1 id="headline">Draw what<br><span>you mean.<svg viewBox="0 0 382 39" fill="none" aria-hidden="true"><path d="M4 28C80 11 235 2 377 15Q277 16 196 32" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h1>
-        <p>An infinite sheet of paper for you and your coding agent. Sketch a system, talk through a change, and bring it into the chat you’re already in.</p>
+        <p>An infinite sheet of paper for you and your coding agent. Sketch a system, say what you want to change, and let your agent draw back.</p>
         <div class="actions">
           <a class="btn primary" href="#paper">Try the paper <svg class="icon" aria-hidden="true"><use href="#right"/></svg></a>
           <!-- film -->
@@ -65,11 +65,15 @@
         <div class="try-text">
           <span class="hand" aria-hidden="true">Your turn!</span>
           <h2 id="play-title">Follow the <br>arrows.</h2>
-          <p>Press play to see how a request reaches the worker. Then sketch a different path right on the paper.</p>
-          <button type="button" id="run" class="btn yellow" aria-controls="practice">
-            <svg class="icon" aria-hidden="true"><use href="#play"/></svg><span>Play arrows</span>
-          </button>
-          <p class="fine">Practice here stays in this tab. <br>No microphone, account or agent needed.</p>
+          <p>Play the request. What if it fails? Try a reply to see how your agent could sketch the way back. Or draw your own.</p>
+          <div class="play-actions">
+            <button type="button" id="run" class="btn yellow" aria-controls="practice">
+              <svg class="icon" aria-hidden="true"><use href="#play"/></svg><span>Play arrows</span>
+            </button>
+            <button type="button" class="reply" id="suggest" aria-controls="practice">Try a reply</button>
+            <button type="button" class="reply" id="discard" aria-controls="practice" hidden>Discard</button>
+          </div>
+          <p class="fine">Local practice with a scripted reply. <br>No microphone, account or agent needed.</p>
         </div>
         <div class="desk">
           <svg class="shines" aria-hidden="true" viewBox="0 0 80 104">
@@ -90,7 +94,7 @@
           <p id="paper-tip" class="fine" role="status">Try one continuous stroke. Draw the shaft, one wing, back to the tip, then the other wing.</p>
         </div>
       </div>
-      <noscript>JavaScript is required for drawing. The full source and setup notes are below.</noscript>
+      <noscript>JavaScript is required for drawing. Setup notes are below.</noscript>
     </section>
 
     <section id="how" class="wrap story" aria-labelledby="how-title">
@@ -104,11 +108,11 @@
           </button>
           <button id="step-2" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="chat">
             <span class="num">2</span><span class="step-copy"><strong>Talk it through.</strong>
-            <span>Dictate a request on your device. Check the caption, paste into the same chat and clear up the one detail that matters.</span></span>
+            <span>Speak on linked paper. Your words and the picture arrive together in the OpenCode chat where you started.</span></span>
           </button>
           <button id="step-3" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="proof">
             <span class="num">3</span><span class="step-copy"><strong>See what changed.</strong>
-            <span>Review the code and run the tests. On paper, preview a motion proposal before deciding whether to keep it.</span></span>
+            <span>Review the actual code and tests. On paper, a new arrow appears in teal until you decide what stays.</span></span>
           </button>
         </div>
         <div class="example">
@@ -141,26 +145,33 @@
       <svg class="wave" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 1440 58"><use href="#wave"/></svg>
       <div class="wrap start-grid">
         <div>
-          <span class="hand">Build it yourself</span>
+          <span class="hand">Ask your agent</span>
           <h2 id="start-title">Take it to <br>your project.</h2>
-          <p>Start with the Linux alpha. Bring your own coding client when you’re ready to share. The sample works offline after setup.</p>
+          <p>Already working in OpenCode? Ask your agent to set up the desktop alpha. Then open <code>/paper sample</code> in that same chat.</p>
           <!-- source -->
           <a class="btn primary" href="@@source.zip@@" id="source" download="Inkmosphere-source.zip"><svg class="icon" aria-hidden="true"><use href="#down"/></svg>Download source</a>
           <p class="fine">ZIP · MIT license · Build required</p>
           <!-- /source -->
           <!-- no-source -->
-          <p class="fine">Use these commands from the project checkout.</p>
+          <p class="fine">This alpha needs project access. Anyone can try the playground above.</p>
           <!-- /no-source -->
         </div>
         <div class="terminal">
-          <h3>Open the sample on Linux x64</h3>
-          <p>From the extracted source folder, with Rust, rustup, Go, Python 3.12, Bash, unzip and Chromium installed. The first build downloads dependencies.</p>
+          <h3>One prompt to get started</h3>
+          <p>Use a coding agent with access to the project and your computer. Linux x64 has the most testing.</p>
+          <p class="install" id="ask">Set up Inkmosphere for my user account from @@PROJECT@@. Follow the setup instructions in README.md. Connect this OpenCode project, preserve my settings and permissions, and verify the sample. Don’t sign me in or publish anything.</p>
+          <button type="button" id="ask-copy" aria-controls="ask">Copy install prompt</button>
+          <div class="fine" id="ask-note" role="status"></div>
+          <details class="manual">
+          <summary>Build manually on Linux x64</summary>
+          <p>Use the extracted source folder, Rust, rustup, Go, Python 3.12, Bash, unzip and Chromium. The first build downloads dependencies.</p>
           <pre id="commands"><code>rustup target add wasm32-unknown-unknown
 bash portable/build.sh linux/amd64
 unzip portable/dist/Inkmosphere-Linux-x64.zip -d portable/dist/try
 portable/dist/try/Inkmosphere/inkmosphere --sample</code></pre>
           <button type="button" id="copy" aria-controls="commands">Copy commands</button>
           <p class="fine" id="copy-note" role="status">See portable/VERIFY.md for all build targets.</p>
+          </details>
         </div>
       </div>
     </section>
@@ -170,16 +181,16 @@ portable/dist/try/Inkmosphere/inkmosphere --sample</code></pre>
       <div class="answers">
         <details>
           <summary>Do I need an agent to draw?</summary>
-          <p>No. You can draw, erase, undo and animate arrows locally. On desktop, hold V to dictate in English and release to transcribe. You choose when to copy. Nothing about drawing or recording submits a request.</p>
+          <p>No. Draw, erase, undo and play arrows locally. Hold V on desktop for private English dictation. Drawing, pausing and releasing V alone never submit a request.</p>
         </details>
         <details>
           <summary>How do I use my existing chat?</summary>
-          <p>On desktop, press R and drag to choose a region if needed. Dictate after selecting. Press Ctrl+Shift+Enter, paste the picture in your image-capable coding chat and review it there before submitting. On mobile, use the system share sheet. If a client starts a new conversation, save the image privately and attach it to the right one.</p>
-          <p>For supported canvas proposals, connect the optional local MCP tools. See portable/PROJECT.md for Codex and OpenCode instructions. Your client handles model access, project permissions and any provider costs.</p>
+          <p>In an OpenCode chat with the desktop plugin, type <code>/paper</code>. Press R and drag to choose a region, or use the whole sheet. Hold Shift+V and speak. Release V first to send one prompt with your words and picture. Release Shift first to cancel. For a private draft, hold only V and use Ctrl+Enter when ready.</p>
+          <p>The Linux test used OpenCode 2.5.1 with a scripted provider and synthetic speech. Other desktop clients can use the picture shortcut Ctrl+Shift+Enter or the local MCP tools. Phones use the system share sheet. Check the destination. Your client controls permissions, models and any costs.</p>
         </details>
         <details>
           <summary>Can an agent change my drawing?</summary>
-          <p>A connected desktop agent can propose motion for a circled line. Preview first. Ctrl+K keeps the change, Esc discards it and Ctrl+Z undoes it even after reopening. An image attachment alone cannot send an edit back. Review code changes separately in your coding client.</p>
+          <p>On linked paper, your agent can suggest a stroke inside the picture you shared. It can also propose motion for a circled line. Ctrl+K keeps a preview. Esc discards it. Ctrl+Z undoes a kept change even after reopening. Review code changes separately in your coding client.</p>
         </details>
         <details>
           <summary>Which devices can I use?</summary>
@@ -215,11 +226,11 @@ portable/dist/try/Inkmosphere/inkmosphere --sample</code></pre>
       <button class="close" type="button" aria-label="Close film" autofocus><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
     </div>
     <video controls playsinline preload="none" poster="@@cover.webp@@" aria-label="Inkmosphere feature film" src="@@film.mp4@@">
-      <track kind="captions" label="English" srclang="en" src="@@film.vtt@@">
+      <track kind="captions" label="English" srclang="en" src="@@film.vtt@@" default>
     </video>
     <details><summary>Transcript and production notes</summary>
       <p>@@TRANSCRIPT@@</p>
-      <p>Linux app capture with simulated input, a real Python example and a scripted MCP proposal. Titles and callouts are part of the film.</p>
+      <p>Linux app capture with simulated input, a real Python worker and a scripted OpenCode reply. Titles and callouts are part of the film.</p>
     </details>
   </dialog>
   <!-- /film -->

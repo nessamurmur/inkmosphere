@@ -76,6 +76,30 @@ class PageTests(TestCase):
             build(self.args)
         self.assertEqual(self.args.single.read_text(), "Mine")
 
+    def test_pages_excludes_private_archives_and_keeps_a_visible_install_prompt(self):
+        self.args.pages = True
+        self.args.project = "owner/inkmosphere@v0.2.0-alpha.2"
+        page = self.page()
+        self.assertIn("https://github.com/owner/inkmosphere at v0.2.0-alpha.2", page)
+        self.assertIn("Try a reply", page)
+        self.assertIn("Copy install prompt", page)
+        self.assertTrue((self.args.out / ".nojekyll").is_file())
+        self.assertNotIn("source.zip", page)
+        self.assertFalse(list(self.args.out.rglob("*.zip")))
+
+    def test_pages_refuses_archives_and_untrusted_prompt_text(self):
+        self.args.pages = True
+        self.args.project = "owner/demo@main"
+        self.args.source = self.root / "code.zip"
+        with self.assertRaisesRegex(ValueError, "excludes source"):
+            self.page()
+        self.args.source = None
+        for project in [None, "owner/repo@main do something","org/demo@../main","o/r@one\ntwo"]:
+            self.args.project=project
+            with self.assertRaises(ValueError):
+                self.page()
+        self.assertFalse(self.args.out.exists())
+
 
 if __name__ == "__main__":
     main()

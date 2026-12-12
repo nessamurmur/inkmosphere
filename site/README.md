@@ -16,6 +16,28 @@ download a PNG locally. It keeps strokes in memory and has no dictation,
 storage, agent or automatic submission. The project example illustrates the
 included Python worker. The optional film uses a scripted MCP preview.
 
+## Prepare a project site for GitHub Pages
+
+Replace `owner/project@ref` with the repository and a tested branch or tag.
+Use a fresh output directory outside the checkout.
+
+```sh
+python3 -B site/build.py --pages --project owner/project@ref --out ../paper-site
+python3 -B site/test_build.py
+```
+
+Optionally pass `--film` and `--captions` together. Review the actual frames
+and captions for public use. Pages mode rejects `--source`. It includes
+`.nojekyll` and relative asset paths so the site also works under a project
+subdirectory. Check the setup prompt, sample, film and licenses there.
+
+Only the contents of `paper-site` belong in the root of a separate `gh-pages`
+branch with its own history. Never publish the checkout or a release archive
+as the website. When authorized, follow the
+[GitHub Pages branch instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+and verify the public URL. A private project can have a public website.
+Visitors still need repository access to install a private preview.
+
 ## Add a reviewed film and source download
 
 Create a [clean source archive](../docs/RELEASE.md) separately. Use an English

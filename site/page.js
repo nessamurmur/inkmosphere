@@ -7,11 +7,19 @@ const undo = $("#undo-stroke")
 const blank = $("#blank")
 const restore = $("#restore")
 const save = $("#save")
+const suggest = $("#suggest")
+const discard = $("#discard")
 const hint = $("#paper-tip")
 const initialHint = hint.textContent
 const stroke = (points, color) => ({points, color, shaft: arrow(points)})
 const diagram = sample.map(points => stroke(points, "#202d3b"))
+// Playback of the public example. The same single-stroke return route as
+// the SDK check, placed in this site's example coordinates. No client call.
+const reply = stroke([[610,389],[587,385],[571,378],[558,364],[554,346],
+  [558,333],[568,323],[583,317],[610,314],[725,312],[749,306],[765,296],
+  [775,277],[777,249],[764,265],[777,249],[789,267]],"#202d3b")
 let ink = diagram
+let reviewing = false
 let draft = null
 let frame = 0
 const history = []
@@ -25,15 +33,22 @@ function paint(active = null, progress = 0) {
     if (item === active) travel(ctx, item.shaft, progress)
     else path(ctx, item.points, item.color)
   }
+  if (reviewing) path(ctx,reply.points,"#0d756c",4)
   if (draft) path(ctx, draft.points, "#244bdd")
 }
 
 function update(message) {
   hint.textContent = message
-  undo.disabled = !history.length
-  save.disabled = blank.disabled = !ink.length
-  restore.disabled = ink === diagram
-  canvas.setAttribute("aria-label", ink === diagram
+  run.disabled = reviewing
+  undo.disabled = reviewing || !history.length
+  save.disabled = blank.disabled = reviewing || !ink.length
+  restore.disabled = ink === diagram || reviewing
+  suggest.hidden = ink !== diagram
+  suggest.textContent = reviewing ? "Keep arrow" : "Try a reply"
+  discard.hidden = !reviewing
+  canvas.setAttribute("aria-label", reviewing
+    ? "Preview of an arrow leading from retry back to the worker. Still unsaved."
+    : ink === diagram
     ? "Practice drawing of Client to API to Worker. Retry three times, wait two seconds."
     : ink.length ? "Practice drawing with " + ink.length + " strokes" : "Blank practice sheet")
   paint()
@@ -49,6 +64,7 @@ function stop() {
 }
 
 function play() {
+  if (reviewing || draft) return
   if (frame) return stop()
   const routes = ink.filter(s => s.shaft)
   if (!routes.length) {
@@ -90,6 +106,7 @@ function cancel() {
 
 canvas.addEventListener("pointerdown", event => {
   if (!event.isPrimary || event.button !== 0 || draft) return
+  if (reviewing) dismiss()
   stop()
   canvas.setPointerCapture(event.pointerId)
   draft = {id: event.pointerId, points: [at(event)]}
@@ -117,9 +134,29 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) { cancel(); stop() }
 })
 window.addEventListener("keydown", event => {
-  if (event.key === "Escape") { cancel(); stop() }
+  if (event.key === "Escape" && !document.querySelector("dialog[open]")) {
+    cancel(); stop()
+    if (reviewing) {dismiss();suggest.focus({preventScroll:true})}
+  }
 })
 
+function dismiss() {
+  reviewing=false
+  update("Preview discarded. The drawing is unchanged.")
+}
+suggest.addEventListener("click",()=>{
+  if (ink!==diagram || draft) return
+  stop()
+  if (!reviewing) {
+    reviewing=true
+    update("The teal arrow returns to Worker. Keep it to play the loop, or discard it.")
+  } else {
+    reviewing=false
+    edit([...ink,reply],"Return arrow kept. Play the four arrows or undo that change.")
+    run.focus({preventScroll:true})
+  }
+})
+discard.addEventListener("click",()=>{dismiss();suggest.focus({preventScroll:true})})
 run.addEventListener("click", play)
 undo.addEventListener("click", () => {
   stop()
@@ -162,20 +199,24 @@ for (const [i, tab] of tabs.entries()) {
   })
 }
 
-$("#copy").addEventListener("click", async () => {
-  const block = $("#commands")
-  try {
-    await navigator.clipboard.writeText(block.textContent)
-    $("#copy-note").textContent = "Commands copied. Review them before running."
-  } catch {
-    const range = document.createRange()
-    range.selectNodeContents(block)
-    const selection = getSelection()
-    selection.removeAllRanges()
-    selection.addRange(range)
-    $("#copy-note").textContent = "Commands selected. Use your device’s Copy command."
-  }
-})
+function copyFrom(trigger,content,status,success) {
+  $(trigger).addEventListener("click", async () => {
+    const block = $(content)
+    try {
+      await navigator.clipboard.writeText(block.textContent)
+      $(status).textContent = success
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(block)
+      const selection = getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      $(status).textContent = "Text selected. Use your device’s Copy command."
+    }
+  })
+}
+copyFrom("#copy","#commands","#copy-note","Commands copied. Review them before running.")
+copyFrom("#ask-copy","#ask","#ask-note","Prompt copied. Review it in your project chat.")
 for (const link of document.querySelectorAll(".bottom nav a")) {
   link.addEventListener("click", () => { $(link.hash).open = true })
 }

@@ -67,8 +67,17 @@ def transcript(captions):
     return escape(" ".join(s.strip() for s in lines[1:] if s.strip() and "-->" not in s and not s.isdigit()))
 
 
-def content(film, captions, source):
+def content(film, captions, source, project=None):
     template = read(HERE / "index.html")
+    if project and not re.fullmatch(r"[\w-]+/[\w.-]+@[a-zA-Z0-9][\w./-]{0,119}",project,re.ASCII):
+        raise ValueError("Use a GitHub owner/repository@ref")
+    target = "my existing Inkmosphere checkout"
+    if project:
+        slug, ref = project.split("@")
+        if ".." in project or "//" in project or ref.endswith(("/",".")):
+            raise ValueError("Invalid project or revision")
+        target = f"https://github.com/{slug} at {ref}"
+    template = template.replace("@@PROJECT@@", escape(target))
     files = {p.name: p.read_bytes() for p in (HERE / "assets").iterdir()
              if p.suffix in (".woff2", ".svg", ".webp", ".png") or p.name.endswith("-LICENSE.txt")}
     for tag, keep in {"film": film, "no-film": not film, "source": source, "no-source": not source}.items():
@@ -117,7 +126,11 @@ def check_output(out, single, files):
 
 
 def build(args):
-    template, files = content(args.film, args.captions, args.source)
+    pages = getattr(args, "pages", False)
+    project = getattr(args, "project", None)
+    if pages and (args.source or not project):
+        raise ValueError("A Pages build needs a project reference and excludes source downloads")
+    template, files = content(args.film, args.captions, args.source, project)
     out = args.out.resolve()
     check_output(out, args.single, files)
     (out / "assets").mkdir(parents=True, exist_ok=True)
@@ -130,6 +143,8 @@ def build(args):
         if args.single:
             single = single.replace(f"@@{name}@@", address(name, data))
     (out / "index.html").write_bytes(page.encode())
+    if pages:
+        (out / ".nojekyll").touch(exist_ok=False)
     if args.single:
         args.single.write_bytes(single.encode())
         print(args.single)
@@ -143,6 +158,8 @@ if __name__ == "__main__":
     parser.add_argument("--captions", type=Path, help="English WebVTT for this take")
     parser.add_argument("--source", type=Path, help="a separately reviewed source ZIP")
     parser.add_argument("--single", type=Path, help="also write a complete, offline HTML file")
+    parser.add_argument("--pages", action="store_true", help="create a static GitHub Pages tree without private attachments")
+    parser.add_argument("--project", help="owner/repository@ref to show in the setup prompt")
     args = parser.parse_args()
     if bool(args.film) != bool(args.captions):
         parser.error("Use --film and --captions together")
