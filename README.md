@@ -16,7 +16,7 @@ A new file opens blank. Reopen the same file to recover the drawing. This packag
 
 1. Draw with the left mouse button. Ordinary circles and handwriting stay on paper. Middle-drag to pan and scroll to zoom around the pointer. Press **F** to see all ink or **Home** for the original view.
 2. To share part of the drawing, press **R**, then drag between two opposite corners. The terminal confirms the selection. The rectangle stays active without an outline until you press **Esc** or choose another selection. An empty or incomplete selection cannot send the whole sheet.
-3. If your client has [Inkmosphere MCP](CONNECT.md), **right-click once** or press **Ctrl+Enter**. Paste the copied request into the current conversation within five minutes. Leave the drawing open. If the client cannot use local MCP, press **Ctrl+Shift+C** on the paper and paste the PNG into an image-capable chat.
+3. If your client has [Inkmosphere MCP](CONNECT.md), **right-click once** or press **Ctrl+Enter**. Paste the copied request into the current conversation within five minutes. In OpenCode with the bundled plugin, type `/ink` and a space before pasting. Leave the drawing open. If the client cannot use local MCP, press **Ctrl+Shift+C** on the paper and paste the PNG into an image-capable chat.
 4. Add what you want the agent to do. For example, “Check this against the constraints we agreed on. If the diagram is clear, implement the retry policy and run the tests.” Sending the drawing alone authorizes no file changes.
 5. Press **Esc** to withdraw the share and clear the region. New ink also withdraws a share. The agent can retain information it has already read.
 
@@ -77,6 +77,8 @@ cargo test --locked --lib sheet::tests::retry_after_synced_keep_with_a_lost_ackn
 The default tests simulate input and use a deterministic MCP peer. No agent account is required. They check region privacy, world coordinates, ambiguous gestures, stale edits, failed sends, isolated previews, and undo. The crash tests kill the BEAM process and retry the same operation, including a lost acknowledgement after a synced write. The journal stores one synced, checksummed record per accepted change. A Gleam test also kills the supervised worker.
 
 [Check live clients and recover failed requests](CONNECT.md) before treating a test peer as evidence of a real model turn.
+
+To test the optional OpenCode plugin with Node.js 24 or later, run `node --test tests/opencode.test.mjs` in the checkout. See [the connection guide](CONNECT.md) to exercise the real OpenCode transport with offline responses.
 
 ## Optional proof checks
 

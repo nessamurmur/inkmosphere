@@ -1,0 +1,192 @@
+// Run only via replay.py in its disposable home. No remote provider, port or login.
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { createHash, randomUUID } from "node:crypto"
+import { readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { createInterface } from "node:readline"
+import { setTimeout as delay } from "node:timers/promises"
+import { OpenCode } from "@opencode/sdk"
+
+const [pkg, client, out] = process.argv.slice(2)
+const home = process.env.HOME
+assert.equal(home, process.env.TMPDIR)
+assert.equal(process.cwd(), join(home, "project"))
+const location = { directory: process.cwd() }
+const model = { providerID: "inktest", id: "tape" }
+const tools = ["inkmosphere_propose_edit", "inkmosphere_read_ink", "inkmosphere_read_sheet"]
+const sha = data => createHash("sha256").update(data).digest("hex")
+const input = createInterface({ input: process.stdin })[Symbol.asyncIterator]()
+const stage = async name => {
+  console.log("READY", name)
+  assert.equal((await input.next()).value, name)
+}
+
+// Only the response to a provider request is scripted. OpenCode runs its own
+// command, session, tool hooks, permissions, MCP transport and media encoding.
+writeFileSync("opencode.json", JSON.stringify({
+  plugins: [join(pkg, "opencode")],
+  providers: {
+    inktest: {
+      name: "Local transport test", env: [], package: "@opencode/ai/providers/openai-compatible",
+      settings: { baseURL: "https://inktest.invalid/v1" },
+      models: { tape: { name: "Script", capabilities: { input: ["text", "image"], tools: true } } },
+    },
+  },
+}), { flag: "wx" })
+
+let current, ctx, denied
+async function respond(event) {
+  assert.equal(event.sessionID, current.sessionID)
+  assert.equal(new URL(event.request.url).hostname, "inktest.invalid")
+  assert.equal(event.kind, "primary")
+  const body = await event.request.json()
+  const names = body.tools.map(t => t.function.name).filter(n => n.startsWith("inkmosphere_"))
+  current.requests.push({ messages: body.messages, names: names.sort() })
+  const call = current.calls.shift()
+  const delta = call ? {
+    role: "assistant",
+    tool_calls: [{ index: 0, id: randomUUID(), type: "function", function: {
+      name: "inkmosphere_" + call.name, arguments: JSON.stringify(call.args),
+    } }],
+  } : { role: "assistant", content: "End of scripted transport check." }
+  const chunk = {
+    id: "fixture", object: "chat.completion.chunk", created: 1, model: "tape",
+    choices: [{ index: 0, delta, finish_reason: call ? "tool_calls" : "stop" }],
+  }
+  event.response = new Response("data: " + JSON.stringify(chunk) + "\n\ndata: [DONE]\n\n", {
+    headers: { "Content-Type": "text/event-stream" },
+  })
+}
+
+const host = await OpenCode.create({
+  models: { fetch: false, snapshot: false }, fs: { filewatcher: false, fff: false },
+  fetch: async () => { throw Error("External network disabled for this check") },
+  plugins: [{ id: "offline-response", async setup(c) {
+    ctx = c
+    await c.session.hook("http.request", respond)
+    await c.session.hook("retry", e => { e.decision = { retry: false } })
+  } }],
+})
+
+async function discover() {
+  for (let i = 0; i < 100; i++) {
+    const { data } = await host.mcp.list({ location })
+    const registered = (await ctx?.tool.list() ?? []).map(t => t.id)
+    if (data.some(s => s.name === "inkmosphere" && s.status.status === "connected") &&
+        tools.every(name => registered.includes(name))) return
+    await delay(150)
+  }
+  throw Error("OpenCode did not connect to all three Inkmosphere tools")
+}
+
+function images(messages) {
+  return messages.flatMap(m => Array.isArray(m.content) ? m.content : [])
+    .filter(p => p.type === "image_url").map(p => {
+      const prefix = "data:image/png;base64,"
+      assert.ok(p.image_url.url.startsWith(prefix))
+      return Buffer.from(p.image_url.url.slice(prefix.length), "base64")
+    })
+}
+
+async function run(sessionID, text, calls, command = false) {
+  current = { sessionID, calls: [...calls], requests: [] }
+  const prompt = { sessionID, text, delivery: "queue" }
+  if (command) await host.session.command({ ...prompt, name: "ink" })
+  else await host.session.prompt(prompt)
+  await host.experimental.session.wait({ sessionID })
+  const { requests } = current
+  current = undefined
+  assert.equal(requests.length, calls.length + 1, "Unexpected provider request count")
+  const available = tools.filter(t => sessionID !== denied || t !== "inkmosphere_read_ink")
+  for (const request of requests) assert.deepEqual(request.names, available)
+  return requests.slice(1).map(({ messages }) => {
+    const index = messages.findLastIndex(m => m.role === "tool")
+    assert.ok(index >= 0)
+    return { result: JSON.parse(messages[index].content), png: images(messages.slice(index + 1)) }
+  })
+}
+
+async function check(label, to, other, expected) {
+  await stage(label)
+  const text = execFileSync("xclip", ["-selection", "clipboard", "-out", "-target", "UTF8_STRING"],
+    { encoding: "utf8", timeout: 5000 })
+  assert.doesNotMatch(text, /datastore|Worker|Client|retry 3/)
+  const share_id = text.match(/share_id=([a-f0-9-]{36})/)[1]
+  const args = { share_id }
+  const calls = [
+    { name: "read_sheet", args }, { name: "read_ink", args },
+    { name: "propose_edit", args: {
+      ...args, read_id: randomUUID(), revision: 47, stroke_id: 1, action: "animate_arrow_right",
+    } },
+  ]
+  const otherBefore = await host.session.context({ sessionID: other })
+  const [sheet, ink, edit] = await run(to, text, calls, true)
+  assert.deepEqual(await host.session.context({ sessionID: other }), otherBefore)
+  assert.deepEqual(sheet.result, expected)
+  assert.equal(sheet.png.length, 1)
+  assert.match(edit.result.error.message, /read-only/)
+
+  const dir = join(home, label)
+  function reference(tool, flags = []) {
+    const data = execFileSync(client, ["--config", "./mcporter.json", "call", "inkmosphere." + tool,
+      "--no-oauth", "--args", JSON.stringify(args), "--output", "json", ...flags],
+      { cwd: pkg, timeout: 25000 })
+    return JSON.parse(data)
+  }
+  assert.deepEqual(sheet.result, reference("read_sheet", ["--save-images", dir]))
+  const png = readFileSync(join(dir, readdirSync(dir).find(file => file.endsWith(".png"))))
+  assert.equal(sha(sheet.png[0]), sha(png))
+  assert.deepEqual(ink.result, reference("read_ink"))
+  writeFileSync(join(out, label + ".png"), sheet.png[0])
+  writeFileSync(join(out, label + ".json"), JSON.stringify(ink.result, null, 2) + "\n")
+  console.log("PASS", label, "MCPorter parity at OpenCode provider boundary", JSON.stringify(expected), sha(png))
+
+  await assert.rejects(host.session.command({ sessionID: other, name: "ink", text }), /another chat/)
+  assert.deepEqual(await host.session.context({ sessionID: other }), otherBefore)
+  // Supply the exact ID to the scripted response in the wrong session.
+  for (const attempt of await run(other, "Check that foreign calls fail.", calls)) {
+    assert.match(attempt.result.error.message, /No matching share/)
+    assert.equal(attempt.png.length, 0)
+  }
+  console.log("PASS", label, "other session unchanged, duplicate command and all three foreign calls refused")
+  if (label === "region") {
+    await host.session.update({ sessionID: to, permissions: [
+      { action: "inkmosphere_read_ink", resource: "*", effect: "deny" },
+    ] })
+    denied = to
+    await run(to, "Check a permission denial.", [])
+    console.log("PASS OpenCode omits read_ink after a session permission denies it")
+  }
+  await stage("withdraw-" + label)
+  const [revoked] = await run(to, "Check withdrawal.", calls.slice(0, 1))
+  assert.match(revoked.result.error.message, /unavailable or expired/)
+  assert.equal(revoked.png.length, 0)
+  console.log("PASS", label, "withdrawn share cannot be read again")
+}
+
+async function verifyHistory(sessionID, label) {
+  const history = await host.session.context({ sessionID })
+  const files = history.flatMap(m => m.content ?? [])
+    .flatMap(part => part.state?.content ?? []).filter(p => p.type === "file")
+  assert.equal(files.length, 1)
+  const expected = readFileSync(join(out, label + ".png")).toString("base64")
+  assert.ok(files[0].uri === "data:image/png;base64," + expected)
+}
+
+try {
+  await discover()
+  const a = await host.session.create({ location, model, title: "Transport A" })
+  const b = await host.session.create({ location, model, title: "Transport B" })
+  assert.notEqual(a.id, b.id)
+  console.log("PASS OpenCode discovered three tools and opened two isolated test records")
+  await check("whole", a.id, b.id, { scope: "sheet", revision: 47, paths: 47, size: [933, 390] })
+  await check("region", b.id, a.id, { scope: "region", revision: 47, paths: 9, size: [246, 140] })
+  await verifyHistory(a.id, "whole")
+  await verifyHistory(b.id, "region")
+  console.log("PASS each disposable history contains only the image explicitly sent there")
+} finally {
+  await host.close()
+  await input.return()
+  process.stdin.unref()
+}

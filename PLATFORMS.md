@@ -26,6 +26,8 @@ This builds an rlib for each architecture. It skips Iced, clipboard drivers, the
 
 ## Where to connect a host
 
+The optional Linux OpenCode plugin adds a command to a local client. It runs the same packaged `inkmosphere mcp` process as Codex. The document, renderer and gesture logic know nothing about chat IDs. OpenCode 2.5.1 discovery and image transport were exercised on Linux with scripted responses. Interpretation in an authorized OpenCode chat still needs a live check.
+
 - `core/src/paper.rs` validates events, replays history and rejects stale or conflicting edits. Store signed world points. The in-process mobile journal writes the same checksummed events. Its tests cover torn appends, retry after a lost acknowledgement and Undo. The Linux runtime retains its supervised writer.
 - `interaction.rs` converts between screen and sheet coordinates. The host maps gestures to intents. `contact.rs` accepts logical positions and stable pointer IDs. One contact inks, a second finger pans and zooms, and a recognized stylus takes priority. Reset on cancellation. Only an explicit host action may send. Keep needs a separate action after review.
 - `document.rs` freezes either bounded ink or geometry clipped to a region. It can render RGBA pixels and a PNG offscreen. `selection.rs` captures only the target, circle and note. The snapshot carries scope and revision. No filesystem path, desktop handle or transcript is part of the drawing.

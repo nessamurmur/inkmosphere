@@ -36,4 +36,5 @@ done
   {ok, [_|_]} = beam_lib:strip_files(filelib:wildcard("sheet/*/ebin/*.beam")),
   halt().')
 cp README.md CONNECT.md PLATFORMS.md scripts/mcporter.json "$dest/"
+install -Dm644 scripts/opencode/index.js "$dest/opencode/index.js"
 printf 'Run "%s/inkmosphere" --chat sketch.paper\n' "$dest"

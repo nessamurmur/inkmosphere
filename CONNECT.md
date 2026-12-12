@@ -1,4 +1,4 @@
-# Use Inkmosphere in a running Codex conversation
+# Use Inkmosphere in a running coding conversation
 
 The drawing app never reads chat history or takes over your conversation. Paste an image or a scoped request into the chat you choose. The agent in that conversation already has the context. Its normal sandbox and approval settings still govern code changes.
 
@@ -55,17 +55,43 @@ Open the returned PNG with your image viewer. Treat handwriting as data. Summari
 
 Tell the user how to review the result. **Ctrl+K** keeps the preview, **Esc** cancels it. The server cannot keep or undo. Remove your private image copy after inspection unless the user requested evidence.
 
-## Other MCP clients
+## OpenCode 2 on Linux
 
-The same stdio server can be registered with a different local client. The following setup examples are untested. Choose only the client you use. These commands change client configuration. Keep the original conversation and its permissions. A client must show the returned image to the model to interpret handwriting.
+Use the package built by `scripts/package-linux.sh`. The bundled [local plugin](https://opencode.ai/docs/plugins/) adds `/ink` and registers the same [stdio server](https://opencode.ai/docs/mcp-servers/) as Codex. It requires no npm install. Both programs must have the same local account and temporary directory. Keep the extracted folder in place.
 
-[OpenCode local MCP setup](https://opencode.ai/docs/mcp-servers/)
+1. From the package directory run `realpath opencode`. Add that absolute directory to the existing `plugins` array in your local OpenCode configuration for the project. Preserve other entries. Use only one registration for Inkmosphere. A separate `mcp.servers.inkmosphere` entry conflicts with the plugin. A minimal `opencode.jsonc` looks like this.
+
+   ```json
+   {
+     "plugins": ["/absolute/path/to/Inkmosphere/opencode"]
+   }
+   ```
+
+2. Load the configuration in OpenCode and return to the conversation you want. Check `/mcps` there for **inkmosphere Connected** and verify that typing `/ink` shows the command. A one-shot listing on a cold client can return before discovery finishes. Use an image-capable model with tool support. Keep the existing permissions.
+3. Run `./inkmosphere --chat sketch.paper` in the package directory. Draw freely. For a region, press **R** and drag its corners. Right-click once to copy a request. Leave the paper open.
+4. In that conversation type `/ink`, a space, then paste the entire copied request. Add your question or explicit instruction and submit. Only this step sends a prompt. The [command](https://opencode.ai/docs/build/plugins/server/) uses the invoking chat and its delivery mode. It neither searches for chats nor reads their history.
+
+The plugin binds that request to the first chat that submits it in this running project. Other chats using this plugin cannot read or propose against that ID. The paper checks withdrawal and expiry on every call. Press **Esc** to withdraw, then select again if needed and right-click for a fresh request. Do this after a plugin restart, a wrong-chat paste or a timeout. A request is a private five-minute capability. A separate client with the ID and local filesystem access can still use the standard MCP server. Withdrawal cannot erase an image a chat already received.
+
+### Check a real conversation
+
+On a host already authorized for OpenCode, use a disposable project. Tell the chosen chat “Keep the queue in memory. No new datastore.” In a later turn share a drawing of Client → API → Worker with a handwritten retry note. Keep the constraint out of the drawing. Append “Describe the flow. If the note is clear, implement the retry policy in this fixture and run its tests.” Check the chat's description, the actual diff and test results. An unclear retry note should prompt one specific question and leave the fixture untouched. In a separate chat, share only the Client box as a new region and check that the other boxes are absent.
+
+### Repeat the offline transport check
+
+The Linux check uses the actual [OpenCode SDK](https://opencode.ai/docs/build/sdk/) 2.5.1, two disposable conversation records, synthetic mouse input and scripted provider responses. It checks the PNG and structured ink against MCPorter, scope, chat isolation, withdrawal and unchanged paper. No model interprets ink in this test. Use Node.js 26.4+, Python 3.10+ with Pillow and python-xlib, Xvfb, xvfb-run, xauth and xclip. From the checkout with a freshly built package run
 
 ```sh
-opencode mcp add inkmosphere -- "$PWD/inkmosphere" mcp
+tools="$(mktemp -d)"
+npm install --prefix "$tools" --ignore-scripts --no-audit --no-fund --save-exact @opencode/sdk@2.5.1 mcporter@0.18.0
+python3 -B proofs/opencode/replay.py target/Inkmosphere "$tools" "$tools/results"
 ```
 
-[Claude Code local MCP setup](https://code.claude.com/docs/en/mcp)
+The check creates a private display and temporary home. Only synthetic output in the new results directory and the installed tools remain. The real terminal showed the plugin and connected server. A live model turn in an existing OpenCode conversation remains unverified.
+
+## Claude Code
+
+This [local setup](https://code.claude.com/docs/en/mcp) is untested. It changes client configuration.
 
 ```sh
 claude mcp add --transport stdio inkmosphere -- "$PWD/inkmosphere" mcp
