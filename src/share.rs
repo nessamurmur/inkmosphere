@@ -103,7 +103,9 @@ pub(crate) fn open(id: &str) -> Option<(PathBuf, Snapshot)> {
         return None;
     }
     let file = File::open(path).ok()?;
-    if !matches!(file.try_lock(), Err(TryLockError::WouldBlock)) {
+    // Only the publisher holds an exclusive lock. Probes must be compatible
+    // with one another so two readers cannot keep a crashed owner's share alive.
+    if !matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)) {
         return None;
     }
     let snapshot = serde_json::from_reader(io::BufReader::new(file)).ok()?;
@@ -127,8 +129,13 @@ mod tests {
         let live = share()?;
         let id = live.id();
         assert!(open(&id).is_some());
-        // Leave the directory in place like an abrupt process exit.
-        drop(live._guard);
+        // Leave the snapshot behind without its writer. Explicit release also
+        // ends the lock if another thread is forking the sheet process.
+        live._guard.unlock()?;
+        assert!(open(&id).is_none());
+        // Two readers can race to check the same abandoned snapshot.
+        let reader = File::open(live.path().join("snapshot.json"))?;
+        reader.try_lock_shared().map_err(io::Error::other)?;
         assert!(open(&id).is_none());
         let old = share()?;
         old._guard.set_modified(std::time::UNIX_EPOCH)?;

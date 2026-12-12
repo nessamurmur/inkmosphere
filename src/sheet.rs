@@ -74,7 +74,18 @@ pub struct Sheet {
     worker: Worker,
     paper: Paper,
     path: PathBuf,
-    _lock: File,
+    // Drop the worker before releasing the writer lock.
+    _lock: WriterLock,
+}
+
+struct WriterLock(File);
+
+impl Drop for WriterLock {
+    fn drop(&mut self) {
+        // Closing one descriptor may leave the lock held by a duplicate in
+        // a concurrently starting child process until that child calls exec.
+        let _ = self.0.unlock();
+    }
 }
 
 impl Sheet {
@@ -86,6 +97,7 @@ impl Sheet {
             .open(path)?;
         lock.try_lock()
             .map_err(|e| io::Error::other(format!("Cannot lock sheet: {e}")))?;
+        let lock = WriterLock(lock);
         let path = path.canonicalize()?;
         let (worker, paper) = Worker::start(&path)?;
         Ok(Self {
@@ -133,6 +145,18 @@ impl Sheet {
 mod tests {
     use super::*;
     use crate::paper::{Change, Point, StrokeId};
+
+    #[test]
+    fn closing_a_sheet_releases_its_lock_even_with_a_duplicate_descriptor() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("reopen.paper");
+        let sheet = Sheet::open(&path)?;
+        // A concurrent process launch can hold a duplicate until exec.
+        let _inherited = sheet._lock.0.try_clone()?;
+        drop(sheet);
+        Sheet::open(&path)?;
+        Ok(())
+    }
 
     #[test]
     fn kill_beam_and_retry_kept_edit() -> io::Result<()> {
