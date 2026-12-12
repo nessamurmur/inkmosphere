@@ -43,6 +43,8 @@ pub struct Event {
 }
 
 impl Event {
+    // The browser supplies its own ID from crypto.getRandomValues.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     pub fn new(base: u32, change: Change) -> Self {
         let id = uuid::Uuid::new_v4().to_string();
         Self { id, base, change }

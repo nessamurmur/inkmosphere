@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "mobile", "android/native"]
+members = ["core", "mobile", "android/native", "portable/engine"]
 default-members = [".", "core", "mobile"]
 resolver = "3"
 

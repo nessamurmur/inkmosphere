@@ -1,0 +1,255 @@
+// A private loopback window. Only the launcher knows the random page key.
+// The MCP subprocess can read one explicitly shared capture, never the journal.
+package main
+
+import (
+	"crypto/rand"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed assets
+var files embed.FS
+
+const address = "127.0.0.1:49837"
+const origin = "http://" + address
+const maxBody = 32 << 20
+
+type object = map[string]any
+type server struct {
+	sync.Mutex
+	key, tab string
+	sample   bool
+	book     *journal
+	active   *share
+	model    string
+}
+
+func token() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	h := hex.EncodeToString(b[:])
+	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+func (s *server) local(r *http.Request) (any, error) {
+	var cmd struct {
+		Op      string
+		Tab     string
+		Event   event
+		ID      string
+		Picture snapshot
+	}
+	if r.Header.Get("X-Inkmosphere") != s.key || r.Header.Get("Origin") != origin {
+		return nil, errors.New("open the window using the launcher")
+	}
+	if err := json.NewDecoder(r.Body).Decode(&cmd); err != nil {
+		return nil, errors.New("bad input")
+	}
+	if cmd.Op == "open" {
+		s.tab = token()
+		s.active = nil
+		return object{"tab": s.tab, "events": s.book.events, "sample": s.sample}, nil
+	}
+	if s.tab == "" || s.tab != cmd.Tab {
+		return nil, errors.New("another window opened this sheet")
+	}
+	switch cmd.Op {
+	case "save":
+		s.active = nil
+		if err := s.book.append(cmd.Event); err != nil {
+			return nil, err
+		}
+	case "withdraw":
+		if s.active != nil && s.active.id == cmd.ID {
+			s.active = nil
+		}
+	case "share":
+		if !cmd.Picture.valid(len(s.book.events)) {
+			return nil, errors.New("stale or empty share")
+		}
+		a := &share{id: token(), readID: token(), snap: cmd.Picture, expires: time.Now().Add(5 * time.Minute)}
+		s.active = a
+		time.AfterFunc(5*time.Minute, func() {
+			s.Lock()
+			defer s.Unlock()
+			if s.active != nil && s.active.expired() {
+				s.active = nil
+			}
+		})
+		return object{"id": a.id}, nil
+	case "poll":
+		if s.active == nil || s.active.expired() || s.active.id != cmd.ID {
+			return object{"expired": true}, nil
+		}
+		if s.active.proposal != nil {
+			edit := s.active.proposal
+			s.active = nil
+			return object{"proposal": edit}, nil
+		}
+	default:
+		return nil, errors.New("unknown request")
+	}
+	return object{"ok": true}, nil
+}
+
+func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Host != address {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	w.Header().Set("Permissions-Policy", "microphone=(self), camera=(), geolocation=()")
+	if r.Method == "GET" {
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		if name == "" {
+			name = "index.html"
+		}
+		if name == "favicon.ico" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if name == "model.tar.gz" {
+			f, err := os.Open(s.model)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			defer f.Close()
+			w.Header().Set("Content-Type", "application/gzip")
+			_, _ = io.Copy(w, f)
+			return
+		}
+		data, err := files.ReadFile("assets/" + name)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		kind := map[string]string{".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".html": "text/html; charset=utf-8", ".json": "application/json"}[filepath.Ext(name)]
+		if kind == "" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", kind)
+		_, _ = w.Write(data)
+		return
+	}
+	if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" {
+		http.NotFound(w, r)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	s.Lock()
+	defer s.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	var res any
+	var err error
+	switch {
+	case r.URL.Path == "/paper":
+		res, err = s.local(r)
+	case r.URL.Path == "/tool" && r.Header.Get("Origin") == "" && r.Header.Get("Sec-Fetch-Site") == "":
+		var req toolRequest
+		err = json.NewDecoder(r.Body).Decode(&req)
+		if err == nil {
+			res = s.tool(req)
+		}
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		w.WriteHeader(409)
+		res = object{"error": err.Error()}
+	}
+	_ = json.NewEncoder(w).Encode(res)
+}
+
+func openBrowser(url string) error {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", url)
+	case "windows":
+		cmd = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}
+
+func main() {
+	log.SetFlags(0)
+	if len(os.Args) == 2 && os.Args[1] == "mcp" {
+		stdio()
+		return
+	}
+	sample := flag.Bool("sample", false, "open the editable project example separately")
+	manual := flag.Bool("no-open", false, "print a private link instead of opening the browser")
+	dir := flag.String("data", "", "directory for this user's paper")
+	flag.Parse()
+	if flag.NArg() != 0 {
+		log.Fatal("Use --sample, --data DIR, or mcp")
+	}
+	if *dir == "" {
+		root, err := os.UserConfigDir()
+		if err != nil {
+			log.Fatal(err)
+		}
+		*dir = filepath.Join(root, "Inkmosphere", "sheets")
+	}
+	ln, err := net.Listen("tcp4", address)
+	if err != nil {
+		log.Fatal("Close the running Inkmosphere launcher before opening another sheet. ", err)
+	}
+	if err = os.MkdirAll(*dir, 0700); err != nil {
+		log.Fatal(err)
+	}
+	name := "page.paper"
+	if *sample {
+		name = "sample.paper"
+	}
+	book, err := openJournal(filepath.Join(*dir, name))
+	if err != nil {
+		log.Fatal(err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		log.Fatal(err)
+	}
+	folder := filepath.Dir(exe)
+	if filepath.Base(folder) == "MacOS" {
+		folder = filepath.Join(folder, "..", "Resources")
+	}
+	app := &server{key: token(), sample: *sample, book: book, model: filepath.Join(folder, "speech", "model.tar.gz")}
+	fmt.Println("Inkmosphere  ·  Hold V to talk. Space plays the arrows. Ctrl+Shift+Enter copies a picture. Ctrl+Enter copies an MCP request. Keep this launcher open.")
+	fmt.Println("Your paper stays on this computer. Paste into your chosen chat to share. Ctrl+C here stops the launcher.")
+	url := origin + "/#" + app.key
+	if *manual || openBrowser(url) != nil {
+		fmt.Println("Open this private link on this computer:", url)
+	}
+	host := &http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 90 * time.Second}
+	log.Fatal(host.Serve(ln))
+}

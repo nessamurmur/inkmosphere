@@ -1,0 +1,134 @@
+import {distance} from "./motion.js"
+
+// Gestures are decided from a single group of contacts. A cancelled or mixed
+// gesture cannot turn into a click when the last finger leaves.
+export function bind(canvas,paper) {
+  let contacts=new Map(), mode="", start=0, base, typing=false, command=false
+  const all=()=>[...contacts.values()]
+  const chord=()=> {
+    const [a,b]=all().map(p=>p.now)
+    return {center:[(a[0]+b[0])/2,(a[1]+b[1])/2],span:distance(a,b)}
+  }
+  const point=e=>[e.clientX,e.clientY]
+  const direction=(axis,sign)=>all().every(p=>sign*(p.now[axis]-p.down[axis])>=76 &&
+    Math.abs(p.now[1-axis]-p.down[1-axis])<=42)
+  const valid=()=>performance.now()-start<1240
+  function cancel() {
+    if(mode==="talk"||typing)paper.cancelVoice()
+    contacts.clear()
+    mode="";command=false;typing=false
+    paper.cancelStroke()
+  }
+  function down(e) {
+    if(e.pointerType==="touch"&&mode==="pen")return
+    if(e.pointerType==="pen"&&contacts.size)cancel()
+    const p=point(e)
+    if(!contacts.size) start=performance.now()
+    const record={down:p,now:p,moved:0,up:false,kind:e.pointerType}
+    contacts.set(e.pointerId,record)
+    canvas.setPointerCapture(e.pointerId)
+    if(contacts.size===1){
+      mode=e.pointerType==="mouse"&&e.button===2&&!e.shiftKey&&!e.ctrlKey?"send":
+        e.button===1?"pan":e.button===5||e.shiftKey?"erase":
+        e.button===0?(e.pointerType==="pen"?"pen":"draw"):"cancel"
+      if(mode==="draw"||mode==="pen")paper.begin(p)
+    }else{
+      paper.cancelStroke()
+      if(mode==="talk")paper.cancelVoice()
+      if(all().some(q=>q.kind!=="touch"||q.up)||mode==="cancel")mode="cancel"
+      else if(contacts.size===2){mode="pinch";base=chord()}
+      else if(contacts.size>4||performance.now()-start>230||all().some(q=>q.moved>12))mode="cancel"
+      else mode=contacts.size===3?"three":"four"
+    }
+    e.preventDefault()
+  }
+  function move(e,ending=false) {
+    const item=contacts.get(e.pointerId)
+    if(!item||item.up)return
+    const last=item.now
+    item.now=point(e);item.moved=Math.max(item.moved,distance(item.now,item.down))
+    if(mode==="draw"||mode==="pen")paper.extend(item.now)
+    if(mode==="pan")paper.pinch(last,item.now,1)
+    if(mode==="pinch"&&!all().some(p=>p.up)){
+      const next=chord()
+      if(base.span>4&&next.span>4)paper.pinch(base.center,next.center,next.span/base.span)
+      base=next
+    }
+    if(!ending&&mode==="three"&&valid()&&all().every(q=>!q.up)&&direction(1,1)){
+      mode="talk"
+      paper.startVoice()
+    }
+  }
+  function up(e) {
+    const item=contacts.get(e.pointerId)
+    if(!item||item.up)return
+    move(e,true)
+    item.up=true
+    if(mode==="talk"){
+      mode="cancel"
+      paper.stopVoice()
+    }
+    if(all().some(q=>!q.up))return
+    const tap=performance.now()-start<350&&all().every(p=>p.moved<=10)
+    if(mode==="draw"||mode==="pen")paper.end()
+    else if(mode==="send"&&item.moved<=5)paper.share()
+    else if(mode==="erase")paper.erase(item.down)
+    else if(mode==="pinch"&&tap)paper.select()
+    else if(mode==="four"&&tap)paper.readBack()
+    else if(mode==="three"&&valid()){
+      if(direction(1,-1))paper.share()
+      else if(direction(0,-1))paper.undo()
+      else if(direction(0,1))paper.redo()
+      else if(tap)paper.play()
+    }
+    contacts.clear();mode=""
+  }
+  canvas.addEventListener("pointerdown",down)
+  canvas.addEventListener("pointermove",e=>{
+    const events=e.getCoalescedEvents?.()
+    if(events?.length)events.forEach(point=>move(point))
+    else move(e)
+  })
+  canvas.addEventListener("pointerup",up)
+  canvas.addEventListener("pointercancel",cancel)
+  canvas.addEventListener("lostpointercapture",e=>{
+    const contact=contacts.get(e.pointerId)
+    if(contact&&!contact.up)cancel()
+  })
+  canvas.addEventListener("contextmenu",e=>e.preventDefault())
+  canvas.addEventListener("wheel",e=>{
+    e.preventDefault()
+    if(!contacts.size)paper.pinch(point(e),point(e),Math.exp(-e.deltaY*.0018))
+  },{passive:false})
+  window.addEventListener("blur",cancel)
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)cancel()})
+  window.addEventListener("keydown",e=>{
+    if(e.repeat||e.isComposing||document.hidden)return
+    if(e.key==="Control"||e.key==="Meta"){command=true;return}
+    if(e.key==="Escape"){cancel();paper.escape();return}
+    if(contacts.size||e.altKey)return
+    const key=e.key.toLowerCase()
+    if(e.ctrlKey||e.metaKey){
+      if(!command)return
+      if(key==="enter"&&!e.shiftKey)paper.share()
+      else if((key==="c"||key==="enter")&&e.shiftKey)paper.copy()
+      else if(key==="k"&&!e.shiftKey)paper.keep()
+      else if(key==="z")e.shiftKey?paper.redo():paper.undo()
+      else return
+    }else if(!e.shiftKey){
+      if(key==="r")paper.select()
+      else if(key==="l")paper.line()
+      else if(key==="v"&&!typing){typing=true;paper.startVoice()}
+      else if(key==="t")paper.readBack()
+      else if(key===" ")paper.play()
+      else if(key==="f")paper.fit()
+      else if(key==="home")paper.home()
+      else return
+    }else return
+    e.preventDefault()
+  })
+  window.addEventListener("keyup",e=>{
+    if(e.key==="Control"||e.key==="Meta")command=false
+    if((e.code==="KeyV"||e.key.toLowerCase()==="v")&&typing){typing=false;paper.stopVoice()}
+  })
+}

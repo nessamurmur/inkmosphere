@@ -1263,6 +1263,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkmosphere-web"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "inkmosphere-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
