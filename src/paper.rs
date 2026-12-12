@@ -1,0 +1,135 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Point(pub u32, pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StrokeId(pub u32);
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Change {
+    Draw {
+        points: Vec<Point>,
+    },
+    #[serde(rename = "animate_left_to_right")]
+    Animate {
+        stroke_id: StrokeId,
+    },
+    Undo {
+        animation: u32,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Event {
+    pub id: String,
+    pub base: u32,
+    pub change: Change,
+}
+
+impl Event {
+    pub fn new(base: u32, change: Change) -> Self {
+        let id = uuid::Uuid::new_v4().to_string();
+        Self { id, base, change }
+    }
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct Animation {
+    pub revision: u32,
+    pub target: StrokeId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Rejection {
+    Stale,
+    IdConflict,
+    Invalid,
+}
+
+/// The revision of a draw is its stable stroke ID. Edits never rewrite a draw.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Paper {
+    events: Vec<Event>,
+    animation: Option<Animation>,
+}
+
+impl Paper {
+    pub fn revision(&self) -> u32 {
+        self.events.len() as u32
+    }
+
+    pub fn animation(&self) -> Option<Animation> {
+        self.animation
+    }
+
+    pub fn strokes(&self) -> impl Iterator<Item = (StrokeId, &[Point])> {
+        self.events.iter().filter_map(|event| match &event.change {
+            Change::Draw { points } => Some((StrokeId(event.base + 1), points.as_slice())),
+            _ => None,
+        })
+    }
+
+    pub fn stroke(&self, id: StrokeId) -> Option<&[Point]> {
+        match &self.events.get(id.0.checked_sub(1)? as usize)?.change {
+            Change::Draw { points } => Some(points),
+            _ => None,
+        }
+    }
+
+    pub fn replay(events: Vec<Event>) -> Result<Self, Rejection> {
+        let mut paper = Self::default();
+        for event in events {
+            paper.apply(event)?;
+        }
+        Ok(paper)
+    }
+
+    /// A retry acknowledges its original revision, even after a later undo.
+    pub fn apply(&mut self, event: Event) -> Result<u32, Rejection> {
+        if let Some(old) = self.events.iter().find(|e| e.id == event.id) {
+            return if old == &event {
+                Ok(old.base + 1)
+            } else {
+                Err(Rejection::IdConflict)
+            };
+        }
+        if event.base != self.revision() {
+            return Err(Rejection::Stale);
+        }
+        let revision = event.base.checked_add(1).ok_or(Rejection::Invalid)?;
+        if event.id.is_empty() || event.id.len() > 64 {
+            return Err(Rejection::Invalid);
+        }
+        match &event.change {
+            Change::Draw { points } if valid_stroke(points) => {}
+            Change::Animate { stroke_id }
+                if self.animation.is_none() && self.stroke(*stroke_id).is_some_and(has_width) =>
+            {
+                self.animation = Some(Animation {
+                    revision,
+                    target: *stroke_id,
+                });
+            }
+            Change::Undo { animation }
+                if self.animation.is_some_and(|a| a.revision == *animation) =>
+            {
+                self.animation = None;
+            }
+            _ => return Err(Rejection::Invalid),
+        }
+        self.events.push(event);
+        Ok(revision)
+    }
+}
+
+pub fn valid_stroke(points: &[Point]) -> bool {
+    (1..=16_384).contains(&points.len()) && points.iter().all(|p| p.0 <= 16_384 && p.1 <= 16_384)
+}
+
+pub fn has_width(points: &[Point]) -> bool {
+    points.iter().any(|p| p.0 != points[0].0)
+}

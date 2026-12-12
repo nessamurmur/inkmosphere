@@ -1,0 +1,7 @@
+/target/
+/sheet/build/
+/sheet/erl_crash.dump
+/erl_crash.dump
+/.hegel/
+*.paper
+*.paper.lock

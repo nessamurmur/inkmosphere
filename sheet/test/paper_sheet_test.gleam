@@ -1,0 +1,27 @@
+import gleam/json
+import gleeunit
+import paper.{Animate, Append, Draw, Event, Reject, Retry, Undo}
+import wire
+
+pub fn main() -> Nil {
+  gleeunit.main()
+}
+
+pub fn reject_stale_and_preserve_retry_after_undo_test() {
+  let line = Event("one", 0, Draw([#(200, 20), #(40, 50)]))
+  let assert Append(a) = paper.decide(paper.new(), line)
+  let assert Reject("stale") = paper.decide(a, Event("new", 0, Animate(1)))
+  let assert Reject("id_conflict") =
+    paper.decide(a, Event("one", 1, Animate(1)))
+  let keep = Event("keep", 1, Animate(1))
+  let assert Append(b) = paper.decide(a, keep)
+  let assert Append(c) = paper.decide(b, Event("undo", 2, Undo(2)))
+  let assert Retry(2) = paper.decide(c, keep)
+  assert c.revision == 3
+}
+
+pub fn round_trip_test() {
+  let line = Event("a", 0, Draw([#(30, 80), #(40, 12)]))
+  let decoded = line |> wire.encode |> json.to_string |> wire.parse
+  assert decoded == Ok(line)
+}

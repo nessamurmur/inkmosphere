@@ -1,0 +1,25 @@
+[package]
+name = "digital-paper"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+iced = { version = "0.14", default-features = false, features = ["canvas", "tiny-skia", "x11", "wayland", "tokio", "fira-sans"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }
+tiny-skia = "0.11"
+
+[dev-dependencies]
+hegeltest = { version = "0.54", features = ["static-engine"] }
+iced_test = "0.14"
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
