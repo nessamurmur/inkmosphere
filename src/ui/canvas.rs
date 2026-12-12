@@ -167,7 +167,7 @@ impl canvas::Program<Message> for App {
             }
             Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
                 pen.modifiers = modifiers;
-                if matches!(pen.drag, Drag::Right(_)) {
+                if !modifiers.is_empty() && matches!(pen.drag, Drag::Right(_)) {
                     pen.drag = Drag::Idle;
                 }
                 return None;

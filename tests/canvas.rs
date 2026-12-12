@@ -614,6 +614,13 @@ fn a_right_click_sends_once_and_other_mouse_actions_never_send() {
         up(Button::Right),
         at(195.),
         down(Button::Right),
+        // X11 repeats the current modifier state on press and release.
+        Event::Keyboard(keyboard::Event::ModifiersChanged(
+            keyboard::Modifiers::empty(),
+        )),
+        Event::Keyboard(keyboard::Event::ModifiersChanged(
+            keyboard::Modifiers::empty(),
+        )),
         up(Button::Right),
         up(Button::Right),
     ]);
