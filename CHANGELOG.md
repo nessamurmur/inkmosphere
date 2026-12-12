@@ -1,5 +1,30 @@
 # Changes
 
+## 0.2.0-alpha.2
+
+**Talk to your project and let your agent draw back.** From the same
+OpenCode conversation, run `/paper sample`. Hold Shift+V, describe the
+change and release V first. The visible turn contains your words and the
+picture. Your agent can offer a new stroke or animate one circled connector.
+Ctrl+K keeps a preview. Esc discards it. Ctrl+Z undoes a kept change.
+
+- Set up one project without rewriting its settings. From a trusted Linux
+  checkout, run `python3 -IB scripts/install.py --project "/path/to/project"`.
+  Desktop packages include a native `install` and `unlink` command.
+- Reopen the same chat to recover its own paper. Regular and sample
+  drawings have separate local journals. Previous unscoped drawings
+  remain available from the standalone launcher.
+- Hold V alone for a private draft. Use Ctrl+Enter to share deliberately.
+  After an uncertain delivery, check the original conversation before
+  retrying. New ink invalidates stale proposals.
+- The Linux x64 checks use OpenCode 2.5.1 in a disposable project, scripted
+  responses and a synthetic mic. They exercise the terminal, SDK, actual
+  worker edit and independent tests. A live provider and physical devices
+  remain to be checked. Mobile uses the system picture chooser.
+
+See `INSTALL.md` and `portable/VERIFY.md` in the matching source for setup,
+the full test procedure and the limits of this preview.
+
 ## 0.2.0-alpha.1
 
 The first packaged preview brings sketching, a spoken request and a coding
