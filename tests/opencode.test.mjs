@@ -69,25 +69,40 @@ test("a delayed or failed prompt cannot let a second chat claim a share", async 
   assert.equal(count, 2)
 })
 
-test("a late failure cannot revoke a confirmed retry in the same chat", async () => {
-  const earlier = Promise.withResolvers()
-  const submitted = Promise.withResolvers()
-  let n = 0
-  const { paste, use } = await setup(() => {
-    if (++n === 1) {
-      submitted.resolve()
-      return earlier.promise
+test("overlapping sends preserve the latest result, original chat and deadline", async t => {
+  let now = 0
+  t.mock.method(Date, "now", () => now)
+  for (const order of [[1,0], [0,1]]) for (const retryOK of [true, false]) {
+    now = 0
+    const pending = []
+    const {paste, use, close} = await setup(() => {
+      const reply = Promise.withResolvers()
+      pending.push(reply)
+      return reply.promise
+    })
+    const id = randomUUID()
+    const outcomes = []
+    for (const at of [0, 299_000]) {
+      now = at
+      outcomes.push(paste("A", request(id)).then(() => true, () => false))
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(pending.length, outcomes.length)
     }
-  })
-  const id = randomUUID()
-  const first = paste("A", request(id))
-  await submitted.promise
-  await paste("A", request(id))
-  earlier.reject(new Error("delayed failure"))
-  await assert.rejects(first, /Check this chat before retrying/)
-  use("A", id)
-  assert.throws(() => use("B", id), /No matching share/)
-  assert.equal(n, 2)
+    for (const i of order) {
+      const ok = i === 1 ? retryOK : !retryOK
+      if (ok) pending[i].resolve()
+      else pending[i].reject(new Error("interrupted"))
+      assert.equal(await outcomes[i], ok)
+      await assert.rejects(paste("B", request(id)), /another chat/)
+      assert.throws(() => use("B", id), /No matching share/)
+    }
+    now = 299_999
+    if (retryOK) assert.doesNotThrow(() => use("A", id), "earlier failure revoked the retry")
+    else assert.throws(() => use("A", id), /No matching share/)
+    now++
+    assert.throws(() => use("A", id), /No matching share/)
+    close()
+  }
 })
 
 test("a missing or disconnected server submits nothing and reserves the retry for the same chat", async () => {

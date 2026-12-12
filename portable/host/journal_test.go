@@ -14,6 +14,47 @@ func stroke(base int) event {
 	return event{token(), base, json.RawMessage(`{"kind":"draw","points":[[-1,3],[4,5]]}`)}
 }
 
+func TestLateStrokeAfterUndoAndReopen(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "drawing.paper")
+	j, err := openJournal(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, line := stroke(0), stroke(1)
+	undo := event{token(), 2, json.RawMessage(`{"kind":"undo_ink","edit":2}`)}
+	for _, edit := range []event{other, line, undo} {
+		if err = j.append(edit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openJournal(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The acknowledgement went missing before Undo. A retry still names
+	// the old position. Giving that ID a new position would break replay.
+	if err = reopened.append(line); err != nil {
+		t.Fatal("exact retry failed", err)
+	}
+	moved := line
+	moved.Base = 3
+	if reopened.append(moved) == nil {
+		t.Fatal("late stroke was appended again after Undo")
+	}
+	after, err := os.ReadFile(file)
+	if err != nil || !bytes.Equal(before, after) || len(reopened.events) != 3 {
+		t.Fatal("retries changed the saved drawing")
+	}
+	// A genuinely new edit may still use the next revision.
+	if err = reopened.append(stroke(3)); err != nil {
+		t.Fatal("lost the ability to draw", err)
+	}
+}
+
 func TestRebasedIDIsAConflictEvenAfterRestart(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "drawing.paper")
 	j, err := openJournal(file)
