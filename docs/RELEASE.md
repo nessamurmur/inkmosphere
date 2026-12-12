@@ -96,11 +96,23 @@ gh release list --repo "$repo"
 gh api "repos/$repo/git/matching-refs/tags/$tag" --jq '.[].ref'
 ```
 
-After that review, compare `rev` and `tag` with the manifest. For a new
-alpha use the following command to create a **draft** marked as a prerelease.
+After that review, compare `rev` and `tag` with the manifest. If authorized
+to create a tag, confirm that `origin` points to the same repository.
+Create one annotated tag for the milestone. Push just that tag and verify
+that the remote tag resolves to the tested commit. Stop on any discrepancy.
 
 ```sh
-gh release create "$tag" "$out"/assets/* --repo "$repo" --target "$rev" \
+git remote get-url --push origin
+git tag -a "$tag" "$rev" -m "Inkmosphere $tag"
+git -c push.followTags=false push origin "refs/tags/$tag:refs/tags/$tag"
+git ls-remote --tags origin "refs/tags/$tag^{}"
+```
+
+For a new alpha, create a **draft** marked as a prerelease from that tag.
+Keep the source and the platform packages on the same release.
+
+```sh
+gh release create "$tag" "$out"/assets/* --repo "$repo" --target "$rev" --verify-tag \
   --draft --prerelease --title "Inkmosphere $tag" --notes-file "$out/NOTES.md"
 gh release view "$tag" --repo "$repo" --json tagName,targetCommitish,isDraft,isPrerelease,assets
 ```
@@ -110,3 +122,12 @@ Download and check the packages if the API omits digests. If an upload stops,
 inspect the draft before resuming. Keep published files immutable and cut a new
 version for fixes. Publication, signing, source visibility and release
 announcements each need their own review.
+
+Only after authorization and verification, publish the reviewed alpha
+within the repository's existing visibility. Check the result and the
+download list from the release page.
+
+```sh
+gh release edit "$tag" --repo "$repo" --draft=false --prerelease --latest=false
+gh release view "$tag" --repo "$repo" --json url,tagName,targetCommitish,isDraft,isPrerelease,assets
+```

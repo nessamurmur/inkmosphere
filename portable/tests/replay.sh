@@ -40,7 +40,8 @@ def pixels(name):
     with Image.open(out/name) as picture:
         return picture.size, picture.convert("RGB").tobytes()
 assert pixels("desktop/example/attachment.png") == pixels("touch/whole.png")
-assert (out/"follow/dictation.txt").read_text() == "show how many seconds each job has to wait"
+note = (out/"follow/dictation.txt").read_text()
+assert note == "show how many seconds each job has to wait", f"Unexpected synthetic follow-up: {note!r}"
 print("PASS desktop and simulated Android captions and ink match pixel for pixel")
 PY
 if [[ -f portable/ios/generated/index.html ]]; then
