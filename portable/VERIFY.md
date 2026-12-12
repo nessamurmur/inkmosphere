@@ -91,29 +91,32 @@ checks. This is separate from the two negative controls in the solver.
 
 ## One offline replay from the packages
 
-The private evidence packet contains `source/` and `audio/`. The three WAV
-fixtures are synthetic speech, not recordings from a device. On Linux
-extract the desktop and Android ZIPs beside those directories. Install
+On Linux, extract the desktop, Android and source ZIPs side by side.
+Run the following commands from the root of the extracted source.
+Use FFmpeg with the flite filter (tested with 7.1.5) to synthesize the
+seven local speech fixtures for this replay and the [two code exercises](../proofs/opencode/CONVERSATIONS.md).
+Different voice builds can affect the recognized words. The test compares
+the actual transcript with each expected request. Install
 Xvfb, xauth, xclip, xdg-utils and a sandbox-capable `/usr/bin/chromium`.
 Use an ordinary unprivileged account. On the check host the browser was
 Chromium 156. Do not disable the sandbox. Prepare the test tools once.
 
 ```sh
-python3 -m venv checks
-. checks/bin/activate
+python3 -B portable/tests/voices.py ../audio
+python3 -m venv ../checks
+. ../checks/bin/activate
 python3 -m pip install playwright==1.62.0 Pillow==13.0.0 python-xlib==0.33
-mkdir tools
-npm install --prefix "$PWD/tools" --ignore-scripts --no-audit --no-fund --save-exact @opencode/cli-linux-x64@2.5.1 @opencode/sdk@2.5.1 mcporter@0.18.0
+mkdir ../tools
+npm install --prefix "$PWD/../tools" --ignore-scripts --no-audit --no-fund --save-exact @opencode/cli-linux-x64@2.5.1 @opencode/sdk@2.5.1 mcporter@0.18.0
 ```
 
 For the optional Apple simulation, copy the `generated` directory from the
-extracted Xcode handoff into `source/portable/ios/` or prepare it from
-source first. Then run this from the evidence packet's top level with a
-new output directory.
+extracted Xcode project into `portable/ios/` or prepare it from
+source first. Then run this with a new output directory.
 
 ```sh
-bash source/portable/tests/replay.sh Inkmosphere \
-  Inkmosphere-Android/Inkmosphere-Android.apk audio tools run-1
+bash portable/tests/replay.sh ../Inkmosphere \
+  ../Inkmosphere-Android/Inkmosphere-Android.apk ../audio ../tools ../run-1
 ```
 
 The first check really launches `./inkmosphere --sample` through xdg-open

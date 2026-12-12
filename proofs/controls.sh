@@ -9,7 +9,7 @@ cp proofs/{*.erl,*.dfy,check-revision.sh} "$work/proofs/"
 cp proofs/hegel/host.{mod,sum} "$work/proofs/hegel/"
 cp -R sheet/src sheet/test sheet/{gleam,manifest}.toml "$work/sheet/"
 if [[ -d sheet/build/packages ]]; then cp -R sheet/build/packages "$work/sheet/build/"; fi
-cp portable/host/{*.go,go.mod} "$work/portable/host/"
+cp portable/host/{*.go,go.mod,version.json} "$work/portable/host/"
 cp portable/web/index.html "$work/portable/host/assets/"
 if [[ -n "${INK_DAFNY:-}" ]]; then
   mkdir -p "$work"/{portable/web,examples/worker}

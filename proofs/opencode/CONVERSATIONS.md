@@ -6,9 +6,36 @@ Leave the diagram out of the text prompt. The agent should ask about the
 decision that changes what it will implement. Wait for the question and
 answer it in your own words.
 
-The verification kit has a `practice.py` helper. It prepares the two original
-faults and starter drawings in new directories. The current source already
-contains the fixes. Do not introduce the old faults into your working project.
+## Set up a practice project
+
+From the source root, use Python 3.12 to create a **new** folder for each
+exercise. The helper reintroduces an old bug in a disposable copy and makes
+a starter drawing. The original source already contains both fixes.
+
+```sh
+python3 -B proofs/opencode/practice.py late ../late
+python3 -B proofs/opencode/practice.py undo ../undo
+```
+
+Give the coding agent just the exercise's `project` directory. To start
+with a sketch, run the extracted desktop launcher with the `--data`
+argument printed by the helper. Alternatively start on blank paper and
+draw the timeline yourself. The starter tests pass before any changes.
+
+After discussing the bug, ask the agent to write a failing test and fix
+the problem in the file named below. Inspect the diff. Run the exercise
+tests and then get a fresh copy with the withheld regression tests.
+
+```sh
+python3 -B proofs/opencode/practice.py --review late ../late
+python3 -B proofs/opencode/practice.py --review undo ../undo
+```
+
+Each review copies one proposed source file into a new project alongside
+the reference tests. It leaves your own tests in the exercise directory.
+Read the code before running the printed command in the new test directory.
+To check both exercises against the included solutions without an agent,
+run `python3 -B proofs/opencode/practice.py --verify` (Node 26 and Go 1.24+).
 
 ## The second send
 
@@ -47,12 +74,12 @@ contains the fixes. Do not introduce the old faults into your working project.
 ## Reproduce the transport part offline
 
 Use the Linux ZIP, Android ZIP, synthetic WAVs and tools described in
-[the verification guide](../../portable/VERIFY.md). Run from the extracted
-verification kit. The output directory must be new.
+[the verification guide](../../portable/VERIFY.md). Run from the source
+root with a new output directory.
 
 ```sh
-bash source/portable/tests/dialogue.sh Inkmosphere \
-  Inkmosphere-Android/Inkmosphere-Android.apk audio tools conversations
+bash portable/tests/dialogue.sh ../Inkmosphere \
+  ../Inkmosphere-Android/Inkmosphere-Android.apk ../audio ../tools ../conversations
 ```
 
 For each problem, the installed OpenCode SDK starts two isolated test
