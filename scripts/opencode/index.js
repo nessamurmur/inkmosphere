@@ -21,7 +21,7 @@ export default {
     await ctx.tool.hook("execute.before", ({ tool, sessionID, input }) => {
       if (!tools.has(tool)) return
       const entry = binding(input?.share_id)
-      if (!configured || !entry?.active || entry.sessionID !== sessionID) {
+      if (!configured || !entry?.submission || entry.sessionID !== sessionID) {
         throw new Error("No matching share in this chat. Use /ink here with a fresh Inkmosphere request.")
       }
     })
@@ -49,7 +49,7 @@ export default {
           if (!sessionID || !id || text.indexOf("share_id=") !== text.lastIndexOf("share_id=")) {
             throw new Error("After /ink paste one request copied by right-clicking the paper.")
           }
-          const entry = binding(id) ?? { sessionID, expires: Date.now() + 300_000, active: false }
+          const entry = binding(id) ?? { sessionID, expires: Date.now() + 300_000, submission: null }
           if (entry.sessionID !== sessionID) {
             throw new Error("That share belongs to another chat. Right-click the paper for a new request.")
           }
@@ -62,11 +62,13 @@ export default {
           if (binding(id) !== entry) {
             throw new Error("No prompt submitted. Copy a fresh request from the paper.")
           }
-          entry.active = true
+          // An older failed prompt must not close a later submission's tools.
+          const attempt = Symbol()
+          entry.submission = attempt
           try {
             await ctx.session.prompt({ ...prompt, sessionID, delivery })
           } catch (cause) {
-            entry.active = false
+            if (entry.submission === attempt) entry.submission = null
             throw new Error("OpenCode could not confirm submission. Check this chat before retrying /ink here.", { cause })
           }
         },
