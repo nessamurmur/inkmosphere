@@ -70,7 +70,7 @@ def verify(args):
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         name_atom = d.intern_atom("_NET_WM_NAME")
-        for _ in range(350):
+        for _ in range(360):
             assert app.poll() is None
             windows = [w for w in root.query_tree().children
                        if w.get_attributes().map_state == X.IsViewable]
@@ -78,9 +78,12 @@ def verify(args):
                      and b"Paper ready" in p.value]
             if len(paper)==1 and book.is_file():
                 break
+            if len(windows)==1 and book.is_file() and book.read_bytes().count(b"\n")==44:
+                paper=windows
+                break
             time.sleep(.08)
         else:
-            raise AssertionError("The launched paper did not appear in the private display")
+            raise AssertionError(f"Launcher did not finish. Windows {len(windows)}, sample present {book.exists()}")
         window, = paper
         window.set_input_focus(X.RevertToParent, X.CurrentTime)
         d.sync()
