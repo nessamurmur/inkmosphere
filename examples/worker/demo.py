@@ -28,7 +28,9 @@ def main():
             elapsed += delay
         job = api.dispatch_one(process)
         seconds = (clock() - start) / 1e9
-        print(f"{seconds:5.2f}s  {job.key}  attempt {job.attempts}  {job.status:6}  {job.result or ''}")
+        delay = api.wait_seconds(job.key)
+        detail = f"wait {delay}s" if delay is not None else job.result
+        print(f"{seconds:5.2f}s  {job.key}  attempt {job.attempts}  {job.status:6}  {detail}")
 
     assert api.get("request-1").result == "INVOICE"
     assert api.get("request-2").result == "RECEIPT"

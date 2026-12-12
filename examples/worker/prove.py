@@ -30,11 +30,15 @@ def check(retries, timeout, *, negative_control=False):
                    If(reschedule, timeout, remaining))
     same = And(count == n, status == phase, countdown == remaining)
     legal = And(valid(n, remaining, phase), delta >= 0, action >= TICK, action <= FATAL)
+    second = 1_000_000_000
+    shown = (remaining + second - 1) / second  # Z3 integer division
     obligations = {
         "initial state": valid(0, 0, QUEUED),
         "inductive bound": valid(count, countdown, status),
         "absorbing terminals": Implies(phase != QUEUED, same),
         "no early retry": Implies(And(remaining > 0, action != TICK), same),
+        "countdown is the least whole second that covers the wait":
+            Implies(phase == QUEUED, And((shown-1)*second < remaining, remaining <= shown*second)),
         "success stops": Implies(And(take, action == SUCCEED), status == DONE),
         "permanent error stops": Implies(And(take, action == FATAL), status == FAILED),
         "two seconds after failures 1 to 3":

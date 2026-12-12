@@ -40,6 +40,22 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(self.api.next_delay_ns(), 2 * SECOND)
         self.assertIsNone(self.api.dispatch_one(str.upper))
 
+    def test_per_job_wait_never_rounds_down_or_changes_the_queue(self):
+        self.api.submit("second", "b")
+        first = self.api.dispatch_one(self.transient)
+        self.assertEqual(self.api.wait_seconds("second"), 0)
+        self.api.dispatch_one(str.upper)
+        self.assertIsNone(self.api.wait_seconds("second"))
+        for now, expected in [(0, 2), (SECOND-1, 2), (SECOND, 1), (2*SECOND-1, 1),
+                              (2*SECOND, 0), (10**20, 0)]:
+            self.now = now
+            self.assertEqual(self.api.wait_seconds("first"), expected)
+            self.assertEqual(self.api.get("first"), first)
+        with self.assertRaises(KeyError):
+            self.api.wait_seconds("missing")
+        self.assertEqual(self.api.dispatch_one(str.upper).result, "A")
+        self.assertIsNone(self.api.wait_seconds("first"))
+
     def test_other_work_runs_while_retry_waits(self):
         self.api.submit("second", "b")
         self.api.dispatch_one(self.transient)

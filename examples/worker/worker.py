@@ -43,6 +43,14 @@ class JobAPI:
     def get(self, key: str) -> Job:
         return self._jobs[key]
 
+    def wait_seconds(self, key: str) -> int | None:
+        """Seconds until eligible, rounded up. Finished jobs have no next attempt."""
+        job = self.get(key)
+        if job.status != "queued":
+            return None
+        remaining = max(0, job.ready_at - self._now())
+        return (remaining + 999_999_999) // 1_000_000_000
+
     def next_delay_ns(self) -> int | None:
         """How long the caller may wait, or None when there is no pending work."""
         due = min((j.ready_at for j in self._jobs.values() if j.status == "queued"), default=None)

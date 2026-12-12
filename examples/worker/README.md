@@ -33,6 +33,11 @@ retryable failure. Ready work can pass a sleeping job. Success and permanent
 failure are terminal. Duplicate IDs with identical payloads return the previous
 state. Different payloads for an existing ID fail.
 
+The follow-up spoken over the API → Worker region asks how long each job must
+wait. `api.wait_seconds(key)` rounds the remaining delay up. Zero means eligible,
+`None` means finished and an unknown key raises `KeyError`. An eligible job
+may still wait for a busy worker. Reading the countdown never changes the job.
+
 The client and worker in the example run in one process on one event loop.
 Use an operation safe to retry. An operation can have side effects before it
 reports a failure. The queue does not provide exactly-once external delivery.
@@ -41,8 +46,8 @@ would need a retention policy.
 
 ## What the checks establish
 
-* Seven unit tests cover dispatch, retries, time, completion, duplicate IDs and
-  reentrancy. The API accepts a monotonic nanosecond clock.
+* Eight unit tests cover dispatch, retries, time, completion, duplicate IDs,
+  countdowns and reentrancy. The API accepts a monotonic nanosecond clock.
 * `retry_model.py` specifies the transition relation separately. `check_model.py`
   explores to a fixed point for two distinct keys, both orders of arrival,
   duplicate submissions and three outcomes with one-second ticks. It exercises

@@ -214,12 +214,34 @@ def named_commands(page, output):
     print("PASS separate cancellation and focus loss with no new offers or active microphones.")
 
 
+def follow_up(page, output):
+    page.goto(ORIGIN+"/index.html?sample")
+    title(page, "Paper ready")
+    touch = Fingers(page)
+    touch.chord(2)
+    title(page, "Drag a rectangle")
+    touch.stroke([(154, 338), (294, 410), (401, 512)])
+    title(page, "Region selected")
+    touch.chord(3, dy=120, hold=True)
+    title(page, "Listening")
+    page.wait_for_timeout(4400)
+    touch.up()
+    title(page, "Voice note ready", 65000)
+    assert page.evaluate("tracks[0].readyState==='ended' && !files.length")
+    touch.chord(4)
+    note = page.evaluate("spoken.at(-1)")
+    (output/"dictation.txt").write_text(note)
+    touch.share(output/"follow-up.png")
+    print("PASS one cropped, dictated follow-up delivered to the simulated chooser")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("apk", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--chromium")
     parser.add_argument("--wav", type=Path, help="Synthetic test voice named in the instructions")
+    parser.add_argument("--follow-up", action="store_true", help="Replay a second, scoped request")
     args = parser.parse_args()
     args.output.mkdir(exist_ok=False)
     flags = ["--disable-background-networking", "--use-fake-device-for-media-stream"]
@@ -251,9 +273,14 @@ def main():
             ctx.add_init_script(BRIDGE)
             page = ctx.new_page()
             page.on("pageerror", lambda err: violations.append(str(err)[:160]))
-            run(page, args.output, args.wav)
-            if args.wav:
-                named_commands(page, args.output)
+            if args.follow_up:
+                if not args.wav:
+                    parser.error("A follow-up needs a synthetic WAV")
+                follow_up(page, args.output)
+            else:
+                run(page, args.output, args.wav)
+                if args.wav:
+                    named_commands(page, args.output)
             assert not violations, violations
             print("PASS APK resource replay with no nonlocal request or unhandled page error.")
         finally:

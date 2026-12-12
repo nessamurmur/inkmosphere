@@ -57,6 +57,8 @@ def step(system, command):
         observed = State(job.key, job.attempts, max(0, job.ready_at - clock()), job.status)
         assert observed == state, (observed, state)
         assert job.result == (job.key.upper() if job.status == "done" else None)
+        wait = (2 if state.wait > SECOND else int(state.wait > 0))
+        assert api.wait_seconds(job.key) == (wait if state.status == "queued" else None)
     due = [s.wait for s in expected if s.status == "queued"]
     assert api.next_delay_ns() == min(due, default=None)
     return expected, api, clock
