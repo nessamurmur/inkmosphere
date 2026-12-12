@@ -4,20 +4,71 @@ The browser, existing test histories and model responses are disposable.
 No clipboard transfer, external service, real chat or human recording is used.
 """
 import argparse
+import difflib
 import json
 import math
 from pathlib import Path
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
 from desktop import sync_playwright, title, speak, gesture
 
 
+def job(folder, *command):
+    return subprocess.run([sys.executable,"-B",*command],cwd=folder,timeout=90,
+                          capture_output=True,text=True)
+
+
+def worker(opts, home):
+    # Start with a copy that retries once too often and too soon. Only the
+    # client edits worker.py. The independent checks stay outside its project.
+    reference=Path(__file__).resolve().parents[2]/"examples/worker"
+    checkdir=home/"review"
+    checkdir.mkdir()
+    for file in reference.glob("*.py"):
+        assert (opts.package/"example"/file.name).read_bytes()==file.read_bytes()
+        shutil.copyfile(file,checkdir/file.name)
+    original=(reference/"worker.py").read_text()
+    before=original.replace("RETRIES = 3\nDELAY_NS = 2_000_000_000","RETRIES = 4\nDELAY_NS = 1_000_000_000")
+    assert original!=before
+    target=home/"project"/"worker.py"
+    target.write_text(before)
+    (checkdir/"worker.py").write_text(before)
+    failed=job(checkdir,"-m","unittest")
+    assert failed.returncode==1 and "FAIL:" in failed.stderr and "ERROR:" not in failed.stderr
+    counterexample=job(checkdir,"check_model.py")
+    assert counterexample.returncode==1 and "Shortest failing trace" in counterexample.stderr
+    (opts.output/"worker-before.txt").write_text(failed.stderr.strip().splitlines()[-1]+"\n"+
+        counterexample.stderr.strip().splitlines()[-1]+"\n")
+    print("PASS the broken worker fails tests and has a finite-state counterexample")
+    def inspect():
+        after=target.read_text()
+        assert after==original,"OpenCode edit did not produce the expected worker"
+        diff="".join(difflib.unified_diff(before.splitlines(True),after.splitlines(True),
+                                           fromfile="a/worker.py",tofile="b/worker.py"))
+        (opts.output/"worker.diff").write_text(diff)
+        # Never run arbitrary agent output. Require exact reference bytes
+        # above before putting that file beside the independent checks.
+        (checkdir/"worker.py").write_text(after)
+        log=[]
+        suites=[["-m","unittest","-v"],["check_model.py"]]
+        if opts.properties:suites.extend([["check_properties.py"],["prove.py"]])
+        for suite in suites:
+            result=job(checkdir,*suite)
+            assert result.returncode==0, "Worker check failed: "+suite[0]
+            log.append("$ python3 -B "+" ".join(suite)+"\n"+result.stdout+result.stderr)
+        (opts.output/"worker-tests.txt").write_text("\n".join(log))
+        print("PASS OpenCode read and edited only the two retry constants, then independent checks passed",len(suites))
+    return inspect
+
+
 def check(opts, home, pw):
     (home/"project").mkdir()
+    inspect=worker(opts,home)
     (home/"node_modules").symlink_to(opts.tools.resolve()/"node_modules", target_is_directory=True)
     shutil.copyfile(Path(__file__).resolve().parents[2]/"proofs/opencode/check.mjs", home/"check.mjs")
     env = {k: os.environ[k] for k in ("PATH","LANG","DISPLAY","XAUTHORITY") if k in os.environ}
@@ -98,9 +149,11 @@ def check(opts, home, pw):
                 page.keyboard.up("v")
                 page.keyboard.up("Shift")
                 title(page,"Queued in the linked chat",65000)
-            elif step in ("offline","retry"):
+            elif step=="repair":
+                inspect()
+            elif step in ("offline","region-offline","retry"):
                 page.keyboard.press("Control+Enter")
-                title(page,"Not sent" if step=="offline" else "Queued in the linked chat",14000)
+                title(page,"Not sent" if step.endswith("offline") else "Queued in the linked chat",14000)
             elif step=="draw":
                 page.keyboard.press("r")
                 gesture(page,[(393,155),(981,585)])
@@ -138,6 +191,32 @@ def check(opts, home, pw):
                 assert frame("restored")==plain
                 assert book.read_bytes().count(b"\n")==46
                 print("PASS private preview, discard and fresh retry, exactly one Keep, reopen and pixel-exact Undo")
+            elif step=="stale":
+                page.keyboard.press("r")
+                gesture(page,[(393,155),(981,585)])
+                title(page,"Region selected")
+                speak(page)
+                page.keyboard.press("Control+Enter")
+                title(page,"Queued in the linked chat")
+            elif step=="correct":
+                gesture(page,[(795,475),(846,475)])
+                corrected=frame("correction")
+                revised=book.read_bytes()
+                assert corrected!=plain and revised.count(b"\n")==47
+            elif step=="fresh":
+                page.keyboard.press("Control+k")
+                assert frame("after-late-reply")==corrected and book.read_bytes()==revised
+                speak(page)
+                page.keyboard.press("Control+Enter")
+                title(page,"Ink preview",16000)
+                assert frame("corrected-preview") not in (preview,corrected)
+                assert book.read_bytes()==revised
+            elif step=="restore":
+                page.keyboard.press("Escape")
+                title(page,"Ink preview discarded")
+                assert frame("corrected-discard")==corrected
+                undo()
+                assert frame("underline-undone")==plain
             elif step=="line":
                 shutil.copyfile(opts.audio/"line.wav",audio)
                 page.keyboard.press("l")
@@ -150,7 +229,7 @@ def check(opts, home, pw):
                 page.keyboard.up("v")
                 page.keyboard.up("Shift")
                 title(page,"Preview only",65000)
-                assert book.read_bytes().count(b"\n")==46
+                assert book.read_bytes().count(b"\n")==48
                 frame("moving-preview")
             elif step=="finish":
                 page.keyboard.press("Control+k")
@@ -168,7 +247,8 @@ def check(opts, home, pw):
                 raise ValueError("Unexpected stage")
             print(step,file=host.stdin,flush=True)
         assert host.wait(timeout=15)==0
-        assert seen==["private","speak","offline","retry","draw","discard","again","keep","line","finish"] and not errors
+        assert seen==["private","speak","repair","offline","retry","draw","discard","region-offline","again",
+                      "keep","stale","correct","fresh","restore","line","finish"] and not errors
     finally:
         browser.close()
         if host.poll() is None:
@@ -177,7 +257,10 @@ def check(opts, home, pw):
 
 
 if __name__=="__main__":
+    if not __debug__:
+        raise RuntimeError("Run with Python assertions enabled")
     parser=argparse.ArgumentParser()
+    parser.add_argument("--properties",action="store_true",help="Also run the worker's Hypothesis and Z3 checks")
     for name in ("package","tools","audio","output"):
         parser.add_argument(name,type=Path)
     opts=parser.parse_args()

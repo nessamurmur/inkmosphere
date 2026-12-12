@@ -123,9 +123,20 @@ launcher and stores the text and inline PNG in a disposable chat. The
 test opens the launch URL in an instrumented browser and supplies an
 offline scripted provider and synthetic microphone. It checks the earlier
 constraint, a second untouched chat, disconnection, retry, region privacy,
-MCP image equality, both proposal types, no save on preview or discard,
-explicit Keep, reload and pixel-exact Undo. No account or live reasoning
-is involved. Output pictures contain only the example.
+MCP image equality, a correction between read and reply, both proposal
+types, no save on preview or discard, explicit Keep, reload and pixel-exact
+Undo. No account or live reasoning is involved.
+
+OpenCode's real read and edit tools fix a disposable worker with four
+retries and a one-second delay. The script supplies the answer. The
+verifier requires failing tests and a counterexample first. It checks
+the corrected code against the reference before running the tests and
+finite model again. For generated and solver checks too, install
+`examples/worker/requirements.txt` in the active test environment and
+append `--properties` to the replay command. Inspect `worker.diff`,
+`worker-before.txt`, `worker-tests.txt` and `exchange.json` in the output.
+The exchange records just the fixture constraint, scripted replies and
+public example images. It excludes session and share identifiers.
 
 For the optional Apple simulation, copy the `generated` directory from the
 extracted Xcode project into `portable/ios/` or prepare it from

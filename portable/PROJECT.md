@@ -87,7 +87,8 @@ codex mcp get inkmosphere
 For Windows use `(Resolve-Path .\inkmosphere.exe).Path` in PowerShell as
 the executable path. On Mac use
 `"$PWD/Inkmosphere.app/Contents/MacOS/inkmosphere"`. Confirm that the intended
-conversation lists `read_sheet`, `read_ink` and `propose_edit`. If a client
+conversation lists `read_sheet`, `read_ink` and `propose_edit`. The portable
+package also lists `propose_ink`, which requires a linked share. If a client
 cannot load tools into the current conversation, attach the PNG there.
 No fresh conversation is needed.
 

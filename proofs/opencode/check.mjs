@@ -51,10 +51,16 @@ async function respond(event) {
   const step = current.calls.shift()
   const call = typeof step === "function" ? await step(lastTool(body.messages)) :
     step?.first ? step.first(body.messages) : step
+  if (call?.builtin) {
+    assert.equal(variant,"connected")
+    assert.ok(["read","edit"].includes(call.builtin))
+    assert.equal(call.args.path,"worker.py")
+    assert.ok(body.tools.some(t=>t.function.name===call.builtin))
+  }
   const delta = call ? {
     role: "assistant",
     tool_calls: [{ index: 0, id: randomUUID(), type: "function", function: {
-      name: "inkmosphere_" + call.name, arguments: JSON.stringify(call.args),
+      name: call.builtin ?? ("inkmosphere_" + call.name), arguments: JSON.stringify(call.args),
     } }],
   } : { role: "assistant", content: current.reply ?? "End of scripted transport check." }
   const chunk = {
@@ -373,6 +379,7 @@ async function connected(sessionID, other) {
     assert.deepEqual(await host.session.context({ sessionID }), before)
     assert.deepEqual(await host.session.context({ sessionID:other }), untouched)
     console.log("PASS only the chosen chat opened paper, no prompt on open, private dictation or cancel")
+    const record={provider:"offline scripted responses",constraint,turns:[]}
     async function say(label, phrase, calls=[], reply="I see Client, API and Worker. I will keep the queue in memory.") {
       let share_id, picture
       current = {sessionID, reply, calls:[{first(messages) {
@@ -381,6 +388,8 @@ async function connected(sessionID, other) {
         assert.ok(content.includes(phrase), "Missing dictated request")
         assert.ok(!content.includes(constraint), "Copied a prior requirement into the new request")
         assert.ok(messages.some(m=>m.role==="user" && JSON.stringify(m.content).includes(constraint)))
+        if(record.turns.length)assert.ok(messages.some(m=>m.role==="assistant" &&
+          JSON.stringify(m.content).includes(record.turns[0].reply)),"Prior reply left the chat")
         const png=images([user])
         assert.equal(png.length,1,"Expected an inline PNG before calling any tool")
         picture=png[0]
@@ -399,13 +408,35 @@ async function connected(sessionID, other) {
       assert.equal(sheet.result.voice_note,phrase)
       assert.equal(sha(sheet.png[0]),sha(picture))
       assert.deepEqual(await host.session.context({sessionID:other}),untouched)
+      assert.ok((await host.session.context({sessionID})).some(m=>m.type==="assistant" &&
+        JSON.stringify(m.content).includes(reply)),"Scripted reply missing from the chosen chat")
+      record.turns.push({label,words:phrase,picture:label+".png",sha256:sha(picture),
+        scope:sheet.result.scope,revision:sheet.result.revision,reply})
       writeFileSync(join(out,label+".png"),picture)
       console.log("PASS",label,"one user prompt with dictated text and inline PNG, equal MCP image, original constraint retained")
       return {share_id, sheet:sheet.result, last:lastTool(requests.at(-1).messages).result}
     }
-    const whole=await say("speak","please implement the retry policy and run the tests")
+    // Use the host's ordinary read and edit tools on a disposable checkout.
+    // The scripted provider knows this answer. Python independently verifies
+    // the exact file diff and reruns failing tests after the host's edit.
+    const whole=await say("speak","please implement the retry policy and run the tests",[
+      ({result})=>{
+        assert.equal(result.scope,"sheet")
+        assert.equal(result.paths,44)
+        return {builtin:"read",args:{path:"worker.py"}}
+      },
+      ({result})=>{
+        assert.ok(result.includes("RETRIES = 4")&&result.includes("DELAY_NS = 1_000_000_000"),"Worker read failed")
+        return {builtin:"edit",args:{path:"worker.py",oldString:"RETRIES = 4\nDELAY_NS = 1_000_000_000",
+          newString:"RETRIES = 3\nDELAY_NS = 2_000_000_000"}}
+      }
+    ], "Client sends work through the API to the Worker. I kept the in-memory queue and set three two-second retries.")
+    await stage("repair")
     assert.equal(whole.sheet.paths,44)
     assert.equal(whole.sheet.scope,"sheet")
+    const copied = "Read my Inkmosphere image with the inkmosphere read_sheet MCP tool (share_id="+whole.share_id+")."
+    await assert.rejects(host.session.command({sessionID:other,name:"ink",text:copied}),/another chat/)
+    await assert.rejects(host.session.command({sessionID,name:"ink",text:copied}),/linked sheet/)
     await verifyHistory(sessionID, "speak")
     const history = await host.session.context({sessionID})
     const userFiles = history.filter(m=>m.type==="user").flatMap(m=>m.files ?? [])
@@ -428,19 +459,19 @@ async function connected(sessionID, other) {
     const words = "show me the way back to the worker"
     const points = [[217,294],[194,290],[178,283],[165,269],[161,251],[165,238],[175,228],
       [190,222],[217,219],[332,217],[356,211],[372,201],[382,182],[384,154],[371,170],[384,154],[396,172]]
-    async function draw(label) {
+    async function draw(label, extra=[]) {
       let read_id,revision
       const turn=await say(label,words,[
         ({result},share_id)=>{
           assert.equal(result.scope,"region")
           assert.deepEqual(result.size,[588,430])
-          assert.equal(result.paths,34)
+          assert.equal(result.paths,34+extra.length)
           read_id=result.read_id
           revision=result.revision
           return {name:"read_ink",args:{share_id}}
         },
         ({result},share_id)=>{
-          assert.deepEqual(result.strokes.map(s=>s.id),Array.from({length:34},(_,i)=>i+11))
+          assert.deepEqual(result.strokes.map(s=>s.id),[...Array.from({length:34},(_,i)=>i+11),...extra])
           assert.deepEqual(Object.keys(result).sort(),["revision","scope","size","strokes"])
           assert.equal(result.revision,revision)
           return {name:"propose_ink",args:{share_id,read_id,revision,points}}
@@ -451,11 +482,31 @@ async function connected(sessionID, other) {
     }
     const first=await draw("draw")
     await stage("discard")
+    const regionChat=await host.session.context({sessionID})
+    await host.mcp.disconnect(server)
+    await stage("region-offline")
+    assert.deepEqual(await host.session.context({sessionID}),regionChat)
+    assert.deepEqual(await host.session.context({sessionID:other}),untouched)
+    await host.mcp.connect(server)
+    await discover()
     const second=await draw("again")
     assert.notEqual(first.share_id,second.share_id)
     assert.ok(readFileSync(join(out,"draw.png")).equals(readFileSync(join(out,"again.png"))))
     console.log("PASS two deliberate region requests omitted the Client and its outgoing arrow, identical picture after discard")
     await stage("keep")
+    const late=await say("stale",words,[async ({result},share_id)=>{
+      assert.equal(result.scope,"region")
+      assert.equal(result.revision,46)
+      await stage("correct")
+      return {name:"propose_ink",args:{share_id,read_id:result.read_id,revision:result.revision,points}}
+    }],"The drawing changed. Please send the new selection if you still want the arrow.")
+    assert.match(late.last.error.message,/unavailable|expired|changed/)
+    const fresh=await draw("fresh",[47])
+    assert.equal(fresh.sheet.revision,47)
+    assert.notEqual(fresh.share_id,late.share_id)
+    assert.ok(!readFileSync(join(out,"fresh.png")).equals(readFileSync(join(out,"stale.png"))))
+    await stage("restore")
+    console.log("PASS a correction between read and reply blocked stale ink. The same chat received the corrected region")
     const motion=await say("line","move this arrow to the right",[
       ({result},share_id)=>{
         assert.equal(result.scope,"line")
@@ -465,7 +516,7 @@ async function connected(sessionID, other) {
       }
     ],"Only the circled connector is moving in preview.")
     assert.match(motion.last,/Nothing was saved/)
-    const labels=["speak","retry","draw","again","line"]
+    const labels=["speak","retry","draw","again","stale","fresh","line"]
     await verifyHistory(sessionID,...labels)
     const all=(await host.session.context({sessionID})).filter(m=>m.type==="user")
     assert.equal(all.length,1+labels.length)
@@ -474,6 +525,7 @@ async function connected(sessionID, other) {
       assert.ok(all[i+1].files[0].data===readFileSync(join(out,label+".png")).toString("base64"))
     }
     console.log("PASS all inline attachments in the chosen chat byte-match the MCP images in order")
+    writeFileSync(join(out,"exchange.json"),JSON.stringify(record,null,2)+"\n")
     await stage("finish")
   } finally {
     await command(sessionID,"stop")
