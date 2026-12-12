@@ -103,8 +103,9 @@ The default tests simulate input and use a deterministic MCP peer. No agent acco
 
 To test the optional OpenCode plugin with Node.js 24 or later, run `node --test tests/opencode.test.mjs` in the checkout. See [the connection guide](CONNECT.md) to exercise the real OpenCode transport with offline responses.
 
-## Optional proof checks
+## Verify the paper end to end
 
-`bash proofs/check-revision.sh` builds the sheet and verifies the stale-revision guard in its compiled `paper.beam`. Set `LYNX_HOME` to a [Lynx v0.2.0 checkout](https://github.com/josevalim/lynx/tree/4c49ca1100244200c053c6dc5d18309834302a7e). The check uses Lean 4.36.0 with Lake, Elixir 1.18 and the matching OTP compiler source headers.
-
-`dafny verify proofs/Undo.dfy` checks a separate model of Keep followed by Undo. It uses Dafny 4.11.0. The proof covers that model only. The Rust projection, disk recovery and UI are tested separately.
+Follow the [verification setup](proofs/README.md), then run `bash proofs/verify.sh` on Linux x64.
+Lynx checks the compiled Gleam decisions. Dafny verifies the front-end models and produces executable reference functions.
+Hegel compares the implementations with those functions, including clipped ink, review, voice and overlapping prompts.
+Bombadil drives the newly packaged paper in an isolated Chromium profile. These checks need no agent login.

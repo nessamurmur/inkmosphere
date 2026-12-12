@@ -29,6 +29,15 @@ if dafny verify proofs/Voice.dfy >dafny.log 2>&1 ||
 fi
 echo 'Dafny caught stale transcript acceptance'
 
+sed -i 's/!r.success && r.attempt == b.attempt/!r.success/' proofs/Binding.dfy
+if dafny verify proofs/Binding.dfy >binding.log 2>&1 ||
+   ! grep -q 'postcondition could not be proved' binding.log ||
+   ! grep -q 'Replies(b,replies).active' binding.log; then
+  tail -20 binding.log >&2
+  exit 1
+fi
+echo 'Dafny caught an older failure revoking a newer retry'
+
 # The original bug: acknowledge an existing event ID at a fresh base.
 cd portable/host
 sed -i '/^\s*if j.seen\[item.ID\] {$/,+2d' journal.go

@@ -1,0 +1,77 @@
+# Verify a share from ink to recovery
+
+Run from the repository root on Linux x64. The normal command builds the
+production sheet, generates the executable models, runs the suites, packages
+the app and opens that ZIP in a new sandboxed Chromium profile. It uses
+synthetic data and a private loopback port. Close any running Inkmosphere
+launcher so the test can bind port 49837.
+
+## Setup
+
+Use the [native build dependencies](../README.md) and the [portable build
+tools](../portable/VERIFY.md). Tested with Rust 1.100.1, Gleam 1.19.2, Erlang
+OTP 27.3.4.1, Go 1.27.5, Node 26.4, npm, Python 3.12, Bash, unzip and
+Chromium. The separate Go test module needs Go 1.26.12 or later.
+
+Install [Lean 4.36.0 with Lake](https://lean-lang.org/install/), Elixir
+1.18.4, the matching Erlang source headers and [Dafny 4.11.0](https://github.com/dafny-lang/dafny/releases/tag/v4.11.0).
+Use an unmodified [Lynx v0.2.0 checkout](https://github.com/josevalim/lynx/tree/4c49ca1100244200c053c6dc5d18309834302a7e).
+No GitHub account is needed to obtain the proof tool.
+
+```sh
+export LYNX_HOME="$(mktemp -d)"
+git -C "$LYNX_HOME" init -q
+git -C "$LYNX_HOME" fetch --depth 1 https://github.com/josevalim/lynx.git 4c49ca1100244200c053c6dc5d18309834302a7e
+git -C "$LYNX_HOME" checkout --detach FETCH_HEAD
+rustup target add wasm32-unknown-unknown
+bash proofs/verify.sh
+```
+
+The first run fetches locked build and test dependencies and the offline
+speech model. `proofs/hegel/package-lock.json` pins the JavaScript Hegel
+binding and Bombadil, including its Linux runner. The Go test-only module
+is selected with a build tag. None of these tools ship in the app.
+
+Use `bash proofs/verify.sh --logic` for the same checks without the Linux
+launcher or browser stage. It still builds WebAssembly. To change the
+JavaScript generator seed, set `INK_SEED=20261212`. To keep representative
+browser frames, set `INK_FRAMES` to a new directory. Set `INK_SECONDS=60`
+on slower hosts. A run that never settles or omits required actions fails.
+The raw trace can contain the launch address and is discarded.
+
+## What the checks establish
+
+| Boundary | Check | Limit |
+|---|---|---|
+| Compiled Gleam | Lynx proves seven laws about revision advance, overflow, stale events, exact retries and ID conflicts in `paper.beam`. Known and unknown IDs are checked with arbitrary history. | Reaching `apply_fresh` raises a proof cutoff. The rejection and retry laws must prove they never reach it. Valid projection and file I/O are tested. |
+| View and approval | Dafny proves that receiving or discarding a proposal preserves ink, stale offers cannot be kept and one approved motion can be undone. | The review model assumes one validated, visible line. Hegel also checks ambiguous lassos through Wasm. |
+| Crop | For a segment, Dafny proves that the interval matches the exact in-box range, that local coordinates stay in bounds and that integer rounding implements the half-up rule. | Hegel compares both pen directions to exact rational results and varies excluded ink while comparing actual PNG bytes. Multi-segment assembly and rasterization are tested empirically. |
+| Voice and target | Dafny proves that arbitrary no-share traces cannot submit, cancelled captures cannot attach later, retries preserve chat and expiry, and stale failures cannot close newer submissions. | The models describe a ready sheet and one reservation. The JS tests use the production modules with simulated events, speech completions, transport and clocks. |
+| Histories | Hegel drives Rust, Go and real Gleam decisions. Generated torn writes are retried through the supervised actor and the mobile and desktop journals. | The native and mobile tests start cuts after the format header to protect unrelated files. The portable Go checks include partial headers. |
+| Project code | Hegel drives the real Python worker against its independent retry model using nanosecond timing and several jobs. | The [worker checks](../examples/worker/README.md) also cover finite-state exploration, Hypothesis and Z3. This is an in-memory, single-owner example. |
+| Packaged front end | Bombadil generates drags, viewport changes, zoom, playback, focus interruption and keystrokes. It checks for controls, unintended submission, off-origin resources, exceptions and HTTP errors. It reconciles a settled request trace with checksummed journal records. | The normal exploration has no Share or Keep action. The [packaged replays](../portable/VERIFY.md) cover deliberate sharing, actual offline recognition of synthetic voice and review. |
+
+Dafny verifies the models. The runner translates those same verified
+functions to Python and compares their results with the actual Rust Wasm,
+the web input path and the OpenCode adapter. This is differential testing.
+It leaves the compiler, renderer, OS, assistive technologies and device
+behavior outside the mathematical proof.
+
+## Check the checks
+
+```sh
+bash proofs/check-revision.sh
+dafny verify --verify-included-files proofs/Frontend.dfy
+bash proofs/controls.sh
+```
+
+The full command includes the negative controls. Temporary copies change a
+retry's revision, accept a late transcript, let an older failure cancel a
+newer retry or rebase a reused ID. Each must fail its intended check.
+A separate intentionally false Bombadil property
+must detect a loaded sheet before browser exploration starts. A failed
+browser launch cannot satisfy that control.
+
+Live agent conversations, physical microphones and pens, TalkBack, VoiceOver
+and native OS launches need separate acceptance on the relevant devices.
+The suites never sign in or send a real prompt.

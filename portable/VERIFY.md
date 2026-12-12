@@ -4,6 +4,11 @@ For a first run use [START-HERE.md](START-HERE.md). For a live project and
 reviewable canvas edits use [PROJECT.md](PROJECT.md). This page is for
 rebuilding and checking the results without sending anything to a real chat.
 
+Run the [formal models and generated checks](../proofs/README.md) with
+`bash proofs/verify.sh`. It also rebuilds, extracts and drives the Linux
+package with Bombadil. The device and speech replays below test additional
+paths.
+
 ## Build from source
 
 Run from the checkout on x86-64 Linux. The tested tools were Rust 1.100.1

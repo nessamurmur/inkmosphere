@@ -66,6 +66,17 @@ def voice(inputs):
     return result
 
 
+def binding(succeed, order, age):
+    reserved = d.Binding_Binding(1, 300000, 0, False)
+    for _ in succeed:
+        reserved = model.Submit(reserved, 1, 0)
+    states = []
+    for i in order:
+        reserved = model.Settle(reserved, d.Reply_Reply(i+1, succeed[i]))
+        states.append([model.MayUse(reserved, chat, 0) for chat in (1, 2)])
+    return states + [[model.MayUse(reserved, chat, age) for chat in (1, 2)]]
+
+
 def worker(commands):
     system = initial()
     for command in commands:
@@ -83,7 +94,7 @@ def crop(points, limits):
 
 if not __debug__:
     raise RuntimeError("The worker model needs Python assertions")
-operations = {"voice": voice, "review": review, "worker": worker, "crop": crop}
+operations = {"voice": voice, "review": review, "worker": worker, "crop": crop, "binding": binding}
 for line in sys.stdin:
     name, *args = json.loads(line)
     print(json.dumps(operations[name](*args), separators=(",", ":")), flush=True)
