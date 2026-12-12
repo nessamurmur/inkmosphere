@@ -34,7 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [flag, path] if flag == "--chat" => (PathBuf::from(path), Mode::Chat),
         [flag] if flag == "--help" => {
             println!(
-                "Inkmosphere\n  inkmosphere [--chat] [sheet.paper]\n  inkmosphere mcp [request-directory]\n  inkmosphere --handoff <directory> <sheet.paper>\n\nRight-click or Ctrl+Enter shares. Ctrl+Shift+C copies a PNG. Esc cancels.\nMiddle-drag pans. Scroll zooms. F fits all ink. Home resets the view.\nR then drag selects a region. L then circle one line and write a note.\nCtrl+K keeps a preview. Ctrl+Z undoes it.\n--chat sends a circled request to the clipboard for your current Codex chat."
+                "Inkmosphere\n  inkmosphere [--chat] [sheet.paper]\n  inkmosphere mcp [request-directory]\n  inkmosphere --handoff <directory> <sheet.paper>\n\nRight-click or Ctrl+Enter shares. Ctrl+Shift+C copies a PNG. Esc cancels.\nMiddle-drag pans. Scroll zooms. F fits all ink. Home resets the view.\nR then drag selects a region. L then circle one line and write a note.\nCtrl+K keeps a preview. Ctrl+Z undoes it.\n--chat sends a circled request to the clipboard for your current coding chat."
             );
             return Ok(());
         }

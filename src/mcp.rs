@@ -1,44 +1,15 @@
 use crate::{
-    paper::StrokeId,
     selection::Selection,
     share::{self, Snapshot},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
-use serde::{Deserialize, Serialize};
+pub use inkmosphere_core::proposal::{Action, Proposal};
 use serde_json::{Value, json};
 use std::{
     fs,
     io::{self, BufRead, Write},
     path::Path,
 };
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Action {
-    AnimateLeftToRight,
-    Unclear,
-    Unsupported,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Proposal {
-    pub revision: u32,
-    pub stroke_id: StrokeId,
-    pub action: Action,
-}
-
-impl Proposal {
-    pub fn check(&self, revision: u32, target: StrokeId) -> Result<(), &'static str> {
-        if self.revision != revision {
-            return Err("This selection is out of date. Send a fresh one.");
-        }
-        if self.stroke_id != target {
-            return Err("The proposed line is outside the selection.");
-        }
-        Ok(())
-    }
-}
 
 fn tools() -> Value {
     json!({"tools":[

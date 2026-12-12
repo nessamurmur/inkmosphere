@@ -584,11 +584,10 @@ fn closing_an_ordinary_circle_and_pausing_only_writes_ink() {
 #[test]
 fn panning_and_zoom_preserve_world_ink_and_never_write_to_the_log() {
     use digital_paper::paper::Point as World;
-    use iced::Vector;
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("view.paper");
     let mut app = App::open(&path, Mode::Chat).unwrap();
-    let pan = Vector::new(1400., -1300.);
+    let pan = [1400., -1300.];
     app.update(Message::Pan(pan));
     let start = Point::new(120., 110.);
     stroke(&mut app, &[start, Point::new(240., 140.)]);
@@ -600,7 +599,7 @@ fn panning_and_zoom_preserve_world_ink_and_never_write_to_the_log() {
     assert!(blank.data() != original.data());
     app.update(Message::Pan(pan));
     assert!(original.data() == frame(&app, temp.path(), "back").data());
-    app.update(Message::Zoom(start, 2.));
+    app.update(Message::Zoom([start.x, start.y], 2.));
     assert_eq!(log, fs::read(&path).unwrap());
     stroke(&mut app, &[start, Point::new(360., 170.)]);
     drop(app);
@@ -609,4 +608,73 @@ fn panning_and_zoom_preserve_world_ink_and_never_write_to_the_log() {
     assert_eq!(ink.len(), 2);
     assert_eq!(ink[0], [World(-1280, 1410), World(-1160, 1440)]);
     assert_eq!(ink[0], ink[1]);
+}
+
+#[test]
+fn a_pinch_moves_the_view_without_inking_sharing_or_accepting() {
+    use touch::Event::{FingerLifted, FingerMoved, FingerPressed};
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("pan.paper");
+    let root = temp.path().join("requests");
+    fs::create_dir(&root).unwrap();
+    let mut app = App::open(&path, Mode::Handoff(root.clone())).unwrap();
+    draw_lines(&mut app);
+    let before = fs::read(&path).unwrap();
+    let original = frame(&app, temp.path(), "before");
+    let a = touch::Finger(11);
+    let b = touch::Finger(17);
+    let p = |x| Point::new(x, 250.);
+    let mut sim = ui(&app);
+    sim.simulate(
+        [
+            FingerPressed {
+                id: a,
+                position: p(200.),
+            },
+            FingerPressed {
+                id: b,
+                position: p(400.),
+            },
+            FingerMoved {
+                id: a,
+                position: p(100.),
+            },
+            FingerMoved {
+                id: b,
+                position: p(500.),
+            },
+            FingerLifted {
+                id: b,
+                position: p(500.),
+            },
+            FingerMoved {
+                id: a,
+                position: p(140.),
+            },
+            FingerLifted {
+                id: a,
+                position: p(140.),
+            },
+        ]
+        .map(Event::Touch),
+    );
+    for m in sim.into_messages().collect::<Vec<_>>() {
+        app.update(m);
+    }
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert!(frame(&app, temp.path(), "after").data() != original.data());
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+    assert!(!app.waiting() && !app.previewing());
+    // A fresh stroke under the new view must reach the correct world coordinates.
+    touch_path(&mut app, &[p(300.), p(420.)]);
+    drop(app);
+    let saved = Sheet::open(&path).unwrap();
+    let ink = saved.paper().strokes().last().unwrap().1;
+    assert_eq!(
+        ink,
+        [
+            digital_paper::paper::Point(300, 250),
+            digital_paper::paper::Point(360, 250)
+        ]
+    );
 }

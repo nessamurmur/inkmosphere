@@ -33,6 +33,10 @@ If the client is unavailable, keep the app open. During the wait, **Esc** restor
 
 This alpha offers one canvas operation, a left-to-right reveal of one stroke. The agent can discuss or work on any diagram in chat. The canvas never runs instructions in the drawing. The current undo shortcut covers the note and kept animation. It does not erase ordinary strokes.
 
+## Other platforms and input
+
+[See platform evidence and adapter boundaries](PLATFORMS.md). The gesture assignments are provisional. The Linux tests include simulated touch and stylus events. No physical pen is required to run the checks.
+
 ## Build from source
 
 Use a Linux desktop with a C toolchain, Rust and Cargo, Gleam, and Erlang/OTP 27 or later. The verified build uses Rust 1.100.1, Gleam 1.19.2, and OTP 27.3.4.1. The first build downloads dependencies. From the checkout run
@@ -56,8 +60,8 @@ The paper stores signed world coordinates up to four million units on either sid
 ## Run the checks
 
 ```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
 HEGEL_TEST_CASES=500 ICED_TEST_BACKEND=tiny-skia cargo test --locked
 (cd sheet && gleam format --check src test && gleam test)
 cargo test --locked --lib sheet::tests::kill_beam_and_retry_kept_edit -- --exact --nocapture

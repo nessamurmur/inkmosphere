@@ -1,5 +1,5 @@
 //! A frozen, explicitly shared view of the page. Both outputs use the same clipped ink.
-use crate::paper::{Paper, Point, StrokeId};
+use crate::paper::{Paper, Point, StrokeId, valid_stroke};
 use serde::{Deserialize, Serialize};
 use std::io;
 use tiny_skia::{Color, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
@@ -12,6 +12,9 @@ pub struct Region {
 
 impl Region {
     pub fn new(a: Point, b: Point) -> Option<Self> {
+        if !valid_stroke(&[a, b]) {
+            return None;
+        }
         let min = Point(a.0.min(b.0), a.1.min(b.1));
         let max = Point(a.0.max(b.0), a.1.max(b.1));
         (max.0 - min.0 >= 4 && max.1 - min.1 >= 4).then_some(Self { min, max })

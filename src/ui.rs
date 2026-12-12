@@ -1,6 +1,9 @@
 mod canvas;
 mod sharing;
 
+use inkmosphere_core::interaction::Camera;
+pub use inkmosphere_core::interaction::Intent as Message;
+
 use crate::{
     agent::{Mode, Pending},
     document::Region,
@@ -11,7 +14,7 @@ use crate::{
     sheet::Sheet,
 };
 use iced::{
-    Color, Element, Fill, Point as Position, Size, Subscription, Vector, color,
+    Color, Element, Fill, Size, Subscription, color,
     time::{self, Duration, Instant},
     widget::Canvas,
     window,
@@ -28,10 +31,10 @@ pub struct App {
     sheet: Sheet,
     mode: Mode,
     clipboard: Option<arboard::Clipboard>,
-    camera: canvas::Camera,
+    camera: Camera,
     region: Option<Region>,
     phase: Phase,
-    size: Size,
+    size: [f32; 2],
     started: Instant,
     now: Instant,
 }
@@ -46,32 +49,14 @@ enum Phase {
     Preview(Draft, Proposal),
 }
 
-#[derive(Debug, Clone)]
-pub enum Message {
-    Stroke(Vec<Point>),
-    Pan(Vector),
-    Zoom(Position, f32),
-    ResetView,
-    Fit,
-    SelectRegion,
-    SelectLine,
-    Send,
-    CopyImage,
-    Cancel,
-    Keep,
-    Undo,
-    Tick(Instant),
-    Resize(Size),
-}
-
 impl App {
     pub fn open(path: &Path, mode: Mode) -> io::Result<Self> {
         let sheet = Sheet::open(path)?;
-        let mut camera = canvas::Camera::default();
+        let mut camera = Camera::default();
         if let Some((min, max)) = sheet.paper().bounds()
             && (max.0 < 0 || max.1 < 0 || min.0 as f32 > SIZE.width || min.1 as f32 > SIZE.height)
         {
-            camera.fit(sheet.paper(), SIZE);
+            camera.fit(sheet.paper(), [SIZE.width, SIZE.height]);
         }
         let now = Instant::now();
         Ok(Self {
@@ -81,7 +66,7 @@ impl App {
             camera,
             region: None,
             phase: Phase::Drawing,
-            size: SIZE,
+            size: [SIZE.width, SIZE.height],
             started: now,
             now,
         })
@@ -90,9 +75,10 @@ impl App {
     pub fn update(&mut self, message: Message) {
         match message {
             Message::Stroke(points) => self.stroke(points),
-            Message::Pan(delta) => self.camera.offset += delta,
+            Message::Pan(delta) => self.camera.pan(delta),
             Message::Zoom(at, factor) => self.camera.zoom(at, factor),
-            Message::ResetView => self.camera = canvas::Camera::default(),
+            Message::Pinch { from, to, factor } => self.camera.pinch(from, to, factor),
+            Message::ResetView => self.camera = Camera::default(),
             Message::Fit => self.camera.fit(self.sheet.paper(), self.size),
             Message::SelectRegion | Message::SelectLine => {
                 if self.draft().is_none() {
@@ -301,7 +287,8 @@ impl App {
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
-        let resize = window::resize_events().map(|(_, size)| Message::Resize(size));
+        let resize =
+            window::resize_events().map(|(_, size)| Message::Resize([size.width, size.height]));
         let interval = if self.animated().is_some() {
             16
         } else if self.waiting() {

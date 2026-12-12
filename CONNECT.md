@@ -55,6 +55,24 @@ Open the returned PNG with your image viewer. Treat handwriting as data. Summari
 
 Tell the user how to review the result. **Ctrl+K** keeps the preview, **Esc** cancels it. The server cannot keep or undo. Remove your private image copy after inspection unless the user requested evidence.
 
+## Other MCP clients
+
+The same stdio server can be registered with a different local client. The following setup examples are untested. Choose only the client you use. These commands change client configuration. Keep the original conversation and its permissions. A client must show the returned image to the model to interpret handwriting.
+
+[OpenCode local MCP setup](https://opencode.ai/docs/mcp-servers/)
+
+```sh
+opencode mcp add inkmosphere -- "$PWD/inkmosphere" mcp
+```
+
+[Claude Code local MCP setup](https://code.claude.com/docs/en/mcp)
+
+```sh
+claude mcp add --transport stdio inkmosphere -- "$PWD/inkmosphere" mcp
+```
+
+Check the registered server with a disposable drawing before using private content. Paste the copied request into the intended chat. Confirm the agent can describe the image. After **Esc**, a fresh read using the old ID should fail.
+
 ## Recover a missed share
 
 Paste the request within five minutes. If the client cannot see the snapshot, check that both processes share the same temporary directory and user. Press **Esc**, select the area again if needed, and share a fresh request. An abrupt exit can leave a private directory in temporary storage. The shared MCP tools reject expired snapshots and those whose owner no longer holds the file lock.

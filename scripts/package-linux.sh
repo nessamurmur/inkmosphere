@@ -30,5 +30,5 @@ for lib in sheet/build/erlang-shipment/*/ebin; do
   mkdir "$run/sheet/$app"
   cp -RL "$lib" "$run/sheet/$app/"
 done
-cp README.md CONNECT.md scripts/mcporter.json "$dest/"
+cp README.md CONNECT.md PLATFORMS.md scripts/mcporter.json "$dest/"
 printf 'Run "%s/inkmosphere" --chat sketch.paper\n' "$dest"

@@ -13,7 +13,7 @@ fn open(clipboard: &mut Option<Clipboard>) -> io::Result<&mut Clipboard> {
 pub(super) fn recopy(clipboard: &mut Option<Clipboard>, share: &Share) -> bool {
     match open(clipboard).and_then(|c| c.set_text(share.prompt()).map_err(io::Error::other)) {
         Ok(()) => {
-            eprintln!("Paste in your current Codex conversation. Esc stops sharing.");
+            eprintln!("Paste in your current coding conversation. Esc stops sharing.");
             true
         }
         Err(err) => {

@@ -1,60 +1,16 @@
 use super::{App, GRAPHITE, Message, NOTE, PAPER, Phase, TEAL};
-use crate::paper::{Paper, Point};
+use crate::paper::Point;
 use iced::{
-    Color, Event, Point as Position, Rectangle, Renderer, Size, Theme, Vector, keyboard, mouse,
-    touch,
+    Color, Event, Point as Position, Rectangle, Renderer, Theme, Vector, keyboard, mouse, touch,
     widget::canvas::{self, Action, Frame, Geometry, LineCap, LineJoin, Path, Stroke},
     window,
 };
-
-pub(super) struct Camera {
-    pub offset: Vector,
-    scale: f32,
-}
-
-impl Default for Camera {
-    fn default() -> Self {
-        Self {
-            offset: Vector::ZERO,
-            scale: 1.,
-        }
-    }
-}
-
-impl Camera {
-    fn world(&self, position: Position) -> Point {
-        let local = position - self.offset;
-        Point(
-            (local.x / self.scale).round() as i32,
-            (local.y / self.scale).round() as i32,
-        )
-    }
-
-    pub fn zoom(&mut self, at: Position, factor: f32) {
-        let next = (self.scale * factor).clamp(0.01, 8.);
-        let anchor = at - Position::ORIGIN;
-        self.offset = anchor - (anchor - self.offset) * (next / self.scale);
-        self.scale = next;
-    }
-
-    pub fn fit(&mut self, paper: &Paper, size: Size) {
-        let Some((min, max)) = paper.bounds() else {
-            return;
-        };
-        let width = (max.0 - min.0).max(1) as f32;
-        let height = (max.1 - min.1).max(1) as f32;
-        self.scale = ((size.width - 72.) / width)
-            .min((size.height - 72.) / height)
-            .clamp(0.00001, 1.);
-        let center = Vector::new((min.0 + max.0) as f32, (min.1 + max.1) as f32) * 0.5;
-        self.offset = Vector::new(size.width, size.height) * 0.5 - center * self.scale;
-    }
-}
+use inkmosphere_core::contact::{Contacts, Tool};
 
 #[derive(Default)]
 pub struct Pen {
     path: Vec<Point>,
-    finger: Option<touch::Finger>,
+    contacts: Contacts,
     position: Option<Position>,
     pan: Option<Position>,
     right: Option<Position>,
@@ -103,7 +59,7 @@ impl canvas::Program<Message> for App {
         use mouse::{Button, Event as Mouse, ScrollDelta};
         use touch::Event as Touch;
         let publish = |message| Some(Action::publish(message).and_capture());
-        let relative = |p: Position| p - Vector::new(bounds.x, bounds.y);
+        let relative = |p: Position| [p.x - bounds.x, p.y - bounds.y];
         let position = pen
             .position
             .or_else(|| cursor.position())
@@ -119,9 +75,9 @@ impl canvas::Program<Message> for App {
                 if let Some(last) = &mut pen.pan {
                     let delta = at - *last;
                     *last = at;
-                    return publish(Message::Pan(delta));
+                    return publish(Message::Pan([delta.x, delta.y]));
                 }
-                if pen.path.is_empty() || pen.finger.is_some() {
+                if pen.path.is_empty() || pen.contacts.active() {
                     return None;
                 }
                 pen.push(self.camera.world(relative(at)));
@@ -132,7 +88,7 @@ impl canvas::Program<Message> for App {
                 return None;
             }
             Event::Mouse(Mouse::ButtonPressed(button))
-                if pen.path.is_empty() && pen.pan.is_none() =>
+                if pen.path.is_empty() && pen.pan.is_none() && !pen.contacts.active() =>
             {
                 let at = position?;
                 pen.right = None;
@@ -153,12 +109,12 @@ impl canvas::Program<Message> for App {
                 return None;
             }
             Event::Mouse(Mouse::ButtonReleased(Button::Left))
-                if pen.finger.is_none() && !pen.path.is_empty() =>
+                if !pen.contacts.active() && !pen.path.is_empty() =>
             {
                 return publish(Message::Stroke(std::mem::take(&mut pen.path)));
             }
             Event::Mouse(Mouse::WheelScrolled { delta })
-                if pen.path.is_empty() && pen.pan.is_none() =>
+                if pen.path.is_empty() && pen.pan.is_none() && !pen.contacts.active() =>
             {
                 pen.right = None;
                 let steps = match delta {
@@ -171,16 +127,18 @@ impl canvas::Program<Message> for App {
                 if pen.path.is_empty() && pen.pan.is_none() && bounds.contains(position) =>
             {
                 pen.right = None;
-                pen.finger = Some(id);
-                pen.push(self.camera.world(relative(position)));
+                pen.contacts
+                    .begin(id.0, Tool::Finger, relative(position), &self.camera);
             }
-            Event::Touch(Touch::FingerMoved { id, position }) if pen.finger == Some(id) => {
-                pen.push(self.camera.world(relative(position)));
+            Event::Touch(Touch::FingerMoved { id, position }) => {
+                if let Some(m) = pen.contacts.moved(id.0, relative(position), &self.camera) {
+                    return publish(m);
+                }
             }
-            Event::Touch(Touch::FingerLifted { id, position }) if pen.finger == Some(id) => {
-                pen.push(self.camera.world(relative(position)));
-                pen.finger = None;
-                return publish(Message::Stroke(std::mem::take(&mut pen.path)));
+            Event::Touch(Touch::FingerLifted { id, position }) => {
+                if let Some(m) = pen.contacts.end(id.0, relative(position), &self.camera) {
+                    return publish(m);
+                }
             }
             Event::Touch(Touch::FingerLost { .. }) | Event::Window(window::Event::Unfocused) => {
                 *pen = Pen::default()
@@ -194,7 +152,11 @@ impl canvas::Program<Message> for App {
                 let message = shortcut(key.as_ref(), modifiers)?;
                 if matches!(message, Message::Cancel) {
                     *pen = Pen::default();
-                } else if !pen.path.is_empty() || pen.right.is_some() || pen.pan.is_some() {
+                } else if !pen.path.is_empty()
+                    || pen.contacts.active()
+                    || pen.right.is_some()
+                    || pen.pan.is_some()
+                {
                     return None;
                 }
                 return publish(message);
@@ -214,8 +176,9 @@ impl canvas::Program<Message> for App {
     ) -> Vec<Geometry> {
         let mut frame = Frame::new(renderer, bounds.size());
         frame.fill_rectangle(Position::ORIGIN, bounds.size(), PAPER);
-        frame.translate(self.camera.offset);
-        frame.scale(self.camera.scale);
+        let [x, y] = self.camera.screen(Point(0, 0));
+        frame.translate(Vector::new(x, y));
+        frame.scale(self.camera.scale());
         let animated = self.animated();
         for (id, points) in self.sheet.paper().strokes() {
             if Some(id) == animated {
@@ -243,7 +206,11 @@ impl canvas::Program<Message> for App {
             let writing = matches!(self.phase, Phase::Writing(_));
             draw_line(
                 &mut frame,
-                &pen.path,
+                if pen.contacts.active() {
+                    pen.contacts.ink()
+                } else {
+                    &pen.path
+                },
                 if writing { NOTE } else { GRAPHITE },
                 if writing { 2.6 } else { 3.5 },
             );
