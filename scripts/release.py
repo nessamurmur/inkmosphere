@@ -1,0 +1,138 @@
+"""Prepare or verify a single versioned set of GitHub Release assets locally.
+
+No GitHub write, signing service, upload, or tag is performed here.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+VERSION = json.loads((ROOT / "portable/host/version.json").read_bytes())
+TAG = "v" + VERSION["version"]
+TARGETS = (
+    "Linux-x64", "Linux-ARM64", "Linux-ARMv7", "Linux-x86",
+    "Windows-x64", "Windows-ARM64", "Windows-x86", "macOS-ARM64",
+    "Android", "iOS-Xcode",
+)
+PYTHON = [sys.executable, "-B"]
+
+
+def check(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+
+def sha(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+
+def filename(target):
+    return f"Inkmosphere-{TAG}-{target}.zip"
+
+
+def checksums(folder):
+    files = sorted(p for p in folder.iterdir() if p.name != "SHA256SUMS")
+    return "".join(f"{sha(p)}  {p.name}\n" for p in files)
+
+
+def verify(folder):
+    assets = folder / "assets"
+    expected = {filename(t) for t in (*TARGETS, "source")} | {"release.json", "SHA256SUMS"}
+    check({p.name for p in assets.iterdir()} == expected, "Missing or unexpected release files")
+    check(all(p.is_file() and not p.is_symlink() for p in assets.iterdir()), "Expected regular files")
+    check((assets / "SHA256SUMS").read_bytes() == checksums(assets).encode(), "Checksum mismatch")
+    manifest = json.loads((assets / "release.json").read_bytes())
+    commit = manifest["commit"]
+    check(re.fullmatch("[0-9a-f]{40}", commit), "Missing source revision")
+    check(manifest["tag"] == TAG and manifest["release"] == VERSION, "Unexpected version")
+    check(manifest["platforms"] == {t: filename(t) for t in TARGETS}, "Wrong platform map")
+    with zipfile.ZipFile(assets / filename("source")) as source:
+        check(source.comment == commit.encode(), "Source ZIP belongs to another commit")
+        check(source.testzip() is None, "Damaged source")
+        root = f"Inkmosphere-{TAG}/"
+        version = source.read(root + "portable/host/version.json")
+        check(json.loads(version) == VERSION, "Source version mismatch")
+        license_text = source.read(root + "LICENSE")
+    for target in TARGETS:
+        with zipfile.ZipFile(assets / filename(target)) as archive:
+            prefix = f"Inkmosphere-{target}/" if target in ("iOS-Xcode", "Android") else "Inkmosphere/"
+            check(archive.testzip() is None, f"Damaged {target} archive")
+            check(archive.read(prefix + "version.json") == version, f"Wrong version in {target}")
+            check(archive.read(prefix + "LICENSE") == license_text, f"Wrong license in {target}")
+    print(f"PASS {TAG} at {commit} · {len(TARGETS)} platform archives, source, manifest and checksums")
+
+
+def prepare(folder):
+    check(not folder.exists(), "Choose a fresh output directory")
+    check(git("status", "--porcelain") == "", "Start at a clean commit")
+    commit = git("rev-parse", "--verify", "HEAD")
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="paper-", dir=folder.parent) as tmp:
+        base = Path(tmp)
+        checkout = base / "tree"
+        dist = base / "dist"
+        ready = base / "ready"
+        assets = ready / "assets"
+        assets.mkdir(parents=True)
+        tar = base / "input.tar"
+        git("archive", "--format=tar", "-o", tar, commit)
+        with tarfile.open(tar) as archive:
+            archive.extractall(checkout, filter="data")
+        git("archive", "--format=zip", f"--prefix=Inkmosphere-{TAG}/",
+            "-o", assets / filename("source"), commit)
+        env = dict(os.environ, PAPER_DIST=str(dist), PYTHONDONTWRITEBYTECODE="1")
+        env.setdefault("PAPER_SERIAL_CACHE", "1")
+
+        def run(*cmd):
+            subprocess.run(cmd, check=True, cwd=checkout, env=env)
+
+        changelog = (checkout / "CHANGELOG.md").read_text(encoding="utf-8")
+        section = "\n## " + VERSION["version"] + "\n"
+        check(changelog.count(section) == 1, "Add this version to CHANGELOG.md")
+        notes = changelog.split(section)[1].split("\n## ")[0].strip()
+        footer = f"\n\nSource commit `{commit}`. Verify each downloaded file against `SHA256SUMS`.\n"
+        (ready / "NOTES.md").write_text(notes + footer, encoding="utf-8")
+        print(f"Building {TAG} from {commit}", flush=True)
+        run(*PYTHON, "scripts/check.py")
+        run(*PYTHON, "site/test_build.py")
+        run("bash", "portable/build.sh", "all")
+        run("bash", "portable/android/build.sh", dist / "speech", dist / "android")
+        run(*PYTHON, "portable/ios/prepare.py")
+        run(*PYTHON, "portable/mobile_package.py", dist, "android", "ios")
+        for target in TARGETS:
+            (dist / f"Inkmosphere-{target}.zip").rename(assets / filename(target))
+        run(*PYTHON, "portable/tests/packages.py", *(assets / filename(t) for t in TARGETS))
+        manifest = dict(tag=TAG, release=VERSION, commit=commit,
+                        platforms={t: filename(t) for t in TARGETS})
+        (assets / "release.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        (assets / "SHA256SUMS").write_bytes(checksums(assets).encode())
+        verify(ready)
+        ready.rename(folder)
+    print("Local release files in", folder)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("prepare", "verify"))
+    parser.add_argument("folder", type=Path)
+    args = parser.parse_args()
+    check(re.fullmatch(r"v\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?", TAG), "Unexpected release tag")
+    check(type(VERSION["build"]) is int and VERSION["build"] > 0, "Invalid build number")
+    if args.action == "prepare":
+        os.umask(0o077)
+        prepare(args.folder.resolve())
+    else:
+        verify(args.folder.resolve())

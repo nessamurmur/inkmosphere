@@ -4,11 +4,13 @@
 
 ![Draw what you mean. A pencil sketches a loop between three boxes while the smiling Inkmosphere planet looks over the page.](docs/cover.webp)
 
-[First drawing](portable/START-HERE.md) · [Connect a project](portable/PROJECT.md) · [Platforms](PLATFORMS.md) · [Contribute](CONTRIBUTING.md) · [MIT](LICENSE)
+[First drawing](portable/START-HERE.md) · [Connect a project](portable/PROJECT.md) · [Platforms](PLATFORMS.md) · [Release notes](CHANGELOG.md) · [Contribute](CONTRIBUTING.md) · [MIT](LICENSE)
 
 ## Try one change
 
 Suppose an invoice fails. Should the next receipt have to wait? Draw **Client → API → Worker** and write *retry 3×, wait 2s* next to the worker. In the conversation, keep your earlier constraint about an in-memory queue. Now you can point to the rule instead of describing the whole system again.
+
+**Looking for a build?** Open **Releases** on the project’s GitHub page. Each version groups its available platform downloads together. Choose the matching [system and architecture](CHANGELOG.md) and check the ZIP against `SHA256SUMS`. If you have a source checkout, [build locally](#start-from-source).
 
 **Already have a desktop package?** Extract it with its `speech` folder and follow the [two-minute guide](portable/START-HERE.md). On Linux, start with `./inkmosphere --sample`. Run without `--sample` for your own blank sheet.
 

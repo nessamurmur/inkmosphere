@@ -3,6 +3,40 @@
 Use this checklist for your own fork or a proposed upstream release. Packaging
 is local. Publishing or changing repository visibility is a separate decision.
 
+## Prepare a version
+
+Use one GitHub Release per version, with one asset for each supported platform
+and architecture. The upstream bundle is built on Linux x64, with Python 3.12,
+Git, the [desktop and Android tools](../portable/VERIFY.md) and esbuild
+0.25.12 for the Xcode resources. No Apple compiler is needed to prepare the
+Xcode project. Describe that project as source until an Apple build passes.
+
+1. Choose a new semantic version and increase the mobile build number in
+   [version.json](../portable/host/version.json). Match the numeric version and
+   build number in the [iOS property list](../portable/ios/Info.plist).
+   Rust crates and the native Gleam package have independent internal versions.
+2. Add the version and tested limitations to [CHANGELOG.md](../CHANGELOG.md).
+   Review, commit and start with a clean working tree.
+3. Choose a new output path outside the checkout. Leave space for cross-build
+   caches, the model, a disposable Android test key and all ten archives.
+
+```sh
+out="$(mktemp -d)/candidate"
+python3 -B scripts/release.py prepare "$out"
+python3 -B scripts/release.py verify "$out"
+(cd "$out/assets" && sha256sum --check SHA256SUMS)
+```
+
+The builder archives the exact commit, builds from that tree and verifies
+the platform headers, launch paths, version metadata, licenses, model and
+mobile files. The prepared directory contains the release text in `NOTES.md`
+and an `assets` folder. The source ZIP, platform ZIPs, `release.json` manifest
+and `SHA256SUMS` are the only intended attachments. Development keys stay
+outside those files. The disposable Android build uses a fresh test key.
+For an installable upgrade, arrange secure, stable signing separately first.
+
+## Review the result
+
 1. Review the files **and history** for private data, author details, signing
    material and permission to redistribute each asset. A clean ZIP alone cannot
    establish that the repository history is suitable to open. Confirm the MIT
@@ -43,3 +77,36 @@ python3 -m zipfile -l /tmp/Inkmosphere-source.zip
 Use a new, private output path on your machine. Inspect the actual archive
 before attaching it anywhere. Git archives contain tracked files from the
 specified revision, including tracked hidden files.
+
+## Stage a GitHub draft when authorized
+
+Use the [GitHub CLI](https://cli.github.com/manual/gh_release_create) from
+the intended repository. Confirm the remote repository, its visibility and
+the target commit first. The target must already be on GitHub. Check that
+the version has no existing release or tag. A tag that already exists can
+cause GitHub to ignore the requested target.
+
+```sh
+repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
+rev="$(git rev-parse HEAD)"
+tag="$(python3 -c 'import json; print("v" + json.load(open("portable/host/version.json"))["version"])')"
+gh repo view "$repo" --json nameWithOwner,visibility
+gh api "repos/$repo/commits/$rev" --jq .sha
+gh release list --repo "$repo"
+gh api "repos/$repo/git/matching-refs/tags/$tag" --jq '.[].ref'
+```
+
+After that review, compare `rev` and `tag` with the manifest. For a new
+alpha use the following command to create a **draft** marked as a prerelease.
+
+```sh
+gh release create "$tag" "$out"/assets/* --repo "$repo" --target "$rev" \
+  --draft --prerelease --title "Inkmosphere $tag" --notes-file "$out/NOTES.md"
+gh release view "$tag" --repo "$repo" --json tagName,targetCommitish,isDraft,isPrerelease,assets
+```
+
+Verify the asset names, sizes and SHA-256 digests against the local manifest.
+Download and check the packages if the API omits digests. If an upload stops,
+inspect the draft before resuming. Keep published files immutable and cut a new
+version for fixes. Publication, signing, source visibility and release
+announcements each need their own review.
