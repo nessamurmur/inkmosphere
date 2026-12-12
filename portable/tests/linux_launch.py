@@ -35,6 +35,24 @@ def launch(args):
                         args.output.resolve(),"--private"], cwd=home, env=env, check=True)
 
 
+def visible_windows(root, name_atom):
+    from Xlib import X, error
+    windows, paper = [], []
+    for child in root.query_tree().children:
+        try:
+            if child.get_attributes().map_state != X.IsViewable:
+                continue
+            title = child.get_full_property(name_atom, X.AnyPropertyType)
+        except error.BadWindow:
+            # A short-lived Chromium startup window can disappear after
+            # query_tree. Keep looking for the actual mapped sheet.
+            continue
+        windows.append(child)
+        if title and b"Paper ready" in title.value:
+            paper.append(child)
+    return windows, paper
+
+
 def verify(args):
     from PIL import Image
     from Xlib import X, XK, display, protocol
@@ -76,10 +94,7 @@ def verify(args):
         name_atom = d.intern_atom("_NET_WM_NAME")
         for _ in range(360):
             assert app.poll() is None
-            windows = [w for w in root.query_tree().children
-                       if w.get_attributes().map_state == X.IsViewable]
-            paper = [w for w in windows if (p:=w.get_full_property(name_atom,X.AnyPropertyType))
-                     and b"Paper ready" in p.value]
+            windows, paper = visible_windows(root, name_atom)
             if len(paper)==1 and book.is_file():
                 break
             if len(windows)==1 and book.is_file() and book.read_bytes().count(b"\n")==44:
