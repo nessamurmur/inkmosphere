@@ -13,6 +13,25 @@ pub struct Region {
     pub max: Point,
 }
 
+// Segment parameter with positive denominator. Keep a boundary intersection
+// exact until rounding to local ink units. i128 covers products of any two
+// differences of i32 coordinates, even before clipping.
+#[derive(Clone, Copy)]
+struct Fraction(i128, i128);
+
+impl Fraction {
+    fn before(self, other: Self) -> bool {
+        self.0 * other.1 < other.0 * self.1
+    }
+
+    fn local(self, a: i32, b: i32, origin: i32) -> i32 {
+        let Self(n, d) = self;
+        let scaled = (i128::from(a) - i128::from(origin)) * d + n * (i128::from(b) - i128::from(a));
+        // After clipping, scaled is nonnegative. Round half units up.
+        ((scaled + d / 2) / d) as i32
+    }
+}
+
 impl Region {
     pub fn new(a: Point, b: Point) -> Option<Self> {
         if !valid_stroke(&[a, b]) {
@@ -37,7 +56,7 @@ impl Region {
 
     // Intersect the segment's parameter range with each axis, then rebase to the crop.
     fn clip(self, a: Point, b: Point) -> Option<(Point, Point)> {
-        let (mut start, mut end) = (0.0_f64, 1.0_f64);
+        let (mut start, mut end) = (Fraction(0, 1), Fraction(1, 1));
         for (p, q, lo, hi) in [
             (a.0, b.0, self.min.0, self.max.0),
             (a.1, b.1, self.min.1, self.max.1),
@@ -47,20 +66,24 @@ impl Region {
                     return None;
                 }
             } else {
-                let t = |x| (f64::from(x) - f64::from(p)) / (f64::from(q) - f64::from(p));
-                start = start.max(t(lo).min(t(hi)));
-                end = end.min(t(lo).max(t(hi)));
-                if start > end {
+                let [p, q, lo, hi] = [p, q, lo, hi].map(i128::from);
+                let (entry, exit) = if p < q {
+                    (Fraction(lo - p, q - p), Fraction(hi - p, q - p))
+                } else {
+                    (Fraction(p - hi, p - q), Fraction(p - lo, p - q))
+                };
+                if start.before(entry) {
+                    start = entry;
+                }
+                if exit.before(end) {
+                    end = exit;
+                }
+                if end.before(start) {
                     return None;
                 }
             }
         }
-        let at = |t: f64| {
-            let local = |a: i32, b: i32, min: i32| {
-                (f64::from(a) - f64::from(min) + t * (f64::from(b) - f64::from(a))).round() as i32
-            };
-            Point(local(a.0, b.0, self.min.0), local(a.1, b.1, self.min.1))
-        };
+        let at = |t: Fraction| Point(t.local(a.0, b.0, self.min.0), t.local(a.1, b.1, self.min.1));
         Some((at(start), at(end)))
     }
 

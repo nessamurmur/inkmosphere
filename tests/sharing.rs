@@ -16,6 +16,22 @@ fn drawing(lines: &[&[(i32, i32)]]) -> Paper {
 }
 
 #[test]
+fn halfway_crop_rounds_once_in_either_pen_direction() {
+    let region = Region::new(Point(4, 4), Point(0, 0)).unwrap();
+    for reversed in [false, true] {
+        let mut line = [(-1, 0), (373, 187)];
+        let mut expected = [Point(0, 1), Point(4, 3)];
+        if reversed {
+            line.reverse();
+            expected.reverse();
+        }
+        let paper = drawing(&[&line]);
+        let crop = Document::capture(&paper, Some(region)).unwrap();
+        assert_eq!(crop.strokes[0].points, expected);
+    }
+}
+
+#[test]
 fn a_whole_sheet_includes_ink_beyond_a_resized_window() {
     let paper = drawing(&[&[(40, 100), (200, 10)], &[(971, 731)]]);
     let page = Document::capture(&paper, None).unwrap();

@@ -73,9 +73,17 @@ def worker(commands):
     return [item.status for item in system[0]]
 
 
+def crop(points, limits):
+    segment = d.Segment_Segment(*(d.Point_Point(*p) for p in points))
+    result = model.Clip(segment, d.Box_Box(*limits))
+    if result.is_Empty:
+        return []
+    return [result.start] if result.start == result.finish else [result.start, result.finish]
+
+
 if not __debug__:
     raise RuntimeError("The worker model needs Python assertions")
-operations = {"voice": voice, "review": review, "worker": worker}
+operations = {"voice": voice, "review": review, "worker": worker, "crop": crop}
 for line in sys.stdin:
     name, *args = json.loads(line)
     print(json.dumps(operations[name](*args), separators=(",", ":")), flush=True)
