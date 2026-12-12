@@ -203,7 +203,7 @@ impl canvas::Program<Message> for App {
             }
         }
         if !matches!(self.phase, Phase::Selecting) {
-            let writing = matches!(self.phase, Phase::Writing(_));
+            let writing = matches!(self.phase, Phase::Writing { .. });
             draw_line(
                 &mut frame,
                 if pen.contacts.active() {

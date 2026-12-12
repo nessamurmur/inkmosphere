@@ -219,6 +219,46 @@ mod tests {
     }
 
     #[test]
+    fn retry_after_synced_keep_with_a_lost_acknowledgement() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("lost-ack.paper");
+        let mut sheet = Sheet::open(&path)?;
+        for base in 0..2 {
+            let y = 100 * base as i32;
+            sheet.commit(Event::new(
+                base,
+                Change::Draw {
+                    points: vec![Point(10, y), Point(60, y)],
+                },
+            ))?;
+        }
+        let original = sheet.paper().clone();
+        let keep = Event::new(
+            2,
+            Change::Animate {
+                stroke_id: StrokeId(1),
+            },
+        );
+        // Wait until the real worker has synced the record and sent its reply.
+        // Kill it before the application consumes the reply or updates its view.
+        let stdin = sheet.worker.beam.stdin.as_mut().unwrap();
+        serde_json::to_writer(&mut *stdin, &keep)?;
+        stdin.write_all(b"\n")?;
+        assert!(!sheet.worker.replies.fill_buf()?.is_empty());
+        let durable = std::fs::read(&path)?;
+        assert_eq!(durable.lines().count(), 3);
+        assert_eq!(sheet.paper(), &original);
+        sheet.worker.beam.kill()?;
+        sheet.worker.beam.wait()?;
+        assert_eq!(sheet.commit(keep)?, 3);
+        assert_eq!(sheet.paper().revision(), 3);
+        assert_eq!(sheet.paper().animation().unwrap().target, StrokeId(1));
+        assert!(sheet.paper().strokes().eq(original.strokes()));
+        assert_eq!(std::fs::read(path)?, durable);
+        Ok(())
+    }
+
+    #[test]
     fn opening_unrecognized_bytes_never_discards_them() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("foreign.paper");

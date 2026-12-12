@@ -7,7 +7,7 @@ The Linux package runs the whole app. The other four targets have a compiled Rus
 | Linux x86-64 | Packaged app run on X11 with simulated mouse and keyboard. Active Codex conversation used the stdio MCP tools. Touch events simulated in tests. | Physical pen, touch hardware, Wayland and a signed-in standalone Codex CLI. |
 | macOS arm64 | Shared library built | Exercise the desktop window, Command shortcuts and pasteboard. Adapt the data directory, package the sheet runtime and test signing and permissions. |
 | Windows x86-64 | Shared library built | Use a per-user directory with private access, native startup and locking, and a Windows sheet runtime. Test path quoting, clipboard and pointer input. |
-| Android arm64 | Shared library built | Map MotionEvent samples to contacts, draw into a native surface and use app-private persistence and explicit sharing. Verify with a pen and fingers on a device. |
+| Android arm64 | Shared library built. Synthetic Android 14 MotionEvents replayed on Linux through the shared code. | Map MotionEvent samples to contacts, draw into a native surface and use app-private persistence and explicit sharing. Verify with a pen and fingers on a device. |
 | iOS arm64 | Shared library built | Map UIKit or Pencil input to contacts, render in a native view and use app-private persistence and explicit sharing. Verify on a device. |
 
 ## Rebuild the shared code

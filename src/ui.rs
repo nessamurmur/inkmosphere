@@ -44,7 +44,10 @@ enum Phase {
     Selecting,
     Lasso,
     Published(Share),
-    Writing(Draft),
+    Writing {
+        draft: Draft,
+        needs_correction: bool,
+    },
     Waiting(Draft, Pending),
     Preview(Draft, Proposal),
 }
@@ -96,7 +99,10 @@ impl App {
             }
             Message::Cancel => {
                 if let Phase::Waiting(draft, _) = &self.phase {
-                    self.phase = Phase::Writing(draft.clone());
+                    self.phase = Phase::Writing {
+                        draft: draft.clone(),
+                        needs_correction: false,
+                    };
                     eprintln!("Request stopped. Ctrl+Enter retries. Esc discards the note.");
                 } else {
                     self.region = None;
@@ -106,7 +112,11 @@ impl App {
             }
             Message::Send => match &self.phase {
                 Phase::Drawing | Phase::Published(_) => self.share_document(false),
-                Phase::Writing(_) => self.send(),
+                Phase::Writing {
+                    needs_correction: true,
+                    ..
+                } => eprintln!("Correct the note before sending. Ctrl+Z removes one note stroke."),
+                Phase::Writing { .. } => self.send(),
                 Phase::Waiting(_, pending) => {
                     if let Some(share) = pending.share() {
                         sharing::recopy(&mut self.clipboard, share);
@@ -140,7 +150,12 @@ impl App {
                 }
             }
             Message::Undo => {
-                if let Phase::Writing(draft) = &mut self.phase {
+                if let Phase::Writing {
+                    draft,
+                    needs_correction,
+                } = &mut self.phase
+                {
+                    *needs_correction = false;
                     if draft.note.pop().is_none() {
                         self.phase = Phase::Drawing;
                     }
@@ -192,14 +207,23 @@ impl App {
             }
             Phase::Lasso => match interpret(self.sheet.paper(), &points) {
                 Gesture::Selected(draft) if self.sheet.paper().animation().is_none() => {
-                    self.phase = Phase::Writing(draft);
+                    self.phase = Phase::Writing {
+                        draft,
+                        needs_correction: false,
+                    };
                     eprintln!("Write a note. Ctrl+Enter sends it. Esc cancels.");
                 }
                 Gesture::Selected(_) => eprintln!("Undo the existing animation first."),
                 Gesture::Unclear(hint) => eprintln!("{hint}"),
                 Gesture::Ink => eprintln!("Circle one whole line. Esc cancels."),
             },
-            Phase::Writing(draft) => draft.note.push(points),
+            Phase::Writing {
+                draft,
+                needs_correction,
+            } => {
+                draft.note.push(points);
+                *needs_correction = false;
+            }
             // A normal stroke, even a closed loop, is always ink. New ink revokes a share.
             _ => self.commit(Event::new(
                 self.sheet.paper().revision(),
@@ -209,7 +233,7 @@ impl App {
     }
 
     fn send(&mut self) {
-        let Phase::Writing(draft) = &self.phase else {
+        let Phase::Writing { draft, .. } = &self.phase else {
             return;
         };
         match draft
@@ -236,7 +260,7 @@ impl App {
         let Phase::Waiting(draft, pending) = &mut self.phase else {
             return;
         };
-        match pending.poll() {
+        let needs_correction = match pending.poll() {
             Ok(None) => return,
             Ok(Some(proposal)) => {
                 match proposal.action {
@@ -246,16 +270,24 @@ impl App {
                         eprintln!("Preview only. Ctrl+K keeps it. Esc discards it.");
                         return;
                     }
-                    Action::Unclear => eprintln!("What should this line do? Write it again."),
+                    Action::Unclear => eprintln!(
+                        "What should this line do? Add details or press Ctrl+Z to revise."
+                    ),
                     Action::Unsupported => eprintln!(
                         "This preview supports left-to-right animation. Rewrite the note or press Esc."
                     ),
                 }
-                draft.note.clear();
+                true
             }
-            Err(error) => eprintln!("{error} The note is intact. Ctrl+Enter retries."),
-        }
-        self.phase = Phase::Writing(draft.clone());
+            Err(error) => {
+                eprintln!("{error} The note is intact. Ctrl+Enter retries.");
+                false
+            }
+        };
+        self.phase = Phase::Writing {
+            draft: draft.clone(),
+            needs_correction,
+        };
     }
 
     pub fn waiting(&self) -> bool {
@@ -267,7 +299,9 @@ impl App {
 
     fn draft(&self) -> Option<&Draft> {
         match &self.phase {
-            Phase::Writing(d) | Phase::Waiting(d, _) | Phase::Preview(d, _) => Some(d),
+            Phase::Writing { draft: d, .. } | Phase::Waiting(d, _) | Phase::Preview(d, _) => {
+                Some(d)
+            }
             _ => None,
         }
     }

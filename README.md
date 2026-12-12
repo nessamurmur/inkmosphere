@@ -10,7 +10,7 @@ Open a terminal in the extracted Linux package. Keep the runtime directory next 
 ./inkmosphere --chat sketch.paper
 ```
 
-A new file opens blank. Reopen the same file to recover the drawing. This package targets x86-64 Linux with a desktop, X11 libraries, glibc, libstdc++, libtinfo 6 and zlib. The app includes the sheet runtime. It writes feedback to the terminal and keeps all controls off the paper.
+A new file opens blank. Reopen the same file to recover the drawing. This package targets x86-64 Linux with a desktop, X11 libraries, glibc, libstdc++, libtinfo 6 and zlib. The supplied binary uses glibc 2.39 or newer and libstdc++ with GLIBCXX_3.4.29. Build from source on older distributions. The app includes the sheet runtime. It writes feedback to the terminal and keeps all controls off the paper.
 
 ## Share in the current conversation
 
@@ -28,6 +28,8 @@ The whole-sheet snapshot covers the ink, including points outside the viewport. 
 2. Press **L**, then circle exactly one whole line. Avoid crossing either line. If the circle is ambiguous, the terminal asks for a tighter circle. Draw it again or press **Esc**.
 3. Write “animate this line from left to right” in blue. **Ctrl+Z** removes the last note stroke. Right-click once or press **Ctrl+Enter**. Paste the request into the connected Codex conversation.
 4. Inspect the looping preview. **Ctrl+K** keeps it. **Esc** discards it. Closing during preview saves no animation. Reopen the same drawing and press **Ctrl+Z** to undo a kept animation.
+
+If the agent needs clarification, your handwriting stays on the page. Add a detail or use **Ctrl+Z** to correct the note, then send it again.
 
 If the client is unavailable, keep the app open. During the wait, **Esc** restores the circle and note. Press **Ctrl+Enter** to retry. A second **Esc** discards the draft. A failed launch or timeout also preserves it. Drafts stay in memory. Drawing a new stroke while waiting or previewing cancels the pending edit.
 
@@ -65,9 +67,10 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 HEGEL_TEST_CASES=500 ICED_TEST_BACKEND=tiny-skia cargo test --locked
 (cd sheet && gleam format --check src test && gleam test)
 cargo test --locked --lib sheet::tests::kill_beam_and_retry_kept_edit -- --exact --nocapture
+cargo test --locked --lib sheet::tests::retry_after_synced_keep_with_a_lost_acknowledgement -- --exact
 ```
 
-The default tests simulate input and use a deterministic MCP peer. No agent account is required. They check region privacy, world coordinates, ambiguous gestures, stale edits, failed sends, isolated previews, and undo. The crash test kills the BEAM process and retries the same operation. The journal stores one synced, checksummed record per accepted change. A Gleam test also kills the supervised worker.
+The default tests simulate input and use a deterministic MCP peer. No agent account is required. They check region privacy, world coordinates, ambiguous gestures, stale edits, failed sends, isolated previews, and undo. The crash tests kill the BEAM process and retry the same operation, including a lost acknowledgement after a synced write. The journal stores one synced, checksummed record per accepted change. A Gleam test also kills the supervised worker.
 
 [Check live clients and recover failed requests](CONNECT.md) before treating a test peer as evidence of a real model turn.
 

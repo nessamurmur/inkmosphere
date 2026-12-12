@@ -678,3 +678,37 @@ fn a_pinch_moves_the_view_without_inking_sharing_or_accepting() {
         ]
     );
 }
+
+#[test]
+fn a_request_for_clarification_preserves_the_note_until_the_writer_corrects_it() {
+    for response in ["unclear", "unsupported"] {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("draft.paper");
+        let root = temp.path().join("requests");
+        fs::create_dir(&root).unwrap();
+        let mut app = App::open(&path, Mode::Handoff(root.clone())).unwrap();
+        draw_lines(&mut app);
+        let saved = fs::read(&path).unwrap();
+        selection(&mut app);
+        let written = frame(&app, temp.path(), "written");
+        send(&mut app);
+        deterministic_proposal(&directory(&root), 1, response);
+        wait_for_reply(&mut app);
+        keep(&mut app);
+        assert!(written.data() == frame(&app, temp.path(), "clarification").data());
+        send(&mut app);
+        assert!(!app.waiting() && !app.previewing());
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+        key(
+            &mut app,
+            keyboard::Key::Character("z".into()),
+            keyboard::Modifiers::CTRL,
+        );
+        assert!(written.data() != frame(&app, temp.path(), "correcting").data());
+        stroke(&mut app, &[Point::new(460., 410.), Point::new(505., 412.)]);
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+        send(&mut app);
+        assert!(app.waiting());
+        assert_eq!(fs::read(&path).unwrap(), saved);
+    }
+}
