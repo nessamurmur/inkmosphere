@@ -24,7 +24,7 @@ accessibility reports, small test cases, fixes and new experiments.
 | I want to work on… | Start here | A focused check |
 | --- | --- | --- |
 | The example project | [worker](examples/worker/README.md) | `python3 -B scripts/check.py` |
-| Arrow motion or input | [motion](portable/web/motion.js) and [gestures](portable/web/input.js) | `node --test portable/tests/input.test.mjs` with Node 24+ |
+| Arrow motion or input | [motion](portable/web/motion.js) and [gestures](portable/web/input.js) | `node --test portable/tests/*.test.mjs` with Node 24+ |
 | Cropping, revisions, Undo | [shared core](core/src/lib.rs) and [Wasm adapter](portable/engine/src/lib.rs) | `cargo test --locked -p inkmosphere-core -p inkmosphere-web` |
 | Desktop launch or MCP | [host](portable/host) and [connection guide](portable/PROJECT.md) | `bash portable/build.sh linux/amd64` then `(cd portable/host && go test -race ./...)` on Linux |
 | Conversation binding | [OpenCode adapter](scripts/opencode/index.js) | `node --test tests/opencode.test.mjs` |

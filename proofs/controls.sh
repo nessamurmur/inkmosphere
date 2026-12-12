@@ -12,10 +12,11 @@ if [[ -d sheet/build/packages ]]; then cp -R sheet/build/packages "$work/sheet/b
 cp portable/host/{*.go,go.mod,version.json,bundle.json} "$work/portable/host/"
 cp portable/web/index.html "$work/portable/host/assets/"
 if [[ -n "${INK_DAFNY:-}" ]]; then
-  mkdir -p "$work"/{portable/web,examples/worker}
-  cp portable/web/motion.js "$work/portable/web/"
+  mkdir -p "$work"/{portable/web,portable/tests,examples/worker}
+  cp portable/web/{motion,input,review}.js "$work/portable/web/"
+  cp portable/tests/surface.mjs "$work/portable/tests/"
   cp examples/worker/*.py "$work/examples/worker/"
-  cp proofs/hegel/{driver.mjs,motion.test.mjs,reference.py} "$work/proofs/hegel/"
+  cp proofs/hegel/{driver.mjs,motion.test.mjs,mark.test.mjs,reference.py} "$work/proofs/hegel/"
   ln -s "$PWD/proofs/hegel/node_modules" "$work/proofs/hegel/node_modules"
 fi
 cd "$work"
@@ -73,6 +74,13 @@ if [[ -n "${INK_DAFNY:-}" ]]; then
     exit 1
   fi
   echo 'Hegel caught reversed arrow geometry against executable Dafny'
+  sed -i 's/x>=152/x>=110/' portable/web/review.js
+  if node --test proofs/hegel/mark.test.mjs >mark.log 2>&1 ||
+     ! grep -q 'Mark disagrees with Dafny' mark.log; then
+    tail -20 mark.log >&2
+    exit 1
+  fi
+  echo 'Hegel caught a shortened gesture accepting a proposal'
 fi
 
 # The original bug: acknowledge an existing event ID at a fresh base.

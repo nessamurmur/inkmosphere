@@ -1,6 +1,6 @@
 import {bind} from "../web/input.js"
 
-export function surface(connected=false,admit=true) {
+export function surface(connected=false,admit=true,shown=()=>null) {
   const canvas = new EventTarget()
   globalThis.window = new EventTarget()
   globalThis.document = Object.assign(new EventTarget(), {
@@ -12,7 +12,7 @@ export function surface(connected=false,admit=true) {
   bind(canvas, new Proxy({}, {get:(_,method) => arg => {
     calls.push(method==="stopVoice" && arg ? "talkToChat" : method)
     return admit
-  }}),connected)
+  }}),connected,shown)
   function fire(target, name, data) {
     const event = Object.assign(new Event(name, {cancelable:true}), data)
     target.dispatchEvent(event)

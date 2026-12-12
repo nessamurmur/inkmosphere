@@ -59,7 +59,13 @@ follows the connectors in drawing order.
 | Copy a picture | Ctrl+Shift+Enter |
 | Share | Short right-click or Ctrl+Enter. Sends to the linked chat on `/paper`. Copies an MCP request in a standalone window. |
 | Talk and send on linked paper | Hold Shift+V and release V first, or right-drag down, speak, turn right at least 116 pixels and release |
-| Review proposed ink | On linked paper a new stroke appears in teal. Ctrl+K keeps the change. Esc discards it. |
+| Circle one connector | L, or on linked paper hold the middle button still for a second and release. Circle one whole arrow. |
+| Review proposed ink or motion | Ctrl+K keeps a visible change. Esc discards it. While previewing, hold the right mouse button and draw a large ✓ to keep, or drag left to discard. |
+
+[Try these steps without a keyboard](PROJECT.md#review-without-a-keyboard).
+For a check mark, move 50 pixels down and right, then 120 right and
+120 up. Finish above where you started. A normal pen stroke or left-button
+mark stays ordinary ink.
 
 For directional mouse gestures, move about 100 pixels in the indicated
 direction. Use Ctrl or Command on Mac. Look at the browser tab title for

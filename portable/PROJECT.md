@@ -173,6 +173,43 @@ stale selection or attempted automatic Keep is refused. The preview is
 temporary. Ctrl+K keeps it. Esc discards it. Ctrl+Z after reopening restores
 the original stroke. An image attachment alone cannot return a proposal.
 
+## Review without a keyboard
+
+Open `/paper sample` in your project conversation. Look at the drawing
+before deciding what to keep. The gestures below work anywhere on the
+paper. They add no controls to the drawing.
+
+| On linked desktop paper | Mouse | Touchscreen |
+| --- | --- | --- |
+| Choose a region | Drag left with the right button, then drag between opposite corners | Tap with two fingers, then drag one finger diagonally |
+| Target one connector | Hold the middle button still for one second, release, then circle it | Hold two fingers still for one second, lift, then circle it |
+| Talk privately | Hold the right button, drag down and speak after the tone. Release to stop. | Drag three fingers down, hold to speak, then lift |
+| Talk and send | After speaking, turn right before releasing the right button | Move all three fingers right before lifting |
+| Hear a short answer | Drag up with the right button | Tap with four fingers |
+| Keep a visible proposal | Draw a large ✓ with the right button held | Trace the same ✓ with three fingers together |
+| Discard a preview | Drag left with the right button | Swipe three fingers left |
+
+For voice, drag down about 100 pixels. **Sending requires a turn** of
+at least 116 pixels to the right while staying down. Releasing without
+the turn keeps the note private. A separate right-click, three-finger
+swipe up or Ctrl+Enter sends the current picture and any private draft.
+
+For the ✓, move about 50 pixels right and 60 down, then 120 right and
+120 up. Finish in under 1.8 seconds with the tip above the start. With
+touch, complete both legs with every finger before lifting any finger.
+If the gesture is interrupted, the proposal changes or the mark falls
+short, the drawing stays as it was. A normal check mark in pen or
+left-button ink cannot approve anything. Keyboard review remains available.
+
+For a motion request, start with no selected region. Circle just the
+second arrow and say “Move this arrow to the right.” Check what moves
+in the preview. Keep it only if it is right. After Keep, swipe three
+fingers left or press Ctrl+Z to undo. Undo affects paper, never project files.
+
+These touch steps use simulated contacts on linked Linux desktop paper.
+Physical touch and pen checks are still open. The Android and iOS apps
+currently use the system picture chooser, which has no return channel.
+
 ## Inspect the included worker
 
 In `example` run the following with Python 3.12.

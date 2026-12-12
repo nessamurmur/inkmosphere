@@ -17,6 +17,26 @@ import tempfile
 import time
 
 from desktop import sync_playwright, title, speak, gesture
+from phone import Fingers
+
+
+def secondary(page,points,interrupt=False):
+    page.mouse.move(330,365)
+    page.mouse.down(button="right")
+    for x,y in points:
+        page.mouse.move(330+x,365+y,steps=6)
+    if interrupt:
+        page.evaluate("window.dispatchEvent(new Event('blur'))")
+    page.mouse.up(button="right")
+
+
+def touch_review(fingers,complete=True):
+    base=[(240+65*i,300) for i in range(3)]
+    fingers.down(base)
+    for dx,dy in [(28,30),(55,58),(80,37),(110,0),(172,-60)]:
+        fingers.move([(x+dx,y+dy) if complete or i!=2 else (x,y)
+                      for i,(x,y) in enumerate(base)])
+    fingers.up()
 
 
 def listen(page,folder):
@@ -151,9 +171,10 @@ def check(opts, home, pw):
     browser = pw.chromium.launch(executable_path="/usr/bin/chromium", chromium_sandbox=True, headless=False,
         args=["--disable-background-networking", "--use-fake-device-for-media-stream",
               "--use-file-for-fake-audio-capture="+str(audio)+"%noloop"])
-    web=browser.new_context(viewport={"width":1024,"height":720})
+    web=browser.new_context(viewport={"width":1024,"height":720},has_touch=True)
     web.grant_permissions(["microphone","clipboard-read","clipboard-write"],origin="http://127.0.0.1:49837")
     page=web.new_page()
+    fingers=Fingers(page)
     errors=[]
     reads=[]
     page.on("request",lambda r:reads.append(1) if r.method=="POST" and r.url.endswith("/paper") and
@@ -250,10 +271,10 @@ def check(opts, home, pw):
                 assert frame("question")==plain
                 print("PASS no playback on receipt, no automatic share or Keep, identical ink and journal")
             elif step=="draw":
-                page.keyboard.press("r")
-                page.keyboard.press("a")
+                fingers.chord(2)
+                fingers.chord(4)
                 assert len(reads)==2
-                gesture(page,[(393,155),(981,585)])
+                fingers.stroke([(393,155),(981,585)])
                 title(page,"Region selected")
                 shutil.copyfile(opts.audio/"return.wav",audio)
                 page.mouse.move(294,388)
@@ -267,15 +288,20 @@ def check(opts, home, pw):
                 preview=frame("preview")
                 assert preview!=plain and book.read_bytes()==original
             elif step=="discard":
-                page.keyboard.press("Escape")
+                secondary(page,[(50,60),(175,-65)],interrupt=True)
+                secondary(page,[(175,-65)])
+                touch_review(fingers,complete=False)
+                assert frame("interrupted-review")==preview and book.read_bytes()==original
+                secondary(page,[(-112,0)])
                 title(page,"Ink preview discarded")
                 assert frame("discarded")==plain and book.read_bytes()==original
+                print("PASS interrupted check, no bend and partial chord did nothing, a left drag discarded only the preview")
             elif step=="again":
-                page.keyboard.press("Control+Enter")
+                page.mouse.click(220,390,button="right")
                 title(page,"Ink preview",16000)
                 assert frame("second-preview")==preview and book.read_bytes()==original
             elif step=="keep":
-                page.keyboard.press("Control+k")
+                touch_review(fingers)
                 title(page,"Ink kept")
                 kept=frame("kept")
                 saved=book.read_bytes()
@@ -284,10 +310,13 @@ def check(opts, home, pw):
                 assert change["kind"]=="draw" and change["points"][0]==[610,461] and change["points"][-4]==[777,321]
                 reload()
                 assert frame("reopened")==kept
-                undo()
+                fingers.chord(3,dx=-120)
+                page.wait_for_timeout(250)
+                reload()
                 assert frame("restored")==plain
                 assert book.read_bytes().count(b"\n")==46
                 print("PASS private preview, discard and fresh retry, exactly one Keep, reopen and pixel-exact Undo")
+                print("PASS simulated touch-only Keep and Undo, identical sheet after restart")
             elif step=="stale":
                 page.keyboard.press("r")
                 gesture(page,[(393,155),(981,585)])
@@ -316,20 +345,23 @@ def check(opts, home, pw):
                 assert frame("underline-undone")==plain
             elif step=="line":
                 shutil.copyfile(opts.audio/"line.wav",audio)
-                page.keyboard.press("l")
-                gesture(page,[(681+53*math.cos(i*math.pi/18),239+37*math.sin(i*math.pi/18)) for i in range(37)])
+                fingers.chord(2,hold=True)
+                page.wait_for_timeout(750)
+                fingers.up()
+                title(page,"Circle a connector")
+                fingers.stroke([(681+53*math.cos(i*math.pi/18),239+37*math.sin(i*math.pi/18)) for i in range(37)])
                 title(page,"Write or dictate")
-                page.keyboard.down("Shift")
-                page.keyboard.down("v")
+                fingers.chord(3,dy=100,hold=True)
                 title(page,"Listening")
                 page.wait_for_timeout(4250)
-                page.keyboard.up("v")
-                page.keyboard.up("Shift")
+                fingers.move([(x+144,y) for x,y in fingers.positions])
+                fingers.up()
                 title(page,"Preview only",65000)
                 assert book.read_bytes().count(b"\n")==48
                 frame("moving-preview")
+                print("PASS simulated two-finger hold, circle and three-finger spoken turn, no keyboard or saved edit")
             elif step=="finish":
-                page.keyboard.press("Control+k")
+                secondary(page,[(50,60),(175,-65)])
                 title(page,"Motion kept")
                 reload()
                 motion=json.loads(book.read_bytes().splitlines()[-1].split(b"\t")[-1])["change"]

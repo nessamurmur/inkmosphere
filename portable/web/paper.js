@@ -9,6 +9,7 @@ const context=canvas.getContext("2d",{alpha:false})
 const background="#fdfcf8", accent="#0d756c", blue="#215184"
 let scale=1, offset=[0,0], dpi=1, paintID, started=0, playing=false
 let state, run, pending=[], selection=null, line=null, choosing="", note="", preview=null
+let painted=null
 let writes=Promise.resolve(), unsaved=0, failed=false, shareID="", generation=0, voiceRevision=0
 let ticket=0
 let answerID=""
@@ -40,6 +41,7 @@ function fit() {
   refresh()
 }
 function resize(){
+  painted=null
   dpi=Math.min(devicePixelRatio||1,3)
   canvas.width=Math.round(innerWidth*dpi)
   canvas.height=Math.round(innerHeight*dpi)
@@ -74,6 +76,9 @@ function draw(now){
     for(const p of line.note)path(context,p,blue,2.6)
   }
   if(pending.length&&!choosing)path(context,pending,line?blue:undefined,line?2.6:3.5)
+  const proposed=preview && (drawing?preview.change.points:state.strokes.find(s=>s.id===preview.stroke_id)?.points)
+  painted=proposed?.some(([x,y])=>x*scale+offset[0]>=0&&x*scale+offset[0]<innerWidth&&
+    y*scale+offset[1]>=0&&y*scale+offset[1]<innerHeight)?preview:null
   if(motion||routes.length)refresh()
 }
 function project(value){
@@ -337,7 +342,7 @@ async function start() {
   project(run({op:"load",events}))
   resize()
   if(events.length)fit()
-  bind(canvas,paper,connected)
+  bind(canvas,paper,connected,()=>preview===painted?preview:null)
   addEventListener("resize",resize)
   addEventListener("beforeunload",e=>{
     if(unsaved&&!mobile){e.preventDefault();e.returnValue=true}

@@ -144,9 +144,20 @@ def motion(points, times):
     return frames
 
 
+def check_mark(paths, elapsed, same, live):
+    decisions = []
+    for path in paths:
+        mark = model.BeginCheck()
+        for x, y in path[:-1]:
+            mark = model.TraceCheck(mark, x, y)
+        decisions.append(model.EndCheck(mark, *path[-1]))
+    group = d._dafny.Seq(decisions)
+    return model.ReviewMark(1, 1 if same else 2, live, elapsed, group, group)
+
+
 if not __debug__:
     raise RuntimeError("The worker model needs Python assertions")
-operations = {"voice": voice, "review": review, "worker": worker, "crop": crop, "playback": playback,
+operations = {"mark": check_mark, "voice": voice, "review": review, "worker": worker, "crop": crop, "playback": playback,
               "binding": binding, "reference": reference, "motion": motion, "preview_ink": preview_ink}
 for line in sys.stdin:
     name, *args = json.loads(line)

@@ -1,10 +1,12 @@
 import {distance} from "./motion.js"
+import {mark,trace,verdict} from "./review.js"
 
 // Gestures are decided from a single group of contacts. A cancelled or mixed
 // gesture cannot turn into a click when the last finger leaves.
-export function bind(canvas,paper,connected=false) {
+export function bind(canvas,paper,connected=false,shown=()=>null) {
   let contacts=new Map(), mode="", start=0, base, typing=false, command=false
   let exploring=false, shift=false, direct=false
+  let reviewing=null, joined=0, lineHold=false
   const all=()=>[...contacts.values()]
   const chord=()=> {
     const [a,b]=all().map(p=>p.now)
@@ -17,7 +19,7 @@ export function bind(canvas,paper,connected=false) {
   function cancel() {
     paper.cancelVoice()
     contacts.clear()
-    mode="";command=false;typing=false;shift=false;direct=false
+    mode="";command=false;typing=false;shift=false;direct=false;reviewing=null
     paper.cancelStroke()
   }
   function screenReader(enabled) {
@@ -46,7 +48,11 @@ export function bind(canvas,paper,connected=false) {
     if(e.pointerType==="touch"&&mode==="pen")return
     if(e.pointerType==="pen"&&contacts.size)cancel()
     const p=point(e)
-    if(!contacts.size) start=performance.now()
+    if(!contacts.size){
+      start=performance.now()
+      joined=0;lineHold=false
+      reviewing=shown()
+    }
     const record={down:p,now:p,moved:0,up:false,kind:e.pointerType}
     contacts.set(e.pointerId,record)
     canvas.setPointerCapture(e.pointerId)
@@ -58,10 +64,16 @@ export function bind(canvas,paper,connected=false) {
     }else{
       paper.cancelStroke()
       if(mode==="talk")paper.cancelVoice()
-      if(all().some(q=>q.kind!=="touch"||q.up)||mode==="cancel")mode="cancel"
-      else if(contacts.size===2){mode="pinch";base=chord()}
+      if(all().some(q=>q.kind!=="touch"||q.up)||mode==="cancel"||mode==="review")mode="cancel"
+      else if(contacts.size===2){mode="pinch";base=chord();joined=performance.now()-start}
       else if(contacts.size>4||performance.now()-start>230||all().some(q=>q.moved>12))mode="cancel"
       else mode=contacts.size===3?"three":"four"
+    }
+    // A review is bound to the same rendered object for the whole chord.
+    // Once in review, never fall through to Share, voice, Undo or Redo.
+    if(reviewing && (mode==="secondary"||mode==="three")){
+      mode=e.ctrlKey||e.shiftKey||e.altKey||e.metaKey?"cancel":"review"
+      for(const q of all())q.mark=mark()
     }
     e.preventDefault()
   }
@@ -70,6 +82,19 @@ export function bind(canvas,paper,connected=false) {
     if(!item||item.up)return
     const last=item.now
     item.now=point(e);item.moved=Math.max(item.moved,distance(item.now,item.down))
+    if((mode==="secondary"||mode==="three")&&shown()!==reviewing){
+      mode="cancel";return
+    }
+    if(mode==="review"){
+      if(shown()!==reviewing||document.hidden||e.altKey||e.metaKey||e.shiftKey||e.ctrlKey||
+        (item.kind==="mouse"&&(ending?e.button!==2:e.buttons!==2))){
+        mode="cancel";return
+      }
+      const x=item.now[0]-item.down[0],y=item.now[1]-item.down[1]
+      trace(item.mark,x,y)
+      item.decision=verdict(item.mark,x,y)
+      return
+    }
     if(mode==="draw"||mode==="pen")paper.extend(item.now)
     if(mode==="pan")paper.pinch(last,item.now,1)
     if(mode==="pinch"&&!all().some(p=>p.up)){
@@ -85,7 +110,12 @@ export function bind(canvas,paper,connected=false) {
     const item=contacts.get(e.pointerId)
     if(!item||item.up)return
     move(e,true)
+    if(!all().some(q=>q.up)){
+      lineHold=connected&&!reviewing&&joined<=230&&performance.now()-start-joined>=600
+    }
     item.up=true
+    // All contacts must have finished the mark before the first lift.
+    if(mode==="review"&&(!item.decision||all().some(p=>p.decision!==item.decision)))mode="cancel"
     if(mode==="talk"){
       mode="cancel"
       // On connected paper only, finish a downward hold with a deliberate
@@ -95,7 +125,13 @@ export function bind(canvas,paper,connected=false) {
     }
     if(all().some(q=>!q.up))return
     const tap=performance.now()-start<350&&all().every(p=>p.moved<=10)
-    if(mode==="draw"||mode==="pen")paper.end()
+    if(mode==="review"){
+      if(performance.now()-start<1800 && reviewing===shown() && !document.hidden){
+        if(all().every(p=>p.decision==="keep"))paper.keep()
+        else if(all().every(p=>p.decision==="discard"))paper.escape()
+      }
+    }
+    else if(mode==="draw"||mode==="pen")paper.end()
     else if(mode==="secondary"&&valid()){
       if(tap&&item.moved<=5)paper.share()
       else if(connected&&direction(1,-1))paper.listen()
@@ -104,6 +140,10 @@ export function bind(canvas,paper,connected=false) {
     }
     else if(mode==="erase")paper.erase(item.down)
     else if(mode==="pinch"&&tap)paper.select()
+    // A stationary two-contact or middle-button hold only arms the lasso.
+    // Decide on lift, never from a timer or a pause in ordinary ink.
+    else if(lineHold&&(mode==="pinch"||mode==="pan")&&!shown()&&!document.hidden&&
+            performance.now()-start<1800&&all().every(p=>p.moved<=8))paper.line()
     else if(mode==="four"&&tap)paper.readBack(connected)
     else if(mode==="three"&&valid()){
       if(direction(1,-1))paper.share()
@@ -111,7 +151,7 @@ export function bind(canvas,paper,connected=false) {
       else if(direction(0,1))paper.redo()
       else if(tap)paper.play()
     }
-    contacts.clear();mode=""
+    contacts.clear();mode="";reviewing=null
   }
   canvas.addEventListener("pointerdown",down)
   canvas.addEventListener("pointermove",e=>{

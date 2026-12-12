@@ -31,6 +31,8 @@ Suppose an invoice fails. Should the next receipt have to wait? Draw **Client �
 
 **Ask your agent to draw back.** On linked paper, say “Draw an arrow from retry back to the worker.” A proposed stroke appears in teal. **Ctrl+K** keeps it as ordinary ink, **Esc** discards it and **Ctrl+Z** undoes a kept change. You can also [circle one connector to request motion](portable/PROJECT.md#review-a-canvas-proposal).
 
+**Prefer to keep drawing?** Hold the right mouse button and trace a large ✓ to keep a visible proposal. Drag left with the same button to dismiss it. Try the [keyboard-free walkthrough](portable/PROJECT.md#review-without-a-keyboard) with a mouse or touchscreen.
+
 The app works offline for drawing, playback and desktop dictation. Bring your own image-capable coding client. The direct connection has been exercised with OpenCode 2.5.1 on Linux and an offline scripted provider. Phones use the system picture chooser. A picture alone cannot bring an edit back.
 
 ## Start from source

@@ -56,6 +56,7 @@ input. Bombadil reports its own browser states and action counts.
 | Crop | Dafny proves the exact in-box interval, bounded local coordinates, half-up rounding and reversal of the clipped endpoints if the pen direction changes. | Hegel compares both directions to exact rational results and varies excluded ink while comparing PNG bytes. Multi-segment assembly and rasterization are tested empirically. |
 | Animated connectors | For a unit direction on one leg, Dafny proves forward travel and that both wings stay behind the moving tip. Hegel compares the canvas commands with that model at eight times on each bent route. | The generator uses signed, integer-length legs. Floating-point rendering has a tolerance of 0.0000001 paper units. Recognizing a sketched arrow is tested separately. |
 | Input | Hegel varies three-contact timing, lift order, touch exploration, keyboard repeats, lost modifiers and focus changes. It distinguishes Share, Copy and Keep. | These events exercise the actual input handlers in a simulated environment. |
+| Review gesture | [Mark.dfy](Mark.dfy) proves approval needs a bend, a distinct finish, the same rendered proposal, uninterrupted input and agreement at release. Hegel compares the DOM recognizer to translated Dafny for 500 generated traces. | The model uses integer CSS pixels and abstract proposal identity. Packaged Chromium checks screen input and persistence. Physical touch and stylus handling need device tests. |
 | Voice and target | Dafny proves that ordinary recording never arms a send. Only a deliberate release can queue a completed voice capture, at most once. Cancelled captures cannot attach later. Retries preserve chat and expiry. | Hegel runs the production JS and Wasm with simulated events, speech completions, transport and clocks. |
 | Direct delivery | Lynx proves that a revoked offer discloses nothing, a second claim cannot send again and final receipts stay final. Hegel checks generated Go traces against the 50 transitions of that executable Erlang reference. | This models one share and writable pipes. It proves laws of the reference. Actual client delivery, permissions and operating system failures require separate evidence. |
 | Proposed ink | Dafny proves that placing a stroke stays within the picture and round-trips its local points. Approval preserves prior ink and cannot commit the same offer twice. | Hegel compares actual WebAssembly preview, Keep, replay, retries and Undo to the model for signed world coordinates. Scope ownership is tested separately. |
@@ -91,7 +92,8 @@ rebase a reused ID or claim a foreign plugin file. Two more allow cancelled
 sound to start or release a reply before delivery is confirmed. Each must
 fail its intended check.
 A full run with the translated model also reverses the horizontal offset
-of the arrow wings in a copy of the renderer. Hegel must detect the mismatch.
+of the arrow wings and lets a short mark approve a proposal in disposable
+copies of the renderer and input recognizer. Hegel must detect both.
 A separate intentionally false Bombadil property
 must detect a loaded sheet before browser exploration starts. A failed
 browser launch cannot satisfy that control.

@@ -4,6 +4,42 @@ import {permutations} from "@hegeldev/hegel/generators"
 import {surface} from "../../portable/tests/surface.mjs"
 import {cases,int,pick} from "./driver.mjs"
 
+test("Hegel keeps lasso arming separate from pan, region, ink and delivery", async t=>{
+  let time=0
+  t.mock.method(performance,"now",()=>time)
+  const seen=new Set()
+  await cases(17356,tc=>{
+    time=0
+    const linked=pick(tc,[true,true,true,false])
+    const {touch,calls,signal}=surface(linked)
+    const join=pick(tc,[0,230,231,int(tc,5,225)])
+    const held=pick(tc,[50,599,600,740,1800-join,int(tc,200,2000)])
+    const stagger=pick(tc,[0,17,int(tc,1,390)])
+    const drift=pick(tc,[0,8,9,int(tc,0,75)])
+    const interrupted=pick(tc,["none","none","none","none","blur","reader","cancel"])
+    const first=int(tc,0,1)
+    touch("down",0)
+    time=join
+    touch("down",1)
+    touch("move",0,[drift,0])
+    time+=held
+    touch("up",first,[0,0])
+    assert.ok(!calls.includes("line"))
+    if(interrupted==="blur")signal("blur")
+    if(interrupted==="reader")signal("inkexplore",true)
+    if(interrupted==="cancel")touch("cancel",1-first)
+    time+=stagger
+    touch("up",1-first)
+    const expect=interrupted!=="none"?[]:time<350&&drift<=10?["select"]:
+      linked&&join<=230&&held>=600&&time<1800&&drift<=8?["line"]:[]
+    assert.deepEqual(calls.filter(c=>!["begin","cancelStroke","pinch","cancelVoice"].includes(c)),expect)
+    const result=expect[0]||"neither"
+    tc.event(result)
+    seen.add(result)
+  })
+  assert.deepEqual(seen,new Set(["neither","line","select"]))
+})
+
 test("Hegel probes shape, timing, cancellations and screen-reader handover at the gesture thresholds", async t => {
   let time = 0
   t.mock.method(performance,"now",()=>time)

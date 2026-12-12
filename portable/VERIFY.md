@@ -74,7 +74,7 @@ HEGEL_STATISTICS=true cargo test --locked --workspace -- --nocapture
 cargo test --locked --lib sheet::tests::kill_beam_and_retry_kept_edit -- --exact
 cargo test --locked --lib sheet::tests::retry_after_synced_keep_with_a_lost_acknowledgement -- --exact
 (cd sheet && gleam format --check src test && gleam test)
-node --test tests/opencode.test.mjs tests/connected.test.mjs portable/tests/input.test.mjs
+node --test tests/opencode.test.mjs tests/connected.test.mjs portable/tests/*.test.mjs
 (cd portable/host && go vet ./... && go test -race -count=1 ./...)
 bash android/verify-linux.sh
 ```
@@ -149,6 +149,14 @@ constraint, a second untouched chat, disconnection, retry, region privacy,
 MCP image equality, a correction between read and reply, both proposal
 types, no save on preview or discard, explicit Keep, reload and pixel-exact
 Undo. No account or live reasoning is involved.
+
+The connected check uses Chromium pointer events and simulated touch on
+Linux. It interrupts a check mark, tries a straight drag and leaves one
+finger behind. It checks exact pixels and journal bytes, dismisses the
+preview, then keeps a fresh proposal with three coordinated contacts.
+A two-finger hold arms the lasso. The next spoken turn and the accepted
+animation use gestures. The terminal test keeps the keyboard route covered.
+These are browser checks, independent of the phone app replays.
 
 The linked replay also expects `/usr/bin/ffmpeg` with Flite. It exercises
 `reply_on_paper` with a scripted question after the first retry. A simulated
