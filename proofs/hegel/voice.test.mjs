@@ -1,9 +1,16 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import {setImmediate as settle} from "node:timers/promises"
 import {cases,int,pick,withDafny} from "./driver.mjs"
 import {page} from "./voice-surface.mjs"
 
-test("Hegel replays recording, late completion, blur, scope changes and explicit sharing against Dafny", async () => {
+test("Hegel replays recording, late completion, blur, scope changes and explicit sharing against Dafny", async t => {
+  // Exercise a slow first load without relying on CPU speed or a timed sleep.
+  const compile = WebAssembly.instantiate
+  t.mock.method(WebAssembly,"instantiate",async (...args) => {
+    for (let i=0;i<200;i++) await settle()
+    return compile(...args)
+  },{times:1})
   const ui = await page()
   const covered = new Set()
   await withDafny(oracle => cases(7103, async tc => {

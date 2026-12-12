@@ -26,6 +26,13 @@ export async function page(connected=false) {
   const doc = Object.assign(new EventTarget(), {
     body:{style:{}}, documentElement:{style:{}}, querySelector:()=>canvas, hidden:false
   })
+  // Wasm compilation may span arbitrarily many event-loop turns. Observe
+  // the actual first title so a startup error also fails immediately.
+  const opened = Promise.withResolvers()
+  Object.defineProperty(doc,"title",{
+    get(){ return this.caption },
+    set(value){ this.caption=value; opened.resolve(value) }
+  })
   Object.assign(globalThis, {
     window:win,document:doc,innerWidth:800,innerHeight:600,devicePixelRatio:1,
     addEventListener:win.addEventListener.bind(win),requestAnimationFrame:()=>1,
@@ -53,8 +60,12 @@ export async function page(connected=false) {
   const key = key => fire("keydown",{key})
   const {listening} = await import("../../portable/web/voice.js")
   await import("../../portable/web/paper.js")
-  for (let i=0; i<100 && !doc.title; i++) await settle()
-  assert.match(doc.title,/^Paper ready/)
+  const deadline = setTimeout(()=>opened.reject(Error("Paper startup timed out")),10000)
+  try {
+    assert.match(await opened.promise,/^Paper ready/)
+  } finally {
+    clearTimeout(deadline)
+  }
   function scopeChange() {
     key("r")
     key("Escape")
