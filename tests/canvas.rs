@@ -51,18 +51,69 @@ fn stroke(app: &mut App, points: &[Point]) {
     }
 }
 
-fn key(app: &mut App, key: keyboard::Key, mods: keyboard::Modifiers) {
-    let mut sim = ui(app);
+fn key_event(key: keyboard::Key, mods: keyboard::Modifiers) -> Event {
     let mut press = iced_test::simulator::press_key(key, None);
     if let Event::Keyboard(keyboard::Event::KeyPressed { modifiers, .. }) = &mut press {
         *modifiers = mods;
     }
-    sim.simulate([press]);
+    press
+}
+
+fn command_down() -> Event {
+    use keyboard::key::Named;
+    let command = if cfg!(target_os = "macos") {
+        Named::Super
+    } else {
+        Named::Control
+    };
+    key_event(keyboard::Key::Named(command), keyboard::Modifiers::COMMAND)
+}
+
+fn key(app: &mut App, key: keyboard::Key, mods: keyboard::Modifiers) {
+    let mut sim = ui(app);
+    if mods.command() {
+        sim.simulate([command_down()]);
+    }
+    sim.simulate([key_event(key, mods)]);
     let messages: Vec<_> = sim.into_messages().collect();
     assert_eq!(messages.len(), 1);
     for message in messages {
         app.update(message);
     }
+}
+
+#[test]
+fn a_shortcut_held_in_another_window_cannot_share_or_keep_on_focus() {
+    use keyboard::{Key, Modifiers, key::Named};
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::open(&dir.path().join("focus.paper"), Mode::Chat).unwrap();
+    let mut sim = ui(&app);
+    let enter = || key_event(Key::Named(Named::Enter), Modifiers::COMMAND);
+    let copy = || {
+        key_event(
+            Key::Character("c".into()),
+            Modifiers::COMMAND | Modifiers::SHIFT,
+        )
+    };
+    sim.simulate([
+        command_down(),
+        Event::Window(iced::window::Event::Unfocused),
+        Event::Window(iced::window::Event::Focused),
+        Event::Keyboard(keyboard::Event::ModifiersChanged(Modifiers::COMMAND)),
+        // X11 can mark the first auto-repeat in a new window as a fresh press.
+        enter(),
+        copy(),
+        key_event(Key::Character("k".into()), Modifiers::COMMAND),
+        Event::Keyboard(keyboard::Event::ModifiersChanged(Modifiers::empty())),
+        command_down(),
+        enter(),
+        copy(),
+    ]);
+    let messages: Vec<_> = sim.into_messages().collect();
+    assert!(matches!(
+        messages.as_slice(),
+        [Message::Send, Message::CopyImage]
+    ));
 }
 
 fn letter(app: &mut App, c: &'static str) {
@@ -530,7 +581,7 @@ fn touch_can_choose_the_second_line_and_keyboard_undo_survives_reopen() {
     if let Event::Keyboard(keyboard::Event::KeyPressed { modifiers, .. }) = &mut undo {
         *modifiers = keyboard::Modifiers::CTRL;
     }
-    sim.simulate([undo]);
+    sim.simulate([command_down(), undo]);
     let messages: Vec<_> = sim.into_messages().collect();
     assert!(matches!(messages.as_slice(), [Message::Undo]));
     for message in messages {

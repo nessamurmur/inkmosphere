@@ -14,6 +14,7 @@ pub struct Pen {
     contacts: Contacts,
     position: Option<Position>,
     modifiers: keyboard::Modifiers,
+    command_pressed_here: bool,
 }
 
 #[derive(Default)]
@@ -167,6 +168,9 @@ impl canvas::Program<Message> for App {
             }
             Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
                 pen.modifiers = modifiers;
+                if !modifiers.command() {
+                    pen.command_pressed_here = false;
+                }
                 if !modifiers.is_empty() && matches!(pen.drag, Drag::Right(_)) {
                     pen.drag = Drag::Idle;
                 }
@@ -178,6 +182,21 @@ impl canvas::Program<Message> for App {
                 repeat: false,
                 ..
             }) => {
+                // A held key can arrive as a first press after a focus transfer.
+                // Require the actual shortcut modifier to start on this paper.
+                use keyboard::{Key, key::Named};
+                let command = if cfg!(target_os = "macos") {
+                    Named::Super
+                } else {
+                    Named::Control
+                };
+                if key == &Key::Named(command) {
+                    pen.command_pressed_here = true;
+                    return None;
+                }
+                if modifiers.command() && !pen.command_pressed_here {
+                    return None;
+                }
                 let message = shortcut(key.as_ref(), modifiers)?;
                 if !pen.idle() {
                     if !matches!(message, Message::Cancel) {

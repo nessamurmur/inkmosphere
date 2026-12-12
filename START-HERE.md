@@ -25,7 +25,8 @@ For your own page, run `./inkmosphere --chat`. It starts blank and saves separat
    say what to edit and which tests to run.
 
 **Already connected via [MCP](CONNECT.md)?** For structured ink or a canvas
-preview, right-click the paper once instead of copying the PNG. Paste the
+preview, press **Ctrl+Enter** or right-click the paper once. Start the shortcut
+with the paper focused. If you switched windows, release the keys first. Paste the
 request into your chosen Codex chat. In OpenCode with the bundled plugin,
 type `/ink` and a space first. Add your question and submit. Leave the paper
 open. Copying a request delivers nothing on its own. It expires in five minutes.
