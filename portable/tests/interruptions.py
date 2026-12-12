@@ -1,0 +1,135 @@
+"""Trigger late mic setup and decoding in a private, sandboxed browser.
+
+The fake audio device is real Chromium media input fed a synthetic WAV.
+Only completion timing and one permission rejection are injected.
+"""
+import argparse
+from pathlib import Path
+from time import monotonic
+
+from desktop import gesture, opened, request, stdio, sync_playwright, title
+
+
+def exercise(args, browser):
+    with opened(args, browser, True, args.wav) as (page, folder, _):
+        original = (folder/"sample.paper").read_bytes()
+        page.keyboard.press("r")
+        gesture(page, [(40,160),(295,320)])
+        title(page,"Region selected")
+        page.evaluate("""async()=>{
+            await navigator.clipboard.writeText("unchanged")
+            window.tracks=[]
+            const acquire=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+            navigator.mediaDevices.getUserMedia = async opts => {
+                if(window.deny)throw new DOMException("Test denied","NotAllowedError")
+                if(window.delay)await new Promise(resolve=>window.complete=resolve)
+                const stream=await acquire(opts)
+                tracks.push(...stream.getTracks())
+                return stream
+            }
+            window.deny=true
+            // Observe the real decoder finishing after cancellation without
+            // injecting a speech result or relying on a fixed sleep.
+            const load=Vosk.createModel
+            Vosk.createModel=async (...args)=>{
+                const engine=await load(...args)
+                const Reader=engine.KaldiRecognizer
+                Object.defineProperty(engine,"KaldiRecognizer",{value:class extends Reader {
+                    on(name,receive){
+                        if(name!=="result")return super.on(name,receive)
+                        const queued=[]
+                        window.finishLate=()=>{
+                            window.released=true
+                            queued.splice(0).forEach(receive)
+                        }
+                        return super.on(name,packet=>{
+                            if(packet.result?.text)window.lateTranscript=packet.result.text
+                            if(window.released)receive(packet)
+                            else queued.push(packet)
+                        })
+                    }
+                    remove(){
+                        super.remove()
+                        window.finished=true
+                    }
+                }})
+                return engine
+            }
+        }""")
+
+        def idle():
+            assert page.evaluate("navigator.clipboard.readText()") == "unchanged"
+            assert (folder/"sample.paper").read_bytes() == original
+            assert page.evaluate("tracks.every(t=>t.readyState==='ended')")
+
+        def until(predicate):
+            deadline = monotonic() + 65
+            while not page.evaluate(predicate):
+                assert monotonic() < deadline, predicate
+                page.wait_for_timeout(50)
+
+        page.keyboard.press("v")
+        title(page,"Microphone unavailable")
+        idle()
+        print("PASS simulated denial makes no clipboard, ink or audio change")
+        for i, stop in enumerate(["Escape","release","blur"]):
+            page.evaluate("()=>{window.deny=false;window.delay=true;window.complete=null}")
+            page.keyboard.down("v")
+            until("!!window.complete")
+            if stop=="Escape":
+                page.keyboard.press("Escape")
+            elif stop=="blur":
+                page.evaluate("window.dispatchEvent(new Event('blur'))")
+            page.keyboard.up("v")
+            page.evaluate("complete()")
+            until(f"tracks.length==={i+1} && tracks.every(t=>t.readyState==='ended')")
+            idle()
+        print("PASS late capture after Escape, key release or blur immediately stops the fake device")
+
+        page.evaluate("window.delay=false")
+        page.keyboard.down("v")
+        title(page,"Listening")
+        page.keyboard.press("Control+Enter")
+        title(page,"Wait until the voice note")
+        page.wait_for_timeout(4200)
+        page.keyboard.up("v")
+        title(page,"Transcribing locally")
+        until("!!window.lateTranscript")
+        page.keyboard.press("Control+Shift+Enter")
+        title(page,"Wait until the voice note")
+        idle()
+        page.keyboard.press("Escape")
+        title(page,"Recording cancelled")
+        page.evaluate("finishLate()")
+        until("window.finished")
+        late = page.evaluate("window.lateTranscript")
+        assert late == "please implement the retry policy and run the tests", repr(late)
+        title(page,"Recording cancelled")
+        idle()
+        print("PASS neither recording nor delayed local transcription can dispatch a request or PNG")
+        old, prompt = request(page)
+        assert "dictated" not in prompt
+        picture = stdio(args,"read_sheet",old)
+        assert "voice_note" not in picture["structuredContent"]
+        first = stdio(args,"read_ink",old)["structuredContent"]
+        assert first["scope"]=="region" and len(first["strokes"])==9
+        new, _ = request(page)
+        assert old!=new and stdio(args,"read_sheet",old)["isError"]
+        assert stdio(args,"read_ink",new)["structuredContent"] == first
+        assert (folder/"sample.paper").read_bytes() == original
+        print("PASS explicit keyboard retry kept the nine-stroke region, no late voice and no old ID")
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("binary",type=Path)
+    parser.add_argument("output",type=Path)
+    parser.add_argument("--chromium")
+    parser.add_argument("--wav",required=True,type=Path)
+    args=parser.parse_args()
+    args.output.mkdir(exist_ok=False)
+    args.binary=args.binary.resolve()
+    args.program=[str(args.binary)]
+    args.headful=False
+    with sync_playwright() as browser:
+        exercise(args,browser)
