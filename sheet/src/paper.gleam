@@ -55,68 +55,67 @@ pub fn decide(state: State, event: Event) -> Decision {
 fn fresh(state: State, event: Event) -> Decision {
   case next_revision(state.revision, event.base) {
     Error(_) -> Reject("stale")
-    Ok(revision) -> {
-      let next =
-        State(
-          ..state,
-          revision: revision,
-          events: [event, ..state.events],
-          ids: dict.insert(state.ids, event.id, event),
-        )
-      case event.change {
-        Draw(points) ->
-          case valid_points(points) {
-            True -> apply_edit(next, event, [])
-            False -> Reject("invalid")
-          }
-        Erase(id) ->
-          case set.contains(state.visible, id) {
-            True -> apply_edit(next, event, [])
-            False -> Reject("invalid")
-          }
-        Animate(id) | AnimateArrowRight(id) -> {
-          case
-            set.contains(state.visible, id)
-            && active_motion(state) == Error(Nil)
-            && list.any(state.past, can_animate(_, id))
-          {
-            True -> apply_edit(next, event, [])
-            False -> Reject("invalid")
-          }
-        }
-        Undo(id) ->
-          case active_motion(state) {
-            Ok(kept) if kept.base + 1 == id -> {
-              // Earlier versions allowed undoing a motion after newer draws.
-              let past = list.filter(state.past, fn(e) { e.base + 1 != id })
-              Append(State(..next, past: past, future: [kept, ..state.future]))
-            }
-            _ -> Reject("invalid")
-          }
-        UndoInk(id) ->
-          case state.past {
-            [edit, ..rest] if edit.base + 1 == id -> {
-              let moved =
-                State(..next, past: rest, future: [edit, ..state.future])
-              case edit.change {
-                Draw(_) ->
-                  Append(State(..moved, visible: set.delete(state.visible, id)))
-                Erase(target) ->
-                  Append(
-                    State(..moved, visible: set.insert(state.visible, target)),
-                  )
-                _ -> Reject("invalid")
-              }
-            }
-            _ -> Reject("invalid")
-          }
-        Redo(id) ->
-          case state.future {
-            [edit, ..rest] if edit.base + 1 == id -> apply_edit(next, edit, rest)
-            _ -> Reject("invalid")
-          }
+    Ok(revision) -> apply_fresh(state, event, revision)
+  }
+}
+
+fn apply_fresh(state: State, event: Event, revision: Int) -> Decision {
+  let next =
+    State(
+      ..state,
+      revision: revision,
+      events: [event, ..state.events],
+      ids: dict.insert(state.ids, event.id, event),
+    )
+  case event.change {
+    Draw(points) ->
+      case valid_points(points) {
+        True -> apply_edit(next, event, [])
+        False -> Reject("invalid")
+      }
+    Erase(id) ->
+      case set.contains(state.visible, id) {
+        True -> apply_edit(next, event, [])
+        False -> Reject("invalid")
+      }
+    Animate(id) | AnimateArrowRight(id) -> {
+      case
+        set.contains(state.visible, id)
+        && active_motion(state) == Error(Nil)
+        && list.any(state.past, can_animate(_, id))
+      {
+        True -> apply_edit(next, event, [])
+        False -> Reject("invalid")
       }
     }
+    Undo(id) ->
+      case active_motion(state) {
+        Ok(kept) if kept.base + 1 == id -> {
+          // Earlier versions allowed undoing a motion after newer draws.
+          let past = list.filter(state.past, fn(e) { e.base + 1 != id })
+          Append(State(..next, past: past, future: [kept, ..state.future]))
+        }
+        _ -> Reject("invalid")
+      }
+    UndoInk(id) ->
+      case state.past {
+        [edit, ..rest] if edit.base + 1 == id -> {
+          let moved = State(..next, past: rest, future: [edit, ..state.future])
+          case edit.change {
+            Draw(_) ->
+              Append(State(..moved, visible: set.delete(state.visible, id)))
+            Erase(target) ->
+              Append(State(..moved, visible: set.insert(state.visible, target)))
+            _ -> Reject("invalid")
+          }
+        }
+        _ -> Reject("invalid")
+      }
+    Redo(id) ->
+      case state.future {
+        [edit, ..rest] if edit.base + 1 == id -> apply_edit(next, edit, rest)
+        _ -> Reject("invalid")
+      }
   }
 }
 

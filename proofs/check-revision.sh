@@ -16,15 +16,16 @@ trap 'rm -rf -- "$work"' EXIT
   erlc +debug_info -o "$work" src/*.erl
   elixirc -pa "$work" -o "$work" lib/*.ex lib/lynx/*.ex
 )
-erlc +debug_info -o "$work" proofs/{revision_law,backend_laws}.erl
+erlc +debug_info -o "$work" proofs/{revision_law,backend_laws,fresh_laws}.erl
 elixir -pa "$work" -pa "$PWD/sheet/build/erlang-shipment/paper_sheet/ebin" \
   -pa "$PWD/sheet/build/erlang-shipment/gleam_stdlib/ebin" -e '
   {:ok, _} = Lynx.Bytecode.start_link([])
-  # Both decide laws supply a known ID. Reaching fresh would give a cutoff
-  # exception and fail the proof. next_revision is checked independently.
-  reports = Lynx.Laws.verify([:revision_law, :backend_laws],
-    cache: false, cutoffs: [{:paper, :fresh, 2}])
-  expected = ~w(id_conflict/11 increments/1 overflow/0 reject_stale/2 retry_same/9)
+  # Checking a known ID or a stale/exhausted base must never reach the
+  # projection step. Doing so raises a cutoff and fails the proof.
+  reports = Lynx.Laws.verify([:revision_law, :backend_laws, :fresh_laws],
+    cache: false, cutoffs: [{:paper, :apply_fresh, 3}])
+  expected = ~w(fresh_exhausted/7 fresh_stale/9 id_conflict/11 increments/1
+                overflow/0 reject_stale/2 retry_same/9)
   checked = for report <- reports, theorem <- report.theorems, do: theorem.name
   unless Enum.all?(reports, &(&1.status == :ok and &1.diagnostics == [] and !&1.cached)) and
          Enum.any?(reports, &(&1.module == "Erlang.paper")) and Enum.sort(checked) == expected do
