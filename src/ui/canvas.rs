@@ -5,7 +5,7 @@ use iced::{
     widget::canvas::{self, Action, Frame, Geometry, LineCap, LineJoin, Path, Stroke},
     window,
 };
-use inkmosphere_core::arrow::{Arrow, PERIOD_SECONDS, TRAVEL_SECONDS};
+use inkmosphere_core::arrow::{Arrow, PERIOD_SECONDS, TRAVEL_SECONDS, drawn_arrow};
 use inkmosphere_core::contact::{Contacts, Tool};
 
 #[derive(Default)]
@@ -242,14 +242,28 @@ fn draw_line(frame: &mut Frame, points: &[Point], color: Color, width: f32) {
 
 fn draw_arrow(frame: &mut Frame, points: &[Point], elapsed: f32) {
     let progress = (elapsed % PERIOD_SECONDS) / TRAVEL_SECONDS;
-    let Some(arrow) = Arrow::at(points, progress) else {
+    let original = drawn_arrow(points);
+    let shaft = original.map_or(points, |a| a.shaft);
+    let Some(arrow) = Arrow::at(shaft, progress) else {
         draw_line(frame, points, GRAPHITE, 3.5);
         return;
     };
     // Keep the route visible ahead of the tip. The graphite catches up to it
     // and the two rounded wings come to rest on the rightmost point.
-    draw_line(frame, points, iced::color!(0xb8c9c6), 3.5);
-    draw_until(frame, points, GRAPHITE, 3.5, arrow.tip[0]);
+    draw_line(frame, shaft, iced::color!(0xb8c9c6), 3.5);
+    draw_until(frame, shaft, GRAPHITE, 3.5, arrow.tip[0]);
+    if let Some(original) = original {
+        frame.with_save(|f| {
+            if progress < 1. {
+                f.translate(Vector::new(
+                    arrow.tip[0] - original.pivot.0 as f32,
+                    arrow.tip[1] - original.pivot.1 as f32,
+                ));
+            }
+            draw_line(f, original.head, TEAL, 4.);
+        });
+        return;
+    }
     let head = Path::new(|path| {
         path.move_to(arrow.upper.into());
         path.line_to(arrow.tip.into());

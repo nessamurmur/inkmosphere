@@ -101,3 +101,66 @@ fn only_a_kept_arrow_enters_the_snapshot_and_the_wings_obey_cropping() {
     assert_eq!(undone.strokes.len(), 1);
     assert_eq!(original.data(), undone.render().unwrap().data());
 }
+
+#[test]
+fn an_existing_hand_drawn_arrow_does_not_grow_a_second_head() {
+    let mut stroke = [
+        Point(203, 225),
+        Point(570, 190),
+        Point(717, 203),
+        Point(744, 207),
+        Point(724, 191),
+        Point(714, 186),
+        Point(725, 194),
+        Point(743, 207),
+        Point(719, 218),
+        Point(710, 226),
+    ];
+    for _ in 0..2 {
+        let mut paper = Paper::default();
+        paper
+            .apply(Event::new(
+                0,
+                Change::Draw {
+                    points: stroke.to_vec(),
+                },
+            ))
+            .unwrap();
+        let before = Document::capture(&paper, None).unwrap().render().unwrap();
+        paper
+            .apply(Event::new(1, Motion::ArrowRight.change(StrokeId(1))))
+            .unwrap();
+        let after = Document::capture(&paper, None).unwrap();
+        assert_eq!(after.strokes.len(), 1);
+        assert!(before.data() == after.render().unwrap().data());
+        stroke.reverse();
+    }
+}
+
+#[test]
+fn head_reuse_requires_two_opposite_wings_and_a_return_to_the_tip() {
+    use inkmosphere_core::arrow::drawn_arrow;
+    let mut ink = [
+        Point(0, 30),
+        Point(90, 30),
+        Point(70, 20),
+        Point(90, 30),
+        Point(70, 42),
+    ];
+    let found = drawn_arrow(&ink).unwrap();
+    assert_eq!(found.shaft, &ink[..2]);
+    assert_eq!(found.head, &ink[1..]);
+    assert_eq!(found.pivot, ink[1]);
+    ink.reverse();
+    let reverse = drawn_arrow(&ink).unwrap();
+    assert_eq!(reverse.shaft, &ink[3..]);
+    assert_eq!(reverse.head, &ink[..4]);
+    ink.reverse();
+    ink[3] = Point(85, 32);
+    assert!(drawn_arrow(&ink).is_none());
+    ink[3] = Point(90, 30);
+    ink[4] = Point(70, 24);
+    assert!(drawn_arrow(&ink).is_none());
+    ink[4] = Point(28, 48);
+    assert!(drawn_arrow(&ink).is_none());
+}

@@ -1,6 +1,6 @@
 //! A frozen, explicitly shared view of the page. Both outputs use the same clipped ink.
 use crate::{
-    arrow::Arrow,
+    arrow::{Arrow, drawn_arrow},
     paper::{Motion, Paper, Point, StrokeId, valid_stroke},
 };
 use serde::{Deserialize, Serialize};
@@ -113,7 +113,11 @@ impl Document {
             if a.motion != Motion::ArrowRight {
                 return None;
             }
-            Some((a.target, Arrow::at(paper.stroke(a.target)?, 1.)?.points()))
+            let ink = paper.stroke(a.target)?;
+            if drawn_arrow(ink).is_some() {
+                return None;
+            }
+            Some((a.target, Arrow::at(ink, 1.)?.points()))
         });
         let paths = paper
             .strokes()

@@ -29,6 +29,8 @@ The whole-sheet snapshot covers the ink, including points outside the viewport. 
 3. Write “animate this line” in blue and sketch a right-pointing arrow beside the words. You can also write “animate this line from left to right.” **Ctrl+Z** removes the last note stroke. Right-click once or press **Ctrl+Enter**. Paste the request into the connected Codex conversation.
 4. Watch the arrowhead follow the line to the right, pause and repeat. It moves right even if you drew the line backward. **Ctrl+K** keeps it. **Esc** discards it. Closing during preview saves no animation. Reopen the same drawing and press **Ctrl+Z** to undo a kept animation.
 
+You can also draw the arrow itself in one continuous stroke. Draw the shaft to the right, draw one wing back, return to the tip, then draw the other wing. Circle this arrow with **L** and write “animate this line.” The preview moves your own arrowhead. Separate strokes inside the circle remain ambiguous.
+
 If the agent needs clarification, your handwriting stays on the page. Add a detail or use **Ctrl+Z** to correct the note, then send it again.
 
 If the client is unavailable, keep the app open. During the wait, **Esc** restores the circle and note. Press **Ctrl+Enter** to retry. A second **Esc** discards the draft. A failed launch or timeout also preserves it. Drafts stay in memory. Drawing a new stroke while waiting or previewing cancels the pending edit.

@@ -5,6 +5,58 @@ use crate::paper::Point;
 pub const TRAVEL_SECONDS: f32 = 1.8;
 pub const PERIOD_SECONDS: f32 = 2.65;
 
+/// A single pen stroke can already have a hand-drawn head. Retain its points
+/// for the moving tip instead of inserting a second one at the same location.
+#[derive(Clone, Copy)]
+pub struct DrawnArrow<'a> {
+    pub shaft: &'a [Point],
+    pub head: &'a [Point],
+    pub pivot: Point,
+}
+
+pub fn drawn_arrow(ink: &[Point]) -> Option<DrawnArrow<'_>> {
+    if ink.len() < 5 {
+        return None;
+    }
+    let right = ink.iter().map(|p| p.0).max()?;
+    let span = right - ink.iter().map(|p| p.0).min()?;
+    let tolerance = (span / 100).clamp(1, 5);
+    let backwards = ink[0].0 > ink.last()?.0;
+    let index = |i| if backwards { ink.len() - 1 - i } else { i };
+    let at = |i| ink[index(i)];
+    // A pen travels along the shaft, draws one wing, returns to the tip and
+    // draws the opposite wing. Allow a small miss when retracing the tip.
+    let start =
+        (1..ink.len() - 3).find(|&i| right - at(i).0 <= tolerance && at(i + 1).0 < at(i).0)?;
+    let pivot = at(start);
+    let end = at(ink.len() - 1);
+    if pivot.0 - end.0 <= tolerance || (end.1 - pivot.1).abs() <= tolerance {
+        return None;
+    }
+    let side = (end.1 - pivot.1).signum();
+    let mut first_wing = false;
+    let mut returned = false;
+    for i in start + 1..ink.len() {
+        let back = pivot.0 - at(i).0;
+        let offset = (at(i).1 - pivot.1) * side;
+        if back > span / 3 || offset.abs() > span / 3 {
+            return None;
+        }
+        first_wing |= back > tolerance && offset < -tolerance;
+        returned |= first_wing && back.abs() <= tolerance && offset.abs() <= tolerance;
+    }
+    if !returned {
+        return None;
+    }
+    let k = index(start);
+    let (shaft, head) = if backwards {
+        (&ink[k..], &ink[..=k])
+    } else {
+        (&ink[..=k], &ink[k..])
+    };
+    Some(DrawnArrow { shaft, head, pivot })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Arrow {
     pub tip: [f32; 2],
