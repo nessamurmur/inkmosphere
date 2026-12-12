@@ -1,6 +1,23 @@
 # One drawing across five platforms
 
-Linux runs the full app. Android has a native Activity exercised in a JVM simulation. All four non-Linux targets also compile the portable touch and storage library. A library build alone leaves the app, device and conversation untested.
+## Paper and voice
+
+The [portable build](portable/VERIFY.md) uses Rust for paper events, cropping and proposals. The same WebAssembly module runs inside a local browser window, Android WebView or an iOS WKWebView. A local desktop launcher owns the journal and stdio MCP endpoint. Phones hand one picture to the system chooser. This does not sync the whole paper or open a coding session.
+
+| Package | Observed | Still open |
+| --- | --- | --- |
+| Linux x64 | Ran the extracted app through xdg-open, Chromium, X11, synthetic input, local speech, clipboard and MCP. | Physical mic, pen, Wayland and a live CLI session. |
+| Linux ARM64, ARMv7 and 32-bit x86 | Ran the Linux binaries under QEMU user mode with the browser on x64. | Native hardware and compatible browser on each target. |
+| Windows x64, ARM64 and 32-bit x86 | Built PE executables, checked architecture, bundled example and command paths. | Run on each OS and CPU, check browser launch, permissions and clipboard. |
+| macOS Apple silicon | Built an ARM64 Mach-O application bundle, checked its target and property list. | macOS execution, microphone in the browser, signing and notarization. |
+| Android 11+ | Built and verified a test-signed APK. Five Activity tests under Robolectric. Replayed the APK's JS, WASM, touch input and offline dictation in Chromium with a simulated chooser. | Installation, System WebView, TalkBack, real microphone, stylus and chosen-chat attachment on a device. |
+| iOS 17+ | Prepared an Xcode project. Parsed Swift and project files. Ran the JS resources with simulated speech, storage, VoiceOver flag and chooser. | Xcode build, Apple on-device speech, signing, real gestures, VoiceOver, Pencil and chosen-chat attachment. |
+
+On mobile, the accessibility surface offers separate Start recording, Stop recording, Cancel recording and Share with agent commands. Touch exploration or VoiceOver disables the app's finger gestures. Test on a physical device before relying on those mappings. The desktop packages use a Chromium-compatible browser with WebAssembly and local microphone support. Availability of such a browser on a 32-bit system is a separate requirement.
+
+## Earlier native adapters
+
+These results apply to the original Linux app and native mobile library experiment.
 
 | Target | Evidence in this alpha | What remains |
 | --- | --- | --- |

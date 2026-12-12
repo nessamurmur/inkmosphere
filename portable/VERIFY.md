@@ -1,0 +1,154 @@
+# Reproduce the paper and voice checks
+
+For a first run use [START-HERE.md](START-HERE.md). For a live project and
+reviewable canvas edits use [PROJECT.md](PROJECT.md). This page is for
+rebuilding and checking the results without sending anything to a real chat.
+
+## Build from source
+
+Run from the checkout on x86-64 Linux. The tested tools were Rust 1.100.1
+with the wasm32-unknown-unknown target, Go 1.27.5, Python 3.12, Bash, Node
+26.4 and esbuild 0.25.12. Android also uses JDK 21, Maven, curl, unzip,
+keytool and sha256sum. The first build needs access to the dependency
+registries, Google Maven and the Alpha Cephei model archive. No API keys.
+Each fresh Android output directory creates its own development key.
+Keep that key private. Back up any papers before changing development builds.
+
+```sh
+rustup target add wasm32-unknown-unknown
+bash portable/build.sh all
+bash portable/android/build.sh portable/dist/speech portable/dist/android
+python3 -B portable/ios/prepare.py
+python3 -B portable/mobile_package.py portable/dist android ios
+python3 -B portable/tests/packages.py portable/dist/Inkmosphere-*.zip
+```
+
+For one desktop platform replace `all` with a target such as `linux/amd64`,
+`linux/arm64`, `windows/amd64`, `windows/arm64` or `darwin/arm64`.
+`linux/386`, `windows/386` and `linux/arm` (ARMv7) are also available.
+Use `assets` for just the shared files. The build checks the Vosk JS and
+English model digests and includes the third-party notices. Set `PAPER_CACHE`
+to a populated local download cache for repeat builds. The Linux check
+host used a target sysroot from the matching Rust distribution and a local
+Maven dependency cache. Rebuilds can differ in ZIP metadata, toolchain or
+test signing identity. Compare extracted content and the binary headers.
+
+The [Android guide](android/README.md) has installation and physical checks.
+The [Apple guide](ios/README.md) has the Xcode command. Compiling Swift
+requires an Apple SDK. The desktop packages need a Chromium-compatible
+browser for microphone, clipboard and WebAssembly support. Close any other
+copy of the portable launcher before running the tests.
+
+## Unit, property, model and restart checks
+
+The original native app needs Gleam 1.19.2, OTP 27 and the Rust desktop
+dependencies listed in the [root guide](../README.md). Use a Linux C
+toolchain for the Go race detector. The Android checks run offline after
+their Maven dependencies are available.
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+HEGEL_STATISTICS=true cargo test --locked --workspace -- --nocapture
+cargo test --locked --lib sheet::tests::kill_beam_and_retry_kept_edit -- --exact
+cargo test --locked --lib sheet::tests::retry_after_synced_keep_with_a_lost_acknowledgement -- --exact
+(cd sheet && gleam format --check src test && gleam test)
+node --test tests/opencode.test.mjs portable/tests/input.test.mjs
+(cd portable/host && go vet ./... && go test -race -count=1 ./...)
+bash android/verify-linux.sh
+```
+
+The two live-client Rust checks stay opt-in. One retry case launches an
+isolated test subprocess. Count its parent once. The portable gesture test
+feeds 4,374 three-contact combinations through the actual input handler,
+checks 60 interruption cases, exercises separate accessibility commands
+and checks arrowhead direction at 360 angles, three scales and five times.
+This does not simulate a complete screen reader.
+
+From `examples/worker` use the commands in its [README](../examples/worker/README.md).
+The worker in each ZIP is under `example`. Test the implementation and
+formal specification together. The fixed-point check uses two job IDs,
+three outcomes and one-second ticks. The inductive proof is for one job.
+It assumes a monotonic clock, returning work and fair dispatch for progress.
+The model neither guarantees exactly-once effects outside this process nor
+survival of the in-memory queue after process exit.
+
+With the worker's Python dependencies installed, run
+`python3 -B portable/tests/worker_faults.py examples/worker` from the
+checkout, or give it the extracted package's `example` directory. The test
+inserts five defects one at a time into temporary copies. Each must fail a
+unit assertion and exhibit a counterexample in the fixed-point or generated
+checks. This is separate from the two negative controls in the solver.
+
+## One offline replay from the packages
+
+The private evidence packet contains `source/` and `audio/`. The three WAV
+fixtures are synthetic speech, not recordings from a device. On Linux
+extract the desktop and Android ZIPs beside those directories. Install
+Xvfb, xauth, xclip, xdg-utils and a sandbox-capable `/usr/bin/chromium`.
+Use an ordinary unprivileged account. On the check host the browser was
+Chromium 156. Do not disable the sandbox. Prepare the test tools once.
+
+```sh
+python3 -m venv checks
+. checks/bin/activate
+python3 -m pip install playwright==1.62.0 Pillow==13.0.0 python-xlib==0.33
+mkdir tools
+npm install --prefix "$PWD/tools" --ignore-scripts --no-audit --no-fund --save-exact @opencode/cli-linux-x64@2.5.1 @opencode/sdk@2.5.1 mcporter@0.18.0
+```
+
+For the optional Apple simulation, copy the `generated` directory from the
+extracted Xcode handoff into `source/portable/ios/` or prepare it from
+source first. Then run this from the evidence packet's top level with a
+new output directory.
+
+```sh
+bash source/portable/tests/replay.sh Inkmosphere \
+  Inkmosphere-Android/Inkmosphere-Android.apk audio tools run-1
+```
+
+The first check really launches `./inkmosphere --sample` through xdg-open
+in a disposable X11 session. Subsequent browser checks open the private
+link from the launcher's `--no-open` mode. The suite replays all 491
+points on a blank page, animates the arrows, feeds synthetic speech to
+the packaged local recognizer and compares a standard MCP client's image
+with the app output. It checks a separate image copy, a restricted region,
+revocation and a stale proposal. It drops the first successful Keep
+response, restarts the launcher and checks Undo and Redo. Test proposals
+are deterministic. The interruption check releases a real recognition
+result after cancellation and checks a fresh, deliberately scoped retry.
+
+A separate disposable OpenCode SDK instance has two test conversations
+and a scripted provider. It checks image parity, permission denial,
+provider outage, isolation between conversations and withdrawal. No model
+service or existing user history is involved. The mobile browser run reads
+the signed APK's resources with a simulated Android bridge and chooser.
+Apple speech, storage and accessibility flags are simulated in Chromium.
+These checks exercise the portable engines. They cannot establish physical
+microphone quality, screen-reader behavior, native phone delivery or a live
+provider's interpretation of a drawing.
+
+## Live acceptance in one existing conversation
+
+1. Use a disposable project already available in the intended agent chat.
+   In an earlier turn tell the agent “Keep the worker queue in memory.
+   No new datastore.” Do not add that text to the sheet or the spoken note.
+2. Draw Client → API → Worker with a handwritten “retry 3x, wait 2s”.
+   Play it. Dictate “Please implement the retry policy and run the tests.”
+   Stop and review the note. There should be no new conversation message.
+3. Share deliberately using the [desktop](START-HERE.md) or
+   [phone](android/README.md) instructions. Check the image and target chat
+   before submitting. A pasted image is enough. For local desktop MCP,
+   paste the copied request instead. If the chat lacks the tool or a provider
+   fails, stay in the same chat and retry the same scope after recovery.
+4. Require the agent to name the flow, apply the earlier constraint and
+   explain the retry count. Inspect the project diff and run its tests.
+   For this fixture check four total attempts, independent ready work, a
+   two-second minimum delay and no persistent store. Request the generated
+   properties, model bounds, assumptions and a failing negative control.
+5. From a phone, select only API → Worker plus the retry note. Dictate
+   “Show how many seconds each job has to wait.” Submit to the same project
+   chat. Verify the new image excludes Client, the countdown rounds up,
+   finished jobs have no countdown and querying time leaves the queue alone.
+   Try a note with an unreadable delay in a separate trial. The agent should
+   ask for that delay before editing. Check the actual files and other chats.

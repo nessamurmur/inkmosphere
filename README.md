@@ -1,8 +1,16 @@
-# Inkmosphere for Linux
+# Inkmosphere
 
 Sketch an architecture, sequence, or workflow on blank paper. Share it with the coding conversation you already have. Your agent can use the requirements in that conversation, ask about unclear ink, or make a change you request.
 
-## Launch the alpha
+## Paper and voice
+
+The [paper and voice guide](portable/START-HERE.md) covers the desktop packages with a local English speech model. Open the sample, press Space to animate its arrows, hold V to dictate and release to transcribe. Press Ctrl+Shift+Enter to copy an image and paste it into your current coding conversation. Review the request there before submitting. The [project guide](portable/PROJECT.md) explains the optional stdio MCP connection and the runnable worker.
+
+See the [Android test APK](portable/android/README.md), [iOS Xcode handoff](portable/ios/README.md), [platform results](PLATFORMS.md) and [build and test commands](portable/VERIFY.md). Motion, recording, sharing and accepting a canvas edit are separate actions. There is no toolbar.
+
+## Launch the native Linux alpha
+
+The rest of this page describes the original Linux package with the `runtime` directory. It has its own launch modes and journal. The newer package with a `speech` directory has separate storage. Keep each app's paper files with that app.
 
 Open a terminal in the extracted Linux package. Keep the runtime directory next to the executable. [Start with an editable example](START-HERE.md). Drawing and copying a PNG need no account.
 
@@ -54,7 +62,7 @@ The agent can offer a moving right arrow or a plain left-to-right reveal. If you
 
 [See platform evidence and adapter boundaries](PLATFORMS.md). The gesture assignments are provisional. The Linux tests include simulated touch and stylus events. No physical pen is required to run the checks.
 
-The source checkout also has an Android prototype. See `android/README.md` to replay its Activity on Linux or build it on a host with the Android SDK and NDK. The device install and system share sheet still need a native run.
+The earlier Android JNI prototype remains in `android/`. See `android/README.md` to replay that Activity on Linux or build it on a host with the Android SDK and NDK. The paper and voice APK uses the WebAssembly version of the Rust engine and a separate application ID.
 
 ## Build from source
 
