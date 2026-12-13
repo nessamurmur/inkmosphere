@@ -8,7 +8,7 @@ use digital_paper::{
     agent::Mode,
     paper::StrokeId,
     sheet::Sheet,
-    ui::{App, Message, SIZE},
+    ui::{App, Input, Message, SIZE, Trigger},
 };
 use iced::{
     Event, Point, Settings, Theme, keyboard, mouse,
@@ -27,8 +27,8 @@ use tiny_skia::Pixmap;
 
 const BINARY: &str = env!("CARGO_BIN_EXE_digital-paper");
 
-fn ui(app: &App) -> Simulator<'_, Message> {
-    Simulator::with_size(Settings::default(), SIZE, app.view())
+fn ui(app: &App) -> Simulator<'_, Input> {
+    Simulator::with_size(Settings::default(), SIZE, app.canvas())
 }
 
 fn stroke(app: &mut App, points: &[Point]) {
@@ -47,7 +47,7 @@ fn stroke(app: &mut App, points: &[Point]) {
     let messages: Vec<_> = sim.into_messages().collect();
     assert_eq!(messages.len(), 1);
     for m in messages {
-        app.update(m);
+        let _ = app.handle(m);
     }
 }
 
@@ -78,7 +78,7 @@ fn key(app: &mut App, key: keyboard::Key, mods: keyboard::Modifiers) {
     let messages: Vec<_> = sim.into_messages().collect();
     assert_eq!(messages.len(), 1);
     for message in messages {
-        app.update(message);
+        let _ = app.handle(message);
     }
 }
 
@@ -112,7 +112,10 @@ fn a_shortcut_held_in_another_window_cannot_share_or_keep_on_focus() {
     let messages: Vec<_> = sim.into_messages().collect();
     assert!(matches!(
         messages.as_slice(),
-        [Message::Send, Message::CopyImage]
+        [
+            Input::Paper(Message::Send),
+            Input::Paper(Message::CopyImage)
+        ]
     ));
 }
 
@@ -545,7 +548,7 @@ fn touch_path(app: &mut App, path: &[Point]) {
     let messages: Vec<_> = sim.into_messages().collect();
     assert_eq!(messages.len(), 1);
     for m in messages {
-        app.update(m);
+        let _ = app.handle(m);
     }
 }
 
@@ -583,9 +586,9 @@ fn touch_can_choose_the_second_line_and_keyboard_undo_survives_reopen() {
     }
     sim.simulate([command_down(), undo]);
     let messages: Vec<_> = sim.into_messages().collect();
-    assert!(matches!(messages.as_slice(), [Message::Undo]));
+    assert!(matches!(messages.as_slice(), [Input::Paper(Message::Undo)]));
     for message in messages {
-        app.update(message);
+        let _ = app.handle(message);
     }
     drop(app);
     let saved = Sheet::open(&path).unwrap();
@@ -622,7 +625,7 @@ fn fast_handwriting_does_not_join_consecutive_letters() {
     let strokes: Vec<Vec<i32>> = sim
         .into_messages()
         .map(|msg| {
-            let Message::Stroke(points) = msg else {
+            let Input::Paper(Message::Stroke(points)) = msg else {
                 panic!("Expected ink");
             };
             points.into_iter().map(|p| p.0).collect()
@@ -632,7 +635,7 @@ fn fast_handwriting_does_not_join_consecutive_letters() {
 }
 
 #[test]
-fn a_right_click_sends_once_and_other_mouse_actions_never_send() {
+fn pen_buttons_distinguish_panning_and_voice_without_sending_on_press() {
     use mouse::{Button, Event as M, ScrollDelta};
     let temp = tempfile::tempdir().unwrap();
     let app = App::open(&temp.path().join("gestures.paper"), Mode::Chat).unwrap();
@@ -679,10 +682,15 @@ fn a_right_click_sends_once_and_other_mouse_actions_never_send() {
     assert!(matches!(
         messages.as_slice(),
         [
-            Message::Stroke(_),
-            Message::Pan(_),
-            Message::Zoom(..),
-            Message::Send
+            Input::Paper(Message::Stroke(_)),
+            Input::Paper(Message::Pan(_)),
+            Input::Paper(Message::Zoom(..)),
+            Input::Press(Trigger::Pen),
+            Input::Release(Trigger::Pen),
+            Input::Press(Trigger::Pen),
+            Input::Interrupt,
+            Input::Press(Trigger::Pen),
+            Input::Release(Trigger::Pen)
         ]
     ));
 }
@@ -785,7 +793,7 @@ fn a_pinch_moves_the_view_without_inking_sharing_or_accepting() {
         .map(Event::Touch),
     );
     for m in sim.into_messages().collect::<Vec<_>>() {
-        app.update(m);
+        let _ = app.handle(m);
     }
     assert_eq!(fs::read(&path).unwrap(), before);
     assert!(frame(&app, temp.path(), "after").data() != original.data());
@@ -883,7 +891,12 @@ fn erasing_cannot_become_a_share_or_ink_when_buttons_overlap() {
     let messages: Vec<_> = sim.into_messages().collect();
     assert!(matches!(
         messages.as_slice(),
-        [Message::Erase([175., 100.]), Message::CancelContact]
+        [
+            Input::Paper(Message::Erase([175., 100.])),
+            Input::Press(Trigger::Pen),
+            Input::Interrupt,
+            Input::Paper(Message::CancelContact)
+        ]
     ));
 }
 
@@ -935,4 +948,37 @@ fn history_keys_do_not_accept_a_preview_or_erase_under_a_draft() {
     assert_eq!(sheet.paper().revision(), 4);
     assert_eq!(sheet.paper().strokes().count(), 2);
     assert!(sheet.paper().animation().is_none());
+}
+
+#[test]
+fn desktop_blank_has_a_small_hint_and_help_does_not_draw() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("blank.paper");
+    let mut app = App::open(&path, Mode::Chat).unwrap();
+    let mut window = Simulator::with_size(Settings::default(), SIZE, app.view());
+    assert!(window.find("Shortcuts").is_ok());
+    assert!(window.find("Keyboard & pen").is_err());
+    assert!(window.find("Untitled").is_err());
+    window.simulate([key_event(
+        keyboard::Key::Character("H".into()),
+        keyboard::Modifiers::SHIFT,
+    )]);
+    for input in window.into_messages().collect::<Vec<_>>() {
+        let _ = app.handle(input);
+    }
+    let mut help = Simulator::with_size(Settings::default(), SIZE, app.view());
+    assert!(help.find("Keyboard & pen").is_ok());
+    assert!(help.find("Center all ink").is_ok());
+    help.point_at(Point::new(305., 232.));
+    help.simulate(iced_test::simulator::click());
+    help.tap_key(keyboard::Key::Named(keyboard::key::Named::Escape));
+    for input in help.into_messages().collect::<Vec<_>>() {
+        let _ = app.handle(input);
+    }
+    assert!(
+        Simulator::with_size(Settings::default(), SIZE, app.view())
+            .find("Shortcuts")
+            .is_ok()
+    );
+    assert!(fs::read(path).unwrap().is_empty());
 }

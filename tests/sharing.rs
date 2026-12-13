@@ -144,7 +144,16 @@ fn one_running_client_reads_only_explicit_live_snapshots() {
         .iter()
         .map(|t| t["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["read_sheet", "read_ink", "propose_edit"]);
+    assert_eq!(
+        names,
+        [
+            "read_sheet",
+            "read_ink",
+            "propose_edit",
+            "propose_ink",
+            "reply_on_paper"
+        ]
+    );
     for bad in ["../", "/tmp", "", "dc327555-dc24-4ae1-80ef-c71b52471905"] {
         assert_eq!(
             client.call("read_sheet", json!({"share_id":bad}))["isError"],
@@ -154,7 +163,13 @@ fn one_running_client_reads_only_explicit_live_snapshots() {
     let paper = drawing(&[&[(-152, 201), (-25, 209)], &[(1044, 800), (1188, 842)]]);
     let share = Share::drawing(Document::capture(&paper, None).unwrap()).unwrap();
     let id = json!({"share_id":share.id()});
-    let result = client.call("read_sheet", id.clone());
+    let mut result = client.call("read_sheet", id.clone());
+    let read_id = result["structuredContent"]
+        .as_object_mut()
+        .unwrap()
+        .remove("read_id")
+        .unwrap();
+    assert!(uuid::Uuid::parse_str(read_id.as_str().unwrap()).is_ok());
     assert_eq!(
         result["structuredContent"],
         json!({"scope":"sheet","revision":2,"size":[1376,677],"paths":2})
@@ -327,4 +342,56 @@ fn only_the_read_target_can_receive_an_arrow_and_the_agent_cannot_keep_it() {
         pending.poll().unwrap().unwrap().action,
         Action::AnimateArrowRight
     );
+}
+
+#[test]
+fn a_drawing_can_receive_one_scoped_preview_or_plain_answer() {
+    let mut client = Client::start();
+    let page = drawing(&[&[(0, 0), (500, 500)]]);
+    let crop = Region::new(Point(0, 0), Point(200, 150)).unwrap();
+    let publish = || Share::drawing(Document::capture(&page, Some(crop)).unwrap()).unwrap();
+    let first = publish();
+    let read = client.call("read_sheet", json!({"share_id":first.id()}));
+    let key = &read["structuredContent"]["read_id"];
+    let mut offer = json!({"share_id":first.id(),"read_id":key,"revision":1,
+        "points":[[30,80],[125,80]],"arrow":true});
+    for invalid in [
+        ("read_id", json!("wrong")),
+        ("revision", json!(2)),
+        ("points", json!([[30, 80], [232, 80]])),
+        ("points", json!([[0, 0], [100, 0]])),
+        ("points", json!([[22, 22], [25, 25]])),
+        ("points", json!([[0, 0], [110, 80], [120, 80]])),
+        ("points", json!([[1, 3], [null, 0]])),
+        ("arrow", json!(null)),
+        ("extra", json!(true)),
+    ] {
+        let mut bad = offer.clone();
+        bad[invalid.0] = invalid.1;
+        assert_eq!(client.call("propose_ink", bad)["isError"], true);
+    }
+    let second = publish();
+    offer["share_id"] = json!(second.id());
+    assert_eq!(client.call("propose_ink", offer.clone())["isError"], true);
+    offer["share_id"] = json!(first.id());
+    for _ in 0..2 {
+        assert_eq!(client.call("propose_ink", offer.clone())["isError"], false);
+    }
+    let mut answer = json!({"share_id":first.id(),"read_id":key,"revision":1,"text":"Which part should I center?"});
+    assert_eq!(
+        client.call("reply_on_paper", answer.clone())["isError"],
+        true
+    );
+    let read = client.call("read_sheet", json!({"share_id":second.id()}));
+    answer["share_id"] = json!(second.id());
+    answer["read_id"] = read["structuredContent"]["read_id"].clone();
+    for invalid in ["", "two\nlines", "<markup>", &"x".repeat(241)] {
+        let mut bad = answer.clone();
+        bad["text"] = json!(invalid);
+        assert_eq!(client.call("reply_on_paper", bad)["isError"], true);
+    }
+    assert_eq!(client.call("reply_on_paper", answer)["isError"], false);
+    drop(first);
+    assert_eq!(client.call("propose_ink", offer)["isError"], true);
+    assert_eq!(page.revision(), 1);
 }

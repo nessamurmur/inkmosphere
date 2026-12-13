@@ -1,4 +1,8 @@
 mod canvas;
+mod desktop;
+mod overlay;
+use desktop::Desktop;
+pub use desktop::{Input, Trigger};
 mod sharing;
 
 use inkmosphere_core::interaction::Camera;
@@ -30,6 +34,7 @@ const PAPER: Color = color!(0xfdfcf8);
 pub struct App {
     sheet: Sheet,
     mode: Mode,
+    desktop: Desktop,
     clipboard: Option<arboard::Clipboard>,
     camera: Camera,
     region: Option<Region>,
@@ -44,6 +49,7 @@ enum Phase {
     Selecting,
     Lasso,
     Published(Share),
+    InkPreview(Vec<Point>),
     Writing {
         draft: Draft,
         needs_correction: bool,
@@ -71,6 +77,7 @@ impl App {
         Ok(Self {
             sheet,
             mode,
+            desktop: Desktop::default(),
             clipboard: None,
             camera,
             region: None,
@@ -119,24 +126,34 @@ impl App {
                 self.phase = Phase::Drawing;
                 eprintln!("Back to drawing. No active share.");
             }
+            Message::Send if self.desktop.link.as_ref().is_some_and(|l| l.sending) => {
+                self.notice("Waiting for the chat to confirm delivery.")
+            }
             Message::Send => match &self.phase {
                 Phase::Drawing | Phase::Published(_) => self.share_document(),
                 Phase::Writing {
                     needs_correction: true,
                     ..
-                } => eprintln!("Correct the note before sending. Ctrl+Z removes one note stroke."),
+                } => self.notice("Correct the note first. Ctrl+Z removes a stroke."),
                 Phase::Writing { .. } => self.send(),
                 Phase::Waiting(_, pending) if pending.share().is_some() => self.send(),
-                Phase::Selecting | Phase::Lasso => eprintln!("Select the ink first. Esc cancels."),
-                Phase::Waiting(..) | Phase::Preview(..) => {}
+                Phase::Selecting | Phase::Lasso => self.notice("Select ink first. Esc cancels."),
+                Phase::Waiting(..) | Phase::Preview(..) | Phase::InkPreview(_) => {}
             },
             Message::CopyImage => {
                 if let Err(e) = self.copy_image() {
-                    eprintln!("No image copied. {e} Check the clipboard before pasting.");
+                    self.notice(format!("Could not copy an image. {e}"));
                 }
             }
             Message::Keep => {
-                if let Phase::Preview(draft, proposal) = &self.phase {
+                if let Phase::InkPreview(points) = &self.phase {
+                    self.commit(Event::new(
+                        self.sheet.paper().revision(),
+                        Change::Draw {
+                            points: points.clone(),
+                        },
+                    ));
+                } else if let Phase::Preview(draft, proposal) = &self.phase {
                     if proposal
                         .check(self.sheet.paper().revision(), draft.target)
                         .is_err()
@@ -201,7 +218,7 @@ impl App {
     fn commit(&mut self, event: Event) {
         self.phase = Phase::Drawing;
         if let Err(error) = self.sheet.commit(event) {
-            eprintln!("Could not save this change. {error}");
+            self.notice(format!("Could not save this change. {error}"));
         }
     }
 
@@ -217,7 +234,7 @@ impl App {
                     self.phase = Phase::Drawing;
                     eprintln!("Only the selected area will be shared. Esc clears it.");
                 } else {
-                    eprintln!("Drag a larger area. Esc cancels.");
+                    self.notice("Draw a larger box. Esc cancels.");
                 }
             }
             Phase::Lasso => match interpret(self.sheet.paper(), &points) {
@@ -233,9 +250,9 @@ impl App {
                     };
                     eprintln!("Write a note. Ctrl+Enter {action}. Esc cancels.");
                 }
-                Gesture::Selected(_) => eprintln!("Undo the existing animation first."),
-                Gesture::Unclear(hint) => eprintln!("{hint}"),
-                Gesture::Ink => eprintln!("Circle one whole line. Esc cancels."),
+                Gesture::Selected(_) => self.notice("Undo the existing animation first."),
+                Gesture::Unclear(hint) => self.notice(hint),
+                Gesture::Ink => self.notice("Circle one whole line. Esc cancels."),
             },
             Phase::Writing {
                 draft,
@@ -252,34 +269,14 @@ impl App {
         }
     }
 
-    fn send(&mut self) {
-        let (Phase::Writing { draft, .. } | Phase::Waiting(draft, _)) = &self.phase else {
-            return;
-        };
-        match draft
-            .capture(self.sheet.paper())
-            .and_then(|s| Pending::send(&self.mode, s))
-        {
-            Ok(pending) => {
-                if let Some(share) = pending.share()
-                    && !sharing::copy_request(&mut self.clipboard, share, "circled line and note")
-                {
-                    return;
-                }
-                self.phase = Phase::Waiting(draft.clone(), pending);
-            }
-            Err(error) => eprintln!(
-                "Cannot send selection. {error} Ctrl+Enter retries. Ctrl+Shift+C copies only the circled line and note."
-            ),
-        }
-    }
-
     fn poll(&mut self) {
-        if matches!(&self.phase, Phase::Published(share) if share.expired()) {
-            self.phase = Phase::Drawing;
-            eprintln!(
-                "Request expired. Ctrl+Enter copies a fresh request with the same selection."
-            );
+        if let Phase::Published(share) = &self.phase {
+            if share.expired() {
+                self.phase = Phase::Drawing;
+                self.notice("Request expired. Ctrl+Enter retries with the same selection.");
+            } else if let Some(response) = share.response().transpose() {
+                self.review_drawing(response);
+            }
         }
         let Phase::Waiting(draft, pending) = &mut self.phase else {
             return;
@@ -320,7 +317,7 @@ impl App {
         matches!(self.phase, Phase::Waiting(..))
     }
     pub fn previewing(&self) -> bool {
-        matches!(self.phase, Phase::Preview(..))
+        matches!(self.phase, Phase::Preview(..) | Phase::InkPreview(_))
     }
 
     fn draft(&self) -> Option<&Draft> {
@@ -346,25 +343,28 @@ impl App {
             .as_secs_f32()
     }
 
-    pub fn subscription(&self) -> Subscription<Message> {
-        let resize =
-            window::resize_events().map(|(_, size)| Message::Resize([size.width, size.height]));
+    pub fn subscription(&self) -> Subscription<Input> {
+        let resize = window::resize_events()
+            .map(|(_, size)| Input::Paper(Message::Resize([size.width, size.height])));
         let interval = if self.animated().is_some() {
             16
-        } else if self.waiting() {
+        } else if self.listening() || self.desktop.link.is_some() {
+            40
+        } else if self.waiting() || matches!(self.phase, Phase::Published(_)) {
             100
-        } else if matches!(self.phase, Phase::Published(_)) {
-            500
+        } else if self.desktop.notice.is_some() {
+            250
         } else {
             return resize;
         };
         Subscription::batch([
             resize,
-            time::every(Duration::from_millis(interval)).map(Message::Tick),
+            time::every(Duration::from_millis(interval))
+                .map(|now| Input::Paper(Message::Tick(now))),
         ])
     }
 
-    pub fn view(&self) -> Element<'_, Message> {
+    pub fn canvas(&self) -> Element<'_, Input> {
         Canvas::new(self).width(Fill).height(Fill).into()
     }
 }
@@ -450,7 +450,7 @@ mod tests {
         ]);
         let messages: Vec<_> = sim.into_messages().collect();
         for m in messages {
-            app.update(m);
+            let _ = app.handle(m);
         }
         assert_eq!(
             serde_json::to_value(capture(&app)).unwrap(),

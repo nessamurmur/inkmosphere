@@ -7,7 +7,7 @@ use std::{
 
 const APP: &str = "digital-paper";
 
-fn directory(variable: &str, fallback: &str) -> io::Result<PathBuf> {
+pub fn directory(variable: &str, fallback: &str) -> io::Result<PathBuf> {
     env::var_os(variable)
         .filter(|p| Path::new(p).is_absolute())
         .map(PathBuf::from)

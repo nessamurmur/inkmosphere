@@ -53,6 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let mut title = None;
     let mut link = None;
+    let mut once = false;
     let (file, mode) = match args.as_slice() {
         [action, rest @ ..] if action == "install" || action == "unlink" => {
             let installer = env::current_exe()?.with_file_name("install.py");
@@ -79,12 +80,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             mcp::serve_shared(io::stdin().lock(), io::stdout().lock())?;
             return Ok(());
         }
+        [subcommand, option] if subcommand == "mcp" && option == "--desktop" => {
+            return Ok(mcp::serve_desktop()?);
+        }
         [subcommand, dir] if subcommand == "mcp" => {
             mcp::serve(Path::new(dir), io::stdin().lock(), io::stdout().lock())?;
             return Ok(());
         }
         [] => (None, Mode::Chat),
         [flag] if flag == "--chat" => (None, Mode::Chat),
+        [flag] if flag == "--receive" => {
+            once = true;
+            (None, Mode::Chat)
+        }
         [flag, path] if flag == "--chat" => (Some(PathBuf::from(path)), Mode::Chat),
         [flag, name] if flag == "--name" => {
             title = Some(pages::name(name.to_str().unwrap_or_default())?);
@@ -119,15 +127,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(path) => path,
         None => pages::local(title, link)?,
     };
+    let caption = title.map(str::to_owned);
+    let linked = (once || link.is_some()).then_some(once);
+    let setting =
+        pages::directory("XDG_DATA_HOME", ".local/share")?.join("digital-paper/pan-button");
     let window_title = title.map_or_else(|| "Inkmosphere".into(), |s| format!("{s} · Inkmosphere"));
     iced::application(
         move || {
-            App::open(&path, mode.clone()).unwrap_or_else(|e| {
-                eprintln!("Cannot open {}: {e}", path.display());
-                std::process::exit(1);
-            })
+            App::open(&path, mode.clone())
+                .and_then(|mut app| {
+                    app.configure(caption.clone(), setting.clone(), linked)?;
+                    Ok(app)
+                })
+                .unwrap_or_else(|e| {
+                    eprintln!("Cannot open {}: {e}", path.display());
+                    std::process::exit(1);
+                })
         },
-        App::update,
+        App::handle,
         App::view,
     )
     .title(move |_: &App| window_title.clone())

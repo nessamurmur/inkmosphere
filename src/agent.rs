@@ -1,4 +1,9 @@
-use crate::{mcp::Proposal, paper::StrokeId, selection::Selection, share::Share};
+use crate::{
+    mcp::Proposal,
+    paper::StrokeId,
+    selection::Selection,
+    share::{Content, Share},
+};
 use std::os::unix::fs::PermissionsExt;
 use std::{
     fs, io,
@@ -46,10 +51,14 @@ pub fn server_config(binary: &Path, directory: &Path) -> io::Result<String> {
 
 impl Pending {
     pub fn send(mode: &Mode, selection: Selection) -> io::Result<Self> {
+        Self::with_voice(mode, selection, "")
+    }
+
+    pub(crate) fn with_voice(mode: &Mode, selection: Selection, voice: &str) -> io::Result<Self> {
         let revision = selection.revision;
         let target = selection.stroke_ids[0];
         let request = match mode {
-            Mode::Chat => Request::Chat(Share::line(selection)?),
+            Mode::Chat => Request::Chat(Share::publish(Content::Line(selection), voice)?),
             Mode::Handoff(root) => {
                 let dir = prepare(&selection, &root.canonicalize()?)?;
                 eprintln!("Selection ready for MCP at {}", dir.path().display());

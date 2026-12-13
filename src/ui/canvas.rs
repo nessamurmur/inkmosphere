@@ -1,4 +1,4 @@
-use super::{App, GRAPHITE, Message, NOTE, PAPER, Phase, TEAL};
+use super::{App, GRAPHITE, Input, Message, NOTE, PAPER, Phase, TEAL, Trigger};
 use crate::paper::{Motion, Point};
 use iced::{
     Color, Event, Point as Position, Rectangle, Renderer, Theme, Vector, keyboard, mouse, touch,
@@ -24,7 +24,7 @@ enum Drag {
     Ink(Vec<Point>),
     Erase([f32; 2]),
     Pan(Position),
-    Right(Position),
+    Hold(Trigger),
 }
 
 impl Pen {
@@ -58,7 +58,7 @@ fn shortcut(key: keyboard::Key<&str>, modifiers: keyboard::Modifiers) -> Option<
     }
 }
 
-impl canvas::Program<Message> for App {
+impl canvas::Program<Input> for App {
     type State = Pen;
 
     fn update(
@@ -67,10 +67,31 @@ impl canvas::Program<Message> for App {
         event: &Event,
         bounds: Rectangle,
         cursor: mouse::Cursor,
-    ) -> Option<Action<Message>> {
+    ) -> Option<Action<Input>> {
         use mouse::{Button, Event as Mouse, ScrollDelta};
         use touch::Event as Touch;
-        let publish = |message| Some(Action::publish(message).and_capture());
+        let emit = |event| Some(Action::publish(event).and_capture());
+        let publish = |message| emit(Input::Paper(message));
+        let abort = |pen: &mut Pen| {
+            pen.drag = Drag::Idle;
+            emit(Input::Interrupt)
+        };
+        if self.desktop.help {
+            if let Event::Keyboard(keyboard::Event::KeyPressed {
+                key,
+                modifiers,
+                repeat: false,
+                ..
+            }) = event
+                && (key.as_ref() == keyboard::Key::Named(keyboard::key::Named::Escape)
+                    || (*modifiers == keyboard::Modifiers::SHIFT
+                        && matches!(key.as_ref(), keyboard::Key::Character("h" | "H"))))
+            {
+                return emit(Input::Shortcuts);
+            }
+            *pen = Pen::default();
+            return None;
+        }
         let relative = |p: Position| [p.x - bounds.x, p.y - bounds.y];
         let position = pen
             .position
@@ -93,21 +114,22 @@ impl canvas::Program<Message> for App {
                             path.push(point);
                         }
                     }
-                    Drag::Right(start) if start.distance(at) > 5. => pen.drag = Drag::Idle,
                     _ => return None,
                 }
             }
             Event::Mouse(Mouse::CursorLeft) => {
                 pen.position = None;
-                if matches!(pen.drag, Drag::Right(_) | Drag::Erase(_)) {
+                if matches!(pen.drag, Drag::Hold(Trigger::Pen)) {
+                    return abort(pen);
+                }
+                if matches!(pen.drag, Drag::Erase(_)) {
                     pen.drag = Drag::Idle;
                 }
                 return None;
             }
             Event::Mouse(Mouse::ButtonPressed(button)) => {
-                if matches!(pen.drag, Drag::Right(_)) {
-                    pen.drag = Drag::Idle;
-                    return None;
+                if matches!(pen.drag, Drag::Hold(_)) {
+                    return abort(pen);
                 }
                 if !pen.idle() {
                     return None;
@@ -116,8 +138,11 @@ impl canvas::Program<Message> for App {
                 pen.drag = match button {
                     Button::Left if pen.modifiers.shift() => Drag::Erase(relative(at)),
                     Button::Left => Drag::Ink(vec![self.camera.world(relative(at))]),
-                    Button::Middle => Drag::Pan(at),
-                    Button::Right if pen.modifiers.is_empty() => Drag::Right(at),
+                    b if b == self.pan_button() => Drag::Pan(at),
+                    Button::Right | Button::Middle if pen.modifiers.is_empty() => {
+                        pen.drag = Drag::Hold(Trigger::Pen);
+                        return emit(Input::Press(Trigger::Pen));
+                    }
                     _ => return None,
                 };
             }
@@ -125,8 +150,12 @@ impl canvas::Program<Message> for App {
                 match (button, std::mem::take(&mut pen.drag)) {
                     (Button::Left, Drag::Ink(path)) => return publish(Message::Stroke(path)),
                     (Button::Left, Drag::Erase(at)) => return publish(Message::Erase(at)),
-                    (Button::Middle, Drag::Pan(_)) => {}
-                    (Button::Right, Drag::Right(_)) => return publish(Message::Send),
+                    (b, Drag::Pan(_)) if b == self.pan_button() => {}
+                    (b @ (Button::Right | Button::Middle), Drag::Hold(Trigger::Pen))
+                        if b != self.pan_button() =>
+                    {
+                        return emit(Input::Release(Trigger::Pen));
+                    }
                     (_, other) => {
                         pen.drag = other;
                         return None;
@@ -134,8 +163,8 @@ impl canvas::Program<Message> for App {
                 }
             }
             Event::Mouse(Mouse::WheelScrolled { delta }) => {
-                if matches!(pen.drag, Drag::Right(_)) {
-                    pen.drag = Drag::Idle;
+                if matches!(pen.drag, Drag::Hold(_)) {
+                    return abort(pen);
                 }
                 if !pen.idle() {
                     return None;
@@ -146,8 +175,11 @@ impl canvas::Program<Message> for App {
                 };
                 return publish(Message::Zoom(relative(position?), 1.2f32.powf(steps)));
             }
+            Event::Touch(Touch::FingerPressed { .. }) if matches!(pen.drag, Drag::Hold(_)) => {
+                return abort(pen);
+            }
             Event::Touch(Touch::FingerPressed { id, position })
-                if matches!(pen.drag, Drag::Idle | Drag::Right(_)) && bounds.contains(position) =>
+                if matches!(pen.drag, Drag::Idle) && bounds.contains(position) =>
             {
                 pen.drag = Drag::Idle;
                 pen.contacts
@@ -164,15 +196,35 @@ impl canvas::Program<Message> for App {
                 }
             }
             Event::Touch(Touch::FingerLost { .. }) | Event::Window(window::Event::Unfocused) => {
-                *pen = Pen::default()
+                let voice = matches!(pen.drag, Drag::Hold(_)) || self.listening();
+                *pen = Pen::default();
+                if voice {
+                    return emit(Input::Interrupt);
+                }
+            }
+            Event::Keyboard(keyboard::Event::KeyReleased { ref key, .. })
+                if matches!(key.as_ref(), keyboard::Key::Character("v" | "V")) =>
+            {
+                if let Drag::Hold(source @ (Trigger::Dictate | Trigger::Talk)) = pen.drag {
+                    pen.drag = Drag::Idle;
+                    return emit(Input::Release(source));
+                }
+                return None;
             }
             Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
                 pen.modifiers = modifiers;
                 if !modifiers.command() {
                     pen.command_pressed_here = false;
                 }
-                if !modifiers.is_empty() && matches!(pen.drag, Drag::Right(_)) {
-                    pen.drag = Drag::Idle;
+                if let Drag::Hold(source) = pen.drag {
+                    let expected = if source == Trigger::Talk {
+                        keyboard::Modifiers::SHIFT
+                    } else {
+                        keyboard::Modifiers::empty()
+                    };
+                    if modifiers != expected {
+                        return abort(pen);
+                    }
                 }
                 return None;
             }
@@ -197,10 +249,38 @@ impl canvas::Program<Message> for App {
                 if modifiers.command() && !pen.command_pressed_here {
                     return None;
                 }
+                if pen.idle() {
+                    match key.as_ref() {
+                        Key::Character("h" | "H") if modifiers == keyboard::Modifiers::SHIFT => {
+                            return emit(Input::Shortcuts);
+                        }
+                        Key::Character("v" | "V")
+                            if modifiers
+                                == keyboard::Modifiers::COMMAND | keyboard::Modifiers::SHIFT =>
+                        {
+                            return emit(Input::CopyWords);
+                        }
+                        Key::Character("v" | "V")
+                            if modifiers.is_empty() || modifiers == keyboard::Modifiers::SHIFT =>
+                        {
+                            let source = if modifiers.shift() {
+                                Trigger::Talk
+                            } else {
+                                Trigger::Dictate
+                            };
+                            pen.drag = Drag::Hold(source);
+                            return emit(Input::Press(source));
+                        }
+                        _ => {}
+                    }
+                }
                 let message = shortcut(key.as_ref(), modifiers)?;
                 if !pen.idle() {
                     if !matches!(message, Message::Cancel) {
                         return None;
+                    }
+                    if matches!(pen.drag, Drag::Hold(_)) {
+                        return abort(pen);
                     }
                     pen.drag = Drag::Idle;
                     pen.contacts.cancel();
@@ -245,6 +325,9 @@ impl canvas::Program<Message> for App {
                 draw_line(&mut frame, points, GRAPHITE, 3.5);
             }
         }
+        if let Phase::InkPreview(points) = &self.phase {
+            draw_line(&mut frame, points, TEAL, 3.5);
+        }
         if let Some(draft) = self.draft() {
             draw_line(&mut frame, &draft.circle, TEAL, 1.7);
             for note in &draft.note {
@@ -262,6 +345,30 @@ impl canvas::Program<Message> for App {
                 if writing { NOTE } else { GRAPHITE },
                 if writing { 2.6 } else { 3.5 },
             );
+        }
+        let active = match &pen.drag {
+            Drag::Ink(ink) => ink.as_slice(),
+            _ => pen.contacts.ink(),
+        };
+        let selection = if matches!(self.phase, Phase::Selecting) {
+            active
+                .first()
+                .zip(active.last())
+                .and_then(|(&a, &b)| crate::document::Region::new(a, b))
+        } else {
+            self.region
+        };
+        if let Some(region) = selection {
+            let width = 1.4 / self.camera.scale();
+            let rect = Path::rectangle(
+                Position::new(region.min.0 as f32, region.min.1 as f32),
+                iced::Size::new(
+                    (region.max.0 - region.min.0) as f32,
+                    (region.max.1 - region.min.1) as f32,
+                ),
+            );
+            frame.fill(&rect, Color { a: 0.045, ..TEAL });
+            frame.stroke(&rect, Stroke::default().with_width(width).with_color(TEAL));
         }
         vec![frame.into_geometry()]
     }

@@ -76,3 +76,36 @@ fn invalid_link_never_falls_back_to_the_personal_page() {
     }
     assert!(dir.path().read_dir().unwrap().next().is_none());
 }
+
+#[test]
+fn opening_a_window_is_opt_in_and_never_part_of_discovery() {
+    use std::io::Write;
+    use std::process::Stdio;
+    for linked in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cmd = desktop();
+        cmd.arg("mcp").env("XDG_DATA_HOME", dir.path());
+        if linked {
+            cmd.arg("--desktop");
+        }
+        let mut child = cmd
+            .stdout(Stdio::piped())
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut pipe = child.stdin.take().unwrap();
+        for (index, method) in ["initialize", "tools/list"].iter().enumerate() {
+            let line =
+                serde_json::json!({"id":index+1,"method":method,"params":{},"jsonrpc":"2.0"});
+            writeln!(pipe, "{line}").unwrap();
+        }
+        drop(pipe);
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success());
+        let json = String::from_utf8(out.stdout).unwrap();
+        let list: serde_json::Value = serde_json::from_str(json.lines().last().unwrap()).unwrap();
+        let tools = list["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.iter().any(|t| t["name"] == "open_paper"), linked);
+        assert!(dir.path().read_dir().unwrap().next().is_none());
+    }
+}
