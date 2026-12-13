@@ -1,6 +1,7 @@
 """Install from a desktop source checkout or a verified desktop archive."""
 
 import argparse
+from contextlib import ExitStack
 import hashlib
 import json
 import os
@@ -43,13 +44,14 @@ def unpack(stream, folder, target):
     """Use an empty private directory. Never extract links or special paths."""
     with zipfile.ZipFile(stream) as archive:
         members = archive.infolist()
-        if len(members) > 256 or sum(p.file_size for p in members) > 256 * 1024 * 1024:
+        # A native package ships each Gleam and OTP module as a separate .beam.
+        if len(members) > 512 or sum(p.file_size for p in members) > 256 * 1024 * 1024:
             raise ValueError("Unexpected archive size")
         paths = set()
         for p in members:
             parts = p.orig_filename.split("/")
             if (parts[0] != "Inkmosphere" or len(parts) < 2 or
-                    any(not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_. -]*", part)
+                    any(not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_@. -]*", part)
                         or part.endswith((".", " ")) or
                         part.split(".")[0].upper() in ("NUL", "CON", "AUX", "PRN")
                         or re.fullmatch(r"(?:COM|LPT)[0-9]", part.split(".")[0].upper())
@@ -76,46 +78,70 @@ def install(opts):
     target, label = platform_target(platform.system(), platform.machine())
     if opts.project and not opts.project.is_dir():
         raise ValueError("Give --project an existing project directory")
-    args = ["install"]
-    if opts.project:
-        args.extend(["--project", str(opts.project.resolve())])
-    if opts.archive:
-        if not re.fullmatch("[a-fA-F0-9]{64}", opts.sha256 or ""):
-            raise ValueError("Supply --sha256 from the trusted release checksums with --archive")
-    elif opts.sha256:
-        raise ValueError("Use --sha256 only with --archive")
-    else:
-        missing = [name for name in ("cargo", "rustc", "go", "esbuild") if not shutil.which(name)]
-        if missing:
-            raise ValueError("Build tools missing: " + ", ".join(missing) + ". See INSTALL.md.")
-    print(f"Inkmosphere {RELEASE['version']} · {label}", flush=True)
-    if opts.dry_run:
-        print("Use the specified release ZIP." if opts.archive else "Build this checkout with portable/build.py.")
-        print("Install in ~/.inkmosphere/versions and check the sample and MCP tools.")
-        if opts.project:
-            print("Link", opts.project.resolve() / ".opencode/plugins/inkmosphere.js")
-        return
-    with tempfile.TemporaryDirectory(prefix="inkmosphere-") as tmp:
-        folder = Path(tmp)
-        path = opts.archive
-        if path is None:
+    args = ["--project", str(opts.project.resolve())] if opts.project else []
+    with ExitStack() as stack:
+        if opts.archive:
+            if not re.fullmatch("[a-fA-F0-9]{64}", opts.sha256 or ""):
+                raise ValueError("Supply --sha256 from the trusted release checksums with --archive")
+            stream = stack.enter_context(opts.archive.open("rb"))
+            if hashlib.file_digest(stream, "sha256").hexdigest() != opts.sha256.lower():
+                raise ValueError("Archive does not match the release checksum. Nothing was installed.")
+            with zipfile.ZipFile(stream) as archive:
+                native = {"Inkmosphere/install.py", "Inkmosphere/runtime/sheet.sh"}.issubset(archive.namelist())
+                if native and target != "linux/amd64":
+                    raise ValueError("Use the native desktop archive on Linux x64.")
+        else:
+            if opts.sha256:
+                raise ValueError("Use --sha256 only with --archive")
+            native = target == "linux/amd64" and not opts.portable
+            tools = ("cargo", "rustc", "gleam", "erl", "erlc", "bash") if native else ("cargo", "rustc", "go", "esbuild")
+            missing = [name for name in tools if not shutil.which(name)]
+            if missing:
+                raise ValueError("Build tools missing: " + ", ".join(missing) + ". See INSTALL.md or use a release ZIP.")
+        if getattr(opts, "codex", False):
+            if not native:
+                raise ValueError("--codex requires the native Linux x64 app.")
+            args.append("--codex")
+        edition = "native" if native else "portable"
+        print(f"Inkmosphere {RELEASE['version']} · {label} · {edition}", flush=True)
+        if opts.dry_run:
+            if opts.archive:
+                print("Use the specified release ZIP.")
+            else:
+                print("Build the native Rust and Gleam app." if native else "Build this checkout with portable/build.py.")
+            print("Install in ~/.inkmosphere/versions and check the local MCP tools.")
+            if native:
+                print("Check the Gleam worker and add Inkmosphere to the applications menu.")
+            if "--codex" in args:
+                print("Add Inkmosphere to the local Codex MCP settings for ChatGPT Desktop and Codex CLI.")
+            if opts.project:
+                print("Link", opts.project.resolve() / ".opencode/plugins/inkmosphere.js")
+            return
+        folder = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="inkmosphere-")))
+        if opts.archive:
+            binary = unpack(stream, folder, target)
+        elif native:
+            binary = folder / "Inkmosphere/inkmosphere"
+            subprocess.run(["bash", "scripts/package-linux.sh", str(binary.parent)], check=True,
+                           cwd=ROOT, env=dict(os.environ, PAPER_PYTHON=sys.executable))
+        else:
             env = dict(os.environ, PAPER_DIST=str(folder / "dist"))
             subprocess.run([sys.executable, "-IB", "-X", "utf8", "portable/build.py", target],
                            check=True, cwd=ROOT, env=env)
             path = folder / "dist" / f"Inkmosphere-{label}.zip"
-        with path.open("rb") as stream:
-            if opts.archive:
-                if hashlib.file_digest(stream, "sha256").hexdigest() != opts.sha256.lower():
-                    raise ValueError("Archive does not match the release checksum. Nothing was installed.")
-                stream.seek(0)
-            binary = unpack(stream, folder, target)
-        subprocess.run([str(binary), *args], check=True)
+            with path.open("rb") as stream:
+                binary = unpack(stream, folder, target)
+        command = [sys.executable, "-IB", str(binary.parent / "install.py")] if native else [str(binary), "install"]
+        subprocess.run([*command, *args], check=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, help="link only this OpenCode project")
-    parser.add_argument("--archive", type=Path, help="use a trusted release ZIP instead of building")
+    parser.add_argument("--codex", action="store_true", help="link ChatGPT Desktop and Codex CLI on Linux x64")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--archive", type=Path, help="use a trusted release ZIP instead of building")
+    source.add_argument("--portable", action="store_true", help="build the browser edition on Linux x64")
     parser.add_argument("--sha256", help="expected hash from that release's SHA256SUMS")
     parser.add_argument("--dry-run", action="store_true", help="print the plan without building or writing")
     try:
