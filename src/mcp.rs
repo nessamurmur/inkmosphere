@@ -156,7 +156,7 @@ fn run(
                 initialized = true;
                 Ok(json!({
                     "protocolVersion": version,
-                    "serverInfo":{"name":"inkmosphere","version":env!("CARGO_PKG_VERSION")},
+                    "serverInfo":{"name":"inkmosphere","version":env!("INKMOSPHERE_VERSION")},
                     "capabilities":{"tools":{"listChanged":false}}
                 }))
             }

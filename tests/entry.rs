@@ -1,52 +1,78 @@
 use std::process::Command;
 
+fn desktop() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_digital-paper"));
+    for display in ["DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"] {
+        command.env_remove(display);
+    }
+    command
+}
+
 #[test]
-fn help_explains_the_local_sample_and_explicit_paste() {
-    let run = Command::new(env!("CARGO_BIN_EXE_digital-paper"))
-        .arg("--help")
-        .output()
-        .unwrap();
+fn help_starts_with_our_own_paper() {
+    let run = desktop().arg("--help").output().unwrap();
     assert!(run.status.success());
     let help = String::from_utf8(run.stdout).unwrap();
-    for term in ["--sample", "Ctrl+Shift+C", "paste", "codex exec"] {
+    assert!(!help.contains("sample"));
+    for term in ["--name", "Shift+H", "Ctrl+Shift+C", "paste", "codex exec"] {
         assert!(help.contains(term), "Missing {term} in --help");
     }
 }
 
 #[test]
-fn the_sample_does_not_write_ink_before_checking_for_a_display() {
+fn check_runs_the_worker_without_a_desktop_or_a_user_paper() {
     let dir = tempfile::tempdir().unwrap();
-    let run = Command::new(env!("CARGO_BIN_EXE_digital-paper"))
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .env_remove("WAYLAND_SOCKET")
+    let result = desktop()
+        .args(["--check"])
         .env("XDG_DATA_HOME", dir.path())
-        .arg("--sample")
+        .env("XDG_CONFIG_HOME", dir.path())
         .output()
         .unwrap();
-    assert!(!run.status.success());
     assert!(
-        String::from_utf8(run.stderr)
-            .unwrap()
-            .contains("Wayland or X11")
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
     );
-    assert!(!dir.path().join("digital-paper/sample.paper").exists());
+    assert!(String::from_utf8_lossy(&result.stdout).contains("Gleam"));
+    assert!(dir.path().read_dir().unwrap().next().is_none());
+}
+
+#[test]
+fn product_version_matches_the_installer() {
+    let version: serde_json::Value =
+        serde_json::from_str(include_str!("../portable/host/version.json")).unwrap();
+    let result = desktop().arg("--version").output().unwrap();
+    assert!(result.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&result.stdout).trim(),
+        format!("Inkmosphere {}", version["version"].as_str().unwrap())
+    );
 }
 
 #[test]
 fn missing_display_is_reported_before_opening_a_sheet() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("new.paper");
-    let run = Command::new(env!("CARGO_BIN_EXE_digital-paper"))
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .env_remove("WAYLAND_SOCKET")
-        .arg(&path)
-        .output()
-        .unwrap();
+    let run = desktop().arg(&path).output().unwrap();
     assert!(!run.status.success());
     let error = String::from_utf8(run.stderr).unwrap();
     assert!(error.contains("Wayland or X11"));
     assert!(!error.contains("panicked"));
     assert!(!path.exists());
+}
+
+#[test]
+fn invalid_link_never_falls_back_to_the_personal_page() {
+    let dir = tempfile::tempdir().unwrap();
+    for key in ["../other", "", &"z".repeat(64), &"A".repeat(64)] {
+        let run = desktop()
+            .env("XDG_DATA_HOME", dir.path())
+            .env("XDG_CONFIG_HOME", dir.path())
+            .args(["--conversation", "--paper-key", key])
+            .output()
+            .unwrap();
+        assert!(!run.status.success());
+        assert!(String::from_utf8_lossy(&run.stderr).contains("paper key"));
+    }
+    assert!(dir.path().read_dir().unwrap().next().is_none());
 }
