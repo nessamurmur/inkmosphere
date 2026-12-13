@@ -88,6 +88,12 @@ class PageTests(TestCase):
             prompt = re.search(r'id="ask">([^<]+)', html)[1]
             self.assertIn(f"latest stable release at {latest}", prompt)
             self.assertNotIn("private repository", html)
+            self.assertNotIn("sample", prompt.lower())
+            self.assertNotIn("/paper sample", html)
+            self.assertIn("--version", prompt)
+            self.assertIn("Shift+H", html)
+            self.assertIn("--codex", html)
+            self.assertIn("Wacom One", html)
 
     def test_pages_excludes_private_archives_and_keeps_a_visible_install_prompt(self):
         self.args.pages = True

@@ -251,22 +251,40 @@ function copyFrom(trigger,content,status,success) {
     }
   })
 }
+const originalPrompt = $("#ask").textContent
 function desktopSetup() {
-  const host = $("#desktop").value
-  $("#commands code").textContent = host === "windows"
-    ? 'py -3.12 -IB scripts/install.py --project "C:\\path\\to\\project"'
-    : 'python3 -IB scripts/install.py --project "/path/to/project"'
-  $("#copy-note").textContent = host === "linux"
+  const desktop = $("#desktop")
+  const client = $("#client")
+  const codex = client.value === "codex"
+  if (codex) desktop.value = "linux"
+  desktop.disabled = codex
+  $("#ask").textContent = originalPrompt.replace(client.options[0].dataset.setup, client.selectedOptions[0].dataset.setup)
+  const linux = desktop.value === "linux"
+  const windows = desktop.value === "windows"
+  const command = windows ? "py -3.12" : "python3"
+  const project = windows ? ' "C:\\path\\to\\project"' : ' "/path/to/project"'
+  const args = codex ? " --codex" : client.value === "opencode" ? " --project" + project : ""
+  $("#commands code").textContent = command + " -IB scripts/install.py" + args
+  $("#requirements").textContent = linux
+    ? "For Linux x64 use Python 3.12, Rust, Gleam and Erlang/OTP 27 or newer."
+    : "For the browser edition use Python 3.12, Go, esbuild, Rust with wasm32-unknown-unknown and Chromium."
+  $("#copy-note").textContent = linux
     ? "Tested on Linux x64. See INSTALL.md for the setup check."
     : "Cross-built on Linux. Native installation still needs testing."
 }
-$("#desktop").addEventListener("change", () => { copyAttempt++; desktopSetup() })
+for (const select of [$("#desktop"), $("#client")]) {
+  select.addEventListener("change", () => {
+    copyAttempt++
+    $("#ask-note").textContent = ""
+    desktopSetup()
+  })
+}
 window.addEventListener("pageshow", () => {
   copyAttempt++
   $("#ask-note").textContent = ""
   desktopSetup()
 })
-copyFrom("#copy","#commands","#copy-note","Command copied. Check the project path before running it.")
+copyFrom("#copy","#commands","#copy-note","Command copied. Review it before running it.")
 copyFrom("#ask-copy","#ask","#ask-note","Prompt copied. Review it in your project chat.")
 for (const link of document.querySelectorAll(".bottom nav a")) {
   link.addEventListener("click", () => { $(link.hash).open = true })

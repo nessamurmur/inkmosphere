@@ -10,8 +10,8 @@ python3 -B site/build.py
 Open `site/dist/index.html` in a current browser. Where local file navigation
 is unavailable, run `python3 -m http.server --bind 127.0.0.1 --directory site/dist 8000`
 and open `http://127.0.0.1:8000/` on the same computer. Stop it with Ctrl+C.
-The practice sheet uses
-the app's sample ink and `portable/web/motion.js`. Draw, play, undo and
+The practice sheet uses a local example and `portable/web/motion.js`.
+It is independent of the blank desktop paper. Draw, play, undo and
 download a PNG locally. It keeps strokes in memory and has no dictation,
 storage, agent or automatic submission. The project example illustrates the
 included Python worker. The optional film uses a scripted MCP preview.
@@ -46,10 +46,12 @@ that branch's guide.
 Optionally pass `--film` and `--captions` together. Review the actual frames
 and captions for public use. Pages mode rejects `--source`. It includes
 `.nojekyll` and relative asset paths so the site also works under a project
-subdirectory. Check the setup prompt, sample, film and licenses there.
+subdirectory. Check the setup prompt, practice sheet, film and licenses there.
 The optional single-file preview keeps the prompt but has no outbound links.
-Test all three desktop choices. Check that the copied command matches
-the selected system.
+Check both copy buttons for each setup choice. OpenCode links one project.
+The ChatGPT Desktop and Codex CLI option selects Linux x64 and uses
+`--codex`. The app-only option leaves out both client flags. Check that
+the prompt asks for verification of the installed version.
 
 Only the contents of `paper-site` belong in the root of a separate `gh-pages`
 branch with its own history. Never publish the checkout or a release archive

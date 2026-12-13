@@ -163,11 +163,11 @@ code{font:500 .9rem/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-
 .terminal button{color:var(--blue);font-weight:750;margin-top:.65rem;padding-block:.5rem}
 .terminal button:hover{text-decoration:underline}
 .terminal .fine{font-size:.93rem;margin-top:.1rem;color:var(--soft)}
-.terminal .install{border-left:.22rem solid var(--blue);font-size:1.08rem;line-height:1.5;padding-left:1rem;margin-bottom:0;overflow-wrap:anywhere}
+.terminal .install{border-left:.22rem solid var(--blue);font-size:1.03rem;line-height:1.5;max-width:none;padding-left:1rem;margin-bottom:0;overflow-wrap:anywhere}
 .terminal .manual{border-top:1px solid #d1cbb9;margin:.9rem 0 0;padding:.92rem 0 0}
 .terminal .manual summary{font:inherit;font-weight:650;cursor:pointer;padding:0}
-.manual label{font-weight:650}
-.manual select{display:block;max-width:100%;font:inherit;color:var(--ink);background:var(--cream);padding:.55rem .65rem;margin:.4rem 0 .9rem;border:1.5px solid;border-radius:5px}
+.terminal label{display:block;font-weight:650;margin-top:1.25rem}
+.terminal select{display:block;max-width:100%;font:inherit;color:var(--ink);background:var(--cream);padding:.55rem .65rem;margin:.4rem 0 .9rem;border:1.5px solid;border-radius:5px}
 .start-grid code{font-size:.93em}
 .faq{padding-block:clamp(4.6rem,8.3vw,8rem);display:grid;align-items:start;grid-template-columns:35% 1fr;gap:8%}
 .faq h2{max-width:6em}
