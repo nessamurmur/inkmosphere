@@ -18,11 +18,12 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = json.loads((ROOT / "portable/host/version.json").read_bytes())
 TAG = "v" + VERSION["version"]
-TARGETS = (
+WEB_TARGETS = (
     "Linux-x64", "Linux-ARM64", "Linux-ARMv7", "Linux-x86",
     "Windows-x64", "Windows-ARM64", "Windows-x86", "macOS-ARM64",
     "Android", "iOS-Xcode",
 )
+TARGETS = WEB_TARGETS + ("Linux-x64-Portable",)
 PYTHON = [sys.executable, "-B"]
 
 
@@ -49,6 +50,46 @@ def checksums(folder):
     return "".join(f"{sha(p)}  {p.name}\n" for p in files)
 
 
+def verify_desktop(archive):
+    for entry in ("inkmosphere", "install.py", "runtime/sheet.sh", "speech/libvosk.so",
+                  "THIRD-PARTY.txt", "speech/NOTICE.txt", "speech/model/am/final.mdl"):
+        check(archive.getinfo("Inkmosphere/" + entry).file_size, "Incomplete native Linux app")
+    check(not any(name.endswith(".paper") for name in archive.namelist()), "Unexpected paper in package")
+
+
+def native_zip(checkout, assets, commit):
+    archive = assets / filename("Linux-x64")
+    with tempfile.TemporaryDirectory(dir=assets.parent) as work:
+        app = Path(work) / "Inkmosphere"
+        subprocess.run(["bash", "scripts/package-linux.sh", str(app)], cwd=checkout,
+                       env=dict(os.environ, PAPER_PYTHON=sys.executable), check=True)
+        subprocess.run([app / "inkmosphere", "--check"], check=True)
+        check(subprocess.check_output([app / "inkmosphere", "--version"], text=True).strip()
+              == f'Inkmosphere {VERSION["version"]}', "Wrong desktop version")
+        with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as output:
+            output.comment = commit.encode()
+            for path in sorted(app.rglob("*")):
+                if path.is_file():
+                    output.write(path, path.relative_to(work))
+    with zipfile.ZipFile(archive) as package:
+        check(package.testzip() is None, "Damaged Linux archive")
+        verify_desktop(package)
+    print(sha(archive), archive.name)
+
+
+def desktop(folder):
+    check(not folder.exists(), "Choose a fresh output folder")
+    check(git("status", "--porcelain") == "", "Start at a clean commit")
+    commit = git("rev-parse", "--verify", "HEAD")
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
+        ready = Path(tmp) / "ready"
+        ready.mkdir()
+        native_zip(ROOT, ready, commit)
+        (ready / "SHA256SUMS").write_bytes(checksums(ready).encode())
+        ready.rename(folder)
+
+
 def verify(folder):
     assets = folder / "assets"
     expected = {filename(t) for t in (*TARGETS, "source")} | {"release.json", "SHA256SUMS"}
@@ -73,6 +114,8 @@ def verify(folder):
             check(archive.testzip() is None, f"Damaged {target} archive")
             check(archive.read(prefix + "version.json") == version, f"Wrong version in {target}")
             check(archive.read(prefix + "LICENSE") == license_text, f"Wrong license in {target}")
+            if target == "Linux-x64":
+                verify_desktop(archive)
     print(f"PASS {TAG} at {commit} · {len(TARGETS)} platform archives, source, manifest and checksums")
     return manifest
 
@@ -154,9 +197,11 @@ def prepare(folder):
         run("bash", "portable/android/build.sh", dist / "speech", dist / "android")
         run(*PYTHON, "portable/ios/prepare.py")
         run(*PYTHON, "portable/mobile_package.py", dist, "android", "ios")
-        for target in TARGETS:
-            (dist / f"Inkmosphere-{target}.zip").rename(assets / filename(target))
-        run(*PYTHON, "portable/tests/packages.py", *(assets / filename(t) for t in TARGETS))
+        run(*PYTHON, "portable/tests/packages.py", *(dist / f"Inkmosphere-{t}.zip" for t in WEB_TARGETS))
+        for target in WEB_TARGETS:
+            label = "Linux-x64-Portable" if target == "Linux-x64" else target
+            (dist / f"Inkmosphere-{target}.zip").rename(assets / filename(label))
+        native_zip(checkout, assets, commit)
         manifest = dict(tag=TAG, release=VERSION, commit=commit,
                         platforms={t: filename(t) for t in TARGETS})
         (assets / "release.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -168,13 +213,16 @@ def prepare(folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("prepare", "verify", "pack"))
+    parser.add_argument("action", choices=("desktop", "prepare", "verify", "pack"))
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
     number = r"(?:0|[1-9][0-9]*)"
     check(re.fullmatch(fr"v{number}\.{number}\.{number}", TAG), "Expected a vMAJOR.MINOR.PATCH release tag")
     check(type(VERSION["build"]) is int and VERSION["build"] > 0, "Invalid build number")
-    if args.action == "prepare":
+    if args.action == "desktop":
+        os.umask(0o077)
+        desktop(args.folder.resolve())
+    elif args.action == "prepare":
         os.umask(0o077)
         prepare(args.folder.resolve())
     elif args.action == "pack":

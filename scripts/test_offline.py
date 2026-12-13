@@ -31,6 +31,10 @@ def fake_release(folder):
         with zipfile.ZipFile(assets/name, "x") as archive:
             archive.write(release.ROOT/"portable/host/version.json",prefix+"version.json")
             archive.write(release.ROOT/"LICENSE",prefix+"LICENSE")
+            if target == "Linux-x64":
+                for item in ("inkmosphere", "install.py", "runtime/sheet.sh", "speech/libvosk.so",
+                             "THIRD-PARTY.txt", "speech/NOTICE.txt", "speech/model/am/final.mdl"):
+                    archive.writestr(prefix + item, "fixture")
     (assets/"release.json").write_text(json.dumps(dict(commit=commit,tag=release.TAG,
                                                      platforms=platforms,release=release.VERSION)))
     (assets/"SHA256SUMS").write_bytes(release.checksums(assets).encode())
@@ -62,7 +66,8 @@ class OfflineKit(unittest.TestCase):
                 self.assertFalse(list(project.iterdir()))
                 return result
 
-            self.assertIn("13 release files",run("--verify").stdout)
+            self.assertIn("14 release files",run("--verify").stdout)
+            self.assertIn("Linux-x64-Portable", release.TARGETS)
             self.assertIn("Use the specified release ZIP",run("--project",str(project),"--dry-run").stdout)
             run(ok=False)
             run("--project",str(folder/"missing"),"--dry-run",ok=False)

@@ -3,6 +3,12 @@
 The [MIT License](LICENSE) applies to Inkmosphere and its documentation.
 Third-party code, typefaces, speech models and tools retain their own terms.
 
+- **Native Linux x64** includes the project license, `THIRD-PARTY.txt` for
+  the [locked Rust and Gleam packages](scripts/native_notices.py), Iced’s
+  Fira Sans and the Erlang runtime. The build includes the Rust standard
+  library notices when supplied by the toolchain. `speech/NOTICE.txt` covers
+  [Vosk](https://alphacephei.com/vosk/), its small US English model and
+  OpenBLAS. [Speech preparation](scripts/package-speech.py) verifies downloads.
 - **Portable packages** contain `LICENSE` and `THIRD-PARTY.txt`. The
   [notice generator](portable/notices.py) collects texts for the shipped Rust
   dependency tree, Go runtime, UUID, Vosk browser code and local speech assets.

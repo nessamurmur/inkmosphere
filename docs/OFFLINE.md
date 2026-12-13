@@ -13,7 +13,7 @@ folder. It needs access to that folder and your project on this computer.
 > Run link.py with Python 3.12 and the absolute path to this OpenCode
 > project. Check the plan first. Only upgrade an intact managed link.
 > Keep my settings and permissions. Check the installed version and tell
-> me how to open the sample in this chat. Don't sign me in, use my
+> me how to open my paper in this chat. Don't sign me in, use my
 > microphone or send a prompt.
 
 ## One command from this folder
@@ -26,14 +26,17 @@ Substitute your project path. To see the plan only, add `--dry-run`.
 The helper verifies the package set, chooses your desktop ZIP and uses
 its installer. No compiler, network or administrator account is needed.
 To verify without selecting a project, use `python3 -IB link.py --verify`.
-Without Python, follow the native ZIP instructions in INSTALL.md.
+The native Linux x64 ZIP also supports running the app directly without Python.
 
-Restart OpenCode, resume the same conversation and enter `/paper sample`.
-Press Space to play the example. Hold V for a private draft. To speak
-directly to the linked chat, hold Shift+V and release V first. Your
-agent receives your words and a picture. A plays a short reply. Review a
-proposed stroke before you keep it with Ctrl+K or dismiss it with Esc.
-Use `/paper stop` to disconnect.
+Restart OpenCode, resume the same conversation and enter `/paper`.
+Hold V for a private draft. Hold Shift+V and release V first to send.
+Review a proposed stroke before you keep it with Ctrl+K or dismiss it with
+Esc. Use `/paper stop` to disconnect.
+
+On Linux x64, the default package is the native desktop. Press Shift+H in
+the window. For ChatGPT Desktop or Codex CLI use the installed executable
+with `install --codex`. The separate `Linux-x64-Portable` archive supports
+the browser edition and phone pairing.
 
 Drawing works offline. The linked conversation needs a compatible,
 already authorized coding client and an image-capable model. Use

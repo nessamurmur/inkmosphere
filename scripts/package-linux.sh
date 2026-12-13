@@ -12,7 +12,12 @@ fi
 otp=$(erl -noshell -eval 'io:put_chars(code:root_dir()),halt().')
 erts=$(erl -noshell -eval 'io:put_chars(erlang:system_info(version)),halt().')
 export INKMOSPHERE_PORTABLE=1 CARGO_PROFILE_RELEASE_STRIP=symbols
-cargo build --release --locked -p digital-paper
+# Keep source checkout and registry paths out of diagnostic strings.
+sep=$'\x1f'
+flags=${RUSTFLAGS:-}
+flags=${CARGO_ENCODED_RUSTFLAGS:-${flags// /$sep}}
+export CARGO_ENCODED_RUSTFLAGS="${flags:+$flags$sep}--remap-path-prefix=$PWD=inkmosphere${sep}--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"
+cargo build --release --locked -p digital-paper -p digital-paper
 out=$(cargo metadata --locked --no-deps --format-version=1 | "$python" -IB -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 run="$dest/runtime"
 mkdir -p "$run"/{bin,erts/bin,lib,sheet}
@@ -45,6 +50,7 @@ awk '/^## Paper and voice$/ {skip=1} /^## Earlier native adapters$/ {skip=0} !sk
 install -Dm644 scripts/opencode/index.js "$dest/opencode/index.js"
 install -Dm644 scripts/opencode/connected.mjs "$dest/opencode/connected.mjs"
 "$python" -IB scripts/package-speech.py "$dest/speech"
+"$python" -IB scripts/native_notices.py "$dest"
 "$python" -IB - "$dest" <<'PY'
 import hashlib
 from pathlib import Path

@@ -4,11 +4,27 @@ Keep accepted work on `main`. Branch from the current `main` for each change,
 merge it back after review, and tag the tested commit on `main`. A release
 tag identifies that commit permanently. Leave existing tags in place.
 
+## Build the native Linux package alone
+
+Use the [native toolchain](../NATIVE.md#build-from-source) on Linux x64.
+Build on the oldest glibc you intend to support. The app uses Rust and a
+bundled Gleam worker. This command requires a clean commit and a new folder.
+
+```sh
+python3 -IB scripts/release.py desktop ../linux-build
+(cd ../linux-build && sha256sum --check SHA256SUMS)
+```
+
+Extract the ZIP. Verify `./inkmosphere --check` and `./inkmosphere --version`.
+Exercise `install --dry-run`, a clean profile and an upgrade. Confirm the
+version, blank canvas, Shift+H, named paper, pen, voice and chat behavior
+from the actual package. Do not move a tag to a candidate build.
+
 ## Prepare a version
 
 Use one GitHub Release per version, with one asset for each supported platform
 and architecture. The upstream bundle is built on Linux x64, with Python 3.12,
-Git, Node 26, the [desktop and Android tools](../portable/VERIFY.md) and esbuild
+Git, Node 26, the [desktop and Android tools](../portable/VERIFY.md), the native Linux tools above and esbuild
 0.25.12 for voice and Xcode resources. No Apple compiler is needed to prepare the
 Xcode project. Describe that project as source until an Apple build passes.
 Preparation runs both [practice projects](../proofs/opencode/CONVERSATIONS.md).
@@ -24,7 +40,7 @@ and pass the full check with the reference fix.
 2. Add the version and tested limitations to [CHANGELOG.md](../CHANGELOG.md).
    Land the changes on `main`. Build from a clean checkout of that commit.
 3. Choose a new output path outside the checkout. Leave space for cross-build
-   caches, the speech models, a disposable Android test key and all ten archives.
+   caches, the speech models, a disposable Android test key and all eleven archives.
 
 ```sh
 out="$(mktemp -d)/candidate"
@@ -36,7 +52,7 @@ python3 -B scripts/release.py verify "$out"
 For a single offline delivery, run `python3 -B scripts/release.py pack "$out"`.
 It reads the verified assets and the matching source ZIP. It writes the
 all-platforms `.tar.xz` beside the assets and prints its SHA-256. This
-optional archive is separate from the 13 GitHub attachments. Verify the
+optional archive is separate from the 14 GitHub attachments. Verify the
 archive from an empty folder and check the [offline instructions](OFFLINE.md).
 Run `python3 -IB scripts/test_offline.py` for a local packaging test with
 tamper cases. Share the digest separately through a trusted channel.
@@ -62,12 +78,12 @@ For an installable upgrade, arrange secure, stable signing separately first.
    `python3 -B scripts/check.py`, the [app checks](../portable/VERIFY.md)
    and the [model and property checks](../proofs/README.md) for the affected
    boundaries. Record tool versions, seed, limitations and failures.
-4. Build only the intended packages. Verify each new archive with
-   `python3 -B portable/tests/packages.py path/to/Inkmosphere-Linux-x64.zip`
-   or the corresponding target name. Confirm the MIT license, dependency
-   notices, model integrity and example. Exclude development certificates.
-   Independently audit the [native edition](../NATIVE.md) if distributing it.
-5. Extract into a fresh directory. Run the example without an agent login.
+4. Build only the intended packages. The release step verifies browser
+   archives before assigning the additional Linux browser build the label
+   `Linux-x64-Portable`. The ordinary `Linux-x64` ZIP is native. Audit the
+   MIT license, notices, speech assets and runtime. Exclude development
+   certificates.
+5. Extract into a fresh directory. Open a blank paper without an agent login.
    Check playback, voice cancellation, a crop, retry after a failed handoff,
    preview rejection, explicit Keep, reopening and Undo. Use synthetic ink.
    Label simulated input, emulation, real device use and connected model
