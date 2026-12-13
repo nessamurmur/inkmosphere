@@ -5,6 +5,45 @@ import (
 	"time"
 )
 
+func TestArrowPreviewUsesTheAgentsTailAndTip(t *testing.T) {
+	s := scenario(t)
+	s.chat = newConversation()
+	id := issue(t, s, ask(s, 1), true)["id"].(string)
+	sent(t, s)
+	s.receipt(id, "claim")
+	sent(t, s)
+	s.receipt(id, "queued")
+	read := execute(t, s, "read_sheet", object{"share_id": id}, true)["structuredContent"].(object)
+	args := object{"share_id": id, "read_id": read["read_id"], "revision": 1, "arrow": true}
+	for _, invalid := range [][][2]int{
+		{{0, 80}, {0, 20}}, // A wing would leave the selected region.
+		{{75, 80}, {75, 79}},
+		{{75, 80}, {75, 20}, {80, 20}},
+	} {
+		args["points"] = invalid
+		execute(t, s, "propose_ink", args, false)
+	}
+	args["points"] = [][2]int{{75, 80}, {75, 20}}
+	for _, invalid := range []any{nil, "true", 1} {
+		args["arrow"] = invalid
+		execute(t, s, "propose_ink", args, false)
+	}
+	args["arrow"] = true
+	execute(t, s, "propose_ink", args, true)
+	execute(t, s, "propose_ink", args, true)
+	result := issue(t, s, object{"op": "poll", "id": id}, true)["proposal"].(object)
+	points := result["points"].([]any)
+	if len(points) != 5 || len(s.book.events) != 1 {
+		t.Fatal("expected one unsaved arrow")
+	}
+	at := func(i, axis int) float64 { return points[i].([]any)[axis].(float64) }
+	if at(0, 0) != 75 || at(0, 1) != 80 || at(1, 0) != 75 || at(1, 1) != 20 ||
+		at(3, 0) != 75 || at(3, 1) != 20 || at(2, 1) <= 20 || at(4, 1) <= 20 ||
+		(at(2, 0)-75)*(at(4, 0)-75) >= 0 {
+		t.Fatal("expected an upward arrow with wings on opposite sides", points)
+	}
+}
+
 func TestLinkedInkRequiresExactReadAndNeverSaves(t *testing.T) {
 	for _, scope := range []string{"sheet", "region"} {
 		t.Run(scope, func(t *testing.T) {

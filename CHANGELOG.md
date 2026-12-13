@@ -8,6 +8,9 @@ fingers down, speak, turn right and lift to send one turn. Review the
 agent's ink on the phone. The linked journal stays on Linux. Launching
 the Android app directly still opens its offline papers.
 
+For a straight arrow, the agent can give `propose_ink` just the tail and
+tip with `arrow=true`. The preview includes both wings. Only Keep saves it.
+
 Use the matching desktop plugin and APK. See the
 [pairing instructions](portable/PROJECT.md#open-linked-paper-on-android)
 before enabling debugging.

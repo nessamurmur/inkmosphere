@@ -90,6 +90,12 @@ access to the device. Only authorize a host you trust.
    or swipe three fingers left to **Dismiss**. After Keep, swipe left
    with three fingers to undo. See [gesture distances](#review-without-a-keyboard).
 
+For precise placement, tell the agent in chat to connect your last two
+dots, from tail to tip. Mark them on the sheet before you speak. The agent
+can use `read_ink` for their positions and `propose_ink` with `arrow=true`
+for a straight arrow. Inkmosphere adds both wings to the preview. Check
+the direction and placement before keeping it.
+
 The paired app uses the same Linux journal as `/paper` or `/paper sample`
 in this chat. Use one screen at a time. The host saves every stroke,
 including strokes outside a selected region. Only the chosen snapshot

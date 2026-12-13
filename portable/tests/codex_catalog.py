@@ -96,6 +96,8 @@ def verify(server):
             }
             fields.update(read_id=string, revision=positive, stroke_id=positive, action=action)
         assert set(schema["required"]) == set(fields)
+        if name == "propose_ink":
+            fields["arrow"] = {"type": "boolean"}
         assert schema["properties"] == fields
 
 
