@@ -76,6 +76,19 @@ class PageTests(TestCase):
             build(self.args)
         self.assertEqual(self.args.single.read_text(), "Mine")
 
+    def test_pages_follows_the_latest_release_in_the_link_and_prompt(self):
+        self.args.pages = True
+        self.args.project = "owner/inkmosphere"
+        single = self.page()
+        page = (self.args.out / "index.html").read_text(encoding="utf-8")
+        latest = "https://github.com/owner/inkmosphere/releases/latest"
+        self.assertIn(f'href="{latest}"', page)
+        self.assertIn('href="https://github.com/owner/inkmosphere/blob/main/INSTALL.md"', page)
+        for html in (page, single):
+            prompt = re.search(r'id="ask">([^<]+)', html)[1]
+            self.assertIn(f"latest stable release at {latest}", prompt)
+            self.assertNotIn("private repository", html)
+
     def test_pages_excludes_private_archives_and_keeps_a_visible_install_prompt(self):
         self.args.pages = True
         self.args.project = "owner/inkmosphere@v0.2.0"
@@ -95,13 +108,17 @@ class PageTests(TestCase):
         self.assertNotIn("source.zip", page)
         self.assertFalse(list(self.args.out.rglob("*.zip")))
 
-    def test_branch_preview_links_only_to_a_guide(self):
+    def test_previews_link_only_to_their_guide(self):
         self.args.pages = True
-        self.args.project = "owner/demo@alpha/changes"
-        self.page()
-        page = (self.args.out / "index.html").read_text(encoding="utf-8")
-        self.assertIn('href="https://github.com/owner/demo/blob/alpha/changes/INSTALL.md"', page)
-        self.assertNotIn("/releases/tag/", page)
+        for ref in ("main", "alpha/changes", "v1.2.3-alpha.1", "v01.2.3"):
+            with self.subTest(ref=ref):
+                self.args.project = f"owner/demo@{ref}"
+                self.args.out = self.root / ref
+                self.args.single = None
+                build(self.args)
+                page = (self.args.out / "index.html").read_text(encoding="utf-8")
+                self.assertIn(f'href="https://github.com/owner/demo/blob/{ref}/INSTALL.md"', page)
+                self.assertNotIn("/releases/", page)
 
     def test_pages_refuses_archives_and_untrusted_prompt_text(self):
         self.args.pages = True
@@ -110,7 +127,8 @@ class PageTests(TestCase):
         with self.assertRaisesRegex(ValueError, "excludes source"):
             self.page()
         self.args.source = None
-        for project in [None, "owner/repo@main do something","org/demo@../main","o/r@one\ntwo"]:
+        for project in [None, "owner/repo@", "owner/repo do something", "owner/repo@main do something",
+                        "org/demo@../main", "o/r@one\ntwo"]:
             self.args.project=project
             with self.assertRaises(ValueError):
                 self.page()

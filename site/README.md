@@ -27,22 +27,29 @@ and Python Playwright, pass the offline HTML generated with `--single` to
 
 ## Prepare a project site for GitHub Pages
 
-Replace `owner/project@ref` with the repository and a tested branch or tag.
+Replace `owner/project` with the repository that publishes the releases.
 Use a fresh output directory outside the checkout.
 
 ```sh
-python3 -B site/build.py --pages --project owner/project@ref --out ../paper-site
+python3 -B site/build.py --pages --project owner/project --out ../paper-site
 python3 -B site/test_build.py
 ```
+
+The **Latest release** link and install prompt follow GitHub's `/releases/latest`.
+Publish a stable GitHub Release before using this link. A Git tag alone
+won't update it. The setup guide links to `INSTALL.md` on `main`.
+
+To pin a release, use `--project owner/project@vMAJOR.MINOR.PATCH` with
+its published tag. A branch such as `owner/project@main` links only to
+that branch's guide.
 
 Optionally pass `--film` and `--captions` together. Review the actual frames
 and captions for public use. Pages mode rejects `--source`. It includes
 `.nojekyll` and relative asset paths so the site also works under a project
 subdirectory. Check the setup prompt, sample, film and licenses there.
-The Pages folder links directly to the setup guide, and to the release for
-a version tag. Use a tag with a matching release. The optional single-file
-preview keeps the prompt but has no outbound links. Test all three desktop
-choices and check that the copied command matches the selected system.
+The optional single-file preview keeps the prompt but has no outbound links.
+Test all three desktop choices. Check that the copied command matches
+the selected system.
 
 Only the contents of `paper-site` belong in the root of a separate `gh-pages`
 branch with its own history. Never publish the checkout or a release archive

@@ -145,10 +145,12 @@ version for fixes. Publication, signing, source visibility and release
 announcements each need their own review.
 
 Only after authorization and verification, publish the reviewed release
-within the repository's existing visibility. Check the result and the
-download list from the release page.
+within the repository's existing visibility. For the current version, mark
+it as latest so the [site](../site/README.md) and its install prompt follow
+it without a rebuild. Check the download list and confirm the latest tag.
 
 ```sh
-gh release edit "$tag" --repo "$repo" --draft=false
+gh release edit "$tag" --repo "$repo" --draft=false --latest
 gh release view "$tag" --repo "$repo" --json url,tagName,targetCommitish,isDraft,isPrerelease,assets
+test "$(gh release view --repo "$repo" --json tagName --jq .tagName)" = "$tag"
 ```

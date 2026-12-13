@@ -1,6 +1,6 @@
 # Inkmosphere · Native Linux edition
 
-## Launch the native Linux alpha
+## Launch the native Linux app
 
 This guide covers the original Linux package with the `runtime` directory. It has its own launch modes and journal. The newer package with a `speech` directory has separate storage. Keep each app's paper files with that app.
 

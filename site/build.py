@@ -69,19 +69,25 @@ def transcript(captions):
 
 def content(film, captions, source, project=None):
     template = read(HERE / "index.html")
-    if project and not re.fullmatch(r"[\w-]+/[\w.-]+@[a-zA-Z0-9][\w./-]{0,119}",project,re.ASCII):
-        raise ValueError("Use a GitHub owner/repository@ref")
     target = "my existing Inkmosphere checkout"
     links = ""
     if project:
-        slug, ref = project.split("@")
-        if ".." in project or "//" in project or ref.endswith(("/",".")):
-            raise ValueError("Invalid project or revision")
-        target = f"https://github.com/{slug} at {ref}"
+        match = re.fullmatch(r"([\w-]+/[\w.-]+)(?:@([a-zA-Z0-9][\w./-]{0,119}))?", project, re.ASCII)
+        if not match or ".." in project or "//" in project or project.endswith(("/", ".")):
+            raise ValueError("Use a GitHub owner/repository or owner/repository@ref")
+        slug, ref = match.groups()
         url = f"https://github.com/{slug}"
-        links = f'<a rel="noreferrer" href="{url}/blob/{ref}/INSTALL.md">Setup guide</a>'
-        if re.fullmatch(r"v\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?", ref):
-            links += f'<a rel="noreferrer" href="{url}/releases/tag/{ref}">Release on GitHub</a>'
+        guide = ref or "main"
+        links = f'<a rel="noreferrer" href="{url}/blob/{guide}/INSTALL.md">Setup guide</a>'
+        if ref is None:
+            latest = f"{url}/releases/latest"
+            target = f"the latest stable release at {latest}"
+            links += f'<a rel="noreferrer" href="{latest}">Latest release</a>'
+        else:
+            target = f"{url} at {ref}"
+            number = r"(?:0|[1-9][0-9]*)"
+            if re.fullmatch(fr"v{number}\.{number}\.{number}", ref):
+                links += f'<a rel="noreferrer" href="{url}/releases/tag/{ref}">Release on GitHub</a>'
     template = template.replace("@@PROJECT@@", escape(target))
     files = {p.name: p.read_bytes() for p in (HERE / "assets").iterdir()
              if p.suffix in (".woff2", ".svg", ".webp", ".png") or p.name.endswith("-LICENSE.txt")}
@@ -166,7 +172,7 @@ if __name__ == "__main__":
     parser.add_argument("--source", type=Path, help="a separately reviewed source ZIP")
     parser.add_argument("--single", type=Path, help="also write a complete, offline HTML file")
     parser.add_argument("--pages", action="store_true", help="create a static GitHub Pages tree without private attachments")
-    parser.add_argument("--project", help="owner/repository@ref to show in the setup prompt")
+    parser.add_argument("--project", help="owner/repository for the latest release, or owner/repository@ref")
     args = parser.parse_args()
     if bool(args.film) != bool(args.captions):
         parser.error("Use --film and --captions together")
