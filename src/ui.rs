@@ -1,7 +1,7 @@
 mod canvas;
 mod desktop;
 mod overlay;
-use desktop::Desktop;
+use desktop::{Desktop, Panel};
 pub use desktop::{Input, Trigger};
 mod sharing;
 
@@ -103,6 +103,7 @@ impl App {
             Message::Fit => self.camera.fit(self.sheet.paper(), self.size),
             Message::SelectRegion | Message::SelectLine => {
                 if self.draft().is_none() {
+                    self.desktop.words.clear();
                     self.region = None;
                     self.phase = if matches!(message, Message::SelectRegion) {
                         eprintln!(
@@ -120,6 +121,9 @@ impl App {
             Message::CancelContact => self.withdraw_request(),
             Message::Cancel if self.waiting() || matches!(self.phase, Phase::Published(_)) => {
                 self.withdraw_request()
+            }
+            Message::Cancel if matches!(self.phase, Phase::InkPreview(_)) => {
+                self.phase = Phase::Drawing;
             }
             Message::Cancel => {
                 self.region = None;
@@ -346,6 +350,29 @@ impl App {
     pub fn subscription(&self) -> Subscription<Input> {
         let resize = window::resize_events()
             .map(|(_, size)| Input::Paper(Message::Resize([size.width, size.height])));
+        let resize = if matches!(self.desktop.panel, Panel::Papers { .. }) {
+            // A focused text input captures Escape to blur itself.
+            Subscription::batch([
+                resize,
+                iced::event::listen_with(|event, _, _| {
+                    use iced::{
+                        Event,
+                        keyboard::{self, Key, key::Named},
+                    };
+                    matches!(
+                        event,
+                        Event::Keyboard(keyboard::Event::KeyPressed {
+                            key: Key::Named(Named::Escape),
+                            repeat: false,
+                            ..
+                        })
+                    )
+                    .then_some(Input::Paper(Message::Cancel))
+                }),
+            ])
+        } else {
+            resize
+        };
         let interval = if self.animated().is_some() {
             16
         } else if self.listening() || self.desktop.link.is_some() {
@@ -458,5 +485,42 @@ mod tests {
         );
         app.update(Message::Cancel);
         assert_eq!(capture(&app).strokes.len(), 2);
+    }
+
+    #[test]
+    fn declining_suggested_ink_retains_the_selected_region() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::open(&dir.path().join("preview.paper"), Mode::Chat).unwrap();
+        app.update(Message::Stroke(vec![Point(10, 20), Point(90, 20)]));
+        app.update(Message::Stroke(vec![Point(10, 150), Point(80, 150)]));
+        app.update(Message::SelectRegion);
+        app.update(Message::Stroke(vec![Point(0, 0), Point(100, 60)]));
+        app.review_drawing(Ok(crate::mcp::Response::Ink {
+            revision: 2,
+            points: vec![Point(12, 26), Point(42, 32)],
+        }));
+        assert!(app.previewing());
+        app.update(Message::Cancel);
+        assert_eq!(app.sheet.paper().revision(), 2);
+        assert_eq!(
+            Document::capture(app.sheet.paper(), app.region)
+                .unwrap()
+                .strokes
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn changing_the_shared_area_clears_an_old_voice_note() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::open(&dir.path().join("voice.paper"), Mode::Chat).unwrap();
+        app.desktop.words = "first note".into();
+        app.update(Message::SelectRegion);
+        assert!(app.desktop.words.is_empty());
+        app.update(Message::Cancel);
+        app.desktop.words = "second note".into();
+        app.update(Message::SelectLine);
+        assert!(app.desktop.words.is_empty());
     }
 }

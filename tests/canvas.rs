@@ -982,3 +982,70 @@ fn desktop_blank_has_a_small_hint_and_help_does_not_draw() {
     );
     assert!(fs::read(path).unwrap().is_empty());
 }
+
+#[test]
+fn open_paper_keyboard_shortcut_is_discoverable() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("blank.paper");
+    let mut app = App::open(&path, Mode::Chat).unwrap();
+    app.configure(None, temp.path().to_owned(), None).unwrap();
+    key(
+        &mut app,
+        keyboard::Key::Character("o".into()),
+        keyboard::Modifiers::CTRL,
+    );
+    let mut ui = Simulator::with_size(Settings::default(), SIZE, app.view());
+    assert!(ui.find("Open a paper").is_ok());
+    assert!(ui.find("Save a copy").is_ok());
+}
+
+#[test]
+fn wacom_barrel_buttons_and_swapped_drivers_never_draw_or_send_on_tap() {
+    use mouse::{Button, Event as Mouse};
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("page.paper");
+    for (swapped, near, far) in [
+        (false, Button::Other(0x14b), Button::Other(0x14c)),
+        (false, Button::Middle, Button::Right),
+        (true, Button::Right, Button::Middle),
+        (true, Button::Other(0x14c), Button::Other(0x14b)),
+    ] {
+        let mut app = App::open(&path, Mode::Chat).unwrap();
+        app.configure(None, temp.path().into(), None).unwrap();
+        let pref = temp.path().join("pan-button");
+        if swapped && !pref.exists() {
+            let _ = app.handle(Input::SwapButtons);
+            assert_eq!(fs::read_to_string(pref).unwrap(), "right");
+        }
+        let mut sim = ui(&app);
+        sim.point_at(Point::new(300., 200.));
+        sim.simulate([
+            Event::Mouse(Mouse::ButtonPressed(near)),
+            Event::Mouse(Mouse::CursorMoved {
+                position: Point::new(326., 216.),
+            }),
+            Event::Mouse(Mouse::ButtonReleased(near)),
+            Event::Mouse(Mouse::ButtonPressed(far)),
+            Event::Mouse(Mouse::ButtonReleased(far)),
+            Event::Mouse(Mouse::ButtonPressed(far)),
+            Event::Window(iced::window::Event::Unfocused),
+            Event::Mouse(Mouse::ButtonReleased(far)),
+        ]);
+        let inputs = sim.into_messages().collect::<Vec<_>>();
+        assert!(matches!(
+            inputs.as_slice(),
+            [
+                Input::Paper(Message::Pan([26., 16.])),
+                Input::Press(Trigger::Pen),
+                Input::Release(Trigger::Pen),
+                Input::Press(Trigger::Pen),
+                Input::Interrupt
+            ]
+        ));
+        for input in inputs {
+            let _ = app.handle(input);
+        }
+        assert!(fs::read(&path).unwrap().is_empty());
+        assert!(!app.waiting());
+    }
+}

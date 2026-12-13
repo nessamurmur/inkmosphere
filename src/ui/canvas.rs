@@ -33,6 +33,15 @@ impl Pen {
     }
 }
 
+// Compositors can pass the two Linux barrel codes through unmodified.
+fn pointer_button(button: mouse::Button) -> mouse::Button {
+    match button {
+        mouse::Button::Other(0x14b) => mouse::Button::Middle, // BTN_STYLUS
+        mouse::Button::Other(0x14c) => mouse::Button::Right,  // BTN_STYLUS2
+        button => button,
+    }
+}
+
 fn shortcut(key: keyboard::Key<&str>, modifiers: keyboard::Modifiers) -> Option<Message> {
     use keyboard::{Key, key::Named};
     match key {
@@ -76,20 +85,28 @@ impl canvas::Program<Input> for App {
             pen.drag = Drag::Idle;
             emit(Input::Interrupt)
         };
-        if self.desktop.help {
-            if let Event::Keyboard(keyboard::Event::KeyPressed {
-                key,
-                modifiers,
-                repeat: false,
-                ..
-            }) = event
-                && (key.as_ref() == keyboard::Key::Named(keyboard::key::Named::Escape)
-                    || (*modifiers == keyboard::Modifiers::SHIFT
-                        && matches!(key.as_ref(), keyboard::Key::Character("h" | "H"))))
-            {
-                return emit(Input::Shortcuts);
-            }
+        if !matches!(self.desktop.panel, super::Panel::Canvas) {
             *pen = Pen::default();
+            if matches!(self.desktop.panel, super::Panel::Help)
+                && let Event::Keyboard(keyboard::Event::KeyPressed {
+                    key,
+                    modifiers,
+                    repeat: false,
+                    ..
+                }) = event
+            {
+                use keyboard::{Key, key::Named};
+                match key.as_ref() {
+                    Key::Named(Named::Escape) => return emit(Input::Shortcuts),
+                    Key::Character("h" | "H") if *modifiers == keyboard::Modifiers::SHIFT => {
+                        return emit(Input::Shortcuts);
+                    }
+                    Key::Character("o" | "O") if *modifiers == keyboard::Modifiers::COMMAND => {
+                        return emit(Input::Browse);
+                    }
+                    _ => {}
+                }
+            }
             return None;
         }
         let relative = |p: Position| [p.x - bounds.x, p.y - bounds.y];
@@ -135,7 +152,7 @@ impl canvas::Program<Input> for App {
                     return None;
                 }
                 let at = position?;
-                pen.drag = match button {
+                pen.drag = match pointer_button(button) {
                     Button::Left if pen.modifiers.shift() => Drag::Erase(relative(at)),
                     Button::Left => Drag::Ink(vec![self.camera.world(relative(at))]),
                     b if b == self.pan_button() => Drag::Pan(at),
@@ -147,7 +164,7 @@ impl canvas::Program<Input> for App {
                 };
             }
             Event::Mouse(Mouse::ButtonReleased(button)) => {
-                match (button, std::mem::take(&mut pen.drag)) {
+                match (pointer_button(button), std::mem::take(&mut pen.drag)) {
                     (Button::Left, Drag::Ink(path)) => return publish(Message::Stroke(path)),
                     (Button::Left, Drag::Erase(at)) => return publish(Message::Erase(at)),
                     (b, Drag::Pan(_)) if b == self.pan_button() => {}
@@ -251,6 +268,9 @@ impl canvas::Program<Input> for App {
                 }
                 if pen.idle() {
                     match key.as_ref() {
+                        Key::Character("o" | "O") if modifiers == keyboard::Modifiers::COMMAND => {
+                            return emit(Input::Browse);
+                        }
                         Key::Character("h" | "H") if modifiers == keyboard::Modifiers::SHIFT => {
                             return emit(Input::Shortcuts);
                         }

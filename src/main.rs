@@ -1,8 +1,6 @@
-mod pages;
-
 use digital_paper::{
     agent::Mode,
-    mcp,
+    mcp, pages,
     paper::{Change, Event, Point},
     sheet::Sheet,
     ui::{App, SIZE},
@@ -24,7 +22,7 @@ const HELP: &str = "Inkmosphere
   inkmosphere unlink --project DIR     Remove this package's project link.
   inkmosphere --check                  Test a temporary journal without opening a window.
 
-Shift+H shows shortcuts and pen gestures. F centers all ink.
+Shift+H shows shortcuts and pen gestures. F centers all ink. Ctrl+O opens local papers.
 Ctrl+Shift+C copies a PNG to paste into the chat you choose.
 Ctrl+Enter shares with a linked chat or copies an MCP request for you to paste.
 Use /paper or /paper NAME in OpenCode to link a window.";
@@ -123,20 +121,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Err("Open Inkmosphere in a Wayland or X11 desktop session.".into());
     }
+    let root = pages::root()?;
     let path = match file {
         Some(path) => path,
-        None => pages::local(title, link)?,
+        None => pages::local(&root, title, link)?,
     };
     let caption = title.map(str::to_owned);
     let linked = (once || link.is_some()).then_some(once);
-    let setting =
-        pages::directory("XDG_DATA_HOME", ".local/share")?.join("digital-paper/pan-button");
-    let window_title = title.map_or_else(|| "Inkmosphere".into(), |s| format!("{s} · Inkmosphere"));
     iced::application(
         move || {
             App::open(&path, mode.clone())
                 .and_then(|mut app| {
-                    app.configure(caption.clone(), setting.clone(), linked)?;
+                    app.configure(caption.clone(), root.clone(), linked)?;
                     Ok(app)
                 })
                 .unwrap_or_else(|e| {
@@ -147,7 +143,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         App::handle,
         App::view,
     )
-    .title(move |_: &App| window_title.clone())
+    .title(App::title)
     .theme(|_: &App| iced::Theme::Light)
     .subscription(App::subscription)
     .window(iced::window::Settings {

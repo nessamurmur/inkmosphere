@@ -1,8 +1,11 @@
-use super::{App, GRAPHITE, Input, PAPER, Phase, TEAL, Trigger, desktop::Voice};
+use super::{
+    App, GRAPHITE, Input, PAPER, Phase, TEAL, Trigger,
+    desktop::{Panel, Voice},
+};
 use iced::{
     Alignment::Center,
     Border, Color, Element, Fill, Shadow, Vector, color,
-    widget::{button, column, container, opaque, row, scrollable, space, stack, text},
+    widget::{button, column, container, opaque, row, scrollable, space, stack, text, text_input},
 };
 
 const MUTED: Color = color!(0x656f73);
@@ -70,6 +73,15 @@ impl App {
             action("Scroll / pinch", "Zoom"),
             action("F", "Center all ink"),
             action("Home", "Reset view"),
+            if self.desktop.link.is_none() {
+                button(action("Ctrl + O", "Open or name a paper"))
+                    .on_press(Input::Browse)
+                    .padding(0)
+                    .style(link)
+                    .into()
+            } else {
+                action("Esc", "Cancel")
+            },
         ]
         .spacing(11)
         .width(Fill);
@@ -78,10 +90,18 @@ impl App {
             action("R + drag", "Select area"),
             action("L + circle", "Mark a line"),
             action("Hold V", "Dictate privately"),
-            action("Shift + V", self.target()),
-            action("Ctrl + Enter", "Share current ink"),
+            action(
+                "Shift + V",
+                if self.desktop.link.is_some() {
+                    "Talk and send"
+                } else {
+                    "Talk and copy"
+                }
+            ),
+            action("Ctrl + Enter", self.target()),
             action("Ctrl + Shift + C", "Copy PNG"),
             action("Ctrl + K", "Keep preview"),
+            action("Ctrl + Shift + V", "Copy voice note"),
         ]
         .spacing(11)
         .width(Fill);
@@ -137,7 +157,7 @@ impl App {
                     column![
                         controls,
                         pen,
-                        text("Esc cancels. To copy just your words, press Ctrl + Shift + V.")
+                        text("Esc cancels. Release Shift before V to cancel a voice message.")
                             .size(14)
                             .color(MUTED),
                     ]
@@ -153,29 +173,72 @@ impl App {
         )
         .padding(27)
         .max_width(668)
-        .max_height(self.size[1] - 44.)
-        .style(|_| container::Style {
-            background: Some(PAPER.into()),
-            border: Border {
-                radius: 18.into(),
-                width: 1.,
-                color: EDGE,
-            },
-            shadow: Shadow {
-                color: color!(0x1f342e, 0.12),
-                offset: Vector::new(0., 8.),
-                blur_radius: 34.,
-            },
-            ..Default::default()
-        });
-        opaque(
-            container(card)
-                .center(Fill)
-                .padding(20)
-                .style(|_| container::Style {
-                    background: Some(color!(0x303e3a, 0.10).into()),
-                    ..Default::default()
-                }),
+        .max_height(self.size[1] - 44.);
+        modal(card)
+    }
+
+    fn papers<'a>(
+        &'a self,
+        name: &'a str,
+        titles: &'a [String],
+        error: &'a str,
+    ) -> Element<'a, Input> {
+        let typed = Input::SelectPaper(name.to_owned());
+        let field = text_input("Paper name", name)
+            .id("paper-title")
+            .padding(11)
+            .on_input(Input::TypeName)
+            .style(|theme, status| {
+                let mut field = text_input::default(theme, status);
+                field.background = Color::WHITE.into();
+                field.border = Border {
+                    radius: 8.into(),
+                    width: 1.,
+                    color: if matches!(status, text_input::Status::Focused { .. }) {
+                        TEAL
+                    } else {
+                        EDGE
+                    },
+                };
+                field
+            })
+            .on_submit(typed.clone());
+        let open = button(text("Open").size(15).color(Color::WHITE))
+            .padding([9, 20])
+            .on_press(typed)
+            .style(|_, _| button::Style {
+                background: Some(TEAL.into()),
+                border: Border::default().rounded(8),
+                ..Default::default()
+            });
+        let mut list = column![
+            button(text("Personal paper").color(TEAL).size(15))
+                .on_press(Input::SelectPaper(String::new()))
+                .style(link)
+        ]
+        .spacing(3);
+        for title in titles {
+            list = list.push(
+                button(text(title).color(GRAPHITE).size(15))
+                    .on_press(Input::SelectPaper(title.clone()))
+                    .style(link),
+            );
+        }
+        let mut panel = column![
+            row![text("Open a paper").size(23).color(GRAPHITE), space::horizontal(), button(key("Esc")).style(link).on_press(Input::Shortcuts)].align_y(Center),
+            text("A new name opens a blank paper. Save a copy to keep your current ink and its history under a new name.").size(14).color(MUTED),
+            field,
+            row![button(text("Save a copy").size(15)).on_press(Input::SaveCopy).style(link),space::horizontal(), open].align_y(Center)
+        ].spacing(14);
+        if !error.is_empty() {
+            panel = panel.push(text(error).size(14).color(color!(0x9a3434)));
+        }
+        let content = panel.push(list);
+        modal(
+            container(scrollable(content.padding(10)).height(iced::Length::Shrink))
+                .padding(15)
+                .max_width(460)
+                .max_height(self.size[1] - 44.),
         )
     }
 
@@ -219,6 +282,7 @@ impl App {
                 _ if state.link.as_ref().is_some_and(|link| link.once) => {
                     "Chat is waiting   ·   Ctrl+Enter to send once"
                 }
+                _ if state.link.is_some() => "OpenCode   ·   Ctrl+Enter to send",
                 _ => return None,
             },
         };
@@ -230,8 +294,14 @@ impl App {
         if let Some(name) = &self.desktop.title {
             layers = layers.push(container(text(name).size(15).color(MUTED)).padding([19, 24]));
         }
-        if self.desktop.help {
-            return layers.push(self.shortcuts()).into();
+        match &self.desktop.panel {
+            Panel::Canvas => {}
+            Panel::Help => return layers.push(self.shortcuts()).into(),
+            Panel::Papers {
+                name,
+                titles,
+                error,
+            } => return layers.push(self.papers(name, titles, error)).into(),
         }
         let hint = button(
             row![key("Shift"), key("H"), text("Shortcuts").size(13)]
@@ -266,4 +336,30 @@ impl App {
             )
             .into()
     }
+}
+
+fn modal(card: iced::widget::Container<'_, Input>) -> Element<'_, Input> {
+    let card = card.style(|_| container::Style {
+        background: Some(PAPER.into()),
+        border: Border {
+            radius: 18.into(),
+            width: 1.,
+            color: EDGE,
+        },
+        shadow: Shadow {
+            color: color!(0x1f342e, 0.12),
+            offset: Vector::new(0., 8.),
+            blur_radius: 34.,
+        },
+        ..Default::default()
+    });
+    opaque(
+        container(card)
+            .center(Fill)
+            .padding(20)
+            .style(|_| container::Style {
+                background: Some(color!(0x303e3a, 0.10).into()),
+                ..Default::default()
+            }),
+    )
 }

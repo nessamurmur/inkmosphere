@@ -108,6 +108,10 @@ impl Sheet {
         })
     }
 
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub fn paper(&self) -> &Paper {
         &self.paper
     }

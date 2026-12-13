@@ -1,6 +1,8 @@
 use super::{App, Message, Phase};
 use crate::{
+    agent::Mode,
     connection::{Connection, Delivery},
+    pages,
     voice::Recording,
 };
 use iced::{
@@ -20,6 +22,10 @@ pub enum Trigger {
 pub enum Input {
     Paper(Message),
     Shortcuts,
+    Browse,
+    TypeName(String),
+    SelectPaper(String),
+    SaveCopy,
     SwapButtons,
     Press(Trigger),
     Release(Trigger),
@@ -49,10 +55,22 @@ pub(super) struct Link {
 }
 
 #[derive(Default)]
+pub(super) enum Panel {
+    #[default]
+    Canvas,
+    Help,
+    Papers {
+        name: String,
+        titles: Vec<String>,
+        error: String,
+    },
+}
+
+#[derive(Default)]
 pub(super) struct Desktop {
     pub title: Option<String>,
-    pub help: bool,
-    pub setting: Option<PathBuf>,
+    pub panel: Panel,
+    pub root: PathBuf,
     pub swapped: bool,
     pub notice: Option<(String, Instant)>,
     pub voice: Voice,
@@ -64,12 +82,13 @@ impl App {
     pub fn configure(
         &mut self,
         title: Option<String>,
-        setting: PathBuf,
+        root: PathBuf,
         once: Option<bool>,
     ) -> io::Result<()> {
         self.desktop.title = title;
-        self.desktop.swapped = std::fs::read_to_string(&setting).is_ok_and(|s| s.trim() == "right");
-        self.desktop.setting = Some(setting);
+        self.desktop.swapped =
+            std::fs::read_to_string(root.join("pan-button")).is_ok_and(|s| s.trim() == "right");
+        self.desktop.root = root;
         if let Some(once) = once {
             self.desktop.link = Some(Link {
                 connection: Connection::open()?,
@@ -77,6 +96,35 @@ impl App {
                 sending: false,
             });
         }
+        Ok(())
+    }
+
+    pub fn title(&self) -> String {
+        self.desktop.title.as_ref().map_or_else(
+            || "Inkmosphere".into(),
+            |name| format!("{name} · Inkmosphere"),
+        )
+    }
+
+    fn change_paper(&mut self, title: &str, copy: bool) -> io::Result<()> {
+        let title = title.trim();
+        let title = (!title.is_empty()).then_some(title);
+        let root = &self.desktop.root;
+        let target = pages::local(root, title, None)?;
+        if copy {
+            if title.is_none() || target.try_exists()? {
+                return Err(io::Error::other("Choose a new name for the copy."));
+            }
+            pages::copy(self.sheet.path(), &target)?;
+        }
+        if self.sheet.path() == target {
+            self.desktop.panel = Panel::Canvas;
+            return Ok(());
+        }
+        let mut next = Self::open(&target, Mode::Chat)?;
+        next.size = self.size;
+        next.configure(title.map(str::to_owned), root.clone(), None)?;
+        *self = next;
         Ok(())
     }
 
@@ -191,19 +239,65 @@ impl App {
         match input {
             Input::Shortcuts => {
                 self.stop_voice();
-                self.desktop.help = !self.desktop.help;
+                self.desktop.panel = match self.desktop.panel {
+                    Panel::Canvas => Panel::Help,
+                    _ => Panel::Canvas,
+                };
+            }
+            Input::Browse => {
+                if self.desktop.link.is_some() {
+                    self.notice("Open a named paper from the linked chat.");
+                } else if !matches!(self.phase, Phase::Drawing | Phase::Published(_))
+                    || self.listening()
+                {
+                    self.notice("Finish or cancel the current action first.");
+                } else if !self.desktop.root.as_os_str().is_empty() {
+                    match pages::list(&self.desktop.root) {
+                        Ok(titles) => {
+                            self.desktop.panel = Panel::Papers {
+                                name: String::new(),
+                                titles,
+                                error: String::new(),
+                            };
+                            return iced::widget::operation::focus("paper-title");
+                        }
+                        Err(e) => self.notice(e.to_string()),
+                    }
+                }
+            }
+            Input::TypeName(value) => {
+                if let Panel::Papers { name, error, .. } = &mut self.desktop.panel {
+                    *name = value;
+                    error.clear();
+                }
+            }
+            Input::SelectPaper(_) | Input::SaveCopy => {
+                if let Panel::Papers { ref name, .. } = self.desktop.panel {
+                    let (title, copy) = match input {
+                        Input::SelectPaper(which) => (which, false),
+                        _ => (name.clone(), true),
+                    };
+                    if let Err(e) = self.change_paper(&title, copy)
+                        && let Panel::Papers { error, .. } = &mut self.desktop.panel
+                    {
+                        *error = e.to_string();
+                    }
+                }
             }
             Input::SwapButtons => {
                 self.desktop.swapped = !self.desktop.swapped;
-                if let Some(file) = &self.desktop.setting {
-                    let content = if self.desktop.swapped {
-                        "right"
-                    } else {
-                        "middle"
-                    };
-                    if std::fs::write(file, content).is_err() {
-                        self.notice("Button mapping changed for this session only.");
-                    }
+                let root = &self.desktop.root;
+                let content = if self.desktop.swapped {
+                    "right"
+                } else {
+                    "middle"
+                };
+                if root.as_os_str().is_empty()
+                    || std::fs::create_dir_all(root)
+                        .and_then(|_| std::fs::write(root.join("pan-button"), content))
+                        .is_err()
+                {
+                    self.notice("Button mapping changed for this session only.");
                 }
             }
             Input::Press(trigger) if !self.listening() => {
@@ -246,7 +340,9 @@ impl App {
                 self.poll_voice();
                 return task;
             }
-            Input::Paper(Message::Cancel) if self.desktop.help => self.desktop.help = false,
+            Input::Paper(Message::Cancel) if !matches!(self.desktop.panel, Panel::Canvas) => {
+                self.desktop.panel = Panel::Canvas
+            }
             Input::Paper(Message::Cancel | Message::CancelContact) if self.listening() => {
                 self.stop_voice()
             }
