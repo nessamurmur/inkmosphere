@@ -1,5 +1,26 @@
 # Changes
 
+## 0.3.0
+
+Desktop and Android now include an offline English voice, Grace from
+KittenTTS 2 Nano. Press T to check a private draft or A to hear an
+offered reply. On Android, tap with four fingers. Repeat to stop, even
+while the voice is loading. The first playback takes a moment to start.
+
+Linked paper can use a local speech server for agent replies, including
+Kokoro on CPU and Ming on GPU. See “Use a local voice server for replies”
+in `PROJECT.md`. Private drafts stay on the recording device. Android
+tries installed offline voices in quality order if the model cannot run.
+The iOS project prefers enhanced or premium system voices.
+
+Use matching desktop and Android builds. Source builds now need esbuild.
+The development APK requires the same signing key to upgrade in place.
+Uninstalling clears local drawings.
+
+Readback checks used Linux x64, Chromium and Android 15 emulation with
+synthetic input. Physical phones, speakers and the Apple build remain
+untested. Windows and macOS are cross-built. iOS ships as Xcode source.
+
 ## 0.2.0
 
 Open the current OpenCode conversation's paper on one paired Android
