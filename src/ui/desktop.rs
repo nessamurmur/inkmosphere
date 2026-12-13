@@ -48,9 +48,15 @@ pub(super) enum Voice {
     Decoding(Trigger, Recording),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Destination {
+    OpenCode,
+    Request,
+}
+
 pub(super) struct Link {
     pub connection: Connection,
-    pub once: bool,
+    pub destination: Destination,
     pub sending: bool,
 }
 
@@ -83,16 +89,16 @@ impl App {
         &mut self,
         title: Option<String>,
         root: PathBuf,
-        once: Option<bool>,
+        destination: Option<Destination>,
     ) -> io::Result<()> {
         self.desktop.title = title;
         self.desktop.swapped =
             std::fs::read_to_string(root.join("pan-button")).is_ok_and(|s| s.trim() == "right");
         self.desktop.root = root;
-        if let Some(once) = once {
+        if let Some(destination) = destination {
             self.desktop.link = Some(Link {
                 connection: Connection::open()?,
-                once,
+                destination,
                 sending: false,
             });
         }
@@ -104,6 +110,17 @@ impl App {
             || "Inkmosphere".into(),
             |name| format!("{name} · Inkmosphere"),
         )
+    }
+
+    pub(super) fn project_paper(&self) -> bool {
+        self.desktop
+            .link
+            .as_ref()
+            .is_some_and(|link| link.destination == Destination::OpenCode)
+    }
+
+    pub(super) fn sending(&self) -> bool {
+        self.desktop.link.as_ref().is_some_and(|link| link.sending)
     }
 
     fn change_paper(&mut self, title: &str, copy: bool) -> io::Result<()> {
@@ -124,6 +141,9 @@ impl App {
         let mut next = Self::open(&target, Mode::Chat)?;
         next.size = self.size;
         next.configure(title.map(str::to_owned), root.clone(), None)?;
+        // The user may choose the paper for a waiting request. Never move
+        // a draft, selection or previous share to a different journal.
+        next.desktop.link = self.desktop.link.take();
         *self = next;
         Ok(())
     }
@@ -204,13 +224,16 @@ impl App {
         let Some(receipt) = link.connection.poll() else {
             return Task::none();
         };
-        let once = link.once;
+        let once = link.destination == Destination::Request;
         link.sending = false;
+        if matches!(self.phase, Phase::SendingVoice) {
+            self.phase = Phase::Drawing;
+        }
         match receipt {
             Delivery::Queued => {
                 self.desktop.words.clear();
                 self.notice(if once {
-                    "Shared with the requesting chat"
+                    "Shared once. Ctrl+Enter copies the next request."
                 } else {
                     "Queued in OpenCode"
                 });
@@ -245,10 +268,11 @@ impl App {
                 };
             }
             Input::Browse => {
-                if self.desktop.link.is_some() {
-                    self.notice("Open a named paper from the linked chat.");
+                if self.project_paper() {
+                    self.notice("Use /paper stop, then /paper NAME in this chat.");
                 } else if !matches!(self.phase, Phase::Drawing | Phase::Published(_))
                     || self.listening()
+                    || self.sending()
                 {
                     self.notice("Finish or cancel the current action first.");
                 } else if !self.desktop.root.as_os_str().is_empty() {
@@ -301,7 +325,9 @@ impl App {
                 }
             }
             Input::Press(trigger) if !self.listening() => {
-                if !matches!(
+                if self.sending() {
+                    self.notice("Waiting for the chat to confirm delivery.");
+                } else if !matches!(
                     self.phase,
                     Phase::Drawing | Phase::Published(_) | Phase::Writing { .. }
                 ) {
@@ -326,6 +352,9 @@ impl App {
             Input::Interrupt => self.stop_voice(),
             Input::CopyWords => self.copy_words(),
             Input::Paper(Message::Tick(now)) => {
+                // A quick reply can already be waiting alongside the receipt.
+                // Consume delivery before a preview can retire the request.
+                let task = self.poll_connection();
                 self.update(Message::Tick(now));
                 if self
                     .desktop
@@ -336,7 +365,6 @@ impl App {
                     self.desktop.notice = None;
                 }
                 self.cancel_unused_link();
-                let task = self.poll_connection();
                 self.poll_voice();
                 return task;
             }
@@ -346,11 +374,23 @@ impl App {
             Input::Paper(Message::Cancel | Message::CancelContact) if self.listening() => {
                 self.stop_voice()
             }
+            Input::Paper(Message::Send) if self.listening() => {}
             Input::Paper(Message::Cancel)
                 if !self.desktop.words.is_empty() && !self.has_request() =>
             {
                 self.desktop.words.clear();
                 self.notice("Voice note cleared");
+            }
+            Input::Paper(Message::Cancel)
+                if self
+                    .desktop
+                    .link
+                    .as_ref()
+                    .is_some_and(|link| link.destination == Destination::Request)
+                    && matches!(self.phase, Phase::Drawing)
+                    && self.region.is_none() =>
+            {
+                return iced::exit();
             }
             Input::Paper(message) => {
                 if !matches!(message, Message::Resize(_)) {
@@ -374,6 +414,9 @@ impl App {
     }
 
     fn has_request(&self) -> bool {
-        matches!(self.phase, Phase::Published(_) | Phase::Waiting(..))
+        matches!(
+            self.phase,
+            Phase::Published(_) | Phase::Waiting(..) | Phase::SendingVoice
+        )
     }
 }

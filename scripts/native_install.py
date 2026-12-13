@@ -177,7 +177,7 @@ def codex_plan(home, destination, release, unlink):
 
     def block(folder):
         return (f'\n[mcp_servers.inkmosphere]\ncommand = {json.dumps(str(folder / "inkmosphere"), ensure_ascii=False)}\n'
-                f'args = ["mcp", "--desktop"]\nenv_vars = {json.dumps(fields)}\n').encode()
+                f'args = ["mcp", "--desktop"]\ntool_timeout_sec = 320\nenv_vars = {json.dumps(fields)}\n').encode()
 
     servers = tomllib.loads(config.decode()).get("mcp_servers", {})
     if "inkmosphere" in servers:

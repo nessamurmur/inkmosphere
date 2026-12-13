@@ -51,7 +51,9 @@ fn action<'a>(keys: &'a str, what: &'a str) -> Element<'a, Input> {
 impl App {
     fn target(&self) -> &'static str {
         match &self.desktop.link {
-            Some(link) if link.once => "Send to requesting chat",
+            Some(link) if link.destination == super::Destination::Request => {
+                "Send to requesting chat"
+            }
             Some(_) => "Send to OpenCode",
             None => "Copy chat request",
         }
@@ -73,7 +75,7 @@ impl App {
             action("Scroll / pinch", "Zoom"),
             action("F", "Center all ink"),
             action("Home", "Reset view"),
-            if self.desktop.link.is_none() {
+            if !self.project_paper() {
                 button(action("Ctrl + O", "Open or name a paper"))
                     .on_press(Input::Browse)
                     .padding(0)
@@ -120,13 +122,13 @@ impl App {
                         .style(link)
                 ]
                 .align_y(Center),
-                action(near, "Near tip   ·   Hold and move to pan"),
+                action(near, "Near button   ·   Hold and move to pan"),
                 action(
                     far,
                     if self.desktop.link.is_some() {
-                        "Far tip   ·   Hold to talk, release to send"
+                        "Far button   ·   Hold to talk, release to send"
                     } else {
-                        "Far tip   ·   Hold to talk, release to copy"
+                        "Far button   ·   Hold to talk, release to copy"
                     }
                 ),
             ]
@@ -256,9 +258,7 @@ impl App {
                 "Recording   ·   Release to copy a chat request   ·   Esc cancels"
             }
             Voice::Decoding(..) => "Transcribing on this device   ·   Esc cancels",
-            Voice::Idle if state.link.as_ref().is_some_and(|link| link.sending) => {
-                "Sending to chat…"
-            }
+            Voice::Idle if self.sending() => "Sending to chat…",
             Voice::Idle if state.notice.is_some() => {
                 return state.notice.as_ref().map(|(s, _)| s.clone());
             }
@@ -279,8 +279,12 @@ impl App {
                 }
                 Phase::Published(_) => "Shared snapshot   ·   Esc withdraws access",
                 _ if self.region.is_some() => "Only this area will be shared   ·   Esc clears",
-                _ if state.link.as_ref().is_some_and(|link| link.once) => {
-                    "Chat is waiting   ·   Ctrl+Enter to send once"
+                _ if state
+                    .link
+                    .as_ref()
+                    .is_some_and(|link| link.destination == super::Destination::Request) =>
+                {
+                    "Chat is waiting   ·   Ctrl+Enter sends once   ·   Esc closes"
                 }
                 _ if state.link.is_some() => "OpenCode   ·   Ctrl+Enter to send",
                 _ => return None,

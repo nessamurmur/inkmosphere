@@ -248,3 +248,22 @@ test("native cancellation revokes a claim in flight and keeps names out of the c
   await tick()
   assert.equal(description(), "Read the drawing")
 })
+
+test("a deliberate voice-only send on a blank paper attaches no stale image", async t => {
+  const {paper,run,write,sent,replies} = native(t)
+  await run()
+  for (const [voice,png] of [["", ""], ["hello", "old picture"], ["hello", ""]]) {
+    const id = randomUUID()
+    write({kind:"offer",id})
+    await tick()
+    write({kind:"prompt",scope:"voice",id,png,voice})
+    await tick()
+  }
+  assert.equal(sent.length,1)
+  assert.equal(sent[0].text,"hello")
+  assert.deepEqual(sent[0].files,[])
+  assert.equal(replies.at(-1).kind,"queued")
+  const tools={inkmosphere_read_sheet:{description:"Read the picture"}}
+  paper.context({sessionID:"bound",messages:[{role:"user",metadata:sent[0].metadata}],tools})
+  assert.equal(tools.inkmosphere_read_sheet.description,"Read the picture")
+})

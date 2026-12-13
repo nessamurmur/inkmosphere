@@ -53,6 +53,28 @@ impl App {
     }
 
     pub(super) fn share_document(&mut self) {
+        if self.region.is_none()
+            && self.sheet.paper().bounds().is_none()
+            && !self.desktop.words.is_empty()
+        {
+            if let Some(link) = &mut self.desktop.link {
+                match link.connection.offer(
+                    uuid::Uuid::new_v4().to_string(),
+                    "voice",
+                    String::new(),
+                    self.desktop.words.clone(),
+                ) {
+                    Ok(()) => {
+                        link.sending = true;
+                        self.phase = Phase::SendingVoice;
+                    }
+                    Err(err) => self.notice(err.to_string()),
+                }
+            } else {
+                self.copy_words();
+            }
+            return;
+        }
         let request = Document::capture(self.sheet.paper(), self.region).and_then(|doc| {
             let png = if self.desktop.link.is_some() {
                 STANDARD.encode(doc.render()?.encode_png().map_err(io::Error::other)?)
@@ -123,7 +145,7 @@ impl App {
         match open(&mut self.clipboard)
             .and_then(|c| c.set_text(&self.desktop.words).map_err(io::Error::other))
         {
-            Ok(()) => self.notice("Voice note copied. Paste it with your picture."),
+            Ok(()) => self.notice("Voice note copied. Paste it into your chat."),
             Err(error) => self.notice(format!("Could not copy your words. {error}")),
         }
     }
@@ -152,6 +174,7 @@ impl App {
                 Document::capture(paper, self.region)?.render()?,
                 self.scope(),
             ),
+            Phase::SendingVoice => return Err(io::Error::other("This message has no drawing.")),
             Phase::Selecting | Phase::Lasso => {
                 return Err(io::Error::other("Finish the selection first."));
             }

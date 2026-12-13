@@ -3,7 +3,7 @@ use digital_paper::{
     mcp, pages,
     paper::{Change, Event, Point},
     sheet::Sheet,
-    ui::{App, SIZE},
+    ui::{App, Destination, SIZE},
 };
 use std::{
     env, io,
@@ -18,8 +18,8 @@ const HELP: &str = "Inkmosphere
   inkmosphere --chat [file.paper]      Draw and use your existing conversation.
   inkmosphere file.paper               Use standalone codex exec for circled requests.
   inkmosphere mcp [--desktop]          Serve shared snapshots over standard input.
-  inkmosphere install [--project DIR]  Install this Linux package and optionally link OpenCode.
-  inkmosphere unlink --project DIR     Remove this package's project link.
+  inkmosphere install [--codex] [--project DIR]  Install and optionally link Codex or OpenCode.
+  inkmosphere unlink --codex | --project DIR     Remove this package's client link.
   inkmosphere --check                  Test a temporary journal without opening a window.
 
 Shift+H shows shortcuts and pen gestures. F centers all ink. Ctrl+O opens local papers.
@@ -41,9 +41,7 @@ fn check() -> io::Result<()> {
     if Sheet::open(&path)?.paper().revision() != 1 {
         return Err(io::Error::other("The journal could not be reopened."));
     }
-    println!(
-        "Rust canvas and Gleam journal ready. Verified a temporary stroke and removed the test paper."
-    );
+    println!("Gleam journal verified. Wrote and reopened a temporary stroke.");
     Ok(())
 }
 
@@ -51,7 +49,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let mut title = None;
     let mut link = None;
-    let mut once = false;
+    let mut destination = None;
     let (file, mode) = match args.as_slice() {
         [action, rest @ ..] if action == "install" || action == "unlink" => {
             let installer = env::current_exe()?.with_file_name("install.py");
@@ -88,7 +86,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [] => (None, Mode::Chat),
         [flag] if flag == "--chat" => (None, Mode::Chat),
         [flag] if flag == "--receive" => {
-            once = true;
+            destination = Some(Destination::Request);
             (None, Mode::Chat)
         }
         [flag, path] if flag == "--chat" => (Some(PathBuf::from(path)), Mode::Chat),
@@ -97,6 +95,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (None, Mode::Chat)
         }
         [flag, sub, id, extra @ ..] if flag == "--conversation" && sub == "--paper-key" => {
+            destination = Some(Destination::OpenCode);
             link = Some(pages::key(id.to_str().unwrap_or_default())?);
             title = match extra {
                 [] => None,
@@ -127,12 +126,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None => pages::local(&root, title, link)?,
     };
     let caption = title.map(str::to_owned);
-    let linked = (once || link.is_some()).then_some(once);
     iced::application(
         move || {
             App::open(&path, mode.clone())
                 .and_then(|mut app| {
-                    app.configure(caption.clone(), root.clone(), linked)?;
+                    app.configure(caption.clone(), root.clone(), destination)?;
                     Ok(app)
                 })
                 .unwrap_or_else(|e| {

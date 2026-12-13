@@ -9,9 +9,14 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 
 // A picture is an inline attachment in a real user turn. No prompt parser,
 // synthetic agent turn, session search, transcript copy or model override.
-function turn(sessionID, { id, png, voice, scope }) {
-  if (!uuid.test(id) || typeof voice !== "string" || voice.length > 8192 ||
-      !["sheet","region","line"].includes(scope) || typeof png !== "string" ||
+function turn(sessionID, { id, png, voice, scope }, native) {
+  if (!uuid.test(id) || typeof voice !== "string" || voice.length > 8192) {
+    throw Error("Invalid paper capture")
+  }
+  if (native && scope === "voice" && png === "" && voice.trim()) {
+    return { sessionID, delivery: "queue", text: voice.trim(), files: [] }
+  }
+  if (!["sheet","region","line"].includes(scope) || typeof png !== "string" ||
       !png.startsWith("iVBORw0KGgo") || png.length > 24 * 1024 * 1024) {
     throw Error("Invalid paper capture")
   }
@@ -83,12 +88,12 @@ export function connection(ctx, executable, shares, configured, launch = spawn) 
     if (kind !== "prompt" || link.current !== id || !link.claimed) return
     link.claimed = false
     let prompt
-    try { prompt = turn(link.sessionID, message) }
+    try { prompt = turn(link.sessionID, message, native) }
     catch { reply("unavailable"); return }
     if (!configured() || shares.has(id)) { reply("unavailable"); return }
     const entry = { sessionID: link.sessionID, expires: Date.now() + 300_000, submission: Symbol(),
-      direct: true, turn: prompt.metadata.inkmosphereTurn, scope: message.scope }
-    shares.set(id, entry)
+      direct: true, turn: prompt.metadata?.inkmosphereTurn, scope: message.scope }
+    if (prompt.files.length) shares.set(id, entry)
     try {
       await ctx.session.prompt(prompt)
       reply("queued")

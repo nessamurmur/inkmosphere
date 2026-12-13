@@ -2,7 +2,7 @@ mod canvas;
 mod desktop;
 mod overlay;
 use desktop::{Desktop, Panel};
-pub use desktop::{Input, Trigger};
+pub use desktop::{Destination, Input, Trigger};
 mod sharing;
 
 use inkmosphere_core::interaction::Camera;
@@ -49,6 +49,7 @@ enum Phase {
     Selecting,
     Lasso,
     Published(Share),
+    SendingVoice,
     InkPreview(Vec<Point>),
     Writing {
         draft: Draft,
@@ -130,7 +131,7 @@ impl App {
                 self.phase = Phase::Drawing;
                 eprintln!("Back to drawing. No active share.");
             }
-            Message::Send if self.desktop.link.as_ref().is_some_and(|l| l.sending) => {
+            Message::Send if self.sending() => {
                 self.notice("Waiting for the chat to confirm delivery.")
             }
             Message::Send => match &self.phase {
@@ -142,7 +143,10 @@ impl App {
                 Phase::Writing { .. } => self.send(),
                 Phase::Waiting(_, pending) if pending.share().is_some() => self.send(),
                 Phase::Selecting | Phase::Lasso => self.notice("Select ink first. Esc cancels."),
-                Phase::Waiting(..) | Phase::Preview(..) | Phase::InkPreview(_) => {}
+                Phase::Waiting(..)
+                | Phase::Preview(..)
+                | Phase::InkPreview(_)
+                | Phase::SendingVoice => {}
             },
             Message::CopyImage => {
                 if let Err(e) = self.copy_image() {
@@ -163,7 +167,7 @@ impl App {
                         .is_err()
                     {
                         self.phase = Phase::Drawing;
-                        eprintln!("The page changed. Circle the line again.");
+                        self.notice("The page changed. Circle the line again.");
                         return;
                     }
                     if let Some(motion) = proposal.action.motion() {
@@ -285,36 +289,35 @@ impl App {
         let Phase::Waiting(draft, pending) = &mut self.phase else {
             return;
         };
-        let needs_correction = match pending.poll() {
+        let (needs_correction, feedback) = match pending.poll() {
             Ok(None) => return,
             Ok(Some(proposal)) => {
-                match proposal.action {
+                let hint = match proposal.action {
                     Action::AnimateLeftToRight | Action::AnimateArrowRight => {
                         self.phase = Phase::Preview(draft.clone(), proposal);
                         self.restart_playback();
                         eprintln!("Preview only. Ctrl+K keeps it. Esc discards it.");
                         return;
                     }
-                    Action::Unclear => eprintln!(
+                    Action::Unclear => {
                         "What should this line do? Add details or press Ctrl+Z to revise."
-                    ),
-                    Action::Unsupported => eprintln!(
+                    }
+                    Action::Unsupported => {
                         "Try a rightward arrow or a left-to-right reveal. Rewrite the note or press Esc."
-                    ),
-                }
-                true
+                    }
+                };
+                (true, hint.to_owned())
             }
-            Err(error) => {
-                eprintln!(
-                    "{error} The note is intact. Ctrl+Enter retries. Ctrl+Shift+C copies the line and note."
-                );
-                false
-            }
+            Err(error) => (
+                false,
+                format!("{error} Your note is intact. Ctrl+Enter retries."),
+            ),
         };
         self.phase = Phase::Writing {
             draft: draft.clone(),
             needs_correction,
         };
+        self.notice(feedback);
     }
 
     pub fn waiting(&self) -> bool {
@@ -522,5 +525,19 @@ mod tests {
         app.desktop.words = "second note".into();
         app.update(Message::SelectLine);
         assert!(app.desktop.words.is_empty());
+    }
+
+    #[test]
+    fn a_send_shortcut_during_a_new_recording_never_uses_the_old_draft() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::open(&dir.path().join("voice.paper"), Mode::Chat).unwrap();
+        app.desktop.words = "earlier note".into();
+        let _ = app.handle(Input::Press(Trigger::Pen));
+        let _ = app.handle(Message::Send.into());
+        assert!(app.listening());
+        assert!(app.clipboard.is_none());
+        let _ = app.handle(Input::Interrupt);
+        assert!(!app.listening());
+        assert_eq!(app.desktop.words, "earlier note");
     }
 }

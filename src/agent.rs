@@ -55,6 +55,11 @@ impl Pending {
     }
 
     pub(crate) fn with_voice(mode: &Mode, selection: Selection, voice: &str) -> io::Result<Self> {
+        if !voice.is_empty() && !matches!(mode, Mode::Chat) {
+            return Err(io::Error::other(
+                "This mode accepts handwritten instructions. Use --chat for voice notes.",
+            ));
+        }
         let revision = selection.revision;
         let target = selection.stroke_ids[0];
         let request = match mode {
