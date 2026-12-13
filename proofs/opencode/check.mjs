@@ -195,9 +195,15 @@ async function check(label, to, other, expected) {
   }
   const [sheet, ink, edit] = await run(to, text, calls, true)
   assert.deepEqual(await host.session.context({ sessionID: other }), otherBefore)
-  assert.deepEqual(sheet.result, expected)
+  const native = existsSync(join(pkg, "runtime/sheet.sh"))
+  if (native) {
+    assert.match(sheet.result.read_id, /^[0-9a-f-]{36}$/)
+    assert.match(edit.result.error.message, /Read this exact picture first/)
+  } else {
+    assert.match(edit.result.error.message, /read-only/)
+  }
+  assert.deepEqual(sheet.result, native ? {...expected, read_id:sheet.result.read_id} : expected)
   assert.equal(sheet.png.length, 1)
-  assert.match(edit.result.error.message, /read-only/)
 
   const dir = join(home, label)
   function reference(tool, flags = []) {
@@ -271,7 +277,9 @@ async function checkRace(to, other) {
     assert.equal(image.png.length, 1)
     writeFileSync(join(out, label + ".png"), image.png[0])
     if (!stroke) {
-      assert.deepEqual(image.result, { scope: "region", revision, paths: 35, size: [586, 396] })
+      const { read_id, ...region } = image.result
+      assert.match(read_id, /^[0-9a-f-]{36}$/)
+      assert.deepEqual(region, { scope: "region", revision, paths: 35, size: [586, 396] })
       writeFileSync(join(out, label + ".json"), JSON.stringify(reply.result, null, 2) + "\n")
     } else if (label === "old") {
       assert.match(reply.result.error.message, /unavailable or expired/)

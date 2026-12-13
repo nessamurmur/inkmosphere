@@ -44,6 +44,7 @@ impl App {
             open(&mut self.clipboard)?
                 .set_text(request)
                 .map_err(io::Error::other)?;
+            eprintln!("Copied MCP request for {scope}. Paste it in your chat within five minutes.");
             self.notice(format!(
                 "Copied {scope} request. Paste in chat within 5 minutes."
             ));

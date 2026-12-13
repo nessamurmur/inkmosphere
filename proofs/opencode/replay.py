@@ -93,6 +93,11 @@ def verify(package, tools, out, variant):
         data = root.get_image(0, 0, 1024, 720, X.ZPixmap, 0xffffffff).data
         return Image.frombytes("RGB", (1024, 720), data, "raw", "BGRX")
 
+    def ink(frame):
+        # The footer reports the active selection and whether a preview is pending.
+        # All synthetic strokes and their test viewports are above this strip.
+        return frame.crop((0, 0, 1024, 660))
+
     def count():
         return log.read_text().count("Copied MCP request")
 
@@ -108,7 +113,7 @@ def verify(package, tools, out, variant):
         print(stage, file=host.stdin, flush=True)
 
     def submit(label, total):
-        drag([(926, 632)], 3)
+        key("Return", ctrl=True)
         wait()
         assert count() == total and len(list(home.glob("inkmosphere-*/snapshot.json"))) == 1
         proceed(label)
@@ -196,7 +201,7 @@ def verify(package, tools, out, variant):
     def race(paths):
         def changed_only(a, b, area):
             assert a.size == b.size
-            box = ImageChops.difference(a.convert("RGB"), b.convert("RGB")).getbbox()
+            box = ImageChops.difference(ink(a.convert("RGB")), ink(b.convert("RGB"))).getbbox()
             assert box and box[0] >= area[0] and box[1] >= area[1] and box[2] <= area[2] and box[3] <= area[3], box
 
         def changes():
@@ -209,7 +214,7 @@ def verify(package, tools, out, variant):
             submit(region, total)
             ready(line)
             check_ink(region, 394, 175, ids)
-            # Only the circled connector can request an edit. The region is read-only.
+            # Only the circled connector can request an edit. The region is independent of the line request.
             key("l")
             drag([(628, 250), (636, 215), (681, 207), (727, 215), (734, 250),
                   (726, 279), (682, 287), (636, 278), (628, 250)])
@@ -328,14 +333,14 @@ def verify(package, tools, out, variant):
             pan()
         assert canvas().tobytes() == picture.tobytes()
         key("r")
-        drag([(926, 632)], 3)
+        key("Return", ctrl=True)
         wait()
         assert count() == 1 and not list(home.glob("inkmosphere-*/snapshot.json"))
         key("r")
         if distant:
             drag([(808, 597), (194, 187)])
             pan(4, 720)
-            assert canvas().tobytes() == left.tobytes()
+            assert ink(canvas()).tobytes() == ink(left).tobytes()
             share("region", 2, 1440 + 194, 187, range(19, 55))
         else:
             drag([(46 + round(246*i/22), 178 + round(140*i/22)) for i in range(23)])
