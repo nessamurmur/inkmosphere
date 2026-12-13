@@ -30,8 +30,11 @@ import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** This WebView has no INTERNET permission and only loads bundled content. */
@@ -47,6 +50,7 @@ public class ProjectActivity extends Activity {
     WebView paper;
     PermissionRequest pending;
     private TextToSpeech speaker;
+    private int speechRequest;
     private boolean sample, foreground;
     private AccessibilityManager accessibility;
     private final AccessibilityManager.TouchExplorationStateChangeListener exploration =
@@ -140,7 +144,10 @@ public class ProjectActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (sample != isSample(intent)) showPage(!sample);
+        if (sample != isSample(intent)) {
+            stopSpeaking();
+            showPage(!sample);
+        }
     }
 
     WebResourceResponse local(Uri uri, String method) {
@@ -186,6 +193,32 @@ public class ProjectActivity extends Activity {
         } else target.deny();
     }
 
+    private void stopSpeaking() {
+        ++speechRequest;
+        if (speaker == null) return;
+        speaker.stop();
+        speaker.shutdown();
+        speaker = null;
+    }
+
+    private void speak(String text) {
+        var available = speaker.getVoices();
+        if (available == null) return;
+        var voices = new ArrayList<>(available);
+        voices.removeIf(v -> v.isNetworkConnectionRequired() || !"en".equals(v.getLocale().getLanguage())
+                || v.getFeatures() == null || v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED));
+        Voice preferred = speaker.getVoice();
+        voices.sort(Comparator.comparingInt(Voice::getQuality).reversed()
+                .thenComparing(v -> !v.equals(preferred))
+                .thenComparing(v -> !v.getLocale().equals(Locale.getDefault()))
+                .thenComparing(Voice::getName));
+        for (Voice voice : voices) {
+            if (speaker.setVoice(voice) != TextToSpeech.SUCCESS) continue;
+            speaker.speak(text, TextToSpeech.QUEUE_FLUSH, null, "request");
+            return;
+        }
+    }
+
     final class Device {
         @JavascriptInterface public boolean linked() {
             return ProjectActivity.this instanceof LinkedActivity;
@@ -212,19 +245,16 @@ public class ProjectActivity extends Activity {
             if (text == null || text.isEmpty() || text.length() > 4000) return;
             runOnUiThread(() -> {
                 if (!foreground) return;
-                if (speaker != null) speaker.shutdown();
-                speaker = new TextToSpeech(ProjectActivity.this, result -> {
-                    if (!foreground || result != TextToSpeech.SUCCESS || speaker == null ||
-                            speaker.getVoices() == null) return;
-                    for (Voice voice : speaker.getVoices()) {
-                        if (!voice.isNetworkConnectionRequired() && "en".equals(voice.getLocale().getLanguage())
-                                && speaker.setVoice(voice) == TextToSpeech.SUCCESS) {
-                            speaker.speak(text, TextToSpeech.QUEUE_FLUSH, null, "request");
-                            break;
-                        }
-                    }
-                });
+                stopSpeaking();
+                int request = speechRequest;
+                speaker = new TextToSpeech(ProjectActivity.this, result -> paper.post(() -> {
+                    if (result == TextToSpeech.SUCCESS && request == speechRequest) speak(text);
+                }));
             });
+        }
+
+        @JavascriptInterface public void stopReadBack() {
+            runOnUiThread(ProjectActivity.this::stopSpeaking);
         }
     }
 
@@ -249,7 +279,7 @@ public class ProjectActivity extends Activity {
     }
     @Override protected void onPause() {
         foreground = false;
-        if (speaker != null) speaker.stop();
+        stopSpeaking();
         paper.evaluateJavascript("window.dispatchEvent(new Event('blur'))", null);
         paper.onPause();
         super.onPause();
@@ -258,8 +288,7 @@ public class ProjectActivity extends Activity {
         accessibility.removeTouchExplorationStateChangeListener(exploration);
         if (pending != null) pending.deny();
         pending = null;
-        if (speaker != null) speaker.shutdown();
-        speaker = null;
+        stopSpeaking();
         paper.destroy();
         super.onDestroy();
     }

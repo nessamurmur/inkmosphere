@@ -15,11 +15,28 @@ final class OfflineSpeech {
     private var finalText: String?
     private var generation = 0
 
+    private func readbackVoice() -> AVSpeechSynthesisVoice? {
+        let dialect = Locale.preferredLanguages.first { $0.hasPrefix("en-") } ?? "en-US"
+        let preferred = AVSpeechSynthesisVoice(language: dialect)
+        func rank(_ voice: AVSpeechSynthesisVoice) -> (Int, Int) {
+            let match = voice.identifier == preferred?.identifier ? 2 : (voice.language == dialect ? 1 : 0)
+            return (voice.quality.rawValue, match)
+        }
+        return AVSpeechSynthesisVoice.speechVoices().filter {
+            ($0.language == "en" || $0.language.hasPrefix("en-")) &&
+            $0.voiceTraits.isDisjoint(with: [.isPersonalVoice, .isNoveltyVoice])
+        }.max { rank($0) < rank($1) }
+    }
+
     func receive(_ body: Any, _ reply: @escaping Reply) {
         if let data = body as? [String: String], let text = data["read"], text.count <= 4000 {
             synth.stopSpeaking(at: .immediate)
+            guard let voice = readbackVoice() else {
+                reply(nil, "No offline English voice")
+                return
+            }
             let line = AVSpeechUtterance(string: text)
-            line.voice = AVSpeechSynthesisVoice(language: "en-US")
+            line.voice = voice
             synth.speak(line)
             reply(true, nil)
             return

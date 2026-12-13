@@ -4,16 +4,23 @@ import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
 import android.util.Base64;
 import android.webkit.PermissionRequest;
 import java.io.FileNotFoundException;
 import java.time.Duration;
+import java.util.Locale;
+import java.util.Set;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
+import org.robolectric.shadows.ShadowTextToSpeech;
 import static org.robolectric.Shadows.shadowOf;
 import static org.junit.Assert.*;
 
@@ -138,6 +145,101 @@ public class ProjectActivityTest {
         assertTrue(request.denied);
         assertNull(request.granted);
         assertNull(app.pending);
+    }
+
+    private Voice installVoice(String name, int quality) {
+        var voice = new Voice(name, Locale.US, quality, Voice.LATENCY_NORMAL, false, Set.of());
+        ShadowTextToSpeech.addVoice(voice);
+        return voice;
+    }
+
+    private void ready(TextToSpeech engine) {
+        shadowOf(engine).getOnInitListener().onInit(TextToSpeech.SUCCESS);
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+    }
+
+    @Test public void readbackChoosesHighestQualityInstalledEnglishAndHonorsTies() {
+        var basic = installVoice("basic", Voice.QUALITY_NORMAL);
+        var clear = installVoice("clear", Voice.QUALITY_HIGH);
+        var device = app.new Device();
+        device.readBack("first note");
+        var engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        engine.setVoice(basic);
+        ready(engine);
+        assertEquals(clear, engine.getVoice());
+        assertEquals("first note", shadowOf(engine).getLastSpokenText());
+
+        var preferred = installVoice("preferred", Voice.QUALITY_HIGH);
+        device.readBack("second note");
+        engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        engine.setVoice(preferred);
+        ready(engine);
+        assertEquals(preferred, engine.getVoice());
+        assertEquals("second note", shadowOf(engine).getLastSpokenText());
+    }
+
+    @Test public void readbackNeverUsesOnlineMissingOrNonEnglishVoices() {
+        ShadowTextToSpeech.addVoice(new Voice("online", Locale.US, Voice.QUALITY_VERY_HIGH,
+                Voice.LATENCY_NORMAL, true, Set.of()));
+        ShadowTextToSpeech.addVoice(new Voice("missing", Locale.US, Voice.QUALITY_HIGH,
+                Voice.LATENCY_NORMAL, false, Set.of(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)));
+        ShadowTextToSpeech.addVoice(new Voice("error", Locale.US, Voice.QUALITY_HIGH,
+                Voice.LATENCY_NORMAL, false, null));
+        ShadowTextToSpeech.addVoice(new Voice("french", Locale.FRANCE, Voice.QUALITY_HIGH,
+                Voice.LATENCY_NORMAL, false, Set.of()));
+        app.new Device().readBack("private draft");
+        var engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        ready(engine);
+        assertNull(shadowOf(engine).getLastSpokenText());
+    }
+
+    @Implements(TextToSpeech.class)
+    public static class DecliningEngine extends ShadowTextToSpeech {
+        @Implementation @Override protected int setVoice(Voice voice) {
+            return voice.getName().equals("unavailable") ? TextToSpeech.ERROR : super.setVoice(voice);
+        }
+    }
+
+    @Test @Config(shadows = DecliningEngine.class)
+    public void readbackFallsBackWhenTheEngineRejectsItsBestVoice() {
+        installVoice("unavailable", Voice.QUALITY_VERY_HIGH);
+        var local = installVoice("local", Voice.QUALITY_NORMAL);
+        app.new Device().readBack("try again");
+        var engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        ready(engine);
+        assertEquals(local, engine.getVoice());
+        assertEquals("try again", shadowOf(engine).getLastSpokenText());
+    }
+
+    @Test public void lateVoiceStartupCannotPlayAReplacedOrBackgroundedNote() {
+        installVoice("local", Voice.QUALITY_HIGH);
+        var device = app.new Device();
+        device.readBack("old");
+        var old = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        device.readBack("new");
+        var current = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        ready(old);
+        assertNull(shadowOf(current).getLastSpokenText());
+        app.onPause();
+        app.onResume();
+        ready(current);
+        assertNull(shadowOf(current).getLastSpokenText());
+    }
+
+    @Test public void stopReadBackCancelsStartupAndStopsPlayingSpeech() {
+        installVoice("local", Voice.QUALITY_HIGH);
+        var device = app.new Device();
+        device.readBack("cancel");
+        var pending = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        device.stopReadBack();
+        ready(pending);
+        assertNull(shadowOf(pending).getLastSpokenText());
+        device.readBack("play");
+        var playing = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        ready(playing);
+        assertEquals("play", shadowOf(playing).getLastSpokenText());
+        device.stopReadBack();
+        assertTrue(shadowOf(playing).isStopped());
     }
 
     private Uri offered() {
