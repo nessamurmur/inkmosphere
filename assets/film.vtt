@@ -1,67 +1,74 @@
 WEBVTT
 
-00:00.491 --> 00:02.317
-What if this part fails?
+00:00:00.380 --> 00:00:02.350
+How do you share the word “hello”
 
-00:02.583 --> 00:05.081
-It’s easier to ask when you can point.
+00:00:02.490 --> 00:00:04.450
+and keep the star to yourself?
 
-00:05.383 --> 00:07.260
+00:00:04.930 --> 00:00:06.240
 This is Inkmosphere.
 
-00:07.743 --> 00:10.438
-Draw a system the way
-you’d explain it to a friend.
+00:00:06.400 --> 00:00:09.400
+A blank sheet of paper
+for you and your coding agent.
 
-00:11.699 --> 00:13.513
-Press play. Follow a request
+00:00:09.540 --> 00:00:11.290
+Draw with a pen or a mouse.
 
-00:13.513 --> 00:16.625
-from the client,
-through the API, to the worker.
+00:00:11.510 --> 00:00:13.910
+Press R, then drag around the word.
 
-00:17.307 --> 00:19.037
-Right here. If it fails,
+00:00:14.050 --> 00:00:16.060
+Hold the far button on your pen.
 
-00:19.037 --> 00:21.922
-try three more times,
-two seconds apart.
+00:00:16.230 --> 00:00:18.580
+“Please draw a line under the word.”
 
-00:22.452 --> 00:25.664
-Sketch the change.
-Then say what you’d like to do.
+00:00:18.720 --> 00:00:19.910
+Let go to send.
 
-00:26.277 --> 00:29.501
-Please implement the retry policy
-and run the tests.
+00:00:20.180 --> 00:00:23.980
+Your agent sees just that piece,
+along with your request.
 
-00:30.564 --> 00:33.589
-Share the whole sheet,
-or just the part that matters,
+00:00:24.820 --> 00:00:26.900
+The line comes back as a preview.
 
-00:33.589 --> 00:36.101
-in the coding conversation
-you already have.
+00:00:27.060 --> 00:00:28.780
+Control K keeps it.
 
-00:37.108 --> 00:38.980
-Here’s our working example.
+00:00:28.970 --> 00:00:30.780
+Changed your mind? Undo.
 
-00:38.980 --> 00:40.644
-The invoice has to wait.
+00:00:31.040 --> 00:00:32.590
+Say you’re fixing checkout.
 
-00:41.208 --> 00:43.276
-But the receipt goes straight through.
+00:00:32.650 --> 00:00:36.210
+If the invoice fails, you still want
+the receipt to go through.
 
-00:44.628 --> 00:47.546
-And when your agent suggests
-a change on paper?
+00:00:36.500 --> 00:00:40.100
+“Retry the invoice three times,
+two seconds apart.”
 
-00:47.546 --> 00:49.658
-Preview it. You decide what stays.
+00:00:40.380 --> 00:00:42.680
+Here, OpenCode edits the worker.
 
-00:51.026 --> 00:51.850
+00:00:43.040 --> 00:00:44.890
+The receipt goes out right away.
+
+00:00:45.080 --> 00:00:46.740
+The invoice tries again.
+
+00:00:47.100 --> 00:00:48.320
+And again.
+
+00:00:49.040 --> 00:00:50.370
+And there it goes!
+
+00:00:51.080 --> 00:00:52.360
 Inkmosphere.
 
-00:51.850 --> 00:55.079
-A sheet of paper for you
-and your coding agent.
+00:00:52.680 --> 00:00:54.650
+Draw what you mean.
