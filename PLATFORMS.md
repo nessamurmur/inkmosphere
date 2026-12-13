@@ -2,7 +2,7 @@
 
 ## Paper and voice
 
-The [portable build](portable/VERIFY.md) uses Rust for paper events, cropping and proposals. The same WebAssembly module runs inside a local browser window, Android WebView or an iOS WKWebView. A local desktop launcher owns the journal and stdio MCP endpoint. Phones hand one picture to the system chooser. This does not sync the whole paper or open a coding session.
+The [portable build](portable/VERIFY.md) uses Rust for paper events, cropping and proposals. The same WebAssembly module runs inside a local browser window, Android WebView or an iOS WKWebView. The desktop launcher owns the linked journal and stdio MCP endpoint. [Paired Android](portable/PROJECT.md#open-linked-paper-on-android) can open this journal on Linux. Standalone phone paper hands a picture to the system chooser.
 
 | Package | Observed | Still open |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ The [portable build](portable/VERIFY.md) uses Rust for paper events, cropping an
 | Linux ARM64, ARMv7 and 32-bit x86 | Ran the Linux binaries under QEMU user mode with the browser on x64. | Native hardware and compatible browser on each target. |
 | Windows x64, ARM64 and 32-bit x86 | Built PE executables, checked architecture, bundled example and command paths. | Run on each OS and CPU, check browser launch, permissions and clipboard. |
 | macOS Apple silicon | Built an ARM64 Mach-O application bundle, checked its target and property list. | macOS execution, microphone in the browser, signing and notarization. |
-| Android 11+ | Built and verified a test-signed APK. Five Activity tests under Robolectric. Replayed the APK's JS, WASM, touch input and offline dictation in Chromium with a simulated chooser. | Installation, System WebView, TalkBack, real microphone, stylus and chosen-chat attachment on a device. |
+| Android 11+ | Installed a test-signed APK in an Android 15 emulator. Used WebView, simulated touch and synthetic speech to submit to OpenCode on Linux and review a stroke. Replayed the standalone chooser in Chromium. | Physical device, wireless debugging, TalkBack, microphone, stylus and chosen-chat attachment. |
 | iOS 17+ | Prepared an Xcode project. Parsed Swift and project files. Ran the JS resources with simulated speech, storage, VoiceOver flag and chooser. | Xcode build, Apple on-device speech, signing, real gestures, VoiceOver, Pencil and chosen-chat attachment. |
 
 On mobile, the accessibility surface offers separate Start recording, Stop recording, Cancel recording and Share with agent commands. Touch exploration or VoiceOver disables the app's finger gestures. Test on a physical device before relying on those mappings. The desktop packages use a Chromium-compatible browser with WebAssembly and local microphone support. Availability of such a browser on a 32-bit system is a separate requirement.
@@ -43,7 +43,7 @@ This builds an rlib for each architecture. It skips Iced, clipboard drivers, the
 
 ## Where to connect a host
 
-The desktop OpenCode plugin adds `/paper` for direct prompts and `/ink` for manual requests. Both use the same packaged `inkmosphere mcp` process as Codex. Chat IDs stay in the plugin. In the Linux x64 replay OpenCode 2.5.1 received a transcript and a PNG in one user turn. Its own tools edited a disposable worker, proposed a return arrow and animated a circled connector. The provider was scripted and the microphone simulated. A real model and physical devices remain to be checked.
+The desktop OpenCode plugin adds `/paper` for direct prompts and `/ink` for manual requests. Both use the same packaged `inkmosphere mcp` process as Codex. Chat IDs stay in the plugin. In the Linux x64 replay OpenCode 2.5.1 received a transcript and a PNG in one user turn. Its own tools edited a disposable worker, proposed a return arrow and animated a circled connector. That provider was scripted. A separate Android emulator check used local Qwen, synthetic speech and an earlier instruction specifying where to draw. Review the result before Keep. Models can miss the target.
 
 - `core/src/paper.rs` validates events, replays history and rejects stale or conflicting edits. Store signed world points. The in-process mobile journal writes the same checksummed events. Its tests cover torn appends, retry after a lost acknowledgement and Undo. The Linux runtime retains its supervised writer.
 - `interaction.rs` converts between screen and sheet coordinates. The host maps gestures to intents. `contact.rs` accepts logical positions and stable pointer IDs. One contact inks, a second finger pans and zooms, and a recognized stylus takes priority. Map an inverted pen to `Tool::Eraser`. Use the initial contact in logical display units for `Camera::erase`. Record only the resulting stroke ID. The desktop mouse uses the same hit test. Reset on cancellation. Only an explicit host action may send. Keep needs a separate action after review.
@@ -53,4 +53,4 @@ The desktop OpenCode plugin adds `/paper` for direct prompts and `/ink` for manu
 
 [Iced lists desktop and web support](https://github.com/iced-rs/iced#features). The Linux shell also depends on Unix file permissions, a shell launcher and a child Erlang VM. Mobile hosts can wrap `inkmosphere_mobile::Surface` directly. Pass logical coordinates, stable contact IDs and monotonic times. Render committed paths and in-progress ink through its camera. Hand an explicitly requested snapshot to the native share sheet. See `android/README.md` in the checkout.
 
-Android currently sends a picture. A receiving client owns the conversation and any action approvals. Cross-device reviewable edits still need a private transfer and return path with the same revision checks. A local temporary share ID alone cannot bridge devices.
+The earlier native Android adapter sends a picture. Only the portable Android package has the paired OpenCode path.

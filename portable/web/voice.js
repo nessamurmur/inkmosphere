@@ -1,4 +1,4 @@
-import {mobile} from "./engine.js"
+import {android,mobile} from "./engine.js"
 // No microphone is acquired or model opened until a push-to-talk gesture.
 let context, model, current
 const localSpeech=window.webkit?.messageHandlers?.offlineSpeech
@@ -21,9 +21,20 @@ function timeout(promise,ms) {
   })]).finally(()=>clearTimeout(timer))
 }
 
+async function loadModel() {
+  const url=new URL("./model.tar.gz",location.href)
+  if(!android)return Vosk.createModel(url.href,-1)
+  // WebView intercepts bundled assets for the page, but not the Vosk worker.
+  const archive=await fetch(url)
+  if(!archive.ok)throw Error("Speech model unavailable")
+  const blob=URL.createObjectURL(await archive.blob())
+  try{return await Vosk.createModel(blob,-1)}
+  finally{URL.revokeObjectURL(blob)}
+}
+
 async function decode(chunks,rate) {
   try {
-    model ||= Vosk.createModel(new URL("./model.tar.gz",location.href).href,-1)
+    model ||= loadModel()
     const engine=await timeout(model,45000)
     const recognizer=new engine.KaldiRecognizer(rate)
     try {

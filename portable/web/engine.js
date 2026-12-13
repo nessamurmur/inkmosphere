@@ -22,12 +22,24 @@ export function newID() {
   return Array.from(bytes,n=>n.toString(16).padStart(2,"0")).join("")
 }
 
-// Native wrappers hand a frozen PNG to the system chooser. Only the Apple
-// wrapper handles its own offline speech and protected file storage.
 export const android = window.InkAndroid
 export const apple = window.webkit?.messageHandlers?.ink
 export const mobile = Boolean(android || apple)
 export const touchHost = mobile || location.search.includes("touch")
+export const linkedPhone = android?.linked?.() === true
+const phoneReady=linkedPhone && new Promise(resolve=>{
+  window.addEventListener("message",function receive(event){
+    if(event.data!=="paper"||event.ports.length!==1)return
+    window.removeEventListener("message",receive)
+    const port=event.ports[0]
+    const pendingPhoneReplies=[]
+    port.onmessage=reply=>pendingPhoneReplies.shift()(reply.data)
+    resolve(body=>new Promise(done=>{
+      pendingPhoneReplies.push(done)
+      port.postMessage(body)
+    }))
+  })
+})
 const fragment = location.hash.slice(1)
 if (fragment && !mobile) {
   sessionStorage.setItem("paperKey",fragment)
@@ -37,6 +49,12 @@ let tab, store, sample
 export let connected=false
 export async function api(op,fields = {},signal) {
   const body=JSON.stringify({op,tab,...fields})
+  if(linkedPhone){
+    const request=await phoneReady
+    const data=JSON.parse(await request(body))
+    if(data.error)throw Error(data.error)
+    return data
+  }
   const response = await fetch("/paper",{
     method:"POST",cache:"no-store",keepalive:op==="withdraw"||op==="close"||(op==="save"&&body.length<48000),
     headers:{"Content-Type":"application/json",
@@ -68,6 +86,7 @@ async function phoneOpen() {
 }
 export async function save(event) {
   if(apple) return window.webkit.messageHandlers.journal.postMessage({op:"save",sample,event})
+  if(linkedPhone)return api("save",{event})
   if (!mobile) {
     try{return await api("save",{event})}
     catch(err){
@@ -89,7 +108,7 @@ export async function open() {
   if (apple) {
     sample=Boolean(window.inkExample)
     events=await window.webkit.messageHandlers.journal.postMessage({op:"open",sample})
-  } else if (mobile) {
+  } else if (mobile && !linkedPhone) {
     sample=new URLSearchParams(location.search).has("sample")
     events=await phoneOpen()
   } else {

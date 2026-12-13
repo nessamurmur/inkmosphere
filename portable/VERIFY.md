@@ -254,6 +254,39 @@ offer no tools. The extracted launcher must expose the two scoped reads,
 both proposal schemas and the short reply schema. The check never opens a coding thread, calls a
 tool or submits a prompt. Live delivery still needs the check below.
 
+## Android to an existing OpenCode chat
+
+Install matching packages on a Linux host and one trusted test device.
+Follow the [pairing steps](PROJECT.md#open-linked-paper-on-android).
+Use synthetic ink and disposable chats. Keep the launcher and phone
+unlocked. Leave the system clipboard alone throughout.
+
+1. In one chat say “Keep the queue in memory. No new datastore.
+   For my next diagram, propose one return arrow to Worker and tell
+   me the retry count, delay and storage rule.” Leave a second chat
+   untouched. Count user messages in both.
+2. Run `/paper phone sample`. Underline the retry note. Drag three
+   fingers down, speak and lift without turning. Check that neither
+   chat has a new message. After pairing, `adb reverse --list` should
+   show no Inkmosphere rule.
+3. Drag three fingers down again, say “Show me the way back to the
+   worker,” move them right and lift. Expect one new user turn in the
+   original chat with the recognized words and one inline PNG, including
+   the underline. No chooser should open. Check the reply against the
+   earlier requirement and the drawing. Check the second chat again.
+4. Inspect the actual teal stroke. A model can misplace it. Swipe left
+   with three fingers to dismiss. The journal and drawing must match
+   the state before the preview. Send a fresh request, keep a good
+   preview with a three-finger ✓ and check for one new draw event.
+5. Run `/paper stop` and `/paper sample` in the same chat. Confirm the
+   kept stroke on desktop. Undo it, stop and reopen on Android. Check
+   that the original ink remains. No extra user turns should appear.
+
+The Go tests use a temporary Unix socket and simulated ADB to check
+device selection, rejected tickets, duplicate requests and disconnection
+before a claim. They cannot establish WebView microphone access. Test
+that on Android with the packaged APK.
+
 ## Live acceptance in one existing conversation
 
 1. Use a disposable project already available in the intended agent chat.

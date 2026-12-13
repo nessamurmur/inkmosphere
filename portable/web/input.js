@@ -41,6 +41,10 @@ export function bind(canvas,paper,connected=false,shown=()=>null) {
     else if(e.detail==="share")paper.share()
     else if(e.detail==="read")paper.readBack()
     else if(e.detail==="play")paper.play()
+    else if(connected&&shown()){
+      if(e.detail==="keep")paper.keep()
+      else if(e.detail==="dismiss")paper.escape()
+    }
   })
   function down(e) {
     if(exploring && e.pointerType==="touch")return

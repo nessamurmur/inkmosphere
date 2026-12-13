@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.inkmosphere.project">
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
@@ -14,6 +15,9 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity android:name="dev.inkmosphere.LinkedActivity" android:exported="true"
+            android:permission="android.permission.DUMP" android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"/>
         <provider android:name="dev.inkmosphere.SnapshotProvider"
             android:authorities="dev.inkmosphere.project.snapshot"
             android:exported="false" android:grantUriPermissions="true"/>

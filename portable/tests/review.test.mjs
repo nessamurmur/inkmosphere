@@ -23,6 +23,17 @@ function scene(){
   return {...events,point,draw,show:value=>{current=value}}
 }
 
+test("a linked accessibility action reviews only a painted proposal",()=>{
+  for(const [command,action] of [["keep","keep"],["dismiss","escape"]]){
+    const {signal,show,calls}=scene()
+    signal("inkexplore",true)
+    signal("inkcommand",command)
+    show(null)
+    signal("inkcommand",command)
+    assert.deepEqual(actions(calls),[action])
+  }
+})
+
 test("a secondary check mark accepts the visible proposal only after release",()=>{
   for(const [stroke,result] of [[tick,["keep"]],[left,["escape"]]]){
     const {draw,calls}=scene()

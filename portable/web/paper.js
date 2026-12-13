@@ -1,4 +1,4 @@
-import {engine,newID,open,save,api,offer,mobile,touchHost,connected} from "./engine.js"
+import {engine,newID,open,save,api,offer,mobile,touchHost,connected,linkedPhone} from "./engine.js"
 import {arrow,path,travel} from "./motion.js"
 import {bind} from "./input.js"
 import * as voice from "./voice.js"
@@ -14,8 +14,17 @@ let writes=Promise.resolve(), unsaved=0, failed=false, shareID="", generation=0,
 let ticket=0
 let answerID=""
 const answer=player(api,notify)
+const status=linkedPhone && document.createElement("output")
+const reviewHint=linkedPhone?"With three fingers, draw ✓ to keep or swipe left to dismiss":"Ctrl+K keeps it. Esc discards it"
+let clearStatus
 function notify(text,warning=false) {
   document.title=text+" · Inkmosphere"
+  if(status){
+    status.textContent=text
+    document.body.append(status)
+    clearTimeout(clearStatus)
+    clearStatus=setTimeout(()=>status.remove(),3000)
+  }
   window.InkAndroid?.announce?.(text)
   window.webkit?.messageHandlers?.announce?.postMessage(text)
   if(warning)voice.tone(175)
@@ -138,17 +147,18 @@ async function poll(id,epoch,previous="") {
     if(reply.expired){shareID="";notify("Request expired. Share again");return}
     if(connected&&reply.answer===true){
       answerID=id;shareID=""
-      notify("Reply ready. A listens. Esc stops")
+      notify(linkedPhone?"Reply ready. Tap with four fingers to listen":"Reply ready. A listens. Esc stops")
       voice.tone(880)
       return
     }
     if(reply.delivery==="unavailable"||reply.delivery==="uncertain"){
       shareID=""
-      notify(reply.delivery==="uncertain"?"Check the linked chat before retrying":"Not sent. Check the linked chat and retry with Ctrl+Enter",true)
+      notify(reply.delivery==="uncertain"?"Check the linked chat before retrying":
+        linkedPhone?"Not sent. Check OpenCode, then swipe up with three fingers to retry":"Not sent. Check the linked chat and retry with Ctrl+Enter",true)
       return
     }
     if(reply.delivery==="queued" && previous!=="queued"){
-      notify("Queued in the linked chat. Check there for a reply")
+      notify(linkedPhone?"Queued in OpenCode":"Queued in the linked chat. Check there for a reply")
       voice.tone(700)
     }
     if(!reply.proposal){setTimeout(()=>poll(id,epoch,reply.delivery),400);return}
@@ -158,7 +168,7 @@ async function poll(id,epoch,previous="") {
       const change=run({op:"preview_ink",revision:p.revision,points:p.points,region:selection})
       playing=false
       preview={action:"draw",change}
-      notify("Ink preview. Ctrl+K keeps it. Esc discards it")
+      notify("Ink preview. "+reviewHint)
       refresh()
       return
     }
@@ -171,7 +181,7 @@ async function poll(id,epoch,previous="") {
     const change=run({op:"keep",proposal:p,target})
     preview={...p,change}
     started=performance.now()
-    notify("Preview only. Ctrl+K keeps it. Esc discards it")
+    notify("Preview only. "+reviewHint)
     refresh()
   }catch{if(epoch===generation)notify("Preview unavailable. Share again",true)}
 }
@@ -334,7 +344,7 @@ const paper={
   },
   cancelVoice,
   share:()=>share(false),
-  copy:()=>share(true)
+  copy:()=>{if(!linkedPhone)share(true)}
 }
 async function start() {
   run=await engine()
@@ -351,6 +361,7 @@ async function start() {
     cancelVoice();withdraw()
     if(!mobile)writes.then(()=>api("close")).catch(()=>{})
   })
-  notify(connected?"Paper ready. Shift+V talks to the linked chat. V makes a private note":"Paper ready")
+  notify(linkedPhone?"Linked to OpenCode. Drag three fingers down to talk, then right to send":
+    connected?"Paper ready. Shift+V talks to the linked chat. V makes a private note":"Paper ready")
 }
 start().catch(e=>{console.error(e);notify("Could not open paper. Check the launcher",true)})

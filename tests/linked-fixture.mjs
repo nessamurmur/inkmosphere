@@ -7,7 +7,7 @@ import { connected } from "./opencode-fixture.mjs"
 
 // Only the two pipe ends and the host are simulated here. The packaged
 // SDK/browser test covers the real plugin, process, MCP and attached PNG.
-export function linkedFixture() {
+export function linkedFixture(flags=["--sample"]) {
   const sent=[], replies=[], shares=new Map()
   const child = Object.assign(new EventEmitter(), {stdout:new PassThrough(),stdin:new PassThrough()})
   child.stdin.on("data",buf=>replies.push(JSON.parse(buf)))
@@ -18,7 +18,7 @@ export function linkedFixture() {
   }
   const paper = connection(ctx, "/my app/paper", shares, ()=>true, (exe, args, {stdio})=>{
     assert.equal(exe,"/my app/paper")
-    assert.deepEqual(args,["--conversation","--paper-key",args[2],"--sample"])
+    assert.deepEqual(args,["--conversation","--paper-key",args[2],...flags])
     assert.match(args[2],/^[a-f0-9]{64}$/)
     assert.deepEqual(stdio,["pipe","pipe","ignore"])
     queueMicrotask(()=>write({kind:"ready"}))

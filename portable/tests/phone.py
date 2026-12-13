@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 ORIGIN = "https://appassets.androidplatform.net"
-POLICY = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; "
+POLICY = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self' blob: data:; "
           "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 TYPES = dict(js="text/javascript", html="text/html", wasm="application/wasm",
              gz="application/gzip", css="text/css", json="application/json")

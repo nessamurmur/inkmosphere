@@ -37,7 +37,7 @@ chmod u+x "$work/aapt2"
 "$work/aapt2" link -I "$api" --min-sdk-version 30 --target-sdk-version 35 --version-code "$build" \
   --version-name "$version" --manifest AndroidManifest.xml -A ../host/assets -A "$work/speech" -o "$work/app.apk"
 compile=(java --module jdk.compiler/com.sun.tools.javac.Main -source 17 -target 17 -Xlint:-options -proc:none -d "$work/classes")
-"${compile[@]}" -classpath "$api" ProjectActivity.java ../../android/src/main/java/dev/inkmosphere/SnapshotProvider.java
+"${compile[@]}" -classpath "$api" ProjectActivity.java LinkedActivity.java ../../android/src/main/java/dev/inkmosphere/SnapshotProvider.java
 java -cp "$r8" com.android.tools.r8.D8 --min-api 30 --lib "$api" --output "$work/dex" \
   "$work"/classes/dev/inkmosphere/*.class
 python3 - "$work" <<'PY'

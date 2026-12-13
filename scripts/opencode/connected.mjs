@@ -90,11 +90,12 @@ export function connection(ctx, executable, shares, configured, launch = spawn) 
   }
   const command = {
     name: "paper",
-    description: "Open a sheet linked to this chat. /paper sample opens the example. /paper stop disconnects.",
+    description: "Open paper in this chat. /paper phone opens paired Android. Add sample for the example. /paper stop disconnects.",
     async execute({ sessionID, prompt }) {
       const mode = prompt.text.trim()
-      if (!sessionID || !["", "sample", "stop"].includes(mode) || prompt.files?.length) {
-        throw Error("Use /paper, /paper sample or /paper stop in the intended chat.")
+      const phone = mode === "phone" || mode === "phone sample"
+      if (!sessionID || (!phone && !["", "sample", "stop"].includes(mode)) || prompt.files?.length) {
+        throw Error("Use /paper, /paper sample, /paper phone, /paper phone sample or /paper stop in the intended chat.")
       }
       if (active && active.sessionID !== sessionID) throw Error("Close the paper in its original chat first.")
       if (mode === "stop") { stop(); return }
@@ -106,14 +107,17 @@ export function connection(ctx, executable, shares, configured, launch = spawn) 
         // The local launcher needs a stable journal key, never the chat ID.
         const key = createHash("sha256").update("inkmosphere/opencode/paper/v1\0").update(sessionID).digest("hex")
         const args = ["--conversation", "--paper-key", key]
-        if (mode === "sample") args.push("--sample")
+        if (phone) args.push("--phone")
+        if (mode.endsWith("sample")) args.push("--sample")
         const child = link.child = launch(executable, args, { stdio: ["pipe", "pipe", "ignore"], windowsHide: true })
         await new Promise((resolve, reject) => {
           const lines = createInterface({input: child.stdout})
           function end() {
             clearTimeout(timer)
             stop(link)
-            reject(Error("Could not open the paper here. Close any other paper and try /paper in this chat."))
+            reject(Error(phone
+              ? "Close other paper. On Linux, check adb devices for one authorized phone with the matching APK, then retry here."
+              : "Could not open the paper here. Close any other paper and try /paper in this chat."))
           }
           const timer = setTimeout(end, 10000)
           child.once("error", end)

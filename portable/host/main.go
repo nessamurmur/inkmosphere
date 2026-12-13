@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"embed"
 	"encoding/hex"
@@ -65,7 +66,7 @@ func token() string {
 	h := hex.EncodeToString(b[:])
 	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 }
-func (s *server) local(r *http.Request) (any, error) {
+func (s *server) paper(ctx context.Context, body io.Reader) (any, error) {
 	var cmd struct {
 		Op      string
 		Tab     string
@@ -75,10 +76,7 @@ func (s *server) local(r *http.Request) (any, error) {
 		Ticket  uint64
 		Device  bool
 	}
-	if r.Header.Get("X-Inkmosphere") != s.key || r.Header.Get("Origin") != origin {
-		return nil, errors.New("open the window using the launcher")
-	}
-	if err := json.NewDecoder(r.Body).Decode(&cmd); err != nil {
+	if err := json.NewDecoder(body).Decode(&cmd); err != nil {
 		return nil, errors.New("bad input")
 	}
 	if cmd.Op == "open" {
@@ -138,7 +136,11 @@ func (s *server) local(r *http.Request) (any, error) {
 		})
 		return object{"id": a.id}, nil
 	case "listen":
-		return s.listen(cmd.ID, cmd.Device)
+		reply, err := s.listen(cmd.ID, cmd.Device)
+		if job, ok := reply.(speechJob); ok {
+			return s.renderAnswer(ctx, job, localSpeech)
+		}
+		return reply, err
 	case "poll":
 		if s.active == nil || s.active.expired() || s.active.id != cmd.ID {
 			return object{"expired": true}, nil
@@ -219,9 +221,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch {
 	case r.URL.Path == "/paper":
-		res, err = s.local(r)
-		if job, ok := res.(speechJob); ok {
-			res, err = s.renderAnswer(r.Context(), job, localSpeech)
+		if s.key == "" || r.Header.Get("X-Inkmosphere") != s.key || r.Header.Get("Origin") != origin {
+			err = errors.New("open the window using the launcher")
+		} else {
+			res, err = s.paper(r.Context(), r.Body)
 		}
 	case r.URL.Path == "/tool" && r.Header.Get("Origin") == "" && r.Header.Get("Sec-Fetch-Site") == "":
 		var req toolRequest
@@ -276,9 +279,13 @@ func main() {
 	sample := flag.Bool("sample", false, "open the editable project example separately")
 	manual := flag.Bool("no-open", false, "print a private link instead of opening the browser")
 	connected := flag.Bool("conversation", false, "open from the agent's conversation plugin over its private pipes")
+	phone := flag.Bool("phone", false, "open the linked sheet on one paired Android device from Linux")
 	key := flag.String("paper-key", "", "local journal key provided by the conversation plugin")
 	dir := flag.String("data", "", "directory for this user's paper")
 	flag.Parse()
+	if *phone && (!*connected || runtime.GOOS != "linux") {
+		log.Fatal("Use /paper phone in your OpenCode chat on Linux")
+	}
 	if flag.NArg() != 0 {
 		log.Fatal("Use --sample, --data DIR, or mcp")
 	}
@@ -321,7 +328,10 @@ func main() {
 	if filepath.Base(folder) == "MacOS" {
 		folder = filepath.Join(folder, "..", "Resources")
 	}
-	app := &server{key: token(), sample: *sample, book: book, model: filepath.Join(folder, "speech", "model.tar.gz")}
+	app := &server{sample: *sample, book: book, model: filepath.Join(folder, "speech", "model.tar.gz")}
+	if !*phone {
+		app.key = token()
+	}
 	url := origin + "/#" + app.key
 	host := &http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 90 * time.Second}
 	if *connected {
@@ -330,7 +340,14 @@ func main() {
 		}
 		app.stop = func() { _ = host.Close() }
 		app.chat = newConversation()
-		if err := openBrowser(url); err != nil {
+		if *phone {
+			conn, err := connectPhone(context.Background())
+			if err != nil {
+				log.Fatal(err)
+			}
+			defer conn.Close()
+			go app.servePhone(conn)
+		} else if err := openBrowser(url); err != nil {
 			log.Fatal("Cannot open a browser here")
 		}
 		go app.serveConversation(os.Stdin, os.Stdout)

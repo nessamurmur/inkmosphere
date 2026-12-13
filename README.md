@@ -33,7 +33,9 @@ Suppose an invoice fails. Should the next receipt have to wait? Draw **Client �
 
 **Prefer to keep drawing?** Hold the right mouse button and trace a large ✓ to keep a visible proposal. Drag left with the same button to dismiss it. Try the [keyboard-free walkthrough](portable/PROJECT.md#review-without-a-keyboard) with a mouse or touchscreen.
 
-The app works offline for drawing, playback and desktop dictation. Bring your own image-capable coding client. The direct connection has been exercised with OpenCode 2.5.1 on Linux and an offline scripted provider. Phones use the system picture chooser. A picture alone cannot bring an edit back.
+**Use Android in the same chat.** With [one paired phone and a Linux host](portable/PROJECT.md#open-linked-paper-on-android), run `/paper phone sample` in OpenCode. Drag three fingers down, speak, turn right and lift. Review the returned ink on the phone. A three-finger ✓ keeps it. Swipe three fingers left to dismiss it.
+
+Drawing, playback and English dictation work offline on desktop and Android. Bring your own image-capable coding client. Standalone phone paper uses the system picture chooser. A picture alone cannot bring an edit back.
 
 ## Start from source
 

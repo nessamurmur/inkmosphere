@@ -4,6 +4,27 @@ import { setImmediate as tick } from "node:timers/promises"
 import test from "node:test"
 import { linkedFixture as fixture } from "./linked-fixture.mjs"
 
+test("phone opens only in the requesting chat and can neither pick a destination nor change it", async () => {
+  for(const sample of [false,true]){
+    const {run,offer,prompt,sent,close}=fixture(sample?["--phone","--sample"]:["--phone"])
+    for(const bad of ["phone other","phone --sample","phone sample extra"]){
+      await assert.rejects(run("bound",bad),/Use \/paper/)
+    }
+    await run("bound",sample?"phone sample":"phone")
+    assert.deepEqual(sent,[])
+    await assert.rejects(run("other","phone"),/original chat/)
+    const id=randomUUID()
+    await offer(id)
+    await prompt(id,{sessionID:"other"})
+    await prompt(id)
+    assert.deepEqual(sent.map(p=>p.sessionID),["bound"])
+    await run("bound","stop")
+    await prompt(id)
+    assert.equal(sent.length,1)
+    close()
+  }
+})
+
 test("only an accepted offer delivers text plus one image to the initiating chat", async () => {
   const {run,offer,prompt,sent,replies,shares,close}=fixture()
   await assert.rejects(run("bound","sample --data /tmp"),/Use \/paper/)

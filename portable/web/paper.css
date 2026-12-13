@@ -5,3 +5,9 @@ html,body,canvas {
   -webkit-tap-highlight-color:transparent;
 }
 canvas {cursor:crosshair}
+output {
+  position:fixed;bottom:24px;left:50%;transform:translateX(-50%);
+  width:max-content;max-width:calc(100% - 72px);padding:10px 16px;
+  background:#173c37;color:#fff;border-radius:14px;pointer-events:none;
+  font:500 15px/1.4 system-ui,sans-serif;text-align:center;
+}

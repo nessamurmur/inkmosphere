@@ -11,6 +11,28 @@ The example and your own paper have separate local histories. At first use
 Android may interrupt recording for its microphone permission dialog. After
 granting permission, start again. No account is needed for the paper.
 
+## Link this phone to OpenCode on Linux
+
+With the matching desktop plugin installed and one trusted Android device
+authorized in `adb devices -l`, use `/paper phone sample` in the intended
+chat. Use `/paper phone` for your regular linked drawing. Wait for
+**Linked to OpenCode**. If you opened the launcher icon, you are on
+standalone paper instead.
+
+Drag three fingers down, hold to speak, turn right, then lift to send
+the local transcript and a PNG. Lifting without the turn keeps the note
+private. A separate three-finger swipe up sends the picture and any draft.
+Draw a large ✓ with three fingers to keep a teal proposal, or swipe left
+with three fingers to dismiss it. Touch exploration offers **Keep proposal**
+and **Dismiss proposal** as separate accessibility actions.
+
+The host saves the linked drawing. The standalone app keeps its own
+papers. Use `/paper stop` to disconnect. After an interruption, check the
+original chat before resending. See “Open linked paper on Android” in
+`PROJECT.md` in the package or `portable/PROJECT.md` in the checkout.
+
+## Draw on standalone paper
+
 * Draw with one finger or a pen. Use two fingers to pan or pinch.
 * Tap with three fingers to play or stop arrows. Trace each shaft, one wing,
   the tip again and the second wing without lifting the pen.

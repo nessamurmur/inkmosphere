@@ -1,5 +1,17 @@
 # Changes
 
+## 0.2.0-alpha.5
+
+Open the current OpenCode conversation's paper on one paired Android
+device with `/paper phone` or `/paper phone sample` on Linux. Drag three
+fingers down, speak, turn right and lift to send one turn. Review the
+agent's ink on the phone. The linked journal stays on Linux. Launching
+the Android app directly still opens its offline papers.
+
+Use the matching desktop plugin and APK. See the
+[pairing instructions](portable/PROJECT.md#open-linked-paper-on-android)
+before enabling debugging.
+
 ## 0.2.0-alpha.4
 
 **Stay on the drawing for review.** When a preview appears, hold the

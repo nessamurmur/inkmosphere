@@ -1,8 +1,9 @@
 # Work on an existing coding project
 
 Use the conversation where the agent can already inspect the intended
-checkout and its tests. Use the desktop plugin below for direct prompts.
-On a phone choose the existing chat in the picture chooser when possible. If the
+checkout and its tests. Use the desktop plugin below for direct prompts
+on desktop or [paired Android](#open-linked-paper-on-android).
+On standalone phone paper choose the existing chat in the picture chooser when possible. If the
 destination creates a new chat, save the picture privately and attach it to
 the correct thread yourself. Check the visible caption before sending.
 
@@ -61,6 +62,44 @@ down the link and its launcher. Close a stale tab before drawing again.
 The plugin receives the chosen conversation ID from OpenCode. It doesn't
 request the conversation history or transfer raw audio. This path has
 been checked on Linux using the real SDK with an offline scripted provider.
+
+## Open linked paper on Android
+
+Use Linux with the plugin above, the matching Android test APK, and
+[Android SDK Platform Tools](https://developer.android.com/tools/adb).
+Use a trusted development phone. Debugging gives the computer broad
+access to the device. Only authorize a host you trust.
+
+1. Install the APK on Android 11 or later. Keep any older installation
+   that holds your only copy of a drawing. A different test signing key
+   cannot update it, and uninstalling deletes those papers.
+2. Connect over USB or use Android's paired wireless debugging.
+   Run `adb devices -l` on Linux. Exactly one device must appear, with
+   status `device`. Make sure OpenCode can find `adb` on its path.
+3. Unlock the phone. In the OpenCode chat that holds your requirements,
+   close any running paper with `/paper stop`. Run `/paper phone sample`
+   for the example or `/paper phone` for that chat's own sheet.
+   Wait for **Linked to OpenCode**. Opening or drawing sends no chat turn.
+4. Drag three fingers down and hold. Allow microphone access on first
+   use and repeat the gesture if interrupted. When **Listening** appears,
+   say “Draw an arrow from retry back to the worker.” Move all three
+   fingers right about a third of the screen before lifting. A successful
+   transcription sends the words and one PNG together. Lift without the
+   turn for a private draft. Swipe three fingers up to send it later.
+5. Review the teal stroke. Draw a large ✓ with three fingers to **Keep**
+   or swipe three fingers left to **Dismiss**. After Keep, swipe left
+   with three fingers to undo. See [gesture distances](#review-without-a-keyboard).
+
+The paired app uses the same Linux journal as `/paper` or `/paper sample`
+in this chat. Use one screen at a time. The host saves every stroke,
+including strokes outside a selected region. Only the chosen snapshot
+and transcript go to OpenCode when you send. The phone never uploads
+its standalone papers or sends raw audio.
+
+Use `/paper stop` in the original chat to disconnect. If the link drops,
+check that chat before sending again. Reopen with the same command to
+recover saved ink. The app never retries a turn or switches to the chooser
+on a lost connection. Turn off debugging when finished.
 
 ## Hear an answer on paper
 
@@ -206,9 +245,9 @@ second arrow and say “Move this arrow to the right.” Check what moves
 in the preview. Keep it only if it is right. After Keep, swipe three
 fingers left or press Ctrl+Z to undo. Undo affects paper, never project files.
 
-These touch steps use simulated contacts on linked Linux desktop paper.
-Physical touch and pen checks are still open. The Android and iOS apps
-currently use the system picture chooser, which has no return channel.
+These touch steps have run with simulated contacts on Linux and the
+linked Android emulator. Physical touch and pen checks are still open.
+Standalone Android and iOS use the chooser, which has no return channel.
 
 ## Inspect the included worker
 

@@ -16,7 +16,27 @@ or credentials.
 | Desktop page link | The launcher uses a local loopback address and a random key. The address can appear in the terminal or browser history. | Keep the entire URL private. Close the window and stop the launcher on shared machines. |
 | Agent work | The client controls models, tools, permissions and any retained copies. | Review the proposed action, the diff and the tests in that client. |
 
-## Optional desktop connection
+## Optional Android pairing
+
+`/paper phone` and `/paper phone sample` use one authorized Android Debug
+Bridge (ADB) device. ADB gives the host broad access to your device.
+Use a trusted development computer and phone. Turn off debugging when done.
+
+The Linux launcher opens a private socket and gives the app a single-use
+ticket through the Android shell. After pairing it removes the temporary
+forwarding rule. The app has no Internet permission. Android WebView
+uses microphone and audio settings permissions for local recording.
+The app gets no OpenCode password, chat ID or chat history.
+
+The phone opens the Linux sheet for that conversation. The host saves
+**all linked strokes**, including edits outside a selection. The agent
+gets only an explicitly sent snapshot and any transcript. Dragging three
+fingers down and then right sends after transcription. Lifting after the
+downward drag alone makes a private note. A three-finger swipe up sends
+the snapshot and any draft. Opening the app from its icon keeps the
+standalone phone journal separate and uses the system chooser.
+
+## OpenCode connection
 
 **On linked paper opened with `/paper`**, releasing V first in **Shift+V**
 or turning right after a right-button downward recording sends the local

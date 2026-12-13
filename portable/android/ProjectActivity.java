@@ -35,12 +35,12 @@ import java.util.List;
 import java.util.Map;
 
 /** This WebView has no INTERNET permission and only loads bundled content. */
-public final class ProjectActivity extends Activity {
+public class ProjectActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String SAMPLE = "dev.inkmosphere.project.SAMPLE";
     private static final int ASK_AUDIO = 21;
     private static final String POLICY = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; " +
-        "worker-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+        "worker-src blob:; connect-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
     private static final Map<String, String> TYPES = Map.of(
         "html", "text/html", "js", "text/javascript", "wasm", "application/wasm",
         "json", "application/json", "css", "text/css", "gz", "application/gzip");
@@ -55,7 +55,8 @@ public final class ProjectActivity extends Activity {
     static final int FIRST_ACTION = 0x7f0b0100;
     private static final String[][] ACTIONS = {
         {"Start recording", "start"}, {"Stop recording", "stop"}, {"Cancel recording", "cancel"},
-        {"Read voice note", "read"}, {"Share with agent", "share"}, {"Play or stop diagram", "play"}
+        {"Read voice note", "read"}, {"Share with agent", "share"}, {"Play or stop diagram", "play"},
+        {"Keep proposal", "keep"}, {"Dismiss proposal", "dismiss"}
     };
     FrameLayout surface;
 
@@ -71,6 +72,11 @@ public final class ProjectActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setGeolocationEnabled(false);
         paper.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                if (ProjectActivity.this instanceof LinkedActivity linked && url.equals(ORIGIN+"/index.html")) {
+                    linked.connect();
+                }
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r) {
                 return true;
             }
@@ -90,16 +96,17 @@ public final class ProjectActivity extends Activity {
         surface = new FrameLayout(this);
         surface.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         surface.setContentDescription("Inkmosphere paper");
+        int actionCount = this instanceof LinkedActivity ? ACTIONS.length : ACTIONS.length - 2;
         surface.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
-                for (int i = 0; i < ACTIONS.length; ++i) {
+                for (int i = 0; i < actionCount; ++i) {
                     info.addAction(new AccessibilityNodeInfo.AccessibilityAction(FIRST_ACTION+i, ACTIONS[i][0]));
                 }
             }
             @Override public boolean performAccessibilityAction(View host, int action, Bundle args) {
                 int index = action - FIRST_ACTION;
-                if (index >= 0 && index < ACTIONS.length) {
+                if (index >= 0 && index < actionCount) {
                     if (!foreground) return false;
                     paper.evaluateJavascript("window.dispatchEvent(new CustomEvent('inkcommand',{detail:'"
                             + ACTIONS[index][1] + "'}))", null);
@@ -180,6 +187,9 @@ public final class ProjectActivity extends Activity {
     }
 
     final class Device {
+        @JavascriptInterface public boolean linked() {
+            return ProjectActivity.this instanceof LinkedActivity;
+        }
         @JavascriptInterface public boolean screenReader() {
             return accessibility.isTouchExplorationEnabled();
         }
@@ -188,7 +198,7 @@ public final class ProjectActivity extends Activity {
             runOnUiThread(() -> { if (foreground) surface.announceForAccessibility(status); });
         }
         @JavascriptInterface public boolean offer(String encoded) {
-            if (encoded == null || encoded.length() > 24 * 1024 * 1024) return false;
+            if (linked() || encoded == null || encoded.length() > 24 * 1024 * 1024) return false;
             final byte[] png;
             try { png = Base64.decode(encoded, Base64.NO_WRAP); }
             catch (IllegalArgumentException e) { return false; }

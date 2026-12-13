@@ -2,6 +2,7 @@ package dev.inkmosphere;
 
 import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.util.Base64;
 import android.webkit.PermissionRequest;
@@ -61,6 +62,32 @@ public class ProjectActivityTest {
         assertEquals(HOME+"/index.html?sample", shadowOf(app.paper).getLastLoadedUrl());
         app.onNewIntent(new Intent(Intent.ACTION_VIEW, Uri.parse("https://invalid.example/")));
         assertEquals(HOME+"/index.html", shadowOf(app.paper).getLastLoadedUrl());
+    }
+
+    @Test public void ordinaryIntentsCannotPairOrEnableReview() throws Exception {
+        app.onNewIntent(new Intent("dev.inkmosphere.project.LINK").putExtra("ticket", "foreign"));
+        assertFalse(app.new Device().linked());
+        assertFalse(app.surface.performAccessibilityAction(ProjectActivity.FIRST_ACTION + 6, null));
+        var manager = app.getPackageManager();
+        var info = manager.getActivityInfo(new android.content.ComponentName(app, LinkedActivity.class), 0);
+        assertEquals(Manifest.permission.DUMP, info.permission);
+        var permissions = java.util.List.of(manager.getPackageInfo(app.getPackageName(),
+                PackageManager.GET_PERMISSIONS).requestedPermissions);
+        assertTrue(permissions.contains(Manifest.permission.MODIFY_AUDIO_SETTINGS));
+        assertFalse(permissions.contains(Manifest.permission.INTERNET));
+    }
+
+    @Test public void linkedPaperReviewsInPlaceAndNeverLaunchesTheChooser() {
+        var linked = Robolectric.buildActivity(LinkedActivity.class).setup().get();
+        var device = linked.new Device();
+        assertTrue(device.linked());
+        assertFalse(device.offer(PNG));
+        for (int i = 0; i < 2; ++i) {
+            assertTrue(linked.surface.performAccessibilityAction(ProjectActivity.FIRST_ACTION + 6 + i, null));
+            String command = i == 0 ? "keep" : "dismiss";
+            assertTrue(shadowOf(linked.paper).getLastEvaluatedJavascript().contains("'" + command + "'"));
+        }
+        assertNull(shadowOf(linked).peekNextStartedActivity());
     }
 
     @Test public void microphoneGrantsAreOriginAndResourceSpecific() {
@@ -130,18 +157,19 @@ public class ProjectActivityTest {
         return uri;
     }
 
+    private static final String PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+
     @Test public void chooserReadsOnlyCurrentPngUntilExpiry() throws Exception {
         var device = app.new Device();
         assertFalse(device.offer("bad"));
         assertNull(shadowOf(app).peekNextStartedActivity());
-        String encoded = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
-        assertTrue(device.offer(encoded));
+        assertTrue(device.offer(PNG));
         Uri first = offered();
         var resolver = app.getContentResolver();
         try (var stream = resolver.openInputStream(first)) {
-            assertArrayEquals(Base64.decode(encoded, Base64.NO_WRAP), stream.readAllBytes());
+            assertArrayEquals(Base64.decode(PNG, Base64.NO_WRAP), stream.readAllBytes());
         }
-        assertTrue(device.offer(encoded));
+        assertTrue(device.offer(PNG));
         Uri second = offered();
         assertNotEquals(first, second);
         assertThrows(FileNotFoundException.class, ()->resolver.openInputStream(first));
