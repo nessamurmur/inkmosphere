@@ -46,7 +46,7 @@ python3 examples/worker/demo.py --real-time
 python3 -B scripts/check.py
 ```
 
-**Build the desktop app on Linux x64.** Use Rust with rustup, Go, Python 3.12, unzip and a recent Chromium browser. The first build downloads dependencies and a local speech model. See the [tested tool versions and other targets](portable/VERIFY.md).
+**Build the desktop app on Linux x64.** Use Rust with rustup, Go, Python 3.12, esbuild, unzip and a recent Chromium browser. The first build downloads dependencies and two local speech models for dictation and readback. See the [tested tool versions and other targets](portable/VERIFY.md).
 
 ```sh
 rustup target add wasm32-unknown-unknown

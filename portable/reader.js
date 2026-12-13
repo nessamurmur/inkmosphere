@@ -32,6 +32,9 @@ self.onmessage=async({data:{files,text}})=>{
       speed:new ort.Tensor("float32",[1],[1])
     })
     const samples=output[session.outputNames[0]].data
+    // Grace measured 7–9 dB louder than Ming and Kokoro on the same reply.
+    // Trim 8 dB so a host outage doesn't cause a sudden jump in volume.
+    for(let i=0;i<samples.length;i++)samples[i]*=.4
     self.postMessage(samples,[samples.buffer])
   }catch{
     self.postMessage(null)

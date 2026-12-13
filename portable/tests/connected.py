@@ -72,7 +72,14 @@ def listen(page,folder):
       for(let i=0;i<raw.length;i+=8192)data+=String.fromCharCode(...raw.subarray(i,i+8192))
       return btoa(data)
     }"""),validate=True)
-    assert len(pcm)>48000 and page.evaluate("samples[0].getChannelData(0).some(x=>Math.abs(x)>.01)")
+    assert len(pcm)>48000
+    # This exact line measured -26.5 and -23.7 dBFS RMS on the two host voices.
+    level=page.evaluate("""()=>{
+      const data=samples[0].getChannelData(0)
+      return 10*Math.log10(data.reduce((sum,x)=>sum+x*x,0)/data.length)
+    }""")
+    assert -29<level<-21, f"Unexpected readback level {level} dBFS RMS"
+    print(f"PASS reference reply level {level:.1f} dBFS RMS")
     page.keyboard.press("Escape")
     title(page,"Reply stopped")
     import wave

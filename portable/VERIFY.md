@@ -106,8 +106,11 @@ checks. This is separate from the two negative controls in the solver.
 
 On Linux, extract the desktop, Android and source ZIPs side by side.
 Run the following commands from the root of the extracted source.
-Use FFmpeg with the flite filter (tested with 7.1.5) to synthesize the
-eight local speech fixtures for this replay and the [two code exercises](../proofs/opencode/CONVERSATIONS.md).
+For repeatable microphone input, the fixture script uses FFmpeg with
+the flite filter (tested with 7.1.5). It generates eight WAVs for this
+replay and the [two code exercises](../proofs/opencode/CONVERSATIONS.md).
+For a listening demo, use a natural voice for those lines and capture
+the app's actual reply audio. The fixture script only simulates dictation.
 Different voice builds can affect the recognized words. The test compares
 the actual transcript with each expected request. Install
 Xvfb, xauth, xclip, xdg-utils and a sandbox-capable `/usr/bin/chromium`.
