@@ -27,7 +27,7 @@ with three fingers to dismiss it. Touch exploration offers **Keep proposal**
 and **Dismiss proposal** as separate accessibility actions.
 
 The host saves the linked drawing. The standalone app keeps its own
-papers. Use `/paper stop` to disconnect. After an interruption, check the
+papers. Use Android Back or `/paper stop` to disconnect. After an interruption, check the
 original chat before resending. See “Open linked paper on Android” in
 `PROJECT.md` in the package or `portable/PROJECT.md` in the checkout.
 

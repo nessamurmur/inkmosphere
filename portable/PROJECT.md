@@ -96,7 +96,7 @@ including strokes outside a selected region. Only the chosen snapshot
 and transcript go to OpenCode when you send. The phone never uploads
 its standalone papers or sends raw audio.
 
-Use `/paper stop` in the original chat to disconnect. If the link drops,
+Use Android Back or `/paper stop` in the original chat to disconnect. If the link drops,
 check that chat before sending again. Reopen with the same command to
 recover saved ink. The app never retries a turn or switches to the chooser
 on a lost connection. Turn off debugging when finished.

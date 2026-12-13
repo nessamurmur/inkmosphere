@@ -281,6 +281,9 @@ unlocked. Leave the system clipboard alone throughout.
 5. Run `/paper stop` and `/paper sample` in the same chat. Confirm the
    kept stroke on desktop. Undo it, stop and reopen on Android. Check
    that the original ink remains. No extra user turns should appear.
+6. Use Android Back. After the screen closes, reopen with `/paper phone`
+   in another chat without running `/paper stop`. Expect that chat's own
+   drawing. Stop the link when done.
 
 The Go tests use a temporary Unix socket and simulated ADB to check
 device selection, rejected tickets, duplicate requests and disconnection

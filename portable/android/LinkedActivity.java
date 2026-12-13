@@ -74,6 +74,9 @@ public final class LinkedActivity extends ProjectActivity {
     @Override protected void onDestroy() {
         if (port != null) port.close();
         writer.shutdownNow();
+        // A blocked LocalSocket read can outlive close() on Android.
+        try { socket.shutdownInput(); } catch (IOException ignored) {}
+        try { socket.shutdownOutput(); } catch (IOException ignored) {}
         try { socket.close(); } catch (IOException ignored) {}
         super.onDestroy();
     }
