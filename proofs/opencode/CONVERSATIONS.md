@@ -18,8 +18,9 @@ python3 -B proofs/opencode/practice.py undo ../undo
 ```
 
 Give the coding agent just the exercise's `project` directory. To start
-with a sketch, run the extracted desktop launcher with the `--data`
-argument printed by the helper. Alternatively start on blank paper and
+with a sketch, use the helper's command for your edition in the extracted
+app folder. Native Linux opens the file with `--chat`. The browser edition
+uses `--data` with its directory. You can also start on blank paper and
 draw the timeline yourself. The starter tests pass before any changes.
 
 After discussing the bug, ask the agent to write a failing test and fix

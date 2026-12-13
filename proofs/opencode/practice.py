@@ -127,7 +127,8 @@ if __name__ == "__main__":
         if args.review:
             print("Review the proposed code before running it. Only the source file was copied.")
         else:
-            print("Launch the desktop app with --data", shlex.quote(str(area / "drawing")))
+            print("Run the native Linux app with", shlex.join(["./inkmosphere", "--chat", str(area / "drawing/page.paper")]))
+            print("Run the browser edition with", shlex.join(["./inkmosphere", "--data", str(area / "drawing")]))
         print("Project", output)
         print("Test directory", where(output, args.case))
         print(shlex.join(CASES[args.case]["test"]))
