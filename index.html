@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#fffaf0">
   <meta name="description" content="Sketch a system, play the arrows and talk through a change. Bring the part that matters to your existing coding conversation.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; font-src 'self' data:; media-src 'self' data:; style-src 'unsafe-inline'; script-src 'sha256-cOuPDeD83aQhXsEq2ZGiV7hypwK35GVOWM9AoLL/vJQ='; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; font-src 'self' data:; media-src 'self' data:; style-src 'unsafe-inline'; script-src 'sha256-HnZcorJbOuhOelgWx6eFBhXggh3Fv4U/p7asW78EmGs='; base-uri 'none'; form-action 'none'">
   <title>Inkmosphere — Draw what you mean</title>
   <link rel="icon" type="image/svg+xml" href="assets/planet.svg">
   <style>@font-face{font-family:Fraunces;src:url("assets/fraunces.woff2") format("woff2");font-weight:100 900;font-display:swap}
@@ -173,11 +173,11 @@ code{font:500 .9rem/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-
 .terminal button{color:var(--blue);font-weight:750;margin-top:.65rem;padding-block:.5rem}
 .terminal button:hover{text-decoration:underline}
 .terminal .fine{font-size:.93rem;margin-top:.1rem;color:var(--soft)}
-.terminal .install{border-left:.22rem solid var(--blue);font-size:1.08rem;line-height:1.5;padding-left:1rem;margin-bottom:0;overflow-wrap:anywhere}
+.terminal .install{border-left:.22rem solid var(--blue);font-size:1.03rem;line-height:1.5;max-width:none;padding-left:1rem;margin-bottom:0;overflow-wrap:anywhere}
 .terminal .manual{border-top:1px solid #d1cbb9;margin:.9rem 0 0;padding:.92rem 0 0}
 .terminal .manual summary{font:inherit;font-weight:650;cursor:pointer;padding:0}
-.manual label{font-weight:650}
-.manual select{display:block;max-width:100%;font:inherit;color:var(--ink);background:var(--cream);padding:.55rem .65rem;margin:.4rem 0 .9rem;border:1.5px solid;border-radius:5px}
+.terminal label{display:block;font-weight:650;margin-top:1.25rem}
+.terminal select{display:block;max-width:100%;font:inherit;color:var(--ink);background:var(--cream);padding:.55rem .65rem;margin:.4rem 0 .9rem;border:1.5px solid;border-radius:5px}
 .start-grid code{font-size:.93em}
 .faq{padding-block:clamp(4.6rem,8.3vw,8rem);display:grid;align-items:start;grid-template-columns:35% 1fr;gap:8%}
 .faq h2{max-width:6em}
@@ -481,7 +481,7 @@ video{width:100%;height:auto;aspect-ratio:16/9;display:block;background:var(--in
         <div>
           <span class="hand">Ask your agent</span>
           <h2 id="start-title">Take it to <br>your project.</h2>
-          <p>Already working in OpenCode? Give your agent the setup prompt. Reopen that chat and type <code>/paper sample</code>. Your drawing stays with the conversation.</p>
+          <p>On Linux x64, open Inkmosphere from your applications menu. Your first paper is blank. Press <strong>Shift+H</strong> for shortcuts and pen gestures. In OpenCode, type <code>/paper</code> in the chat you want.</p>
           
           
           <div class="get-links"><a rel="noreferrer" href="https://github.com/nessamurmur/inkmosphere/blob/main/INSTALL.md">Setup guide</a><a rel="noreferrer" href="https://github.com/nessamurmur/inkmosphere/releases/latest">Latest release</a></div>
@@ -489,13 +489,18 @@ video{width:100%;height:auto;aspect-ratio:16/9;display:block;background:var(--in
         </div>
         <div class="terminal">
           <h3>One prompt to get started</h3>
-          <p>Use a coding agent with access to the project and your computer. Linux x64 has the most testing.</p>
-          <p class="install" id="ask">Install Inkmosphere from the latest stable release at https://github.com/nessamurmur/inkmosphere/releases/latest for my user account. Follow INSTALL.md from that revision. Link only this OpenCode project or upgrade its verified link. Keep my settings and permissions. Check the sample and MCP tools. Tell me how to open it in this chat. Don’t sign me in, use my mic, send a prompt or publish anything.</p>
+          <label for="client">Connect to</label>
+          <select id="client">
+            <option value="opencode" data-setup="Link only this OpenCode project or upgrade its verified link.">OpenCode</option>
+            <option value="codex" data-setup="Use --codex on Linux x64 to connect ChatGPT Desktop and Codex CLI.">ChatGPT Desktop + Codex CLI</option>
+            <option value="local" data-setup="Install just the app. Leave my coding clients alone.">Just the app</option>
+          </select>
+          <p class="install" id="ask">Install Inkmosphere from the latest stable release at https://github.com/nessamurmur/inkmosphere/releases/latest for my account. Follow its INSTALL.md and prefer a verified package. Link only this OpenCode project or upgrade its verified link. Match --version to that release, check MCP and tell me how to open my paper. Keep other settings and permissions. Don’t sign me in, use the mic, send a prompt or publish anything.</p>
           <button type="button" id="ask-copy" aria-controls="ask">Copy install prompt</button>
           <div class="fine" id="ask-note" role="status"></div>
           <details class="manual">
           <summary>Install from source yourself</summary>
-          <p>Use a trusted Inkmosphere checkout, Python 3.12, Go, esbuild, Rust with <code>wasm32-unknown-unknown</code> and Chromium. Replace the project path with yours. The first build downloads dependencies.</p>
+          <p><span id="requirements">For Linux x64 use Python 3.12, Rust, Gleam and Erlang/OTP 27 or newer.</span> Run from the trusted checkout. Replace any example project path with yours.</p>
           <label for="desktop">Your computer</label>
           <select id="desktop" aria-controls="commands">
             <option value="linux">Linux</option>
@@ -515,17 +520,21 @@ video{width:100%;height:auto;aspect-ratio:16/9;display:block;background:var(--in
       <div class="answers">
         <details>
           <summary>Do I need an agent to draw?</summary>
-          <p>No. Draw, erase, undo and play arrows locally. Hold V on desktop for private English dictation. Drawing, pausing and releasing V alone never submit a request.</p>
+          <p>No. Draw, erase, undo and center your work locally. Hold V on desktop for private English dictation. Drawing, pausing and releasing V alone never submit a request.</p>
         </details>
         <details>
           <summary>How do I use my existing chat?</summary>
           <p>In an OpenCode chat with the desktop plugin, type <code>/paper</code>. Press R and drag to choose a region, or use the whole sheet. Hold Shift+V and speak. Release V first to send one prompt with your words and picture. Release Shift first to cancel. For a private draft, hold only V and use Ctrl+Enter when ready.</p>
-          <p>When the agent offers a short question on paper, press A to hear it and Esc to stop. Reply with Shift+V. Desktop and Android include an offline English voice. The chat keeps the full conversation.</p>
-          <p>The Linux test used OpenCode 2.5.1 with a scripted provider and synthetic speech. Other desktop clients can use the picture shortcut Ctrl+Shift+Enter or the local MCP tools. Phones use the system share sheet. Check the destination. Your client controls permissions, models and any costs.</p>
+          <p>For ChatGPT Desktop and Codex CLI on the same Linux host, choose that connection above. Restart the client and ask it to open an Inkmosphere paper. Send once from the window. You can also paste a picture into a chat with Ctrl+Shift+C from the Linux app.</p>
+          <p>Other desktop packages use Ctrl+Shift+Enter to copy a picture. Phones use the system share sheet. Your client controls permissions, models and costs.</p>
+        </details>
+        <details>
+          <summary>How do the Wacom One buttons work?</summary>
+          <p>On native Linux, hold the button near the tip and move the pen to pan. Hold the farther button to talk. Release it to send to a linked chat or copy a request. Press Esc to cancel. If the buttons are reversed, press Shift+H and choose Swap buttons.</p>
         </details>
         <details>
           <summary>Can an agent change my drawing?</summary>
-          <p>Your agent can suggest a stroke inside the picture you shared or animate a circled arrow. To keep the preview, press Ctrl+K or draw a large ✓ with the right mouse button. Esc or a leftward right-button drag discards it. Ctrl+Z undoes a kept change even after reopening. Review code changes separately in your coding client.</p>
+          <p>Your agent can suggest a stroke inside the picture you shared or animate a circled arrow. Press Ctrl+K to keep a preview or Esc to discard it. The browser edition also accepts a large ✓ with the right mouse button. Ctrl+Z undoes a kept change even after reopening. Review code changes separately in your coding client.</p>
         </details>
         <details>
           <summary>Which devices can I use?</summary>
@@ -945,22 +954,40 @@ function copyFrom(trigger,content,status,success) {
     }
   })
 }
+const originalPrompt = $("#ask").textContent
 function desktopSetup() {
-  const host = $("#desktop").value
-  $("#commands code").textContent = host === "windows"
-    ? 'py -3.12 -IB scripts/install.py --project "C:\\path\\to\\project"'
-    : 'python3 -IB scripts/install.py --project "/path/to/project"'
-  $("#copy-note").textContent = host === "linux"
+  const desktop = $("#desktop")
+  const client = $("#client")
+  const codex = client.value === "codex"
+  if (codex) desktop.value = "linux"
+  desktop.disabled = codex
+  $("#ask").textContent = originalPrompt.replace(client.options[0].dataset.setup, client.selectedOptions[0].dataset.setup)
+  const linux = desktop.value === "linux"
+  const windows = desktop.value === "windows"
+  const command = windows ? "py -3.12" : "python3"
+  const project = windows ? ' "C:\\path\\to\\project"' : ' "/path/to/project"'
+  const args = codex ? " --codex" : client.value === "opencode" ? " --project" + project : ""
+  $("#commands code").textContent = command + " -IB scripts/install.py" + args
+  $("#requirements").textContent = linux
+    ? "For Linux x64 use Python 3.12, Rust, Gleam and Erlang/OTP 27 or newer."
+    : "For the browser edition use Python 3.12, Go, esbuild, Rust with wasm32-unknown-unknown and Chromium."
+  $("#copy-note").textContent = linux
     ? "Tested on Linux x64. See INSTALL.md for the setup check."
     : "Cross-built on Linux. Native installation still needs testing."
 }
-$("#desktop").addEventListener("change", () => { copyAttempt++; desktopSetup() })
+for (const select of [$("#desktop"), $("#client")]) {
+  select.addEventListener("change", () => {
+    copyAttempt++
+    $("#ask-note").textContent = ""
+    desktopSetup()
+  })
+}
 window.addEventListener("pageshow", () => {
   copyAttempt++
   $("#ask-note").textContent = ""
   desktopSetup()
 })
-copyFrom("#copy","#commands","#copy-note","Command copied. Check the project path before running it.")
+copyFrom("#copy","#commands","#copy-note","Command copied. Review it before running it.")
 copyFrom("#ask-copy","#ask","#ask-note","Prompt copied. Review it in your project chat.")
 for (const link of document.querySelectorAll(".bottom nav a")) {
   link.addEventListener("click", () => { $(link.hash).open = true })
