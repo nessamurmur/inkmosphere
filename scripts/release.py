@@ -171,7 +171,8 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=("prepare", "verify", "pack"))
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
-    check(re.fullmatch(r"v\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?", TAG), "Unexpected release tag")
+    number = r"(?:0|[1-9][0-9]*)"
+    check(re.fullmatch(fr"v{number}\.{number}\.{number}", TAG), "Expected a vMAJOR.MINOR.PATCH release tag")
     check(type(VERSION["build"]) is int and VERSION["build"] > 0, "Invalid build number")
     if args.action == "prepare":
         os.umask(0o077)

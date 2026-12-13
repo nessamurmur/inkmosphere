@@ -38,7 +38,7 @@ def contents(out, system):
             "CFBundleExecutable":"inkmosphere", "CFBundleName":"Inkmosphere",
             "CFBundleInfoDictionaryVersion":"6.0", "CFBundlePackageType":"APPL",
             "CFBundleVersion":str(release["build"]),
-            "CFBundleShortVersionString":release["version"].split("-")[0],
+            "CFBundleShortVersionString":release["version"],
             "LSUIElement":True,
         }))
     add(speech, (out/"speech/model.tar.gz").read_bytes())

@@ -1,6 +1,6 @@
 # What leaves the paper
 
-The portable alpha draws and transcribes locally. **Copying a picture creates
+The portable app draws and transcribes locally. **Copying a picture creates
 another copy.** Review its contents, the selected chat and its retention policy
 before submitting. Inkmosphere does not need your coding client's transcript
 or credentials.

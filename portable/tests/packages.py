@@ -55,7 +55,7 @@ def voice(data):
 
 def apple(plist):
     assert plist["CFBundleVersion"] == str(release["build"])
-    assert plist["CFBundleShortVersionString"] == release["version"].split("-")[0]
+    assert plist["CFBundleShortVersionString"] == release["version"]
 
 
 def desktop(archive, tag):

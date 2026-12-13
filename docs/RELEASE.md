@@ -1,7 +1,8 @@
 # Before sharing a build
 
-Use this checklist for your own fork or a proposed upstream release. Packaging
-is local. Publishing or changing repository visibility is a separate decision.
+Keep accepted work on `main`. Branch from the current `main` for each change,
+merge it back after review, and tag the tested commit on `main`. A release
+tag identifies that commit permanently. Leave existing tags in place.
 
 ## Prepare a version
 
@@ -14,12 +15,14 @@ Preparation runs both [practice projects](../proofs/opencode/CONVERSATIONS.md).
 Each starter must pass its visible tests, fail on the intended hidden case
 and pass the full check with the reference fix.
 
-1. Choose a new semantic version and increase the mobile build number in
+1. Use a plain `MAJOR.MINOR.PATCH` version. For example, `0.2.0` has the
+   annotated tag `v0.2.0`. Use a patch increment for compatible fixes and
+   a minor increment for new functionality. Increase the build number in
    [version.json](../portable/host/version.json). Match the numeric version and
    build number in the [iOS property list](../portable/ios/Info.plist).
    Rust crates and the native Gleam package have independent internal versions.
 2. Add the version and tested limitations to [CHANGELOG.md](../CHANGELOG.md).
-   Review, commit and start with a clean working tree.
+   Land the changes on `main`. Build from a clean checkout of that commit.
 3. Choose a new output path outside the checkout. Leave space for cross-build
    caches, the model, a disposable Android test key and all ten archives.
 
@@ -107,8 +110,15 @@ gh release list --repo "$repo"
 gh api "repos/$repo/git/matching-refs/tags/$tag" --jq '.[].ref'
 ```
 
-After that review, compare `rev` and `tag` with the manifest. If authorized
-to create a tag, confirm that `origin` points to the same repository.
+After that review, compare `rev` and `tag` with the manifest. Confirm that
+`origin` points to the same repository and the commit is on `main`.
+Stop if either check fails.
+
+```sh
+git fetch origin main
+git merge-base --is-ancestor "$rev" origin/main
+```
+
 Create one annotated tag for the milestone. Push just that tag and verify
 that the remote tag resolves to the tested commit. Stop on any discrepancy.
 
@@ -119,12 +129,12 @@ git -c push.followTags=false push origin "refs/tags/$tag:refs/tags/$tag"
 git ls-remote --tags origin "refs/tags/$tag^{}"
 ```
 
-For a new alpha, create a **draft** marked as a prerelease from that tag.
+When authorized to stage a GitHub Release, create a **draft** from that tag.
 Keep the source and the platform packages on the same release.
 
 ```sh
 gh release create "$tag" "$out"/assets/* --repo "$repo" --target "$rev" --verify-tag \
-  --draft --prerelease --title "Inkmosphere $tag" --notes-file "$out/NOTES.md"
+  --draft --title "Inkmosphere $tag" --notes-file "$out/NOTES.md"
 gh release view "$tag" --repo "$repo" --json tagName,targetCommitish,isDraft,isPrerelease,assets
 ```
 
@@ -134,11 +144,11 @@ inspect the draft before resuming. Keep published files immutable and cut a new
 version for fixes. Publication, signing, source visibility and release
 announcements each need their own review.
 
-Only after authorization and verification, publish the reviewed alpha
+Only after authorization and verification, publish the reviewed release
 within the repository's existing visibility. Check the result and the
 download list from the release page.
 
 ```sh
-gh release edit "$tag" --repo "$repo" --draft=false --prerelease --latest=false
+gh release edit "$tag" --repo "$repo" --draft=false
 gh release view "$tag" --repo "$repo" --json url,tagName,targetCommitish,isDraft,isPrerelease,assets
 ```

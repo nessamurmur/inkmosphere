@@ -6,7 +6,7 @@ accessibility reports, small test cases, fixes and new experiments.
 
 ## Start with a small, offline change
 
-1. Work on a branch in your fork or a local copy. Start at the project root.
+1. Branch from the current `main` in your fork or local copy. Start at the project root.
 2. Run `python3 -B scripts/check.py` with Python 3.12. It checks local guide
    links and runs the example worker's unit tests and state exploration.
    No account, microphone or paid API is involved.
@@ -18,6 +18,12 @@ accessibility reports, small test cases, fixes and new experiments.
 5. Review `git diff --check`, `git status --short` and the complete diff. Include
    the user-visible result, reproduction steps, commands, failures and remaining
    limits when you send the patch or open a pull request.
+
+## Where changes land
+
+Target `main` with your pull request. Keep accepted changes on `main` and
+[tag releases](docs/RELEASE.md) there as `vMAJOR.MINOR.PATCH`. The
+`gh-pages` branch holds the published site.
 
 ## Find the right part
 

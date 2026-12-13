@@ -12,7 +12,7 @@ body:
     attributes:
       label: What did you run?
       description: Include the revision or package, OS, CPU, browser or WebView and input method.
-      placeholder: Linux x64, portable desktop alpha, Chromium, mouse
+      placeholder: Linux x64, portable desktop 0.2.0, Chromium, mouse
     validations:
       required: true
   - type: dropdown

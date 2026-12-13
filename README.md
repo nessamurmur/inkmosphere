@@ -46,7 +46,7 @@ python3 examples/worker/demo.py --real-time
 python3 -B scripts/check.py
 ```
 
-**Build the desktop alpha on Linux x64.** Use Rust with rustup, Go, Python 3.12, unzip and a recent Chromium browser. The first build downloads dependencies and a local speech model. See the [tested tool versions and other targets](portable/VERIFY.md).
+**Build the desktop app on Linux x64.** Use Rust with rustup, Go, Python 3.12, unzip and a recent Chromium browser. The first build downloads dependencies and a local speech model. See the [tested tool versions and other targets](portable/VERIFY.md).
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -59,7 +59,7 @@ Keep the terminal open. If the browser does not start, add `--no-open` and open 
 
 ## What runs where
 
-This is an **alpha**. Linux x64 has the most end-to-end coverage. The [platform matrix](PLATFORMS.md) separates running, emulated, built and untested paths.
+Linux x64 has the most end-to-end coverage. The [platform matrix](PLATFORMS.md) separates running, emulated, built and untested paths.
 
 | Target | Current route |
 | --- | --- |

@@ -1,7 +1,7 @@
 # Report a security concern
 
 Please keep suspected vulnerabilities out of public issues, discussions and
-pull requests. This alpha has no declared long-term support window. Include
+pull requests. Inkmosphere has no declared long-term support window. Include
 the revision or build you tested.
 
 ## Private report
@@ -21,7 +21,7 @@ Never attach a real journal, microphone recording, project conversation,
 private URL, live share request or credential. If an example needs two
 clients, use disposable fixtures under your control.
 
-## While using the alpha
+## While using Inkmosphere
 
 Build from a source you trust. Keep OS protections and coding-client approvals
 in place. Treat any drawing or transcript as untrusted input. A request to

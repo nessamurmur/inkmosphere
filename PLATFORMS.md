@@ -6,7 +6,7 @@ The [portable build](portable/VERIFY.md) uses Rust for paper events, cropping an
 
 | Package | Observed | Still open |
 | --- | --- | --- |
-| Linux x64 | Ran the extracted app through xdg-open, Chromium, X11, synthetic input, local speech, clipboard and MCP. | Physical mic, pen, Wayland and a live CLI session. |
+| Linux x64 | Ran the extracted app through xdg-open, Chromium, X11, synthetic input, local speech, clipboard and MCP. Resumed an OpenCode terminal chat with a local model. | Physical mic, pen and Wayland. |
 | Linux ARM64, ARMv7 and 32-bit x86 | Ran the Linux binaries under QEMU user mode with the browser on x64. | Native hardware and compatible browser on each target. |
 | Windows x64, ARM64 and 32-bit x86 | Built PE executables, checked architecture, bundled example and command paths. | Run on each OS and CPU, check browser launch, permissions and clipboard. |
 | macOS Apple silicon | Built an ARM64 Mach-O application bundle, checked its target and property list. | macOS execution, microphone in the browser, signing and notarization. |
@@ -19,7 +19,7 @@ On mobile, the accessibility surface offers separate Start recording, Stop recor
 
 These results apply to the original Linux app and native mobile library experiment.
 
-| Target | Evidence in this alpha | What remains |
+| Target | Evidence for these adapters | What remains |
 | --- | --- | --- |
 | Linux x86-64 | Packaged app run on X11 with simulated mouse and keyboard. Active Codex conversation used the stdio MCP tools. Touch events simulated in tests. | Physical pen, touch hardware, Wayland and a signed-in standalone Codex CLI. |
 | macOS arm64 | Shared library built | Exercise the desktop window, Command shortcuts and pasteboard. Adapt the data directory, package the sheet runtime and test signing and permissions. |

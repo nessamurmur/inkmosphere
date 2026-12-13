@@ -1,6 +1,6 @@
 # Changes
 
-## 0.2.0-alpha.5
+## 0.2.0
 
 Open the current OpenCode conversation's paper on one paired Android
 device with `/paper phone` or `/paper phone sample` on Linux. Drag three
@@ -11,9 +11,15 @@ the Android app directly still opens its offline papers.
 For a straight arrow, the agent can give `propose_ink` just the tail and
 tip with `arrow=true`. The preview includes both wings. Only Keep saves it.
 
-Use the matching desktop plugin and APK. See the
-[pairing instructions](portable/PROJECT.md#open-linked-paper-on-android)
-before enabling debugging.
+Use the matching desktop plugin and Android test APK. Read the pairing
+instructions in `PROJECT.md` before enabling debugging. A different test
+signing key prevents an in-place Android update. Uninstalling deletes
+local drawings.
+
+The paired workflow was tested on Linux x64 with an Android 15 emulator,
+synthetic speech and touch, and a local model in a resumed OpenCode chat.
+Physical Android hardware and wireless debugging remain untested.
+Windows and macOS packages are cross-built. iOS ships as an Xcode project.
 
 ## 0.2.0-alpha.4
 

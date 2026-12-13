@@ -78,13 +78,13 @@ class PageTests(TestCase):
 
     def test_pages_excludes_private_archives_and_keeps_a_visible_install_prompt(self):
         self.args.pages = True
-        self.args.project = "owner/inkmosphere@v0.2.0-alpha.2"
+        self.args.project = "owner/inkmosphere@v0.2.0"
         page = self.page()
-        self.assertIn("https://github.com/owner/inkmosphere at v0.2.0-alpha.2", page)
+        self.assertIn("https://github.com/owner/inkmosphere at v0.2.0", page)
         page = (self.args.out / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("@@", page)
-        self.assertIn('href="https://github.com/owner/inkmosphere/releases/tag/v0.2.0-alpha.2"', page)
-        self.assertIn('href="https://github.com/owner/inkmosphere/blob/v0.2.0-alpha.2/INSTALL.md"', page)
+        self.assertIn('href="https://github.com/owner/inkmosphere/releases/tag/v0.2.0"', page)
+        self.assertIn('href="https://github.com/owner/inkmosphere/blob/v0.2.0/INSTALL.md"', page)
         self.assertIn('id="desktop"', page)
         self.assertIn("Try a reply", page)
         self.assertIn("Copy install prompt", page)
