@@ -1,80 +1,130 @@
-# Inkmosphere · Native Linux edition
+# Inkmosphere for Linux x64
 
-## Launch the native Linux app
+Open `./inkmosphere` in the extracted directory or launch **Inkmosphere** from
+the applications menu. The window is a Rust and Iced canvas. A bundled Gleam
+worker saves your strokes through private pipes. Drawing, panning, dictation
+and PNG copying work offline, with no account or browser.
 
-This guide covers the original Linux package with the `runtime` directory. It has its own launch modes and journal. The newer package with a `speech` directory has separate storage. Keep each app's paper files with that app.
+[First drawing](START-HERE.md) · [Chat setup](CONNECT.md) · [Platform checks](PLATFORMS.md)
 
-Open a terminal in the extracted Linux package. Keep the runtime directory next to the executable. [Start with an editable example](START-HERE.md). Drawing and copying a PNG need no account.
+## Launch and install
 
-```sh
-./inkmosphere --sample
-```
+Keep the package together, including `runtime` and `speech`. It needs a Linux
+x64 desktop with Wayland or X11, glibc, libstdc++, libtinfo 6 and zlib. The
+tested build uses glibc 2.43. Build from source on older distributions.
 
-Use `./inkmosphere --chat` for a separate personal page, or `./inkmosphere --chat sketch.paper` for a named file. A new personal page opens blank. Reopen the same file to recover the drawing. The sample starts with the Client → API → Worker diagram and saves your edits too. Both modes leave you in charge of which chat receives each attachment.
+| Command | Result |
+| --- | --- |
+| `./inkmosphere` | Start or resume the personal paper. A new page is blank. |
+| `./inkmosphere --name "System map"` | Open or create a separate local paper by name. |
+| `./inkmosphere --chat sketch.paper` | Open a specific file in an existing directory. |
+| `./inkmosphere --check` | Save and reopen a temporary stroke with Gleam. |
+| `./inkmosphere install` | Add a versioned copy and a launcher to your user account. Python 3.11+ is needed for setup. |
 
-This package targets x86-64 Linux with a desktop, X11 libraries, glibc, libstdc++, libtinfo 6 and zlib. The supplied binary uses glibc 2.39 or newer and libstdc++ with GLIBCXX_3.4.29. Build from source on older distributions. The app includes the sheet runtime. It writes feedback to the terminal and keeps all controls off the paper.
+Use **Ctrl+O** to see personal papers, open one or create a new one. Type a
+name and choose **Save a copy** to keep the current ink and undo history
+under that name. Existing names cannot be overwritten. Names appear in the
+corner and window title. An unnamed paper has neither a label nor a visible ID.
+You can choose the paper while ChatGPT Desktop or Codex CLI waits for
+your first send. In OpenCode use `/paper stop`, then `/paper NAME` in the
+same chat.
 
-## Correct a drawing
+The personal file is `$XDG_DATA_HOME/digital-paper/page.paper`, normally
+`~/.local/share/digital-paper/page.paper`. Local names live in `named/`.
+OpenCode journals live under `linked/` with one opaque key per chat and name.
+The first time an unnamed paper is missing here, Inkmosphere copies the
+matching regular page from the earlier browser package, if present. It never
+seeds a diagram. Close older windows before switching. Copies are independent.
+Keep the original files if you plan to switch back.
 
-- **Shift+left-click** a stroke to erase it. Touch the part you mean. The stroke closest to the initial contact disappears when you release. A sweep still removes just one stroke. A tie at a crossing picks the last stroke drawn.
-- Press **Esc** before releasing to cancel the gesture. This stops any live share and keeps the selected area. A separate **Esc** while idle clears the area.
-- **Ctrl+Z** undoes the last saved edit. **Ctrl+Shift+Z** redoes it. Both work after reopening. Drawing, erasing or keeping a new edit clears the redo history. Erasing a moving line removes its motion too. Undo restores both.
-- While writing a blue note, **Ctrl+Z** removes a note stroke. During preview it dismisses the proposal. Only **Ctrl+K** keeps a proposal. Return to drawing with **Esc** before erasing paper ink.
+## Keyboard and pen
 
-An edit withdraws the active share. A selected region stays selected. Copy again to share the corrected version. Erased strokes stay in the private `.paper` history for Undo. Share a snapshot to exclude them. A client or clipboard manager can keep copies it already received.
+Press **Shift+H** or click **Shortcuts**. Use **Esc** to dismiss help.
 
-This build reads older pages. Earlier builds cannot read the new erase and history records. Make a copy before opening an older drawing if you might switch back.
+| Action | Gesture or key |
+| --- | --- |
+| Draw | Pen tip or left drag |
+| Pan | Hold the near button and move, or middle-drag |
+| Zoom | Scroll at the pointer or pinch |
+| Fit and center everything | F |
+| Restore the starting view | Home |
+| Erase the nearest stroke | Shift+left-click |
+| Undo or redo | Ctrl+Z or Ctrl+Shift+Z |
+| Share a region | R, then drag between opposite corners |
+| Dictate privately | Hold V until finished |
+| Talk and send | Hold the far button, or hold Shift+V and release V first |
+| Send the picture and any draft | Ctrl+Enter |
+| Copy just the picture or words | Ctrl+Shift+C or Ctrl+Shift+V |
+| Keep a proposal | Ctrl+K |
+| Cancel or withdraw | Esc |
 
-## Share in the current conversation
+For a Wacom One, start with the lower button mapped to middle click and
+the upper button to right click. **Swap buttons** in help reverses them for
+Inkmosphere only. A short tap sends nothing. Wait for **Recording** before
+speaking. Press **Esc**, move the pen outside the window or release Shift
+before V to cancel. Losing focus also interrupts recording.
 
-1. Draw with the left mouse button. Ordinary circles and handwriting stay on paper. Middle-drag to pan and scroll to zoom around the pointer. Press **F** to see all ink or **Home** for the original view. If that view would be empty when you reopen a drawing, the app fits all the ink into the window.
-2. To share part of the drawing, press **R**, then drag between two opposite corners. The terminal confirms the selection. The rectangle stays active without an outline until you clear it or choose another selection. An empty or incomplete selection cannot send the whole sheet.
-3. Press **Ctrl+Shift+C** for an image. Confirm the terminal reports the intended scope. Paste into an image-capable chat. For [Inkmosphere MCP](CONNECT.md), **right-click once** or press **Ctrl+Enter** instead. Paste the request into the current conversation within five minutes. In OpenCode with the bundled plugin, type `/ink` and a space before pasting. Leave the drawing open.
-4. Add what you want the agent to do. For example, “Check this against the constraints we agreed on. If the diagram is clear, implement the retry policy and run the tests.” Sending the drawing alone authorizes no file changes.
-5. **Esc** withdraws a live request and retains the region. **Esc** when idle clears the region. To retry, skip Esc and copy again. A fresh request, successful PNG copy or new ink withdraws the previous clipboard request. The agent can retain information it has already read.
+Voice uses the bundled offline US English Vosk model. On Linux it needs
+`pw-record` from PipeWire or, if unavailable, ALSA's `arecord`. Each hold
+lasts at most 30 seconds. Audio stays in memory. A silent or interrupted
+recording sends nothing. Check the words with **V** before a consequential
+request. The browser package has separate read-aloud and phone pairing features.
 
-The whole-sheet snapshot covers the ink, including points outside the viewport. The region snapshot clips lines at its edges. Neither includes window controls, conversation text, or the page journal. A PNG on the clipboard is a separate copy. Your clipboard manager and your chosen client control their copies.
+## Choose the recipient
 
-## Try a reviewable canvas edit
+- OpenCode `/paper` links directly to that conversation until the window
+  closes. `/paper stop` also disconnects.
+- An `open_paper` request from ChatGPT Desktop or Codex CLI waits up to five
+  minutes for one deliberate send. Afterward the window works independently.
+- In a standalone window **Ctrl+Enter** copies a five-minute request. Paste it
+  into a local MCP client and keep the window open. In OpenCode prefix it
+  with `/ink `. **Ctrl+Shift+C** copies a PNG for any image-capable chat.
+  In the separate `codex exec` mode described in [CONNECT.md](CONNECT.md),
+  circled lines start a standalone request. Use handwriting for those
+  instructions. To dictate, use the normal chat window.
 
-1. Start a new drawing with `./inkmosphere --chat lines.paper`. Draw two separate lines. Try drawing the upper line from right to left.
-2. Press **L**, then circle exactly one whole line. Avoid crossing either line. If the circle is ambiguous, the terminal asks for a tighter circle. Draw it again or press **Esc**.
-3. Write “animate this line” in blue and sketch a right-pointing arrow beside the words. You can also write “animate this line from left to right.” **Ctrl+Z** removes the last note stroke. Right-click once or press **Ctrl+Enter**. Paste the request into the connected Codex conversation.
-4. Watch the arrowhead follow the line to the right, pause and repeat. It moves right even if you drew the line backward. **Ctrl+K** keeps it. **Esc** discards it. Closing during preview saves no animation. Reopen the same drawing and press **Ctrl+Z** to undo a kept animation.
+A whole sheet includes offscreen ink. A region clips the picture at the
+highlighted box. Selecting a new area clears earlier words. A blank sheet
+with a voice note sends just the text. An empty selection shares nothing.
+Paper names, keyboard hints and erased strokes stay out of the picture.
+Esc withdraws a pending request while keeping the region. Esc again clears
+the selection. New ink, a new share or copying a PNG revokes the previous
+request. A chat or clipboard can retain a copy it already received.
 
-You can also draw the arrow itself in one continuous stroke. Draw the shaft to the right, draw one wing back, return to the tip, then draw the other wing. Circle this arrow with **L** and write “animate this line.” The preview moves your own arrowhead. Separate strokes inside the circle remain ambiguous.
+## Review an edit
 
-If the agent needs clarification, your handwriting stays on the page. Add a detail or use **Ctrl+Z** to correct the note, then send it again.
+An agent can offer a new stroke within the shared area. The teal preview is
+temporary. **Ctrl+K** keeps it as ink. **Esc** dismisses it without changing
+the crop. **Ctrl+Z** undoes a kept stroke, even after reopening.
 
-If the client is unavailable, keep the app open. **Ctrl+Shift+C** copies just the line, circle and handwritten note for discussion. A PNG cannot return a preview. **Ctrl+Enter** prepares a fresh request in `--chat` or `--sample`. During the wait, **Esc** stops the request and restores the circle and note. A second **Esc** discards the draft. A failed launch or timeout also preserves it. Drafts stay in memory. Drawing a new stroke while waiting or previewing cancels the pending edit.
-
-The agent can offer a moving right arrow or a plain left-to-right reveal. If you want the reveal, ask for one without an arrowhead. The writer’s original stroke stays intact. Sharing a kept arrow shows its resting direction. An earlier version can reopen existing plain reveals but cannot read the new arrow event, so keep a copy before going back to an older build. The agent can discuss or work on any diagram in chat. The canvas never runs instructions in the drawing.
-
-## Other platforms and input
-
-[See platform evidence and adapter boundaries](PLATFORMS.md). The gesture assignments are provisional. The Linux tests include simulated touch and stylus events. No physical pen is required to run the checks.
-
-The earlier Android JNI prototype remains in `android/`. See `android/README.md` to replay that Activity on Linux or build it on a host with the Android SDK and NDK. The paper and voice APK uses the WebAssembly version of the Rust engine and a separate application ID.
+For motion, press **L** and circle one complete line. Write an instruction
+in blue or dictate one. **Ctrl+Z** removes a note stroke. **Ctrl+Enter**
+requests a preview. The agent can propose a moving right arrow or a plain
+left-to-right reveal. Correct an ambiguous note and try again. Starting a
+new stroke while waiting or previewing cancels the pending edit. Keep and
+Undo affect the drawing. Review code changes separately in your client.
 
 ## Build from source
 
 Use a Linux desktop with a C toolchain, Rust and Cargo, Gleam, and Erlang/OTP 27 or later. The verified build uses Rust 1.100.1, Gleam 1.19.2, and OTP 27.3.4.1. The first build downloads dependencies. From the checkout run
 
 ```sh
-cargo run --locked -- --chat sketch.paper
+cargo build --locked -p digital-paper
+python3 -IB scripts/package-speech.py target/debug/speech
+target/debug/digital-paper
 ```
 
-The checkout binary is `target/debug/digital-paper`. Keep `sheet/build/erlang-shipment` with that checkout. Without a path the app reopens `$XDG_DATA_HOME/digital-paper/page.paper`, or `~/.local/share/digital-paper/page.paper`. The example uses `sample.paper` in the same directory. The parent of an explicit path must exist.
-
-To build a relocatable native directory with Python 3 and the local OTP runtime, use a new destination.
+The speech preparation step downloads pinned Vosk assets. Skip it for drawing
+only. Keep `sheet/build/erlang-shipment` with this checkout. To produce a
+relocatable package with the installed OTP runtime, choose a new destination.
 
 ```sh
 bash scripts/package-linux.sh target/Inkmosphere
-cd target/Inkmosphere
-./inkmosphere --chat sketch.paper
+target/Inkmosphere/inkmosphere --check
+target/Inkmosphere/inkmosphere
 ```
 
-The paper stores signed world coordinates up to four million units on either side of the origin. Existing positive-coordinate pages open unchanged. Older builds can reject new out-of-range coordinates. Keep backups before switching versions.
+For the verified ZIP, use [the Linux release command](docs/RELEASE.md#build-the-native-linux-package-alone).
 
 ## Run the checks
 
@@ -93,7 +143,7 @@ The default tests simulate input and use a deterministic MCP peer. No agent acco
 
 [Check live clients and recover failed requests](CONNECT.md) before treating a test peer as evidence of a real model turn.
 
-To test the optional OpenCode plugin with Node.js 24 or later, run `node --test tests/opencode.test.mjs` in the checkout. See [the connection guide](CONNECT.md) to exercise the real OpenCode transport with offline responses.
+To test the optional OpenCode plugin with Node.js 24 or later, run `node --test tests/opencode.test.mjs tests/connected.test.mjs` in the checkout. See [the connection guide](CONNECT.md) to exercise the real OpenCode transport with offline responses.
 
 ## Verify the paper end to end
 

@@ -14,7 +14,7 @@ accessibility reports, small test cases, fixes and new experiments.
    changes, add a failing example before the fix. Keep the change focused and
    leave unrelated formatting alone.
 4. Run the same check again and exercise the actual entry point. For a packaging
-   fix, extract into a new directory and use a fresh `--data` directory.
+   fix, extract into a new directory and use a temporary home and XDG directories.
 5. Review `git diff --check`, `git status --short` and the complete diff. Include
    the user-visible result, reproduction steps, commands, failures and remaining
    limits when you send the patch or open a pull request.
@@ -32,7 +32,8 @@ Target `main` with your pull request. Keep accepted changes on `main` and
 | The example project | [worker](examples/worker/README.md) | `python3 -B scripts/check.py` |
 | Arrow motion or input | [motion](portable/web/motion.js) and [gestures](portable/web/input.js) | `node --test portable/tests/*.test.mjs` with Node 24+ |
 | Cropping, revisions, Undo | [shared core](core/src/lib.rs) and [Wasm adapter](portable/engine/src/lib.rs) | `cargo test --locked -p inkmosphere-core -p inkmosphere-web` |
-| Desktop launch or MCP | [host](portable/host) and [connection guide](portable/PROJECT.md) | `bash portable/build.sh linux/amd64` then `(cd portable/host && go test -race ./...)` on Linux |
+| Linux x64, pen input or local chat tools | [Rust window](src/ui.rs), [MCP](src/mcp.rs) and [Linux guide](NATIVE.md) | `ICED_TEST_BACKEND=tiny-skia cargo test --locked -p digital-paper` and an extracted package |
+| Portable browser launcher or MCP | [host](portable/host) and [connection guide](portable/PROJECT.md) | `bash portable/build.sh linux/amd64` then `(cd portable/host && go test -race ./...)` on Linux |
 | Conversation binding | [OpenCode adapter](scripts/opencode/index.js) | `node --test tests/opencode.test.mjs` |
 | Native Linux and Gleam | [native guide](NATIVE.md) | `(cd sheet && gleam format --check src test && gleam test)` |
 | Device inputs | [Android](portable/android/README.md) or [iOS](portable/ios/README.md) | Follow the platform checklist. Record the device and input source. |

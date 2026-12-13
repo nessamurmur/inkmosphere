@@ -1,9 +1,32 @@
 # What leaves the paper
 
-The portable app draws and transcribes locally. **Copying a picture creates
+Drawing and transcription run locally. **Copying a picture creates
 another copy.** Review its contents, the selected chat and its retention policy
 before submitting. Inkmosphere does not need your coding client's transcript
 or credentials.
+
+## Native Linux desktop
+
+An unnamed paper shows no ID. Local paper names become filenames in your
+data directory. Names and controls stay out of snapshots. A named OpenCode
+paper uses a hash of its name and the chat key. A first launch can copy
+your corresponding earlier journal. The original remains in place.
+
+The local app talks to the Gleam worker and coding clients through pipes.
+A chat can request a window through the opt-in `open_paper` tool. It
+receives nothing until you share. That request ends on one send, client
+cancellation, window close or timeout. In OpenCode, `/paper` stays linked
+to its opening chat. Ctrl+Enter or releasing a deliberate far-button or
+Shift+V hold sends only the selected drawing and any final transcript.
+On a blank sheet it sends only your words. An empty selection shares nothing.
+With no linked recipient, the app prepares the clipboard for you to paste.
+
+The near button moves the view. A short tap on the voice button sends
+nothing. Esc or loss of focus interrupts recording. V alone keeps the note
+private. Copying a PNG excludes the transcript. You may copy the words
+separately. Sharing with MCP makes a private snapshot available for up to
+five minutes to a local client with the share ID. Esc, a new share or edits
+withdraw access. Responses cannot save an edit. Only Ctrl+K keeps a preview.
 
 ## What to protect
 
@@ -36,7 +59,7 @@ downward drag alone makes a private note. A three-finger swipe up sends
 the snapshot and any draft. Opening the app from its icon keeps the
 standalone phone journal separate and uses the system chooser.
 
-## OpenCode connection
+## Portable OpenCode connection
 
 **On linked paper opened with `/paper`**, releasing V first in **Shift+V**
 or turning right after a right-button downward recording sends the local

@@ -1,40 +1,41 @@
-# Inkmosphere · first drawing on native Linux
+# Your first paper
 
-Open a terminal in the extracted **Inkmosphere** folder on a Linux desktop.
-Keep the folder together. Leave the terminal open for feedback.
+Open **Inkmosphere** from the Linux applications menu or run `./inkmosphere`
+in the extracted package. Draw with the pen tip or left mouse button.
+Ink saves locally as you go. **Shift+H** shows the controls. Click the
+small **Shortcuts** hint to open the same guide with a pen.
 
-```sh
-./inkmosphere --sample
-```
+- **F** centers all your ink. **Home** restores the starting view.
+- **Ctrl+O** opens a paper by name. A new name starts blank. Choose
+  **Save a copy** to give the current drawing a name and keep the original.
+- **Shift+click** erases one stroke. **Ctrl+Z** undoes. **Ctrl+Shift+Z** redoes.
 
-You can draw, erase, reopen and copy this diagram without logging in. Left-drag
-to draw, Shift+click a stroke to erase it, Ctrl+Z to undo. Middle-drag pans.
-Scroll zooms. **F** fits the ink. Close and run the command again to resume.
-For your own page, run `./inkmosphere --chat`. It starts blank and saves separately.
+## Use a Wacom One
 
-## Bring the drawing into the conversation you already have
+Hold the button **near the tip** and move the pen to pan. Hold the **far
+button** until you see **Recording**, speak, then release. A linked
+window sends your words with the drawing. A standalone window copies
+a request for you to paste. **Esc** cancels before release.
 
-1. For the whole drawing leave it as is. For just the Client box, press **R**
-   and drag from above its upper left to below its lower right. The terminal
-   confirms the region. The paper stays clear.
-2. Press **Ctrl+Shift+C**. Check the terminal says **Copied PNG** with the
-   scope you meant. Switch to your existing image-capable coding chat, paste
-   and check the attachment before submitting. That chat supplies the context.
-3. For the whole example ask “How does this flow fit our earlier constraints?
-   Ask me about anything unclear before making changes.” For a real change,
-   say what to edit and which tests to run.
+Inkmosphere accepts the two Linux stylus buttons and their middle and right
+mouse equivalents. If they are reversed, use **Shift+H → Swap buttons**.
+The app remembers that choice. If the driver sends keyboard shortcuts,
+assign middle click near the tip and right click farther away.
 
-**Already connected via [MCP](CONNECT.md)?** For structured ink or a canvas
-preview, press **Ctrl+Enter** or right-click the paper once. Start the shortcut
-with the paper focused. If you switched windows, release the keys first. Paste the
-request into your chosen Codex chat. In OpenCode with the bundled plugin,
-type `/ink` and a space first. Add your question and submit. Leave the paper
-open. Copying a request delivers nothing on its own. It expires in five minutes.
+## Bring a drawing into chat
 
-**No reply or tool unavailable?** Check the same chat first. Keep your
-selection. Press **Ctrl+Shift+C** for a PNG, or **Ctrl+Enter** for a fresh
-MCP request. Check the terminal before pasting. A failed copy can leave an
-old clipboard item. Esc withdraws a live request. When idle, Esc clears
-the region, so skip Esc when retrying.
+| Where you start | How to share |
+| --- | --- |
+| An OpenCode project with the plugin | Type `/paper` or `/paper Design` in the chat. Use **Ctrl+Enter** or the far pen button. |
+| ChatGPT Desktop or Codex CLI with local Inkmosphere tools | Ask “Open an Inkmosphere paper.” The new window waits for one send. |
+| Any image-capable chat | **Ctrl+Shift+C** copies a PNG. Paste it in your chat. |
 
-[Paper gestures and review](NATIVE.md) · [Connecting a local agent](CONNECT.md)
+Press **R** and drag a box to limit the picture. Otherwise the whole drawing,
+including offscreen ink, is in scope. Hold **V** to draft a voice note
+privately. **Ctrl+Enter** shares it. **Ctrl+Shift+V** copies just the words.
+
+To install this package for your user, run `./inkmosphere install`.
+Add `--codex` for ChatGPT Desktop and Codex CLI, or `--project "/path/to/project"`
+for one OpenCode project. Both options can be used together. Restart your client.
+
+[Connection and recovery](CONNECT.md) · [Native app guide](NATIVE.md)

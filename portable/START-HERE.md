@@ -1,35 +1,34 @@
 # Inkmosphere  ·  Paper and voice
 
 **Already working with OpenCode?** [Link this package to your project](PROJECT.md#talk-directly-to-one-opencode-chat)
-and open `/paper sample` from the intended chat. Hold **Shift+V** to talk.
+and open `/paper` from the intended chat. Hold **Shift+V** to talk.
 Release V first to send the spoken words and picture straight to that chat.
 Let go of Shift first or press Esc to cancel. **V** alone stays private.
 If a short reply is ready, press **A** to hear it or **Esc** to stop
 playback. [See local voice options](PROJECT.md#hear-an-answer-on-paper).
 The launch commands below open independent paper for offline use.
 
-## Try a project in two minutes
+## Start drawing
 
 Extract the entire archive into a private directory. Keep the model in its
 speech folder. Use a current Chromium browser and a desktop session. No account,
 server setup or internet connection is needed to sketch and dictate in English.
 
-| System | Open the editable example from this folder |
+| System | Open your own paper from this folder |
 | --- | --- |
-| Linux | `./inkmosphere --sample` |
-| Windows PowerShell | `.\inkmosphere.exe --sample` |
-| Apple silicon macOS | `./Inkmosphere.app/Contents/MacOS/inkmosphere --sample` |
+| Linux | `./inkmosphere` |
+| Windows PowerShell | `.\inkmosphere.exe` |
+| Apple silicon macOS | `./Inkmosphere.app/Contents/MacOS/inkmosphere` |
 
 On Linux, use `chmod +x inkmosphere` if the extractor lost execute permission.
-To identify a build without opening your drawing, use `--version` in place
-of `--sample`. Each package also includes a `version.json` file.
+To identify a build without opening your drawing, add `--version` to the command. Each package also includes a `version.json` file.
 If the default browser fails to open, add `--no-open` and open the private link
 in Chromium on this computer. Keep the terminal open. Use the browser's
 full-screen command to hide its frame. Close that tab to finish. With
 `--no-open`, press Ctrl+C in the launcher afterward.
 
-1. Press Space. Watch the request travel from Client through API to Worker
-   and on to its retry note. Press Space again. Playback changes no saved ink.
+1. Draw two boxes and join them with an arrow. Press Space to play it.
+   Press Space again to stop. Playback changes no saved ink.
 2. Hold **V**, allow the microphone if prompted and speak after the tone.
    Repeat after permission if the browser interrupted the first attempt.
    Try “Please implement the retry policy and run the tests.” Release V.
@@ -42,7 +41,6 @@ full-screen command to hide its frame. Close that tab to finish. With
    The [project guide](PROJECT.md) covers verification and an optional MCP
    connection to a local agent.
 
-Run without `--sample` for a separate, initially blank page. Draw normally.
 Trace a connector in one stroke from tail to tip, down a wing, back to the
 tip and out the other wing. The tip can point in any direction. Playback
 follows the connectors in drawing order.

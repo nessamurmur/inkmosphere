@@ -1,5 +1,23 @@
 # Changes
 
+## 0.4.0
+
+Linux x64 now opens a native Rust canvas backed by the local Gleam journal.
+A new paper starts blank. Shift+H shows the controls. Ctrl+O opens a local
+paper by name or saves a named copy. F centers your drawing.
+
+OpenCode opens a chat’s own paper with `/paper` or a named one with
+`/paper NAME`. ChatGPT Desktop and Codex CLI on the same host can request
+a paper for one explicit send. Use `install --codex` to connect them.
+The near pen button pans, the far button records until release. Recognition
+is local. The native package can be installed without compilers. Phone
+pairing and spoken readback remain in the portable edition.
+
+Linux testing used X11, nested Wayland, synthetic stylus events, PipeWire,
+offline speech, two OpenCode chats with scripted replies, Codex CLI and the
+Codex backend bundled in ChatGPT Desktop. A physical pen, real microphone
+and signed-in model turns still need hands-on checks.
+
 ## 0.3.0
 
 Desktop and Android now include an offline English voice, Grace from

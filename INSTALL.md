@@ -1,113 +1,84 @@
-# Install Inkmosphere for a project
+# Install Inkmosphere
 
-Use the same computer and user account as the coding client. For a connected
-desktop, use an already authorized OpenCode project, an image-capable model
-and a recent Chromium browser. The recommended test path is Linux x64 with
-OpenCode 2.5.1. A standalone sheet works without an account.
-
-**For an agent doing setup**, keep the intended project directory before
-entering the Inkmosphere checkout. Work outside the user's project until the
-link step. Use the trusted repository and requested release or branch. Do
-not create a second conversation, change permissions, install global plugins,
-open the microphone or send a test prompt. Respect OS warnings. If access or
-a prerequisite is missing, report exactly which one.
-
-## If you have the all-platforms archive
-
-Check its SHA-256 against a trusted release record before extraction.
-From the extracted folder use `python3 -IB link.py --project "/path/to/project"`
-with Python 3.12. Windows PowerShell users can run
-`py -3.12 -IB link.py --project "C:\path\to\project"`. The helper checks
-the supplied files and selects the desktop package without downloading
-or compiling anything. See the [kit instructions](docs/OFFLINE.md).
+Use the package or checkout at the requested version. A website link to the
+latest release does not update an existing project. Check the **installed
+executable** with `--version` after setup. If a release is source-only,
+read that tag’s instructions and report any missing prerequisites before
+reusing an older copy.
 
 ## One command from a trusted desktop ZIP
 
-Verify the ZIP against `SHA256SUMS` from the matching release. Extract the
-whole folder. From inside `Inkmosphere`, use the row for the host and
-replace the example directory with the actual project. The packaged launcher
-handles setup without a compiler, Python, package manager or admin rights.
+For **Linux x64** choose the regular `Linux-x64.zip` asset, verify its hash
+against the release's `SHA256SUMS`, and extract the entire folder. The
+native app includes its Gleam runtime and speech model. Open
+`./inkmosphere` directly or choose a setup command below. Installation
+needs Python 3.11 or newer. No compiler or browser is needed with the ZIP.
 
-| Host | Command |
+| What you want | Run in the extracted Inkmosphere folder |
 | --- | --- |
-| Linux | `./inkmosphere install --project "/path/to/project"` |
-| Apple silicon Mac | `./Inkmosphere.app/Contents/MacOS/inkmosphere install --project "/path/to/project"` |
-| Windows PowerShell | `.\inkmosphere.exe install --project "C:\path\to\project"` |
+| Desktop app only | `./inkmosphere install` |
+| App and one OpenCode project | `./inkmosphere install --project "/path/to/project"` |
+| App, ChatGPT Desktop and Codex CLI on this computer | `./inkmosphere install --codex` |
+| All three clients | `./inkmosphere install --project "/path/to/project" --codex` |
 
-Use `--dry-run` to see the plan before writing. Leave out `--project PATH`
-to install only the local drawing app. The installer checks companion files,
-copies the application into a versioned folder in `~/.inkmosphere/versions`
-and starts its stdio MCP server just long enough to check all five tools.
-It verifies the sample data without opening a user's drawing.
+Add `--dry-run` to inspect the plan. If the extractor removed execute
+permissions, run `python3 -IB install.py` with the same options. Setup
+copies verified files to `~/.inkmosphere/versions`, checks a disposable
+stroke and the local MCP catalog, and adds an application-menu entry.
 
-The Windows and Mac packages are cross-builds. Native checks, code signing
-and Mac notarization remain open. Never disable OS protections to run a build.
-See [platform status](PLATFORMS.md) for Android and iOS.
+Use Wayland or X11. Voice needs PipeWire's `pw-record` or ALSA's
+`arecord`. If glibc or other system libraries are too old for a binary,
+build it on the target system. See [Linux requirements](NATIVE.md).
 
 ## One command from a desktop checkout
 
-Use this path when a release has no matching binary. Install dependencies in
-the usual approved way first. You need Python 3.12, Go, esbuild on PATH
-and Rust with `wasm32-unknown-unknown`. Check [tested versions](portable/VERIFY.md).
-The first build retrieves dependencies and two English speech models for
-dictation and readback. The ZIP includes both and works offline.
-From the root of the trusted checkout, choose the command for the computer
-where OpenCode runs. Replace the project path. Use a writable checkout
-outside the project as the build creates local files.
+From a trusted checkout on Linux x64, use a C toolchain, Python 3.12, Rust
+and Cargo, Gleam and Erlang/OTP 27 or newer. Run from the repository root.
+The first build downloads the locked libraries and verified offline speech
+assets. Pick the same options as the ZIP installer.
 
-| Desktop | Command |
-| --- | --- |
-| Linux or Apple silicon Mac | `python3 -IB scripts/install.py --project "/path/to/project"` |
-| Windows PowerShell | `py -3.12 -IB scripts/install.py --project "C:\path\to\project"` |
+```sh
+python3 -IB scripts/install.py --project "/path/to/project"
+python3 -IB scripts/install.py --codex
+```
 
-The script picks the desktop CPU and builds with the Python interpreter
-you used to launch it. Windows doesn't need Bash or WSL. Linux x64 has
-been run end to end. Package checks and simulated platform selection
-do not establish a native Windows or macOS install.
-
-Add `--dry-run` to see the target and proposed link without building or
-downloading. A build checks for the Rust WebAssembly target before it
-fetches the speech models. With a rustup-managed toolchain the command
-to add it is `rustup target add wasm32-unknown-unknown`. Follow your
-normal approval policy before changing development tools.
-
-This runs the same native installer as the packaged ZIP. For a local release ZIP
-you can instead pass `--archive PATH --sha256 EXPECTED_HASH`, with the
-64-character digest from the trusted release. The script never signs in,
-downloads a launcher from a moving branch or pipes a remote script to a shell.
+Run just the command you need. Omit both options for the drawing app alone.
+Add `--dry-run` to check build prerequisites without downloading. For a
+verified prebuilt ZIP from the matching version, pass `--archive PATH`
+and `--sha256 EXPECTED_HASH`. The [Linux build guide](NATIVE.md#build-from-source)
+has the development commands.
 
 ## Check the result
 
-1. Record the exact installed launcher path printed by setup. Run that
-   launcher with `--version`. The installer checks sample data and tools.
-   A visual check needs the browser.
-2. Close any standalone launcher. Restart OpenCode if necessary and resume
-   the **same** project conversation. Check `/mcps` and run `/paper sample`.
-   The sheet shows Client → API → Worker. Press Space to play its arrows.
-   Opening paper never sends. Use `/paper stop` in this chat to close it.
-3. When you want an answer, use `/paper` for your regular sheet. Hold
-   **Shift+V** to talk to that chat. Release V with Shift still down to send
-   the words and current picture. Hold **V** alone for a private draft.
-   [The project guide](portable/PROJECT.md) covers retries, corrections and
-   proposals. A user keeps a preview with **Ctrl+K** or discards it with **Esc**.
+Open **Inkmosphere** from the applications menu for a personal paper.
+**Shift+H** shows the controls. **Ctrl+O** opens named papers or saves a
+named copy. For a connected window, close the standalone paper first.
+
+- **OpenCode** — Restart it in the linked project. Return to your chat,
+  check `/mcps`, then enter `/paper`. Use `/paper Planning` for a separate
+  paper with a name. `/paper stop` disconnects.
+- **ChatGPT Desktop and Codex CLI** — Restart the client on the same Codex
+  host. Ask it to open an Inkmosphere paper. `codex mcp get inkmosphere`
+  checks registration from the CLI. See [the connection guide](CONNECT.md)
+  for direct and clipboard sharing.
+- **Any image-capable chat** — Use **Ctrl+Shift+C** on the paper, then
+  paste the PNG. Check the contents before submitting.
 
 ## What changes, and how to undo it
 
-Linking creates **one** project file, `.opencode/plugins/inkmosphere.js`.
-OpenCode [discovers project plugins](https://opencode.ai/docs/plugins/).
-It can also load the link in subdirectories. Choose the narrowest suitable
-root. The file points to this local build and contains no home path or
-conversation ID. Leave it out of commits. Setup leaves `opencode.json(c)`,
-approvals and global configuration alone.
+`--project` creates one managed `.opencode/plugins/inkmosphere.js` in
+the given project. `--codex` adds the Inkmosphere MCP entry to the local
+Codex configuration. Without those options setup leaves clients alone.
+Use the installed launcher with `unlink --project PATH` or `unlink --codex`
+to remove that exact managed entry. Restart the affected client. Unlinking
+keeps your application, drawings and other settings.
 
-If a plugin already exists, avoid adding a second one. A conflicting
-link, separate Inkmosphere MCP server or existing Inkmosphere reference
-needs review. Check for additional inherited or disabled definitions.
-A collision never authorizes the installer to replace someone else's file.
+**For an agent doing setup**, remember the requested project before
+switching directories. Keep the checkout outside that project. Only link
+the clients the user requested. Preserve disabled and custom definitions.
+Never sign in, use the microphone, inspect an existing paper, submit a
+prompt or publish anything during installation.
 
-Run the same installed launcher with `unlink --project "/path/to/project"`
-and restart OpenCode to disconnect. This removes only an exact match for
-the managed file. It preserves settings, papers, the sample and other links.
 ## Upgrade one project
 
 Close paper in that project with `/paper stop`. Use the **same install
@@ -128,7 +99,24 @@ launcher’s `unlink --project PATH` before installing. Keep the version
 folder while any other project uses it.
 
 If interrupted during the switch, check the plugin and retry the same
-installer. An interrupted switch can leave a hidden staging folder with
-an inactive copy called `previous`. If another program wrote a file during
-the switch, compare both copies before changing anything. Neither staging
-file has a plugin extension. Keep your paper data and backups.
+installer. An interrupted switch can leave a hidden file ending in
+`.previous`. If another program wrote a file during the switch, compare
+both copies before changing anything. Keep your paper data and backups.
+
+## Other desktop packages and offline kits
+
+The browser edition remains available on Linux x64 as `Linux-x64-Portable`
+for phone pairing and read-aloud. Other Linux architectures, Apple silicon
+macOS and Windows also use the [portable build](portable/VERIFY.md).
+Use `--portable` to choose it from a Linux x64 checkout. This route needs
+Go, esbuild, Rust's `wasm32-unknown-unknown` target and Chromium. Native
+runs and signing on Windows and macOS remain unverified.
+
+| Browser package | OpenCode command |
+| --- | --- |
+| Linux | `./inkmosphere install --project "/path/to/project"` |
+| Apple silicon Mac | `./Inkmosphere.app/Contents/MacOS/inkmosphere install --project "/path/to/project"` |
+| Windows PowerShell | `.\inkmosphere.exe install --project "C:\path\to\project"` |
+
+See [the offline kit](docs/OFFLINE.md) to choose a package from an extracted
+all-platforms archive. Use [platform status](PLATFORMS.md) for device coverage.

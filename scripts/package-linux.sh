@@ -17,7 +17,7 @@ sep=$'\x1f'
 flags=${RUSTFLAGS:-}
 flags=${CARGO_ENCODED_RUSTFLAGS:-${flags// /$sep}}
 export CARGO_ENCODED_RUSTFLAGS="${flags:+$flags$sep}--remap-path-prefix=$PWD=inkmosphere${sep}--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"
-cargo build --release --locked -p digital-paper -p digital-paper
+cargo build --release --locked -p digital-paper
 out=$(cargo metadata --locked --no-deps --format-version=1 | "$python" -IB -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 run="$dest/runtime"
 mkdir -p "$run"/{bin,erts/bin,lib,sheet}
@@ -46,7 +46,7 @@ sed 's/(NATIVE.md)/(README.md)/g' START-HERE.md > "$dest/START-HERE.md"
 # The native package has its own entry point. Leave checkout-only links
 # to other shells in the source guide.
 awk '/^## Build from source$/ {exit} {print}' NATIVE.md > "$dest/README.md"
-awk '/^## Paper and voice$/ {skip=1} /^## Earlier native adapters$/ {skip=0} !skip' PLATFORMS.md > "$dest/PLATFORMS.md"
+awk '/^## Paper and voice$/ {exit} {print}' PLATFORMS.md > "$dest/PLATFORMS.md"
 install -Dm644 scripts/opencode/index.js "$dest/opencode/index.js"
 install -Dm644 scripts/opencode/connected.mjs "$dest/opencode/connected.mjs"
 "$python" -IB scripts/package-speech.py "$dest/speech"

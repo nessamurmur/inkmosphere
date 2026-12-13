@@ -1,5 +1,20 @@
 # One drawing across five platforms
 
+## Native Linux desktop
+
+The Linux x64 app uses Rust and Iced with a bundled Gleam/OTP journal worker.
+The window, clipboard, pan and center actions ran on X11 and a nested Wayland
+desktop. The app was installed in a disposable user profile and launched from
+its desktop entry. A private PipeWire graph provided synthetic English speech.
+The Wacom One bindings accept two Linux stylus button codes or their mouse
+equivalents. Physical pen position, driver mapping, microphone hardware and
+screen readers remain unverified.
+
+OpenCode 2.5.1 delivered a selected region and transcript to a local scripted
+provider. The Codex CLI and the backend bundled with ChatGPT Desktop exposed
+the registered tools and exercised a one-shot request in isolated profiles.
+No paid or signed-in model conversation was tested.
+
 ## Paper and voice
 
 The [portable build](portable/VERIFY.md) uses Rust for paper events, cropping and proposals. The same WebAssembly module runs inside a local browser window, Android WebView or an iOS WKWebView. The desktop launcher owns the linked journal and stdio MCP endpoint. [Paired Android](portable/PROJECT.md#open-linked-paper-on-android) can open this journal on Linux. Standalone phone paper hands a picture to the system chooser.
