@@ -1,7 +1,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { randomUUID } from "node:crypto"
+import { EventEmitter } from "node:events"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { PassThrough } from "node:stream"
+import { setImmediate as tick } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
+import { connection } from "../scripts/opencode/connected.mjs"
 import {setup, request, connected, read} from "./opencode-fixture.mjs"
 
 test("registers the local executable as a single argument and stays idle", async () => {
@@ -147,4 +154,97 @@ test("a retry cannot extend a binding past five minutes", async t => {
   use("A", id)
   t.mock.timers.tick(1)
   assert.throws(() => use("A", id), /No matching share/)
+})
+
+function native(t) {
+  const root = mkdtempSync(join(tmpdir(), "Inkmosphere test "))
+  t.after(() => rmSync(root, { recursive: true }))
+  mkdirSync(join(root, "runtime"))
+  writeFileSync(join(root, "runtime/sheet.sh"), "")
+  writeFileSync(join(root, "version.json"), "{}")
+  const launches = [], sent = [], replies = []
+  let child
+  const write = message => child.stdout.write(JSON.stringify(message) + "\n")
+  const ctx = {
+    session: { get: async ({ sessionID }) => ({ id: sessionID }), prompt: async msg => sent.push(msg) },
+    mcp: { list: async () => connected() },
+  }
+  const paper = connection(ctx, join(root, "inkmosphere"), new Map(), () => true, (_, args) => {
+    assert.ok(!child || child.exitCode === 0, "The prior window still holds the journal lock")
+    launches.push(args)
+    child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough() })
+    child.stdin.on("data", buf => replies.push(JSON.parse(buf)))
+    const window = child
+    window.stdin.once("finish", async () => {
+      await tick()
+      window.exitCode = 0
+      window.emit("exit")
+    })
+    queueMicrotask(() => write({ kind: "ready" }))
+    return child
+  })
+  t.after(paper.close)
+  const run = (text = "", sessionID = "bound") => paper.command.execute({ sessionID, prompt: { text } })
+  return { paper, run, launches, write, ctx, replies, sent }
+}
+
+test("native /paper keeps the original unnamed journal and isolates names by chat", async t => {
+  const { paper, run, launches, sent } = native(t)
+  assert.doesNotMatch(paper.command.description, /sample|phone/)
+  await assert.rejects(run("sample"), /Use \/paper/)
+  for (const phone of ["phone", "phone sample"]) await assert.rejects(run(phone), /portable edition/)
+  for (const name of ["a\nb", "x".repeat(81)]) {
+    await assert.rejects(run(name), /Use \/paper/)
+  }
+  assert.equal(launches.length, 0)
+  const open = async (name, chat) => {
+    await run(name, chat)
+    await run("stop", chat)
+    return launches.at(-1)
+  }
+  const args = await open()
+  assert.deepEqual(args, ["--conversation", "--paper-key",
+    "0ad9d6520338cb7275fac3039900542f2783ad0fc71d2a82b0dd842aba2d1fd7"])
+  const named = await open(" Café sketches ")
+  assert.match(named[2], /^[0-9a-f]{64}$/)
+  assert.deepEqual(named, ["--conversation", "--paper-key", named[2], "--name", "Café sketches"])
+  assert.deepEqual(named, await open("Cafe\u0301 sketches"))
+  assert.notEqual(named[2], args[2])
+  assert.notEqual(named[2], (await open("Café sketches", "other"))[2])
+  assert.notEqual(named[2], (await open("Other sketches"))[2])
+  assert.deepEqual(sent, [])
+})
+
+test("native cancellation revokes a claim in flight and keeps names out of the chat", async t => {
+  const { paper, run, write, ctx, replies, sent } = native(t)
+  await run("Private label")
+  const delay = Promise.withResolvers()
+  ctx.session.get = () => delay.promise
+  const stale = randomUUID(), id = randomUUID()
+  const prompt = { kind: "prompt", png: "iVBORw0KGgo=", scope: "region", voice: "a request" }
+  write({ kind: "offer", id: stale })
+  write({ kind: "cancel", id: stale })
+  delay.resolve({ id: "bound" })
+  await tick()
+  assert.deepEqual(replies, [])
+  write({ ...prompt, id: stale })
+  write({ kind: "offer", id })
+  await tick()
+  write({ kind: "cancel", id: stale })
+  write({ ...prompt, id })
+  await tick()
+  assert.deepEqual(replies, [{ kind: "claim", id }, { kind: "queued", id }])
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].text, prompt.voice)
+  assert.doesNotMatch(JSON.stringify(sent[0]), /Private label/)
+  const description = () => {
+    const tools = { [read]: { description: "Read the drawing" } }
+    paper.context({ sessionID: "bound", messages: [{ role: "user", metadata: sent[0].metadata }], tools })
+    return tools[read].description
+  }
+  assert.ok(description().includes(id))
+  assert.match(description(), /reply_on_paper/)
+  write({ kind: "cancel", id })
+  await tick()
+  assert.equal(description(), "Read the drawing")
 })

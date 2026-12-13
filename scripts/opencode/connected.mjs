@@ -1,5 +1,8 @@
 import { spawn } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
+import { once } from "node:events"
+import { existsSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { createInterface } from "node:readline"
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -23,6 +26,7 @@ function turn(sessionID, { id, png, voice, scope }) {
 // One launcher per explicit command. The session comes from the command context
 // and cannot be supplied, switched or overridden by the page or the recording.
 export function connection(ctx, executable, shares, configured, launch = spawn) {
+  const native = existsSync(join(dirname(executable), "runtime", "sheet.sh"))
   let active
   // Keep the visible user turn in the user's own words. Only the model's
   // read_sheet description for that exact turn gets the temporary reference.
@@ -57,7 +61,13 @@ export function connection(ctx, executable, shares, configured, launch = spawn) 
     const { id, kind } = message
     if (active !== link || !uuid.test(id)) return
     const reply = kind => {
-      if (active === link) link.child.stdin.write(JSON.stringify({id,kind}) + "\n")
+      if (active === link && link.current === id) link.child.stdin.write(JSON.stringify({id,kind}) + "\n")
+    }
+    if (kind === "cancel" && link.current === id) {
+      shares.delete(id)
+      link.current = undefined
+      link.claimed = false
+      return
     }
     if (kind === "offer") {
       if (link.current === id || shares.has(id)) return
@@ -90,25 +100,43 @@ export function connection(ctx, executable, shares, configured, launch = spawn) 
   }
   const command = {
     name: "paper",
-    description: "Open paper in this chat. /paper phone opens paired Android. Add sample for the example. /paper stop disconnects.",
+    description: native
+      ? "Open this chat’s paper. Add a name to open a separate paper. /paper stop disconnects."
+      : "Open this chat’s paper. /paper phone opens paired Android. /paper stop disconnects.",
     async execute({ sessionID, prompt }) {
-      const mode = prompt.text.trim()
+      const mode = prompt.text.trim().normalize("NFC")
       const phone = mode === "phone" || mode === "phone sample"
-      if (!sessionID || (!phone && !["", "sample", "stop"].includes(mode)) || prompt.files?.length) {
-        throw Error("Use /paper, /paper sample, /paper phone, /paper phone sample or /paper stop in the intended chat.")
+      if (native && phone) throw Error("Phone pairing requires the portable edition. Use /paper to open the desktop app.")
+      if (native && mode === "sample") throw Error("The desktop app opens your paper directly. Use /paper or /paper My sketch.")
+      const invalid = native
+        ? [...mode].length > 80 || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(mode)
+        : !phone && !["", "sample", "stop"].includes(mode)
+      if (!sessionID || invalid || prompt.files?.length) {
+        throw Error(native
+          ? "Use /paper, /paper followed by a name of up to 80 characters, or /paper stop in the intended chat."
+          : "Use /paper, /paper phone or /paper stop in the intended chat.")
       }
       if (active && active.sessionID !== sessionID) throw Error("Close the paper in its original chat first.")
-      if (mode === "stop") { stop(); return }
-      if (active) throw Error("This chat already has a sheet. Close it before reopening.")
+      if (mode === "stop") {
+        // The native window releases its journal lock after it receives EOF.
+        const closed = native && active?.child && once(active.child, "exit", { signal: AbortSignal.timeout(10000) })
+        stop()
+        try { await closed }
+        catch { throw Error("Close the paper window before reopening it.") }
+        return
+      }
+      if (active) throw Error("A paper is open here. Close it or run /paper stop before reopening.")
       const link = { sessionID }
       active = link
       try {
         if (!await available(sessionID) || active !== link) throw Error("Check this chat and /mcps before opening paper.")
         // The local launcher needs a stable journal key, never the chat ID.
-        const key = createHash("sha256").update("inkmosphere/opencode/paper/v1\0").update(sessionID).digest("hex")
-        const args = ["--conversation", "--paper-key", key]
+        const key = createHash("sha256").update("inkmosphere/opencode/paper/v1\0").update(sessionID)
+        if (native && mode) key.update("\0").update(mode)
+        const args = ["--conversation", "--paper-key", key.digest("hex")]
+        if (native && mode) args.push("--name", mode)
         if (phone) args.push("--phone")
-        if (mode.endsWith("sample")) args.push("--sample")
+        if (!native && mode.endsWith("sample")) args.push("--sample")
         const child = link.child = launch(executable, args, { stdio: ["pipe", "pipe", "ignore"], windowsHide: true })
         await new Promise((resolve, reject) => {
           const lines = createInterface({input: child.stdout})

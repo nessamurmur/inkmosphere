@@ -43,7 +43,6 @@ export default {
     })
 
     await ctx.command.transform(editor => {
-      // The original native edition has no connected launcher.
       if (linked) editor.add(paper.command)
       editor.add({
         name: "ink",
@@ -55,11 +54,11 @@ export default {
           const text = prompt.text.trim()
           const id = copiedRequest.exec(text)?.[1]
           if (!sessionID || !id || text.indexOf("share_id=") !== text.lastIndexOf("share_id=")) {
-            throw new Error("After /ink paste one request copied by right-clicking the paper.")
+            throw new Error("After /ink paste one request copied with Ctrl+Enter on the paper.")
           }
           const entry = binding(id) ?? { sessionID, expires: Date.now() + 300_000, submission: null }
           if (entry.sessionID !== sessionID) {
-            throw new Error("That share belongs to another chat. Right-click the paper for a new request.")
+            throw new Error("That share belongs to another chat. Press Ctrl+Enter on the paper for a new request.")
           }
           if (entry.direct) throw new Error("This turn came from the linked sheet. Retry there.")
           // Reserve before awaiting discovery. Only open the tools for an actual submission.
