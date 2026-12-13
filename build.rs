@@ -13,6 +13,8 @@ fn main() {
     }
     let status = Command::new("gleam")
         .current_dir("sheet")
+        // Keep checkout paths out of BEAM line tables and package checksums.
+        .env("ERL_COMPILER_OPTIONS", "[deterministic]")
         .args(["export", "erlang-shipment"])
         .status()
         .expect("Install Gleam and Erlang/OTP 27 or newer to build Digital Paper");
