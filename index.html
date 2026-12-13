@@ -484,19 +484,18 @@ video{width:100%;height:auto;aspect-ratio:16/9;display:block;background:var(--in
           <p>Already working in OpenCode? Give your agent the setup prompt. Reopen that chat and type <code>/paper sample</code>. Your drawing stays with the conversation.</p>
           
           
-          <p class="fine">Installation needs access to the private repository. Anyone can try the playground above.</p>
-          <div class="get-links"><a rel="noreferrer" href="https://github.com/nessamurmur/inkmosphere/blob/v0.2.0-alpha.4/INSTALL.md">Setup guide</a><a rel="noreferrer" href="https://github.com/nessamurmur/inkmosphere/releases/tag/v0.2.0-alpha.4">Release on GitHub</a></div>
+          <div class="get-links"><a rel="noreferrer" href="https://github.com/nessamurmur/inkmosphere/blob/main/INSTALL.md">Setup guide</a><a rel="noreferrer" href="https://github.com/nessamurmur/inkmosphere/releases/latest">Latest release</a></div>
           
         </div>
         <div class="terminal">
           <h3>One prompt to get started</h3>
           <p>Use a coding agent with access to the project and your computer. Linux x64 has the most testing.</p>
-          <p class="install" id="ask">Install Inkmosphere from https://github.com/nessamurmur/inkmosphere at v0.2.0-alpha.4 for my user account. Follow INSTALL.md. Link only this OpenCode project or upgrade its verified link. Keep my settings and permissions. Check the sample and MCP tools. Tell me how to open it in this chat. Don’t sign me in, use my mic, send a prompt or publish anything.</p>
+          <p class="install" id="ask">Install Inkmosphere from the latest stable release at https://github.com/nessamurmur/inkmosphere/releases/latest for my user account. Follow INSTALL.md from that revision. Link only this OpenCode project or upgrade its verified link. Keep my settings and permissions. Check the sample and MCP tools. Tell me how to open it in this chat. Don’t sign me in, use my mic, send a prompt or publish anything.</p>
           <button type="button" id="ask-copy" aria-controls="ask">Copy install prompt</button>
           <div class="fine" id="ask-note" role="status"></div>
           <details class="manual">
           <summary>Install from source yourself</summary>
-          <p>Use a trusted Inkmosphere checkout, Python 3.12, Go, Rust with <code>wasm32-unknown-unknown</code> and Chromium. Replace the project path with yours. The first build downloads dependencies.</p>
+          <p>Use a trusted Inkmosphere checkout, Python 3.12, Go, esbuild, Rust with <code>wasm32-unknown-unknown</code> and Chromium. Replace the project path with yours. The first build downloads dependencies.</p>
           <label for="desktop">Your computer</label>
           <select id="desktop" aria-controls="commands">
             <option value="linux">Linux</option>
@@ -521,7 +520,7 @@ video{width:100%;height:auto;aspect-ratio:16/9;display:block;background:var(--in
         <details>
           <summary>How do I use my existing chat?</summary>
           <p>In an OpenCode chat with the desktop plugin, type <code>/paper</code>. Press R and drag to choose a region, or use the whole sheet. Hold Shift+V and speak. Release V first to send one prompt with your words and picture. Release Shift first to cancel. For a private draft, hold only V and use Ctrl+Enter when ready.</p>
-          <p>When the agent offers a short question on paper, press A to hear it and Esc to stop. Reply with Shift+V. Playback uses a local English voice or the Linux Flite fallback. The chat keeps the full conversation.</p>
+          <p>When the agent offers a short question on paper, press A to hear it and Esc to stop. Reply with Shift+V. Desktop and Android include an offline English voice. The chat keeps the full conversation.</p>
           <p>The Linux test used OpenCode 2.5.1 with a scripted provider and synthetic speech. Other desktop clients can use the picture shortcut Ctrl+Shift+Enter or the local MCP tools. Phones use the system share sheet. Check the destination. Your client controls permissions, models and any costs.</p>
         </details>
         <details>
