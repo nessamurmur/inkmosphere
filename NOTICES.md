@@ -6,6 +6,10 @@ Third-party code, typefaces, speech models and tools retain their own terms.
 - **Portable packages** contain `LICENSE` and `THIRD-PARTY.txt`. The
   [notice generator](portable/notices.py) collects texts for the shipped Rust
   dependency tree, Go runtime, UUID, Vosk browser code and local speech assets.
+  Desktop and Android readback uses the English int4 model and Grace voice from
+  [KittenTTS 2 Nano](https://huggingface.co/KittenML/kitten-tts-2-nano),
+  its [CMUdict](https://github.com/cmusphinx/cmudict)-derived pronunciations
+  and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime/tree/v1.31.1/js/web).
   The [asset builder](portable/assets.py) verifies the upstream downloads.
   Keep both files with a distribution.
 - **Website** uses unmodified Latin WOFF2 files from Fontsource under the

@@ -64,7 +64,7 @@ func (s *server) listen(id string, device bool) (any, error) {
 	if !s.canListen(id) {
 		return nil, noAnswer
 	}
-	if device {
+	if device || s.voice == nil {
 		return object{"text": s.active.answer}, nil
 	}
 	if s.active.rendering {
@@ -82,7 +82,7 @@ func (s *server) renderAnswer(ctx context.Context, job speechJob, render func(co
 	sound, err := func() ([]byte, error) {
 		s.Unlock()
 		defer s.Lock()
-		ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		defer cancel()
 		return render(ctx, text)
 	}()
@@ -90,8 +90,8 @@ func (s *server) renderAnswer(ctx context.Context, job speechJob, render func(co
 	if s.tab != job.tab || s.active != target || !s.canListen(target.id) {
 		return nil, noAnswer
 	}
-	if err != nil || len(sound) == 0 {
-		return nil, noSpeaker
+	if err != nil {
+		return object{"text": text}, nil
 	}
-	return object{"pcm": sound}, nil
+	return object{"wav": sound}, nil
 }

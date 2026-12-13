@@ -1,63 +1,110 @@
-// A reply uses a one-time share, never the transcript. Only a user gesture
-// can fetch it. A cancelled request must stay quiet even if playback was
-// still being prepared when the page lost focus.
+import {narrate} from "./narrator.js"
+
+// Replies require a current share. A private note only enters the local player.
 export function player(api, notify) {
   let active=null
-  function stop() {
+  function stop(announce=false) {
     const run=active
     if(!run)return false
     active=null
     run.abort.abort()
-    if(run.voice)window.speechSynthesis.cancel()
-    if(run.audio)run.audio.close().catch(()=>{})
+    run.cancel?.()
+    run.audio?.close().catch(()=>{})
+    if(announce)notify(run.id?"Reply stopped":"Voice note stopped")
     return true
   }
-  async function play(id) {
-    if(stop()){notify("Reply stopped. A plays it again");return}
-    if(!id||document.hidden)return
-    const run=active={abort:new AbortController()}
+  function device(text,run,finish) {
+    const apple=window.webkit?.messageHandlers?.offlineSpeech
+    if(apple){
+      run.cancel=()=>apple.postMessage("cancel").catch(()=>{})
+      apple.postMessage({read:text}).catch(()=>finish(true))
+      return
+    }
+    if(window.InkAndroid?.readBack){
+      run.cancel=()=>window.InkAndroid.stopReadBack?.()
+      window.InkAndroid.readBack(text)
+      return
+    }
+    const synth=window.speechSynthesis
+    const choices=synth?.getVoices().filter(v=>v.localService===true&&/^en(-|$)/i.test(v.lang))
+    const voice=choices?.find(v=>v.default)||choices?.[0]
+    if(!voice)throw Error("No installed voice")
+    const msg=new SpeechSynthesisUtterance(text)
+    msg.voice=voice
+    msg.lang=voice.lang
+    msg.onend=()=>finish()
+    msg.onerror=()=>finish(true)
+    run.cancel=()=>synth.cancel()
+    synth.speak(msg)
+  }
+  async function speak(id,note) {
+    const run=active={id,abort:new AbortController()}
+    const signal=run.abort.signal
     const ready=()=>active===run&&!document.hidden
     function finish(warning=false){
       if(active!==run)return
       stop()
-      if(!document.hidden)notify(warning?"Read the reply in the original chat":"Reply ready. A plays it again",warning)
+      if(document.hidden)return
+      if(id)notify(warning?"Read the reply in the original chat":"Reply ready",warning)
+      else notify(warning?"No offline voice available":"Voice note ready",warning)
     }
     try {
-      const synth=window.speechSynthesis
-      const voice=synth?.getVoices().find(v=>v.localService===true&&/^en(-|$)/i.test(v.lang))
-      if(!voice) {
-        // Resume in the original gesture. A separate output never opens
-        // the microphone or touches the recorder's audio graph.
-        run.audio=new AudioContext()
-        await run.audio.resume()
+      if(note&&window.webkit?.messageHandlers?.offlineSpeech){
+        device(note,run,finish)
+        return
+      }
+      if(window.AudioContext){
+        // Resume in the user gesture, before waiting on a reply or the model.
+        try{
+          run.audio=new AudioContext()
+          await run.audio.resume()
+        }catch{
+          run.audio?.close().catch(()=>{})
+          run.audio=null
+        }
         if(!ready())return
       }
-      const reply=await api("listen",{id,device:Boolean(voice)},run.abort.signal)
+      notify(id?"Preparing reply":"Preparing voice note")
+      const reply=id?await api("listen",{id,device:!run.audio},signal):{text:note}
       if(!ready())return
-      if(voice) {
-        if(!reply.text||!synth.getVoices().includes(voice)||!voice.localService)throw Error()
-        const msg=new SpeechSynthesisUtterance(reply.text)
-        msg.voice=voice
-        msg.lang=voice.lang
-        msg.onend=()=>finish()
-        msg.onerror=()=>finish(true)
-        run.voice=msg
-        synth.speak(msg)
+      let buffer
+      if(reply.wav){
+        const wav=Uint8Array.from(atob(reply.wav),c=>c.charCodeAt(0))
+        buffer=await run.audio.decodeAudioData(wav.buffer)
       }else{
-        const pcm=Uint8Array.from(atob(reply.pcm),c=>c.charCodeAt(0))
-        if(!pcm.length||pcm.length%2||pcm.length>=960000)throw Error()
-        const view=new DataView(pcm.buffer)
-        const buffer=run.audio.createBuffer(1,pcm.length/2,16000)
-        const data=buffer.getChannelData(0)
-        for(let i=0;i<data.length;i++)data[i]=view.getInt16(2*i,true)/32768
+        if(!reply.text)throw Error("Empty reply")
+        if(run.audio&&window.Worker){
+          try {
+            const samples=await narrate(reply.text,signal)
+            if(!ready())return
+            buffer=run.audio.createBuffer(1,samples.length,24000)
+            buffer.copyToChannel(samples,0)
+          }catch{
+            if(!ready())return
+          }
+        }
+        if(!buffer)device(reply.text,run,finish)
+      }
+      if(!ready())return
+      if(buffer){
         const src=run.audio.createBufferSource()
         src.buffer=buffer
         src.connect(run.audio.destination)
         src.onended=()=>finish()
         src.start()
       }
-      if(ready())notify("Playing reply. Esc stops")
+      notify(id?"Playing reply":"Reading voice note")
     }catch{finish(true)}
   }
-  return {stop,play}
+  function play(id) {
+    if(stop(true))return
+    if(id&&!document.hidden)return speak(id)
+  }
+  function read(note) {
+    if(active?.audio&&!active.id&&!active.cancel){stop(true);return}
+    stop()
+    if(note&&!document.hidden)return speak(null,note)
+    notify("Record a voice note first",true)
+  }
+  return {stop,play,read}
 }

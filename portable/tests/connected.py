@@ -40,8 +40,7 @@ def touch_review(fingers,complete=True):
 
 
 def listen(page,folder):
-    # Use the actual Linux speech renderer. Simulate a browser with only an
-    # online voice. A successful test may never hand it the question.
+    # The bundled CPU voice must work even if the only system voice is online.
     question=(folder/"question.txt").read_text()
     assert question=="After three retries, should the worker send the failure back to the API?"
     page.evaluate("""()=>{
@@ -52,7 +51,7 @@ def listen(page,folder):
       synth.speak=()=>{window.online++}
       const start=AudioBufferSourceNode.prototype.start
       AudioBufferSourceNode.prototype.start=function(...args) {
-        samples.push(this.buffer.length)
+        samples.push(this.buffer)
         return start.apply(this,args)
       }
     }""")
@@ -62,27 +61,33 @@ def listen(page,folder):
     assert page.evaluate("samples.length+online")==0
     with page.expect_response(matches) as heard:
         page.keyboard.press("a")
-    title(page,"Playing reply")
-    pcm=base64.b64decode(heard.value.json()["pcm"],validate=True)
-    assert len(pcm)>32000 and page.evaluate("samples")==[len(pcm)//2]
+    title(page,"Playing reply",35000)
+    assert heard.value.json()=={"text":question}
+    pcm=base64.b64decode(page.evaluate("""()=>{
+      const [buffer]=samples
+      if(buffer.sampleRate!==24000||buffer.numberOfChannels!==1)throw Error("Unexpected voice format")
+      const body=Int16Array.from(buffer.getChannelData(0),x=>Math.min(1,Math.max(-1,x))*32767)
+      const raw=new Uint8Array(body.buffer)
+      let data=""
+      for(let i=0;i<raw.length;i+=8192)data+=String.fromCharCode(...raw.subarray(i,i+8192))
+      return btoa(data)
+    }"""),validate=True)
+    assert len(pcm)>48000 and page.evaluate("samples[0].getChannelData(0).some(x=>Math.abs(x)>.01)")
     page.keyboard.press("Escape")
     title(page,"Reply stopped")
-    expected=subprocess.check_output(["/usr/bin/ffmpeg","-nostdin","-loglevel","error","-f","lavfi","-i",
-        "flite=textfile=question.txt:voice=slt","-ar","16000","-ac","1","-f","s16le","pipe:1"],cwd=folder)
-    assert expected==pcm
     import wave
     with wave.open(str(folder/"question.wav"),"wb") as audio:
-        audio.setparams((1,2,16000,0,"NONE",""))
+        audio.setparams((1,2,24000,0,"NONE",""))
         audio.writeframes(pcm)
     page.mouse.move(700,415)
     page.mouse.down(button="right")
     page.mouse.move(700,299,steps=6)
     page.mouse.up(button="right")
-    title(page,"Playing reply")
+    title(page,"Playing reply",35000)
     page.evaluate("window.dispatchEvent(new Event('blur'))")
     title(page,"Reply stopped")
-    assert page.evaluate("samples")==[len(pcm)//2]*2 and page.evaluate("online")==0
-    print("PASS exact local PCM for one question. Key and mouse request playback. Escape and simulated focus loss stop.")
+    assert page.evaluate("samples.length===2 && samples.every(b=>b.length>24000) && !online")
+    print("PASS local 24 kHz readback for one question. Key and mouse request playback. Escape and simulated focus loss stop.")
 
 
 def job(folder, *command):

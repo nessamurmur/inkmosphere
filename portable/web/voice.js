@@ -148,13 +148,3 @@ export function cancel(){
   if(current?.native)localSpeech.postMessage("cancel").catch(()=>{})
   if(current){close(current);current.chunks.length=0;current=null}
 }
-export function readBack(note) {
-  if(note && localSpeech){localSpeech.postMessage({read:note}).catch(()=>tone(175));return}
-  if(note && window.InkAndroid?.readBack){window.InkAndroid.readBack(note);return}
-  const synth=window.speechSynthesis
-  const speaker=synth?.getVoices().find(v=>v.localService&&v.lang.startsWith("en"))
-  if (!speaker||!note){tone(175);return}
-  const msg=new SpeechSynthesisUtterance(note)
-  msg.voice=speaker
-  synth.cancel();synth.speak(msg)
-}

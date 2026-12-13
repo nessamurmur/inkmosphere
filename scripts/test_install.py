@@ -68,7 +68,7 @@ class Installer(unittest.TestCase):
 
                 with patch.object(install.platform,"system",return_value=system), \
                         patch.object(install.platform,"machine",return_value=cpu), \
-                        patch.object(install.shutil,"which",side_effect=lambda n:n if n in {"go","cargo","rustc"} else None), \
+                        patch.object(install.shutil,"which",side_effect=lambda n:n if n in {"go","cargo","rustc","esbuild"} else None), \
                         patch.object(install.subprocess,"run",side_effect=intercept), \
                         contextlib.redirect_stdout(io.StringIO()) as output:
                     install.install(opts)
@@ -84,7 +84,7 @@ class Installer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(install.subprocess, "run") as run, \
                 patch.object(install.shutil,"which",return_value=None):
             opts=argparse.Namespace(project=Path(tmp),archive=None,sha256=None,dry_run=False)
-            with self.assertRaisesRegex(ValueError,"cargo, rustc, go"):
+            with self.assertRaisesRegex(ValueError,"cargo, rustc, go, esbuild"):
                 install.install(opts)
             self.assertEqual(list(Path(tmp).iterdir()),[])
             run.assert_not_called()

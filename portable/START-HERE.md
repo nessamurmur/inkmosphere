@@ -33,7 +33,8 @@ full-screen command to hide its frame. Close that tab to finish. With
 2. Hold **V**, allow the microphone if prompted and speak after the tone.
    Repeat after permission if the browser interrupted the first attempt.
    Try “Please implement the retry policy and run the tests.” Release V.
-   Wait for the high tone. **T** reads it back if a local English voice exists.
+   Wait for the high tone. **T** reads it back with the included offline voice.
+   Press **T** again or **Esc** to stop, even during startup.
 3. Press **Ctrl+Shift+Enter**. Paste the picture into your existing project
    conversation. Review the drawing, caption and destination. Then submit
    in that chat. This offline path leaves submission to you.

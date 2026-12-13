@@ -26,6 +26,12 @@ Draw a large ✓ with three fingers to keep a teal proposal, or swipe left
 with three fingers to dismiss it. Touch exploration offers **Keep proposal**
 and **Dismiss proposal** as separate accessibility actions.
 
+Tap with four fingers to hear a waiting reply. Tap again to stop.
+With no reply waiting, the gesture reads your private draft on the phone.
+If you choose a voice server on Linux, the paired phone receives the
+agent's spoken reply over the link. See “Use a local voice server for
+replies” in `PROJECT.md`.
+
 The host saves the linked drawing. The standalone app keeps its own
 papers. Use Android Back or `/paper stop` to disconnect. After an interruption, check the
 original chat before resending. See “Open linked paper on Android” in
@@ -40,8 +46,10 @@ original chat before resending. See “Open linked paper on Android” in
   rectangular region. Drag across opposite corners with one finger. To clear
   a finished selection, tap with two fingers twice before drawing.
 * Swipe three fingers down together and hold to talk. Lift to transcribe
-  English locally. Wait for the high chime. Four-finger tap asks an installed
-  offline English voice to read it back. Speak again to replace it. Drawing,
+  English locally. Wait for the high chime. Tap with four fingers to hear
+  your draft. Tap again to stop. The included voice runs on the phone,
+  even without a system speech engine. If needed, the app tries installed
+  offline English voices in quality order. Speak again to replace it. Drawing,
   undo or changing the region clears the note.
 * A separate three-finger upward swipe offers a frozen PNG to the Android
   chooser. Attach it in the **existing project conversation**. If an app

@@ -109,7 +109,7 @@ on a lost connection. Turn off debugging when finished.
 
 ## Hear an answer on paper
 
-Ask “Where should failed requests go?” on linked desktop paper. Your
+Ask “Where should failed requests go?” on linked paper. Your
 agent can send a short answer or a question back to this drawing with
 `reply_on_paper`. A high tone and the window title tell you a reply
 is ready. Nothing is spoken until you choose to listen.
@@ -117,17 +117,21 @@ is ready. Nothing is spoken until you choose to listen.
 - Press **A**, or hold the right mouse button, drag straight up and
   release. A four-finger tap on a linked touchscreen also plays a
   waiting reply. With no reply it reads the draft. **T** reads the draft.
-- Press **Esc** or **A** to stop. Leaving the window stops playback too.
+- Press **Esc** or **A** to stop a reply. On a linked phone, tap with four
+  fingers again. Leaving the window stops playback too.
   Answer with **Shift+V** and release V first. Listening never starts
   recording, sends a new turn or approves a change.
 - A reply belongs to this share for up to five minutes. Changing the
   scope, starting a recording, editing, sharing again or closing the tab
   ends access. Look in the original chat for the full response.
 
-The browser needs a local English voice. Linux can also use a system
-`/usr/bin/ffmpeg` with the Flite filter and available shared memory.
-If neither works, read the answer in the chat. The phone picture chooser
-doesn't provide this return path. Touch actions have been simulated.
+Desktop and Android include Grace, an English voice from
+[KittenTTS 2 Nano](https://huggingface.co/KittenML/kitten-tts-2-nano).
+It runs on the CPU. The first request takes a moment to load the model.
+Later requests reuse it while the sheet is open. Unfamiliar names may be
+spelled out. If the model cannot read a line, the device can use an
+installed offline English voice. The full answer stays in the chat.
+Standalone Android can read a draft but receives no agent reply.
 
 **For the agent.** Read the picture with `read_sheet`. For a clarification
 or an answer without a canvas change, call `reply_on_paper` with the same
@@ -135,6 +139,51 @@ or an answer without a canvas change, call `reply_on_paper` with the same
 240 characters. Include the answer in chat as well. For a stroke or
 motion use only the corresponding proposal tool. One share takes one
 answer or one proposal. A rejected request needs a fresh user share.
+
+## Use a local voice server for replies
+
+Skip this step to use the included voice. If you already run a trusted
+speech server on the computer that launches Inkmosphere, you can use
+it for agent replies on both desktop and paired Android. Private drafts
+always use the device where you recorded them.
+
+1. Check that your server supports `POST /v1/audio/speech` and returns
+   an ordinary mono 16-bit PCM WAV. Disable request-body logging.
+2. Save **one** of the examples below as `Inkmosphere/voice.json` under
+   your user configuration directory. On Linux this is normally
+   `~/.config/Inkmosphere/voice.json`, on macOS
+   `~/Library/Application Support/Inkmosphere/voice.json` and on Windows
+   `%APPDATA%\Inkmosphere\voice.json`. Keep it out of the project.
+3. Replace the address placeholder with your server's numeric address
+   and port on this computer. Prefer loopback. Use the model ID registered
+   in your server. Close and reopen the paper, then listen to a new reply.
+
+For [Kokoro on CPU](https://github.com/0xShug0/audio.cpp/blob/main/docs/models/kokoro_tts.md),
+this example selects Heart.
+
+```json
+{
+  "address": "<local numeric address>:<port>",
+  "model": "kokoro",
+  "voice": "af_heart"
+}
+```
+
+For [Ming 3.0 on a GPU](https://github.com/0xShug0/audio.cpp/blob/main/docs/models/ming3_tts.md),
+this example selects Charlotte using audio.cpp's built-in voice controls.
+
+```json
+{
+  "address": "<local numeric address>:<port>",
+  "model": "ming",
+  "options": { "template_name": "ip", "voice_id": "UK_Charlotte", "language": "en" }
+}
+```
+
+The launcher reads the file when it opens a linked sheet. It ignores
+remote addresses and does not follow redirects or use proxies. If the
+server is unavailable, the sheet reads the reply locally. Rename the file
+and reopen the paper to return to the bundled voice.
 
 ## A reusable project instruction
 

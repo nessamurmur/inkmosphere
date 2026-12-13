@@ -31,7 +31,8 @@ Run from the checkout on x86-64 Linux. The tested tools were Rust 1.100.1
 with the wasm32-unknown-unknown target, Go 1.27.5, Python 3.12, Bash, Node
 26.4 and esbuild 0.25.12. Android also uses JDK 21, Maven, curl, unzip,
 keytool and sha256sum. The first build needs access to the dependency
-registries, Google Maven and the Alpha Cephei model archive. No API keys.
+registries, Google Maven, the Alpha Cephei archive, GitHub and Hugging Face.
+esbuild bundles the offline speech worker for desktop and Android. No API keys.
 Each fresh Android output directory creates its own development key.
 Keep that key private. Back up any papers before changing development builds.
 
@@ -47,8 +48,8 @@ python3 -B portable/tests/packages.py portable/dist/Inkmosphere-*.zip
 For one desktop platform replace `all` with a target such as `linux/amd64`,
 `linux/arm64`, `windows/amd64`, `windows/arm64` or `darwin/arm64`.
 `linux/386`, `windows/386` and `linux/arm` (ARMv7) are also available.
-Use `assets` for just the shared files. The build checks the Vosk JS and
-English model digests and includes the third-party notices. Set `PAPER_CACHE`
+Use `assets` for just the shared files. The build verifies Vosk, KittenTTS,
+the voice pack, pronunciation data, ONNX Runtime and notices. Set `PAPER_CACHE`
 to a populated local download cache for repeat builds. The Linux check
 host used a target sysroot from the matching Rust distribution and a local
 Maven dependency cache. Rebuilds can differ in ZIP metadata, toolchain or
@@ -172,13 +173,19 @@ reopened pixels and journal, Undo in the new app, settings, dry run,
 local plugin edits, stale unlink, downgrade refusal and the other project.
 It never loads your own OpenCode profile.
 
-The linked replay also expects `/usr/bin/ffmpeg` with Flite. It exercises
-`reply_on_paper` with a scripted question after the first retry. A simulated
-online-only voice list forces the actual Linux offline fallback. The check
-compares every PCM sample sent to Chromium with an independent render,
-checks the browser started the expected buffer and saves `question.wav`.
-It exercises Escape, simulated loss of focus and a change of scope. It
-doesn't measure physical speakers, acoustics or screen-reader output.
+The linked replay exercises `reply_on_paper` with a scripted question after
+the first retry. It offers only an online system voice, checks that the
+browser starts the bundled 24 kHz voice instead and saves the actual
+playback buffer as `question.wav`. Listen for the question in `question.txt`.
+The replay also checks Escape, loss of focus and a change of scope.
+The APK replay checks that a second four-finger tap cancels startup or
+playback. Neither measures physical speakers or screen-reader output.
+
+To check an [optional local voice](PROJECT.md#use-a-local-voice-server-for-replies),
+use a disposable profile and a synthetic question. Press **A**, check the
+server received only that question and the configured settings, then stop
+playback. Stop the server and press **A** again. The bundled voice should
+read the same reply. **T** should read a private draft with no server request.
 
 To exercise the terminal UI too, use an isolated Linux test machine with
 `xfce4-terminal`, Xvfb, xdg-open, Tesseract and the same desktop dependencies.

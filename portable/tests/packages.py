@@ -22,6 +22,7 @@ release = json.loads(metadata)
 machines = {"Linux-x64": 62, "Linux-x86": 3, "Linux-ARM64": 183, "Linux-ARMv7": 40,
             "Windows-x64": 0x8664, "Windows-x86": 0x14c, "Windows-ARM64": 0xaa64,
             "macOS-ARM64": 0x100000c}
+readback = ("reader.js", "runtime.wasm", "english.bin", "style.bin", "vocab.json", "words.json")
 
 
 def headers(tag, binary):
@@ -75,6 +76,8 @@ def desktop(archive, tag):
     binary = archive.read("Inkmosphere/" + exe)
     headers(tag, binary)
     assert metadata in binary
+    for name in readback:
+        assert ("assets/" + name).encode() in binary, name
     voice(archive.read("Inkmosphere/" + speech))
 
 
@@ -100,7 +103,8 @@ def check(path):
                 assert apk.read("assets/version.json") == metadata
                 assert apk.read("assets/LICENSE") == (root / "LICENSE").read_bytes()
                 voice(apk.read("assets/model.tar.gz"))
-                for name in ("paper.wasm", "sample.json", "vosk.js", "paper.js", "input.js", "voice.js"):
+                for name in ("paper.wasm", "sample.json", "vosk.js", "paper.js", "input.js", "voice.js",
+                             "answers.js", "narrator.js", *readback):
                     assert apk.read("assets/" + name) == (assets / name).read_bytes()
         elif tag == "iOS-Xcode":
             apple(plistlib.loads(archive.read(folder + "Info.plist")))

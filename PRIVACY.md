@@ -56,12 +56,21 @@ the client withheld. Tool requests can still contain temporary identifiers.
 
 A short answer comes from a tool call by the linked agent. The host
 stores it in memory for the current share, without writing it to the drawing
-or exposing it in the title. Polling returns a readiness flag. When you ask
-to listen, the page uses a local browser voice or the Linux host renders
-audio with its optional system Flite filter. The renderer reads an unnamed
-temporary file in shared memory. The words stay out of process arguments.
-Inkmosphere never falls back to a remote voice. Playback can be heard by
-people nearby. The coding client may retain the tool call and chat reply.
+or exposing it in the title. Polling returns a readiness flag. When you
+ask to listen, desktop and Android use the bundled English voice or an
+installed offline voice. The iOS project uses system voices. Reading a
+private draft stays on the recording device.
+
+If you [configure a voice server](portable/PROJECT.md#use-a-local-voice-server-for-replies),
+the host sends the current agent reply to that service only when you ask
+to listen. The service receives the text and your voice settings. It gets
+no image, journal, private draft, microphone audio or chat ID. The launcher
+connects directly to a numeric address on the same computer. It ignores
+proxy settings and redirects. The service controls its own logging and
+network access. Choose one you trust to process text locally. On paired
+Android, the resulting audio returns over the existing private link.
+People nearby can hear playback. The coding client may retain the tool
+call and chat reply.
 
 Linked drawings use a local subdirectory for each conversation, keyed by a
 hash of its OpenCode session ID. This separates ordinary use across chats.

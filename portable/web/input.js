@@ -39,7 +39,7 @@ export function bind(canvas,paper,connected=false,shown=()=>null) {
     if(contacts.size)return
     if(e.detail==="start")paper.startVoice()
     else if(e.detail==="share")paper.share()
-    else if(e.detail==="read")paper.readBack()
+    else if(e.detail==="read")paper.readBack(connected)
     else if(e.detail==="play")paper.play()
     else if(connected&&shown()){
       if(e.detail==="keep")paper.keep()

@@ -9,7 +9,7 @@ tag identifies that commit permanently. Leave existing tags in place.
 Use one GitHub Release per version, with one asset for each supported platform
 and architecture. The upstream bundle is built on Linux x64, with Python 3.12,
 Git, Node 26, the [desktop and Android tools](../portable/VERIFY.md) and esbuild
-0.25.12 for the Xcode resources. No Apple compiler is needed to prepare the
+0.25.12 for voice and Xcode resources. No Apple compiler is needed to prepare the
 Xcode project. Describe that project as source until an Apple build passes.
 Preparation runs both [practice projects](../proofs/opencode/CONVERSATIONS.md).
 Each starter must pass its visible tests, fail on the intended hidden case
@@ -24,7 +24,7 @@ and pass the full check with the reference fix.
 2. Add the version and tested limitations to [CHANGELOG.md](../CHANGELOG.md).
    Land the changes on `main`. Build from a clean checkout of that commit.
 3. Choose a new output path outside the checkout. Leave space for cross-build
-   caches, the model, a disposable Android test key and all ten archives.
+   caches, the speech models, a disposable Android test key and all ten archives.
 
 ```sh
 out="$(mktemp -d)/candidate"

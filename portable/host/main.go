@@ -55,6 +55,7 @@ type server struct {
 	chat     *conversation
 	ticket   uint64
 	model    string
+	voice    *hostVoice
 	stop     func()
 }
 
@@ -138,7 +139,7 @@ func (s *server) paper(ctx context.Context, body io.Reader) (any, error) {
 	case "listen":
 		reply, err := s.listen(cmd.ID, cmd.Device)
 		if job, ok := reply.(speechJob); ok {
-			return s.renderAnswer(ctx, job, localSpeech)
+			return s.renderAnswer(ctx, job, s.voice.speak)
 		}
 		return reply, err
 	case "poll":
@@ -200,7 +201,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		kind := map[string]string{".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".html": "text/html; charset=utf-8", ".json": "application/json"}[filepath.Ext(name)]
+		kind := map[string]string{".js": "text/javascript", ".wasm": "application/wasm", ".bin": "application/octet-stream", ".css": "text/css", ".html": "text/html; charset=utf-8", ".json": "application/json"}[filepath.Ext(name)]
 		if kind == "" {
 			http.NotFound(w, r)
 			return
@@ -335,6 +336,7 @@ func main() {
 	url := origin + "/#" + app.key
 	host := &http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 90 * time.Second}
 	if *connected {
+		app.voice = readVoice()
 		if *manual || !isPipe(os.Stdin) || !isPipe(os.Stdout) {
 			log.Fatal("Open connected paper from your coding chat")
 		}

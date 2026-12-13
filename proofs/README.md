@@ -69,7 +69,7 @@ Hegel exercises the 40 combinations of the executable reference against
 Go's actual poll and listen routes. Dafny models interruption, outstanding
 playback requests and late starts or stops. Hegel tests the browser player
 with delayed promises and fake device voices against the same model.
-The Linux package replay separately renders the text with Flite.
+The Linux package replay captures the bundled voice's actual playback buffer.
 
 Dafny verifies the models. The runner translates those same verified
 functions to Python and compares their results with the actual Rust Wasm,

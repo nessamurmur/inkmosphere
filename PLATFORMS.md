@@ -6,11 +6,11 @@ The [portable build](portable/VERIFY.md) uses Rust for paper events, cropping an
 
 | Package | Observed | Still open |
 | --- | --- | --- |
-| Linux x64 | Ran the extracted app through xdg-open, Chromium, X11, synthetic input, local speech, clipboard and MCP. Resumed an OpenCode terminal chat with a local model. | Physical mic, pen and Wayland. |
+| Linux x64 | Ran the extracted app through xdg-open, Chromium, X11, synthetic input, clipboard and MCP. Resumed an OpenCode terminal chat with a local model. Tested reply playback with the bundled voice, Kokoro on CPU and Ming on GPU. | Physical mic, pen and Wayland. |
 | Linux ARM64, ARMv7 and 32-bit x86 | Ran the Linux binaries under QEMU user mode with the browser on x64. | Native hardware and compatible browser on each target. |
 | Windows x64, ARM64 and 32-bit x86 | Built PE executables, checked architecture, bundled example and command paths. | Run on each OS and CPU, check browser launch, permissions and clipboard. |
 | macOS Apple silicon | Built an ARM64 Mach-O application bundle, checked its target and property list. | macOS execution, microphone in the browser, signing and notarization. |
-| Android 11+ | Installed a test-signed APK in an Android 15 emulator. Used WebView, simulated touch and synthetic speech to submit to OpenCode on Linux and review a stroke. Replayed the standalone chooser in Chromium. | Physical device, wireless debugging, TalkBack, microphone, stylus and chosen-chat attachment. |
+| Android 11+ | Installed a test-signed APK in an Android 15 emulator. Used WebView, simulated touch and synthetic speech to submit to OpenCode on Linux and review a stroke. Captured a private draft and paired replies with Grace, Kokoro and Ming. Replayed the standalone chooser in Chromium. | Physical device, wireless debugging, TalkBack, microphone, stylus and chosen-chat attachment. |
 | iOS 17+ | Prepared an Xcode project. Parsed Swift and project files. Ran the JS resources with simulated speech, storage, VoiceOver flag and chooser. | Xcode build, Apple on-device speech, signing, real gestures, VoiceOver, Pencil and chosen-chat attachment. |
 
 On mobile, the accessibility surface offers separate Start recording, Stop recording, Cancel recording and Share with agent commands. Touch exploration or VoiceOver disables the app's finger gestures. Test on a physical device before relying on those mappings. The desktop packages use a Chromium-compatible browser with WebAssembly and local microphone support. Availability of such a browser on a 32-bit system is a separate requirement.

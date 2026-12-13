@@ -46,7 +46,8 @@ public class ProjectActivity extends Activity {
         "worker-src blob:; connect-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
     private static final Map<String, String> TYPES = Map.of(
         "html", "text/html", "js", "text/javascript", "wasm", "application/wasm",
-        "json", "application/json", "css", "text/css", "gz", "application/gzip");
+        "json", "application/json", "css", "text/css", "gz", "application/gzip",
+        "bin", "application/octet-stream");
     WebView paper;
     PermissionRequest pending;
     private TextToSpeech speaker;

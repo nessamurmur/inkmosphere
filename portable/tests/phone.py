@@ -19,14 +19,25 @@ ORIGIN = "https://appassets.androidplatform.net"
 POLICY = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self' blob: data:; "
           "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 TYPES = dict(js="text/javascript", html="text/html", wasm="application/wasm",
-             gz="application/gzip", css="text/css", json="application/json")
+             gz="application/gzip", bin="application/octet-stream", css="text/css", json="application/json")
 BRIDGE = """
 window.files = []
 window.spoken = []
 window.tracks = []
 window.InkAndroid = {
   offer(data){files.push(data);return true},
-  readBack(text){spoken.push(text)}
+  readBack(){throw Error("Unexpected fallback to device voice")}
+}
+const post=Worker.prototype.postMessage
+Worker.prototype.postMessage=function(message,...args){
+  if(typeof message?.text==="string")spoken.push(message.text)
+  return post.call(this,message,...args)
+}
+window.readbacks=0
+const start=AudioBufferSourceNode.prototype.start
+AudioBufferSourceNode.prototype.start=function(...args){
+  if(this.buffer.sampleRate===24000&&this.buffer.getChannelData(0).some(n=>Math.abs(n)>.01))readbacks++
+  return start.apply(this,args)
 }
 const get = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
 navigator.mediaDevices.getUserMedia = async constraints => {
@@ -88,6 +99,12 @@ class Fingers:
         path.write_bytes(base64.b64decode(self.page.evaluate("files.at(-1)")))
 
 
+def readback(page, count=1):
+    title(page, "Reading voice note", 35000)
+    assert page.evaluate("readbacks") == count
+    return page.evaluate("spoken.at(-1)")
+
+
 def run(page, output, voice):
     page.goto(ORIGIN+"/index.html?sample")
     title(page, "Paper ready")
@@ -113,10 +130,20 @@ def run(page, output, voice):
         tap.up()
         title(page, "Voice note ready", 65000)
         assert page.evaluate("tracks[0].readyState==='ended' && files.length===0")
+        with page.expect_request("**/reader.js"):
+            tap.chord(4)
+        title(page, "Preparing voice note")
         tap.chord(4)
-        note = page.evaluate("spoken.at(-1)")
+        title(page, "Voice note stopped")
+        assert page.evaluate("!readbacks && !files.length")
+        tap.chord(4)
+        note = readback(page)
         assert note == "please implement the retry policy and run the tests", note
-        print("PASS deliberate talk, local recognition, stopped microphone, readback request. No share.")
+        tap.chord(4)
+        title(page, "Voice note stopped")
+        assert page.evaluate("readbacks===1")
+        print("PASS four fingers cancelled preparation, replayed once and stopped the voice.")
+        print("PASS deliberate talk, local recognition, stopped microphone, audible offline readback. No share.")
     tap.share(output/"whole.png")
     tap.chord(2)
     title(page, "Drag a rectangle")
@@ -196,7 +223,8 @@ def named_commands(page, output):
     assert page.evaluate("!files.length && tracks.at(-1).readyState==='ended'")
     title(page, "Voice note ready", 65000)
     command("read")
-    assert page.evaluate("!files.length && spoken.at(-1)==='please implement the retry policy and run the tests'")
+    assert readback(page) == "please implement the retry policy and run the tests"
+    assert page.evaluate("!files.length")
     command("share")
     title(page, "Choose where to attach")
     assert page.evaluate("files.length") == 1
@@ -231,7 +259,7 @@ def follow_up(page, output):
     title(page, "Voice note ready", 65000)
     assert page.evaluate("tracks[0].readyState==='ended' && !files.length")
     touch.chord(4)
-    note = page.evaluate("spoken.at(-1)")
+    note = readback(page)
     (output/"dictation.txt").write_text(note)
     touch.share(output/"follow-up.png")
     print("PASS one cropped, dictated follow-up delivered to the simulated chooser")
@@ -265,7 +293,7 @@ def conversation(page, args, mic):
         tap.chord(4)
         assert page.evaluate("tracks.every(t=>t.readyState==='ended')")
         assert page.evaluate("files.length") == i
-        text = page.evaluate("spoken.at(-1)")
+        text = readback(page, i+1)
         (args.output/(label+".txt")).write_text(text)
         tap.share(args.output/(label+".png"))
         with Image.open(args.output/(label+".png")) as offered, Image.open(args.compare/(label+".png")) as mcp:

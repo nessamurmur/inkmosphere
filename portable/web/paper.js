@@ -96,7 +96,7 @@ function project(value){
   refresh()
 }
 function cancelVoice(){
-  if(answer.stop())notify("Reply stopped. A plays it again")
+  answer.stop(true)
   voiceRevision++
   if(voice.listening())notify("Recording cancelled")
   voice.cancel()
@@ -266,7 +266,7 @@ const paper={
     commit(run({op:"erase",at,scale,offset}))
   },
   escape(){
-    if(answer.stop()){notify("Reply stopped. A plays it again");return}
+    if(answer.stop(true))return
     if(voice.listening()){cancelVoice();return}
     if(shareID){withdraw();notify("Withdrawn. Selection retained");return}
     if(preview?.action==="draw"){
@@ -339,8 +339,7 @@ const paper={
   },
   readBack(preferReply=false){
     if(preferReply&&answerID){paper.listen();return}
-    answer.stop()
-    voice.readBack(note)
+    if(!voice.listening())answer.read(note)
   },
   cancelVoice,
   share:()=>share(false),

@@ -85,7 +85,7 @@ def install(opts):
     elif opts.sha256:
         raise ValueError("Use --sha256 only with --archive")
     else:
-        missing = [name for name in ("cargo", "rustc", "go") if not shutil.which(name)]
+        missing = [name for name in ("cargo", "rustc", "go", "esbuild") if not shutil.which(name)]
         if missing:
             raise ValueError("Build tools missing: " + ", ".join(missing) + ". See INSTALL.md.")
     print(f"Inkmosphere {RELEASE['version']} · {label}", flush=True)

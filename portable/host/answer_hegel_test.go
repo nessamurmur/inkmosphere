@@ -74,7 +74,7 @@ func TestHegelReplyNeverLeavesTheWrongSheet(t *testing.T) {
 				}
 			} else {
 				body, code := pageRequest(s, object{"op": "poll", "id": id, "tab": tab})
-				if body == nil || (code == 200) != (tab == s.tab) || (body["answer"] == true) != want.Available || body["text"] != nil || body["pcm"] != nil {
+				if body == nil || (code == 200) != (tab == s.tab) || (body["answer"] == true) != want.Available || body["text"] != nil || body["wav"] != nil {
 					ht.Fatal("poll violated the reply model", q)
 				}
 			}

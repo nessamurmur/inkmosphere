@@ -108,6 +108,7 @@ func TestAnswerRevocation(t *testing.T) {
 
 func TestReplyRenderingCanBeRevokedInFlight(t *testing.T) {
 	s, id := submitted(t)
+	s.voice = &hostVoice{}
 	execute(t, s, "read_sheet", object{"share_id": id}, true)
 	execute(t, s, "reply_on_paper", respond(id, s.active.readID), true)
 	started, release := make(chan string, 1), make(chan struct{})
