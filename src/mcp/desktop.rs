@@ -188,7 +188,15 @@ pub fn serve_desktop() -> io::Result<()> {
                 true,
             )),
         };
-        if let Some(value) = response {
+        if let Some(mut value) = response {
+            // Codex forwards structuredContent instead of the PNG and its text.
+            // The text already carries all the metadata for these pictures.
+            if let Some(Value::Object(result)) = value.get_mut("result")
+                && let Some(Value::Array(items)) = result.get("content")
+                && items.iter().any(|item| item["type"] == "image")
+            {
+                result.remove("structuredContent");
+            }
             writeln!(out, "{value}")?;
             out.flush()?;
         }

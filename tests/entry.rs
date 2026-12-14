@@ -125,6 +125,28 @@ fn opening_a_window_is_opt_in_and_never_part_of_discovery() {
 }
 
 #[test]
+fn desktop_chats_receive_the_image_alongside_its_metadata() {
+    use digital_paper::{paper::StrokeId, selection::Selection, share::Share};
+
+    let share = Share::line(Selection {
+        revision: 7,
+        stroke_ids: [StrokeId(6)],
+        png: "drawing".into(),
+    })
+    .unwrap();
+    let call = json!({"name":"read_sheet","arguments":{"share_id":share.id()}});
+    let result = mcp_request(true, "tools/call", call);
+    // Codex prefers structuredContent over the entire content list.
+    assert!(result.get("structuredContent").is_none());
+    let text = result["content"][0]["text"].as_str().unwrap();
+    let info: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(info["revision"], 7);
+    assert!(info["read_id"].is_string());
+    assert_eq!(result["content"][1]["type"], "image");
+    assert_eq!(result["content"][1]["data"], "drawing");
+}
+
+#[test]
 fn invalid_desktop_requests_never_open_a_personal_paper() {
     for arguments in [
         json!({"name": ""}),

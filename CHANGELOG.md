@@ -14,6 +14,9 @@ Code, install with `--claude-code` and use `/paper`. For Claude Desktop,
 install with `--claude-desktop` and ask “Open an Inkmosphere paper.”
 Include a title to open a named paper. Press **Ctrl+Enter** to share.
 
+Fixed a case where ChatGPT Desktop and Codex CLI received the drawing's
+details but lost the image when passing the result to the chat.
+
 Linux tests used isolated client profiles, simulated input and scripted
 tool calls. The ChatGPT Desktop backend, Codex CLI and Claude Code returned
 a selected image. Signed-out Claude Desktop read its settings and its
