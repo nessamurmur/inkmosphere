@@ -26,8 +26,11 @@ assign middle click near the tip and right click farther away.
 
 | Where you start | How to share |
 | --- | --- |
-| An OpenCode project with the plugin | Type `/paper` or `/paper Design` in the chat. Use **Ctrl+Enter** or the far pen button. |
-| ChatGPT Desktop or Codex CLI with local Inkmosphere tools | Ask “Open an Inkmosphere paper.” The new window waits for one send. |
+| ChatGPT Desktop | In a local Codex workspace, type `@paper` and select **Paper**. |
+| Codex CLI | Enter `$paper` or `$paper Design`. |
+| Claude Code | Enter `/paper` or `/paper Design`. |
+| Claude Desktop | Ask “Open an Inkmosphere paper.” |
+| An OpenCode project with the plugin | Enter `/paper` or `/paper Design` in the chat. |
 | Any image-capable chat | **Ctrl+Shift+C** copies a PNG. Paste it in your chat. |
 
 Press **R** and drag a box to limit the picture. Otherwise the whole drawing,
@@ -35,7 +38,8 @@ including offscreen ink, is in scope. Hold **V** to draft a voice note
 privately. **Ctrl+Enter** shares it. **Ctrl+Shift+V** copies just the words.
 
 To install this package for your user, run `./inkmosphere install`.
-Add `--codex` for ChatGPT Desktop and Codex CLI, or `--project "/path/to/project"`
-for one OpenCode project. Both options can be used together. Restart your client.
+Add `--codex` for ChatGPT Desktop and Codex CLI, `--claude-code` for Claude
+Code, `--claude-desktop` for Claude Desktop or `--project "/path/to/project"`
+for one OpenCode project. Combine the flags you need. Restart your client.
 
 [Connection and recovery](CONNECT.md) · [Native app guide](NATIVE.md)

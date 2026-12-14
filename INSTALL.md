@@ -17,9 +17,15 @@ needs Python 3.11 or newer. No compiler or browser is needed with the ZIP.
 | What you want | Run in the extracted Inkmosphere folder |
 | --- | --- |
 | Desktop app only | `./inkmosphere install` |
-| App and one OpenCode project | `./inkmosphere install --project "/path/to/project"` |
-| App, ChatGPT Desktop and Codex CLI on this computer | `./inkmosphere install --codex` |
-| All three clients | `./inkmosphere install --project "/path/to/project" --codex` |
+| ChatGPT Desktop and Codex CLI on this computer | `./inkmosphere install --codex` |
+| Claude Code | `./inkmosphere install --claude-code` |
+| Claude Desktop | `./inkmosphere install --claude-desktop` |
+| One OpenCode project | `./inkmosphere install --project "/path/to/project"` |
+
+Combine flags to connect several clients. If you previously linked an
+OpenCode project and now want ChatGPT Desktop, run **only**
+`./inkmosphere install --codex` from the new package. That leaves the
+OpenCode project as it was. No separate uninstall is needed.
 
 Add `--dry-run` to inspect the plan. If the extractor removed execute
 permissions, run `python3 -IB install.py` with the same options. Setup
@@ -38,11 +44,13 @@ The first build downloads the locked libraries and verified offline speech
 assets. Pick the same options as the ZIP installer.
 
 ```sh
-python3 -IB scripts/install.py --project "/path/to/project"
 python3 -IB scripts/install.py --codex
+python3 -IB scripts/install.py --claude-code
+python3 -IB scripts/install.py --claude-desktop
+python3 -IB scripts/install.py --project "/path/to/project"
 ```
 
-Run just the command you need. Omit both options for the drawing app alone.
+Run just the command you need. Omit the connection flags for the drawing app alone.
 Add `--dry-run` to check build prerequisites without downloading. For a
 verified prebuilt ZIP from the matching version, pass `--archive PATH`
 and `--sha256 EXPECTED_HASH`. The [Linux build guide](NATIVE.md#build-from-source)
@@ -54,30 +62,46 @@ Open **Inkmosphere** from the applications menu for a personal paper.
 **Shift+H** shows the controls. **Ctrl+O** opens named papers or saves a
 named copy. For a connected window, close the standalone paper first.
 
-- **OpenCode** — Restart it in the linked project. Return to your chat,
-  check `/mcps`, then enter `/paper`. Use `/paper Planning` for a separate
-  paper with a name. `/paper stop` disconnects.
-- **ChatGPT Desktop and Codex CLI** — Restart the client on the same Codex
-  host. Ask it to open an Inkmosphere paper. `codex mcp get inkmosphere`
-  checks registration from the CLI. See [the connection guide](CONNECT.md)
-  for direct and clipboard sharing.
-- **Any image-capable chat** — Use **Ctrl+Shift+C** on the paper, then
-  paste the PNG. Check the contents before submitting.
+Restart the client you linked. In a local conversation, use the matching
+entry point. See [Connect a chat](CONNECT.md) for recovery and sharing.
+
+| Client | Start a paper |
+| --- | --- |
+| ChatGPT Desktop | In the local Codex workspace, type `@paper`, select **Paper**, then send. |
+| Codex CLI | Type `$paper` or pick **Paper** under `/skills`. |
+| Claude Code | Enter `/paper` or `/paper Planning`. |
+| Claude Desktop | Ask “Open an Inkmosphere paper.” Allow the local tool when prompted. |
+| OpenCode | In the linked project, check `/mcps` and enter `/paper`. Use `/paper stop` to disconnect. |
+
+If a setup report mentions only five tools, check the chosen client.
+ChatGPT Desktop, Codex CLI and Claude need **six** tools from
+`mcp --desktop`, including `open_paper`. OpenCode uses the five shared
+tools and its own plugin.
 
 ## What changes, and how to undo it
 
-`--project` creates one managed `.opencode/plugins/inkmosphere.js` in
-the given project. `--codex` adds the Inkmosphere MCP entry to the local
-Codex configuration. Without those options setup leaves clients alone.
-Use the installed launcher with `unlink --project PATH` or `unlink --codex`
-to remove that exact managed entry. Restart the affected client. Unlinking
-keeps your application, drawings and other settings.
+| Flag | Settings and files for your account |
+| --- | --- |
+| `--codex` | `config.toml` and `skills/paper/` in `$CODEX_HOME` or `~/.codex` |
+| `--claude-code` | `~/.claude.json` and `~/.claude/skills/paper/`. With `CLAUDE_CONFIG_DIR`, both `.claude.json` and `skills/paper/` live there. |
+| `--claude-desktop` | `Claude/claude_desktop_config.json` in `$XDG_CONFIG_HOME` or `~/.config` |
+| `--project PATH` | `.opencode/plugins/inkmosphere.js` in that project |
 
-**For an agent doing setup**, remember the requested project before
-switching directories. Keep the checkout outside that project. Only link
-the clients the user requested. Preserve disabled and custom definitions.
-Never sign in, use the microphone, inspect an existing paper, submit a
-prompt or publish anything during installation.
+Close the selected client before changing its settings. The installer
+preserves other entries. It reformats Claude JSON when the Inkmosphere
+entry changes. Run the same version’s launcher with `unlink` in place
+of `install`, for example `./inkmosphere unlink --claude-code`, to
+remove just that connection and its managed skill. Your drawings and app
+stay in place. With no flags, installation leaves clients alone.
+
+**For an agent doing setup**, use only the requested flags. An existing
+project link never selects a client for a new installation. If the choice
+is unclear, ask which client to link. Verify the installed version and
+the client’s tools and skill before reporting success. Give the start
+instruction for that client only. Preserve disabled and custom definitions.
+Keep the checkout outside the requested project. Never sign in, use the
+microphone, open an existing paper, submit a prompt or publish anything
+during installation.
 
 ## Upgrade one project
 

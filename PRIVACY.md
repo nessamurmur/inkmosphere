@@ -8,7 +8,9 @@ or credentials.
 ## Native Linux desktop
 
 An unnamed paper shows no ID. Local paper names become filenames in your
-data directory. Names and controls stay out of snapshots. A named OpenCode
+data directory. Names and controls stay out of snapshots. A name entered
+in chat is visible to that chat. ChatGPT, Codex and Claude open the same
+local paper when given the same name. A named OpenCode
 paper uses a hash of its name and the chat key. A first launch can copy
 your corresponding earlier journal. The original remains in place.
 

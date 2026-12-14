@@ -2,37 +2,58 @@
 
 ## ChatGPT Desktop and Codex CLI on Linux x64
 
-Use the native package on the same computer and account as your client.
-[ChatGPT Desktop and Codex CLI share MCP settings on the same Codex host](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
-For a local host, run this once from the extracted package.
+Use the desktop package on the same computer and account as your client.
+Run `./inkmosphere install --codex` once in the extracted folder. Restart
+your client and open the conversation you want to use.
 
-```sh
-./inkmosphere install --codex
-codex mcp get inkmosphere
-```
+- **ChatGPT Desktop**. In a local Codex workspace, type `@paper`, select
+  **Paper** and send. Add a title such as `Planning` to open a named paper.
+- **Codex CLI**. Enter `$paper` or `$paper Planning`. You can also
+  select **Paper** from `/skills`.
 
-The first command installs a versioned copy and adds only the Inkmosphere
-entry in `$CODEX_HOME/config.toml` or `~/.codex/config.toml`. It leaves
-existing custom or disabled definitions for you to review. The second command
-checks registration if the CLI is installed. Restart the client.
+The clients share [local MCP settings](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
+The installer adds the [paper skill](https://learn.chatgpt.com/docs/build-skills)
+alongside them. If you only see tool names, check that the client uses
+the same `CODEX_HOME` as the installer. `codex mcp get inkmosphere` checks
+the server registration. A remote Codex host cannot open your local window.
 
-1. In the conversation you want, ask **“Open an Inkmosphere paper.”** Use
-   `open_paper` when prompted. An idle tool listing opens nothing.
-2. Draw in the window or press **Ctrl+O** to open a named paper. Press
-   **R** and drag to limit the picture. Hold **V** for a private English
-   draft. The request waits up to five minutes.
+## Claude on Linux x64
+
+Choose the integration for the client you use. You can install both.
+
+- **Claude Code**. Run `./inkmosphere install --claude-code`, restart
+  Claude Code in your project and enter `/paper` or `/paper Planning`.
+  The installer adds a [personal skill](https://code.claude.com/docs/en/skills)
+  and a user-scoped server. Check it with `claude mcp get inkmosphere`.
+- **Claude Desktop**. Run `./inkmosphere install --claude-desktop` with
+  the app closed. Reopen it, check that the [local MCP server](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
+  is available and ask “Open an Inkmosphere paper called Planning.”
+  Desktop chat uses a tool request. The local `/paper` skill belongs to
+  Claude Code.
+
+For a reusable skill in Claude Desktop chat, you can also [upload a custom
+skill](https://support.claude.com/en/articles/12512180-use-skills-in-claude)
+from **Customize → Skills**. Choose `paper.zip` inside the extracted Linux
+package. It contains only the paper instructions. The installer never
+uploads it. The local MCP connection is still required.
+
+## Send one drawing to ChatGPT, Codex or Claude
+
+1. Allow `open_paper` if prompted. The window waits up to five minutes
+   for one deliberate send. Merely opening it sends nothing.
+2. Draw, or press **Ctrl+O** to choose an existing paper. Press **R** and
+   drag to limit the picture. Hold **V** for a private English draft.
 3. Press **Ctrl+Enter**. Or hold the far pen button until **Recording**
-   appears, speak and release. The tool returns one picture and any dictated
-   words to the waiting conversation. On blank paper, only the words travel.
-4. Leave the paper open if you want a reply or preview. **Ctrl+K** keeps
-   proposed ink. **Esc** dismisses it. For the next turn, copy with
-   **Ctrl+Enter** and paste in the same chat, or close the window and ask
-   the client to open it again.
+   appears, speak and release. The waiting chat receives one picture and
+   any dictated words. On blank paper, only the words travel.
+4. Leave the paper open for a reply or preview. **Ctrl+K** keeps proposed
+   ink. **Esc** dismisses it. For another turn, press **Ctrl+Enter** and
+   paste the copied request into the same chat, or close the window and
+   invoke the skill again.
 
-If the paper is already open, use **Ctrl+Enter** there and paste the copied
-request in your chat. The window and client must share a temporary directory.
-A remote Codex host cannot open your local desktop through this setup.
-A client with no local tools can still [accept a pasted image](https://help.openai.com/en/articles/8400551-chatgpt-image-inputs-faq).
+If the paper is already open, press **Ctrl+Enter** there and paste the
+copied request in your chat. The window and client must share a temporary
+directory. A client without local tools can still [accept a pasted image](https://help.openai.com/en/articles/8400551-chatgpt-image-inputs-faq).
 
 ## Paste the image without setup
 

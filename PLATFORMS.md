@@ -13,7 +13,10 @@ screen readers remain unverified.
 OpenCode 2.5.1 delivered a selected region and transcript to a local scripted
 provider. The Codex CLI and the backend bundled with ChatGPT Desktop exposed
 the registered tools and exercised a one-shot request in isolated profiles.
-No paid or signed-in model conversation was tested.
+Claude Code expanded `/paper Planning` and delivered a selection with a
+local scripted provider. A signed-out Claude Desktop read its registration.
+The configured server was tested separately. No paid or signed-in model
+conversation was tested.
 
 ## Paper and voice
 

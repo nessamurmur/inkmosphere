@@ -25,14 +25,18 @@ to redo. Keep the journal private. It contains earlier revisions.
 
 | Client | Setup in the extracted folder | In the chat |
 | --- | --- | --- |
-| OpenCode | `./inkmosphere install --project "/path/to/project"` | Restart in that project. Enter `/paper` or `/paper Planning`. |
-| ChatGPT Desktop or Codex CLI on the same local host | `./inkmosphere install --codex` | Restart the client. Ask it to open an Inkmosphere paper for one send. |
+| ChatGPT Desktop | `./inkmosphere install --codex` | In a local Codex workspace, type `@paper` and select **Paper**. |
+| Codex CLI | `./inkmosphere install --codex` | Enter `$paper` or `$paper Planning`. |
+| Claude Code | `./inkmosphere install --claude-code` | Enter `/paper` or `/paper Planning`. |
+| Claude Desktop | `./inkmosphere install --claude-desktop` | Ask “Open an Inkmosphere paper.” |
+| OpenCode | `./inkmosphere install --project "/path/to/project"` | Enter `/paper` or `/paper Planning` in that project. |
 | Other image-capable clients | No setup | Press **Ctrl+Shift+C** on the paper. Paste the picture. |
 
 For a source checkout, use `python3 -IB scripts/install.py` in place of
-`./inkmosphere install`. Use both connection options together if you want
-both. Setup checks a temporary stroke and the tools without opening your
-personal drawing or using your microphone.
+`./inkmosphere install`. Combine the flags for the clients you use, then
+restart those clients. ChatGPT Desktop and Codex CLI share one local
+installation. Setup checks a temporary stroke and the tools without
+opening your personal drawing or using your microphone.
 
 1. Draw. Press **R** and drag a rectangle to limit what the agent sees.
    Otherwise a share includes all ink, even strokes beyond the window.

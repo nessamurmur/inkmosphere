@@ -25,9 +25,9 @@ Use **Ctrl+O** to see personal papers, open one or create a new one. Type a
 name and choose **Save a copy** to keep the current ink and undo history
 under that name. Existing names cannot be overwritten. Names appear in the
 corner and window title. An unnamed paper has neither a label nor a visible ID.
-You can choose the paper while ChatGPT Desktop or Codex CLI waits for
-your first send. In OpenCode use `/paper stop`, then `/paper NAME` in the
-same chat.
+You can choose the paper while ChatGPT Desktop, Codex CLI or Claude
+waits for your first send. In OpenCode use `/paper stop`, then
+`/paper NAME` in the same chat.
 
 The personal file is `$XDG_DATA_HOME/digital-paper/page.paper`, normally
 `~/.local/share/digital-paper/page.paper`. Local names live in `named/`.
@@ -74,7 +74,7 @@ request. The browser package has separate read-aloud and phone pairing features.
 
 - OpenCode `/paper` links directly to that conversation until the window
   closes. `/paper stop` also disconnects.
-- An `open_paper` request from ChatGPT Desktop or Codex CLI waits up to five
+- An `open_paper` request from ChatGPT Desktop, Codex CLI or Claude waits up to five
   minutes for one deliberate send. Afterward the window works independently.
 - In a standalone window **Ctrl+Enter** copies a five-minute request. Paste it
   into a local MCP client and keep the window open. In OpenCode prefix it

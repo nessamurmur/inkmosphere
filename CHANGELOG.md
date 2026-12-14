@@ -1,5 +1,25 @@
 # Changes
 
+## 0.5.0
+
+Choose your client before copying the website's install prompt. The prompt
+now includes the corresponding install flag and launch instructions.
+If a previous prompt only linked OpenCode, run `./inkmosphere install --codex`
+from the new Linux x64 package to add ChatGPT Desktop and Codex CLI.
+Your existing OpenCode projects keep their links.
+
+After restarting the client, select **Paper** with `@paper` in ChatGPT
+Desktop's local Codex workspace or type `$paper` in Codex CLI. For Claude
+Code, install with `--claude-code` and use `/paper`. For Claude Desktop,
+install with `--claude-desktop` and ask “Open an Inkmosphere paper.”
+Include a title to open a named paper. Press **Ctrl+Enter** to share.
+
+Linux tests used isolated client profiles, simulated input and scripted
+tool calls. The ChatGPT Desktop backend, Codex CLI and Claude Code returned
+a selected image. Signed-out Claude Desktop read its settings and its
+configured server was exercised separately. Signed-in chat and physical
+pen input remain unverified.
+
 ## 0.4.0
 
 Linux x64 now opens a native Rust canvas backed by the local Gleam journal.
