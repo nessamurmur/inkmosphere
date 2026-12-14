@@ -233,9 +233,9 @@ for (const [i, tab] of tabs.entries()) {
 let copyAttempt = 0
 function copyFrom(trigger,content,status,success) {
   $(trigger).addEventListener("click", async () => {
-    if (status === "#ask-note") desktopSetup()
-    else $("#ask-note").textContent = ""
-    const attempt = ++copyAttempt
+    desktopSetup()
+    if ($("#setup").hidden) return
+    const attempt = copyAttempt
     const block = $(content)
     try {
       await navigator.clipboard.writeText(block.textContent)
@@ -251,19 +251,38 @@ function copyFrom(trigger,content,status,success) {
     }
   })
 }
-const originalPrompt = $("#ask").textContent
 function desktopSetup() {
+  copyAttempt++
+  $("#ask-note").textContent = ""
   const desktop = $("#desktop")
-  const client = $("#client")
-  const codex = client.value === "codex"
-  if (codex) desktop.value = "linux"
-  desktop.disabled = codex
-  $("#ask").textContent = originalPrompt.replace(client.options[0].dataset.setup, client.selectedOptions[0].dataset.setup)
+  const client = $("#client").selectedOptions[0]
+  $("#setup").hidden = !client.value
+  if (!client.value) {
+    $("#connection").textContent = ""
+    $("#launch").textContent = ""
+    $("#commands code").textContent = ""
+    return
+  }
+  const flag = client.dataset.flag
+  if (flag) desktop.value = "linux"
+  desktop.disabled = Boolean(flag)
+  const project = client.value === "opencode"
+  let setup = "Install just the app without linking a chat."
+  if (flag) {
+    setup = `Use ${flag} on Linux x64 to link only ${client.label}. Verify that mcp --desktop lists open_paper.`
+    if (client.value !== "claude-desktop") setup += " Check that the paper skill is installed."
+  } else if (project) {
+    setup = "Use --project to link only this OpenCode project or upgrade its verified link. Check MCP and /paper."
+  }
+  const start = client.dataset.start
+  $("#connection").textContent = setup + " Tell me how to " + (flag ? "restart and " : "") + start
+  $("#launch").textContent = (flag ? "After restarting, " : "After setup, ") + start
+  $("#replace-path").hidden = !project
   const linux = desktop.value === "linux"
   const windows = desktop.value === "windows"
   const command = windows ? "py -3.12" : "python3"
-  const project = windows ? ' "C:\\path\\to\\project"' : ' "/path/to/project"'
-  const args = codex ? " --codex" : client.value === "opencode" ? " --project" + project : ""
+  const path = windows ? ' "C:\\path\\to\\project"' : ' "/path/to/project"'
+  const args = flag ? " " + flag : project ? " --project" + path : ""
   $("#commands code").textContent = command + " -IB scripts/install.py" + args
   $("#requirements").textContent = linux
     ? "For Linux x64 use Python 3.12, Rust, Gleam and Erlang/OTP 27 or newer."
@@ -272,18 +291,9 @@ function desktopSetup() {
     ? "Tested on Linux x64. See INSTALL.md for the setup check."
     : "Cross-built on Linux. Native installation still needs testing."
 }
-for (const select of [$("#desktop"), $("#client")]) {
-  select.addEventListener("change", () => {
-    copyAttempt++
-    $("#ask-note").textContent = ""
-    desktopSetup()
-  })
-}
-window.addEventListener("pageshow", () => {
-  copyAttempt++
-  $("#ask-note").textContent = ""
-  desktopSetup()
-})
+$("#desktop").addEventListener("change", desktopSetup)
+$("#client").addEventListener("change", desktopSetup)
+window.addEventListener("pageshow", desktopSetup)
 copyFrom("#copy","#commands","#copy-note","Command copied. Review it before running it.")
 copyFrom("#ask-copy","#ask","#ask-note","Prompt copied. Review it in your project chat.")
 for (const link of document.querySelectorAll(".bottom nav a")) {

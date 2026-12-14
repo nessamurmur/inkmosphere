@@ -21,9 +21,10 @@ down and right, then 120 right and up to keep the suggested arrow.
 Right-drag left to discard. The controls outside the example work with
 touch and keyboard too.
 
-To replay the preview, interruption, Keep and Undo with Linux Chromium
-and Python Playwright, pass the offline HTML generated with `--single` to
-`python3 -B site/test_practice.py /path/to/paper.html`.
+To test the practice gestures and setup choices with Linux Chromium and
+Python Playwright, pass the offline HTML generated with `--single` to
+`python3 -B site/test_practice.py /path/to/paper.html`. This checks the
+visible prompt and command without writing to your clipboard.
 
 ## Prepare a project site for GitHub Pages
 
@@ -48,10 +49,13 @@ and captions for public use. Pages mode rejects `--source`. It includes
 `.nojekyll` and relative asset paths so the site also works under a project
 subdirectory. Check the setup prompt, practice sheet, film and licenses there.
 The optional single-file preview keeps the prompt but has no outbound links.
-Check both copy buttons for each setup choice. OpenCode links one project.
-The ChatGPT Desktop and Codex CLI option selects Linux x64 and uses
-`--codex`. The app-only option leaves out both client flags. Check that
-the prompt asks for verification of the installed version.
+Before you choose a setup, neither the prompt nor the command should be
+available. Check both copy buttons after each choice. OpenCode links one
+project with `--project`. ChatGPT Desktop and Codex CLI use `--codex`.
+Claude Code uses `--claude-code` and Claude Desktop uses `--claude-desktop`.
+Those last three choices require Linux x64. The app-only command has no
+client flag. Check that every prompt asks for verification of the installed
+version and that the launch instructions match the selected client.
 
 Only the contents of `paper-site` belong in the root of a separate `gh-pages`
 branch with its own history. Never publish the checkout or a release archive

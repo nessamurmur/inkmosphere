@@ -24,7 +24,7 @@ button,a,input{font:inherit;color:inherit;letter-spacing:inherit;touch-action:ma
 button,a{cursor:pointer;-webkit-tap-highlight-color:transparent}
 button{appearance:none;padding:0;border:0;background:none}
 button:disabled{cursor:default;opacity:.55}
-button:focus-visible,a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid #067970;outline-offset:5px}
+button:focus-visible,a:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid #067970;outline-offset:5px}
 a{text-decoration:none}
 button,summary{user-select:none}
 h1,h2,h3,p,figure,ol,pre{margin:0}
@@ -167,7 +167,7 @@ code{font:500 .9rem/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-
 .terminal .manual{border-top:1px solid #d1cbb9;margin:.9rem 0 0;padding:.92rem 0 0}
 .terminal .manual summary{font:inherit;font-weight:650;cursor:pointer;padding:0}
 .terminal label{display:block;font-weight:650;margin-top:1.25rem}
-.terminal select{display:block;max-width:100%;font:inherit;color:var(--ink);background:var(--cream);padding:.55rem .65rem;margin:.4rem 0 .9rem;border:1.5px solid;border-radius:5px}
+.terminal select{display:block;width:100%;font:inherit;color:var(--ink);background:var(--cream);padding:.55rem .65rem;margin:.4rem 0 .9rem;border:1.5px solid;border-radius:5px}
 .start-grid code{font-size:.93em}
 .faq{padding-block:clamp(4.6rem,8.3vw,8rem);display:grid;align-items:start;grid-template-columns:35% 1fr;gap:8%}
 .faq h2{max-width:6em}
@@ -325,6 +325,7 @@ video{width:100%;height:auto;aspect-ratio:16/9;display:block;background:var(--in
   .paper-tools{gap:.68rem}
   .paper-tools button{font-size:.79rem}
   .intro p{font-size:1rem}
+  .terminal select{font-size:.92rem;padding-inline:.3rem}
 }
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}

@@ -89,7 +89,6 @@ def content(film, captions, source, project=None):
             if re.fullmatch(fr"v{number}\.{number}\.{number}", ref):
                 links += f'<a rel="noreferrer" href="{url}/releases/tag/{ref}">Release on GitHub</a>'
     template = template.replace("@@PROJECT@@", escape(target))
-    template = template.replace("@@OPEN_CODE@@", "Link only this OpenCode project or upgrade its verified link.")
     files = {p.name: p.read_bytes() for p in (HERE / "assets").iterdir()
              if p.suffix in (".woff2", ".svg", ".webp", ".png") or p.name.endswith("-LICENSE.txt")}
     for tag, keep in {"film": film, "no-film": not film, "source": source, "no-source": not source}.items():
