@@ -1,3 +1,4 @@
+use serde_json::{Value, json};
 use std::process::Command;
 
 fn desktop() -> Command {
@@ -16,6 +17,9 @@ fn help_starts_with_our_own_paper() {
     assert!(!help.contains("sample"));
     for term in ["--name", "Shift+H", "Ctrl+Shift+C", "paste", "codex exec"] {
         assert!(help.contains(term), "Missing {term} in --help");
+    }
+    for option in ["--codex", "--claude-code", "--claude-desktop", "--project"] {
+        assert!(help.contains(option), "Missing {option} in --help");
     }
 }
 
@@ -77,35 +81,59 @@ fn invalid_link_never_falls_back_to_the_personal_page() {
     assert!(dir.path().read_dir().unwrap().next().is_none());
 }
 
-#[test]
-fn opening_a_window_is_opt_in_and_never_part_of_discovery() {
+fn mcp_request(linked: bool, method: &str, params: Value) -> Value {
     use std::io::Write;
     use std::process::Stdio;
+    let dir = tempfile::tempdir().unwrap();
+    let mut cmd = desktop();
+    cmd.arg("mcp").env("XDG_DATA_HOME", dir.path());
+    if linked {
+        cmd.arg("--desktop");
+    }
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut pipe = child.stdin.take().unwrap();
+    for (id, method, params) in [(1, "initialize", json!({})), (2, method, params)] {
+        let request = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params});
+        writeln!(pipe, "{request}").unwrap();
+    }
+    drop(pipe);
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    assert!(dir.path().read_dir().unwrap().next().is_none());
+    let json = String::from_utf8(out.stdout).unwrap();
+    let response: Value = serde_json::from_str(json.lines().last().unwrap()).unwrap();
+    assert_eq!(response["id"], 2);
+    response["result"].clone()
+}
+
+#[test]
+fn opening_a_window_is_opt_in_and_never_part_of_discovery() {
     for linked in [false, true] {
-        let dir = tempfile::tempdir().unwrap();
-        let mut cmd = desktop();
-        cmd.arg("mcp").env("XDG_DATA_HOME", dir.path());
-        if linked {
-            cmd.arg("--desktop");
+        let list = mcp_request(linked, "tools/list", json!({}));
+        let tools = list["tools"].as_array().unwrap();
+        let open = tools.iter().find(|t| t["name"] == "open_paper");
+        assert_eq!(open.is_some(), linked);
+        if let Some(tool) = open {
+            assert_eq!(tool["inputSchema"]["properties"]["name"]["type"], "string");
+            assert!(tool["inputSchema"].get("required").is_none());
         }
-        let mut child = cmd
-            .stdout(Stdio::piped())
-            .stdin(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut pipe = child.stdin.take().unwrap();
-        for (index, method) in ["initialize", "tools/list"].iter().enumerate() {
-            let line =
-                serde_json::json!({"id":index+1,"method":method,"params":{},"jsonrpc":"2.0"});
-            writeln!(pipe, "{line}").unwrap();
-        }
-        drop(pipe);
-        let out = child.wait_with_output().unwrap();
-        assert!(out.status.success());
-        let json = String::from_utf8(out.stdout).unwrap();
-        let list: serde_json::Value = serde_json::from_str(json.lines().last().unwrap()).unwrap();
-        let tools = list["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.iter().any(|t| t["name"] == "open_paper"), linked);
-        assert!(dir.path().read_dir().unwrap().next().is_none());
+    }
+}
+
+#[test]
+fn invalid_desktop_requests_never_open_a_personal_paper() {
+    for arguments in [
+        json!({"name": ""}),
+        json!({"name": "../Planning"}),
+        json!({"name": 2}),
+        json!({"name": "Planning", "path": "other.paper"}),
+    ] {
+        let call = json!({"name":"open_paper","arguments":arguments});
+        let result = mcp_request(true, "tools/call", call);
+        assert_eq!(result["isError"], true);
     }
 }

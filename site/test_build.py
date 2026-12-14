@@ -95,7 +95,16 @@ class PageTests(TestCase):
             self.assertIn("--codex", html)
             self.assertIn("Wacom One", html)
 
-    def test_pages_excludes_private_archives_and_keeps_a_visible_install_prompt(self):
+    def test_setup_needs_a_client_choice_before_offering_an_install(self):
+        page = self.page()
+        options = re.search(r'<select id="client"[^>]*>(.*?)</select>', page, re.S)[1]
+        self.assertEqual(re.findall(r'<option value="([^"]*)"', options)[0], "")
+        self.assertNotIn(" selected", options)
+        self.assertIn('id="setup" hidden', page)
+        self.assertNotIn("OpenCode", re.search(r'id="ask">(.*?)</p>', page)[1])
+        self.assertIn('<pre id="commands"><code></code></pre>', page)
+
+    def test_pages_excludes_private_archives_and_keeps_the_install_choices(self):
         self.args.pages = True
         self.args.project = "owner/inkmosphere@v0.2.0"
         page = self.page()

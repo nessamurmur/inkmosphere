@@ -136,6 +136,26 @@ class Installer(unittest.TestCase):
             self.assertEqual(run.call_args.args[0][:2], [sys.executable, "-IB"])
             self.assertEqual(Path(run.call_args.args[0][2]).name, "install.py")
 
+    def test_native_client_options_are_explicit_and_forwarded(self):
+        with patch.object(install.platform, "system", return_value="Linux"), \
+                patch.object(install.platform, "machine", return_value="x86_64"), \
+                patch.object(install.shutil, "which", side_effect=lambda name: name), \
+                patch.object(install.subprocess, "run") as run, contextlib.redirect_stdout(io.StringIO()) as output:
+            opts = argparse.Namespace(project=None, archive=None, sha256=None, dry_run=True, portable=False,
+                                      codex=True, claude_code=True, claude_desktop=True)
+            install.install(opts)
+            run.assert_not_called()
+            for client in ("ChatGPT Desktop", "Codex CLI", "Claude Code", "Claude Desktop"):
+                self.assertIn(client, output.getvalue())
+            self.assertNotIn("OpenCode", output.getvalue())
+            opts.dry_run = False
+            install.install(opts)
+            self.assertEqual(run.call_args.args[0][3:], ["--codex", "--claude-code", "--claude-desktop"])
+            opts.portable = True
+            opts.codex = False
+            with self.assertRaisesRegex(ValueError, "native Linux x64"):
+                install.install(opts)
+
     def test_targets(self):
         for system, cpu, expected in [
                 ("Linux", "x86_64", "Linux-x64"), ("Linux", "i686", "Linux-x86"),
@@ -202,21 +222,25 @@ class NativePackage(unittest.TestCase):
         self.link = self.project / ".opencode/plugins/inkmosphere.js"
         self.install = self.package("0.4.0", 10)
 
-    def package(self, version, build, check=0):
+    def package(self, version, build, check=0, desktop=True):
         package = self.root / f"{version}-{build}"
         package.mkdir()
-        # A local executable with just the two entry points the installer needs.
         data = {
             "inkmosphere": f"""#!/usr/bin/env python3
 # build {build}
 import json, sys
+if sys.argv[1:] == ["--version"]:
+    print("Inkmosphere {version}")
+    sys.exit(0)
 if sys.argv[1:] == ["--check"]:
     sys.exit({check})
-assert sys.argv[1:] == ["mcp"]
+assert sys.argv[1:] in (["mcp"], ["mcp", "--desktop"])
 methods = [json.loads(line)["method"] for line in sys.stdin]
 assert methods == ["initialize", "notifications/initialized", "tools/list"]
 info = dict(name="inkmosphere", version="{version}")
 tools = [dict(name=n) for n in "read_sheet read_ink propose_ink propose_edit reply_on_paper".split()]
+if {desktop} and "--desktop" in sys.argv:
+    tools.append(dict(name="open_paper"))
 print(json.dumps(dict(id=1,result=dict(serverInfo=info))))
 print(json.dumps(dict(id=2,result=dict(tools=tools))))
 """,
@@ -224,6 +248,8 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
             "runtime/sheet.sh": "#!/bin/sh",
             "planet.svg": "<svg/>",
             "opencode/index.js": "export default {}",
+            "paper/SKILL.md": f"---\nname: paper\ndescription: Open Inkmosphere {version}\n---\nUse open_paper.",
+            "paper/agents/openai.yaml": 'interface:\n  display_name: "Paper"\n',
         }
         hashes = {}
         for name, contents in data.items():
@@ -236,10 +262,11 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
         (package / "untouched.paper").write_bytes(b"local drawing")
         return package / "install.py"
 
-    def invoke(self, *args, ok=True, script=None):
-        result = subprocess.run([sys.executable, "-IB", script or self.install, "--project", self.project, *args],
+    def invoke(self, *args, ok=True, script=None, project=True, **env):
+        link = ["--project", self.project] if project else []
+        result = subprocess.run([sys.executable, "-IB", script or self.install, *link, *args],
                                 env=dict(PATH=os.environ["PATH"], HOME=str(self.home),
-                                         XDG_DATA_HOME=str(self.home / "local")),
+                                         XDG_DATA_HOME=str(self.home / "local"), **env),
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode == 0, ok, result.stderr)
         return result.stdout
@@ -253,7 +280,7 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
         for _ in range(2):
             output = self.invoke()
             self.assertIn("/paper", output)
-            self.assertIn("install --codex", output)
+            self.assertNotIn("Codex", output)
             self.assertNotIn("sample", output)
             self.assertNotIn(str(self.home), self.link.read_text())
             self.assertIn("0.4.0-linux-amd64-", self.link.read_text())
@@ -272,13 +299,22 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
     def test_codex_opt_in_keeps_other_settings_and_forwards_the_display(self):
         import tomllib
         config = self.home / ".codex/config.toml"
+        skill = config.parent / "skills/paper/SKILL.md"
+        metadata = skill.parent / "agents/openai.yaml"
         config.parent.mkdir()
         original = b'# preserved\n[mcp_servers.notes]\ncommand = "notes"'
         config.write_bytes(original)
         self.invoke()
         self.invoke("--codex", "--dry-run")
         self.assertEqual(config.read_bytes(), original)
-        self.invoke("--codex")
+        self.assertFalse(skill.exists())
+        self.assertFalse(metadata.exists())
+        output = self.invoke("--codex", project=False)
+        self.assertNotIn("OpenCode", output)
+        self.assertIn("@paper", output)
+        self.assertIn("$paper", output)
+        self.assertEqual(skill.read_bytes(), (self.install.parent / "paper/SKILL.md").read_bytes())
+        self.assertEqual(metadata.read_bytes(), (self.install.parent / "paper/agents/openai.yaml").read_bytes())
         first = config.read_bytes()
         self.invoke("--codex")
         self.assertEqual(config.read_bytes(), first)
@@ -292,8 +328,115 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
         newer = self.package("0.5.0", 11)
         self.invoke("--codex", script=newer)
         self.assertIn(b"0.5.0-linux-amd64-", config.read_bytes())
+        self.assertIn("0.5.0", skill.read_text())
         self.invoke("--codex", "--unlink", script=newer)
         self.assertEqual(config.read_bytes(), original)
+        self.assertFalse(skill.exists())
+        self.assertFalse(metadata.exists())
+
+    def test_claude_code_and_desktop_link_upgrade_and_unlink_independently(self):
+        code = self.home / ".claude.json"
+        skill = self.home / ".claude/skills/paper/SKILL.md"
+        desktop = self.home / ".config/Claude/claude_desktop_config.json"
+        desktop.parent.mkdir(parents=True)
+        settings = {"preferences": {"quiet": False}, "mcpServers": {"other": {"command": "leave-alone"}}}
+        for path in code, desktop:
+            path.write_text(json.dumps(settings))
+        self.invoke("--claude-code", "--claude-desktop", "--dry-run", project=False)
+        self.assertFalse(skill.exists())
+        self.assertFalse(self.menu.exists())
+        output = self.invoke("--claude-code", project=False)
+        self.assertIn("/paper", output)
+        self.assertNotIn("OpenCode", output)
+        self.assertEqual(desktop.read_text(), json.dumps(settings))
+        self.assertFalse((self.home / ".codex").exists())
+        self.assertIn("open_paper", skill.read_text())
+        output = self.invoke("--claude-desktop", project=False)
+        self.assertIn("Open an Inkmosphere paper", output)
+        self.assertIn("paper.zip", output)
+        self.assertNotIn("/paper", output)
+        self.assertFalse(self.link.exists())
+        first = [p.read_bytes() for p in (code, desktop, skill)]
+        self.invoke("--claude-code", "--claude-desktop", project=False)
+        self.assertEqual(first, [p.read_bytes() for p in (code, desktop, skill)])
+        newer = self.package("0.5.0", 11)
+        self.invoke("--claude-code", "--claude-desktop", script=newer, project=False)
+        for path in code, desktop:
+            updated = json.loads(path.read_bytes())
+            server = updated["mcpServers"].pop("inkmosphere")
+            self.assertIn("0.5.0-linux-amd64-", server["command"])
+            self.assertTrue(Path(server["command"]).is_file())
+            self.assertEqual(server["args"], ["mcp", "--desktop"])
+            if path == code:
+                self.assertEqual(server["type"], "stdio")
+            self.assertEqual(updated, settings)
+        self.assertIn("0.5.0", skill.read_text())
+        for _ in range(2):
+            self.invoke("--claude-code", "--unlink", script=newer, project=False)
+        self.assertEqual(json.loads(code.read_bytes()), settings)
+        self.assertFalse(skill.exists())
+        self.assertIn("inkmosphere", json.loads(desktop.read_bytes())["mcpServers"])
+        self.invoke("--claude-desktop", "--unlink", script=newer, project=False)
+        self.assertEqual(json.loads(desktop.read_bytes()), settings)
+
+    def test_custom_client_homes_and_changed_skill(self):
+        codex = self.home / "alt-codex"
+        claude = self.home / "alt-claude"
+        config = self.home / "alt-config"
+        env = dict(CODEX_HOME=codex, CLAUDE_CONFIG_DIR=claude, XDG_CONFIG_HOME=config)
+        clients = ("--codex", "--claude-code", "--claude-desktop")
+        self.invoke(*clients, **env)
+        self.assertTrue((codex / "skills/paper/SKILL.md").is_file())
+        self.assertTrue((claude / ".claude.json").is_file())
+        self.assertTrue((config / "Claude/claude_desktop_config.json").is_file())
+        self.assertFalse((self.home / ".claude.json").exists())
+        skill = claude / "skills/paper/SKILL.md"
+        skill.write_bytes(b"custom")
+        for options in ((), ("--unlink",)):
+            self.invoke(*clients, *options, **env, ok=False)
+            self.assertTrue(self.link.exists())
+            self.assertIn("inkmosphere", (codex / "config.toml").read_text())
+            self.assertEqual(skill.read_bytes(), b"custom")
+
+    def test_conflicts_are_preflighted_before_any_install(self):
+        for option, name, content in [
+                ("--claude-code", ".claude/skills", "user file"),
+                ("--claude-code", ".claude/commands/paper.md", "user command"),
+                ("--codex", ".agents/skills/paper/SKILL.md", "user skill"),
+                ("--codex", ".codex/skills/paper/agents/openai.yaml", "user metadata"),
+                ("--claude-code", ".claude.json", '{"mcpServers":{"inkmosphere":{"disabled":true}}}'),
+                ("--claude-desktop", ".config/Claude/claude_desktop_config.json", "invalid json")]:
+            with self.subTest(path=name):
+                path = self.home / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content)
+                self.invoke(option, ok=False)
+                self.assertFalse(self.menu.exists())
+                self.assertFalse(self.link.exists())
+                self.assertFalse((self.home / ".inkmosphere").exists())
+                self.assertEqual(path.read_text(), content)
+                path.unlink()
+
+    def test_unwritable_skill_directory_restores_earlier_links(self):
+        locked = self.home / ".claude/skills"
+        locked.mkdir(parents=True, mode=0o500)
+        if os.access(locked, os.W_OK):
+            self.skipTest("The test account can write to a read-only directory.")
+        code = self.home / ".claude.json"
+        code.write_bytes(b'{"theme": "light"}')
+        self.invoke("--codex", "--claude-code", ok=False)
+        self.assertEqual(code.read_bytes(), b'{"theme": "light"}')
+        self.assertFalse((self.home / ".codex/config.toml").exists())
+        self.assertFalse((self.home / ".codex/skills/paper/SKILL.md").exists())
+        self.assertFalse(self.link.exists())
+        self.assertFalse(self.menu.exists())
+
+    def test_five_tools_are_not_enough_to_open_a_paper(self):
+        missing = self.package("0.5.0", 11, desktop=False)
+        for client in ("--codex", "--claude-code", "--claude-desktop"):
+            self.invoke(client, ok=False, script=missing, project=False)
+        self.assertFalse(self.menu.exists())
+        self.assertFalse(list(self.home.rglob("skills")))
 
     def test_codex_disabled_configuration_is_untouched(self):
         config = self.home / ".codex/config.toml"

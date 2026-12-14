@@ -1,8 +1,39 @@
-"""Run the public practice gesture on a local single-file build. No network."""
+"""Check the practice gesture and install choices on a local single-file build."""
 import argparse
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+
+
+def install_choices(page):
+    client = page.locator("#client")
+    prompt = page.locator("#ask")
+    command = page.locator("#commands")
+    expect(client).to_have_value("")
+    expect(page.locator("#ask-copy")).to_be_hidden()
+    expect(page.locator("#copy")).to_be_hidden()
+    client.select_option("opencode")
+    expect(prompt).to_contain_text("OpenCode")
+    page.locator("details.manual summary").click()
+    page.select_option("#desktop", "windows")
+    expect(command).to_contain_text("py -3.12 -IB scripts/install.py --project")
+    for name, launchers in [("codex", ["@paper", "$paper"]), ("claude-code", ["/paper"]),
+                            ("claude-desktop", ["Open an Inkmosphere paper"])]:
+        client.select_option(name)
+        expect(page.locator("#desktop")).to_have_value("linux")
+        expect(command).to_have_text("python3 -IB scripts/install.py --" + name)
+        expect(prompt).not_to_contain_text("OpenCode")
+        expect(prompt).to_contain_text("--" + name)
+        expect(prompt).to_contain_text("open_paper")
+        for launcher in launchers:
+            expect(prompt).to_contain_text(launcher)
+    client.select_option("local")
+    expect(prompt).not_to_contain_text("open_paper")
+    expect(command).to_have_text("python3 -IB scripts/install.py")
+    client.select_option("")
+    expect(prompt).to_be_hidden()
+    expect(command).to_be_hidden()
+    print("PASS explicit setup choice, client switches, launch instructions and manual commands")
 
 
 def review(page):
@@ -63,5 +94,6 @@ if __name__ == "__main__":
         page.route("http**://**/*",lambda route:route.abort())
         page.goto(args.single.resolve().as_uri()+"#paper")
         review(page)
+        install_choices(page)
         assert not faults, faults
         browser.close()
