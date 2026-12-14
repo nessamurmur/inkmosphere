@@ -6,7 +6,9 @@ use digital_paper::{
     ui::{App, Destination, SIZE},
 };
 use std::{
-    env, io,
+    env,
+    ffi::OsString,
+    io,
     os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::Command,
@@ -18,14 +20,29 @@ const HELP: &str = "Inkmosphere
   inkmosphere --chat [file.paper]      Draw and use your existing conversation.
   inkmosphere file.paper               Use standalone codex exec for circled requests.
   inkmosphere mcp [--desktop]          Serve shared snapshots over standard input.
-  inkmosphere install [--codex] [--project DIR]  Install and optionally link Codex or OpenCode.
-  inkmosphere unlink --codex | --project DIR     Remove this package's client link.
+  inkmosphere install [links]          Install the app and the selected links.
+  inkmosphere unlink <links>           Remove only the selected links.
   inkmosphere --check                  Test a temporary journal without opening a window.
+
+Links on Linux x64
+  --codex             ChatGPT Desktop (@paper) and Codex CLI ($paper)
+  --claude-code       Claude Code (/paper)
+  --claude-desktop    Claude Desktop (ask to open an Inkmosphere paper)
+  --project DIR       OpenCode (/paper in this project)
 
 Shift+H shows shortcuts and pen gestures. F centers all ink. Ctrl+O opens local papers.
 Ctrl+Shift+C copies a PNG to paste into the chat you choose.
-Ctrl+Enter shares with a linked chat or copies an MCP request for you to paste.
-Use /paper or /paper NAME in OpenCode to link a window.";
+Ctrl+Enter shares with a linked chat or copies an MCP request for you to paste.";
+
+fn paper_name(args: &[OsString]) -> Result<Option<&str>, Box<dyn std::error::Error>> {
+    match args {
+        [] => Ok(None),
+        [flag, name] if flag == "--name" => {
+            Ok(Some(pages::name(name.to_str().unwrap_or_default())?))
+        }
+        _ => Err("Invalid linked paper options.".into()),
+    }
+}
 
 fn check() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
@@ -85,8 +102,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         [] => (None, Mode::Chat),
         [flag] if flag == "--chat" => (None, Mode::Chat),
-        [flag] if flag == "--receive" => {
+        [flag, extra @ ..] if flag == "--receive" => {
             destination = Some(Destination::Request);
+            title = paper_name(extra)?;
             (None, Mode::Chat)
         }
         [flag, path] if flag == "--chat" => (Some(PathBuf::from(path)), Mode::Chat),
@@ -97,13 +115,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [flag, sub, id, extra @ ..] if flag == "--conversation" && sub == "--paper-key" => {
             destination = Some(Destination::OpenCode);
             link = Some(pages::key(id.to_str().unwrap_or_default())?);
-            title = match extra {
-                [] => None,
-                [flag, name] if flag == "--name" => {
-                    Some(pages::name(name.to_str().unwrap_or_default())?)
-                }
-                _ => return Err("Invalid linked paper options.".into()),
-            };
+            title = paper_name(extra)?;
             (None, Mode::Chat)
         }
         [flag, dir, path] if flag == "--handoff" => {

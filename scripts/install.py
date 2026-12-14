@@ -17,6 +17,11 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = json.loads((ROOT / "portable/host/version.json").read_bytes())
+DESKTOP_CLIENTS = {
+    "--codex": "ChatGPT Desktop and Codex CLI with the paper skill",
+    "--claude-code": "Claude Code with the /paper skill",
+    "--claude-desktop": "Claude Desktop with the open_paper tool",
+}
 
 
 def platform_target(system, machine):
@@ -79,6 +84,7 @@ def install(opts):
     if opts.project and not opts.project.is_dir():
         raise ValueError("Give --project an existing project directory")
     args = ["--project", str(opts.project.resolve())] if opts.project else []
+    clients = [flag for flag in DESKTOP_CLIENTS if getattr(opts, flag[2:].replace("-", "_"), False)]
     with ExitStack() as stack:
         if opts.archive:
             if not re.fullmatch("[a-fA-F0-9]{64}", opts.sha256 or ""):
@@ -94,14 +100,14 @@ def install(opts):
             if opts.sha256:
                 raise ValueError("Use --sha256 only with --archive")
             native = target == "linux/amd64" and not opts.portable
+        if clients and not native:
+            raise ValueError(f"{clients[0]} requires the native Linux x64 app.")
+        args.extend(clients)
+        if not opts.archive:
             tools = ("cargo", "rustc", "gleam", "erl", "erlc", "bash") if native else ("cargo", "rustc", "go", "esbuild")
             missing = [name for name in tools if not shutil.which(name)]
             if missing:
                 raise ValueError("Build tools missing: " + ", ".join(missing) + ". See INSTALL.md or use a release ZIP.")
-        if getattr(opts, "codex", False):
-            if not native:
-                raise ValueError("--codex requires the native Linux x64 app.")
-            args.append("--codex")
         edition = "native" if native else "portable"
         print(f"Inkmosphere {RELEASE['version']} · {label} · {edition}", flush=True)
         if opts.dry_run:
@@ -112,8 +118,8 @@ def install(opts):
             print("Install in ~/.inkmosphere/versions and check the local MCP tools.")
             if native:
                 print("Check the Gleam worker and add Inkmosphere to the applications menu.")
-            if "--codex" in args:
-                print("Add Inkmosphere to the local Codex MCP settings for ChatGPT Desktop and Codex CLI.")
+            for flag in clients:
+                print(f"Link {DESKTOP_CLIENTS[flag]} ({flag}).")
             if opts.project:
                 print("Link", opts.project.resolve() / ".opencode/plugins/inkmosphere.js")
             return
@@ -138,7 +144,8 @@ def install(opts):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, help="link only this OpenCode project")
-    parser.add_argument("--codex", action="store_true", help="link ChatGPT Desktop and Codex CLI on Linux x64")
+    for flag, client in DESKTOP_CLIENTS.items():
+        parser.add_argument(flag, action="store_true", help=f"link {client} on Linux x64")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--archive", type=Path, help="use a trusted release ZIP instead of building")
     source.add_argument("--portable", action="store_true", help="build the browser edition on Linux x64")

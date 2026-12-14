@@ -1,11 +1,11 @@
 """Install the packaged Rust and Gleam app for the current Linux user."""
 import argparse
+from contextlib import ExitStack
 import hashlib
 import json
 import os
 from pathlib import Path
 import platform
-import shlex
 import shutil
 import subprocess
 import sys
@@ -31,11 +31,13 @@ def digest(path):
 def read(path):
     if path.resolve() != path:
         raise ValueError(f"Check the link at {path} before installing.")
-    if not path.exists():
+    try:
+        size = path.stat().st_size
+    except FileNotFoundError:
         return None
-    if ordinary(path).stat().st_size > 2 << 20:
+    if size > 2 << 20:
         raise ValueError(f"Review the existing file at {path}.")
-    return path.read_bytes()
+    return ordinary(path).read_bytes()
 
 
 def install_files(destination, dry_run):
@@ -64,8 +66,7 @@ def install_files(destination, dry_run):
         stage.rename(destination)
 
 
-def check(app, version):
-    subprocess.run([app, "--check"], check=True, timeout=15)
+def check_tools(app, version, desktop):
     commands = [
         {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {},
                                                     "clientInfo": {"name": "inkmosphere-setup", "version": "1"}}},
@@ -73,11 +74,14 @@ def check(app, version):
         {"id": 2, "method": "tools/list"},
     ]
     wire = "".join(json.dumps(dict(cmd, jsonrpc="2.0")) + "\n" for cmd in commands)
-    result = subprocess.run([app, "mcp"], check=True, timeout=10, text=True, input=wire, stdout=subprocess.PIPE)
+    command = [app, "mcp", "--desktop"] if desktop else [app, "mcp"]
+    result = subprocess.run(command, check=True, timeout=10, text=True, input=wire, stdout=subprocess.PIPE)
     hello, listing = [json.loads(line)["result"] for line in result.stdout.splitlines()]
     info = hello["serverInfo"]
     tools = {tool["name"] for tool in listing["tools"]}
     required = {"read_sheet", "read_ink", "propose_ink", "propose_edit", "reply_on_paper"}
+    if desktop:
+        required.add("open_paper")
     if info["name"] != "inkmosphere" or info["version"] != version or not required <= tools:
         raise ValueError("Unexpected MCP tools or version. Check the package.")
 
@@ -155,21 +159,22 @@ def earlier_install(folder, release):
             and folder.name == f'{old["version"]}-linux-amd64-{digest(folder / "inkmosphere")[:16]}')
 
 
-def plan(path, render, destination, release, unlink=False):
-    prior = read(path)
+def managed(path, prior, render, destination, release, unlink):
     desired = render(destination)
     if prior is not None and prior != desired:
         if unlink or not any(prior == render(folder) and earlier_install(folder, release)
                              for folder in destination.parent.glob("*-linux-amd64-*")):
             raise ValueError(f"Leaving {path} untouched. Check the existing file and original installation.")
-    return path, prior, None if unlink else desired
+    return None if unlink else desired
 
 
-def codex_plan(home, destination, release, unlink):
+def plan(path, render, destination, release, unlink=False):
+    prior = read(path)
+    return path, prior, managed(path, prior, render, destination, release, unlink)
+
+
+def codex_plan(path, destination, release, unlink):
     import tomllib
-    path = Path(os.getenv("CODEX_HOME") or home / ".codex") / "config.toml"
-    if not path.is_absolute():
-        raise ValueError("Use an absolute path for CODEX_HOME.")
     prior = read(path)
     config = prior or b""
     fields = ["DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME",
@@ -199,9 +204,91 @@ def codex_plan(home, destination, release, unlink):
     return path, prior, desired
 
 
+def unique_keys(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("Review duplicate keys in the Claude settings before installing.")
+    return obj
+
+
+def claude_plan(path, destination, release, unlink, *, code):
+    prior = read(path)
+    config = json.loads(prior, object_pairs_hook=unique_keys) if prior is not None else {}
+    if not isinstance(config, dict) or not isinstance(config.get("mcpServers", {}), dict):
+        raise ValueError(f"Check the Claude MCP settings in {path}.")
+    servers = config.setdefault("mcpServers", {})
+    if "inkmosphere" in servers and not isinstance(servers["inkmosphere"], dict):
+        raise ValueError(f"Leaving the existing Inkmosphere settings in {path} untouched.")
+
+    def server(folder):
+        entry = {"command": str(folder / "inkmosphere"), "args": ["mcp", "--desktop"]}
+        if code:
+            entry.update(type="stdio", env={})
+        return entry
+
+    current = servers.get("inkmosphere")
+    desired = managed(path, current, server, destination, release, unlink)
+    if current == desired:
+        return path, prior, prior
+    if unlink:
+        del servers["inkmosphere"]
+    else:
+        servers["inkmosphere"] = desired
+    return path, prior, (json.dumps(config, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode()
+
+
+def skill_plan(base, name, destination, release, unlink):
+    source = read(ROOT / name)
+    if not source or hashlib.sha256(source).hexdigest() != PINS[name]:
+        raise ValueError(f"Use the original {name} from the matching package.")
+
+    def contents(folder):
+        return source if folder == destination else read(folder / name)
+
+    return plan(base / "skills" / name, contents, destination, release, unlink)
+
+
+def config_home(variable, fallback):
+    path = Path(os.getenv(variable) or fallback)
+    if not path.is_absolute():
+        raise ValueError(f"Use an absolute path for {variable}.")
+    return path
+
+
+def client_plans(opts, home, destination, release):
+    changes = []
+    args = destination, release, opts.unlink
+    if opts.project:
+        changes.append(plan(project_link(opts.project, home, opts.unlink), plugin, *args))
+    if opts.codex:
+        root = config_home("CODEX_HOME", home / ".codex")
+        other = home / ".agents/skills/paper/SKILL.md"
+        if not opts.unlink and other.exists() and other.resolve() != root / "skills/paper/SKILL.md":
+            raise ValueError(f"Check the existing paper skill at {other} first.")
+        changes.append(codex_plan(root / "config.toml", *args))
+        changes.append(skill_plan(root, "paper/SKILL.md", *args))
+        changes.append(skill_plan(root, "paper/agents/openai.yaml", *args))
+    if opts.claude_code:
+        root = config_home("CLAUDE_CONFIG_DIR", home / ".claude")
+        command = root / "commands/paper.md"
+        if not opts.unlink and command.exists():
+            raise ValueError(f"Check the existing command at {command} first.")
+        config = root if os.getenv("CLAUDE_CONFIG_DIR") else home
+        changes.append(claude_plan(config / ".claude.json", *args, code=True))
+        changes.append(skill_plan(root, "paper/SKILL.md", *args))
+    if opts.claude_desktop:
+        root = config_home("XDG_CONFIG_HOME", home / ".config")
+        changes.append(claude_plan(root / "Claude/claude_desktop_config.json", *args, code=False))
+    if len({path for path, _, _ in changes}) != len(changes):
+        raise ValueError("Choose separate settings directories for Codex and Claude Code.")
+    return changes
+
+
 def publish(path, prior, desired):
     if prior == desired:
         return
+    if read(path) != prior:
+        raise ValueError(f"Changed during setup. Review {path}.")
     path.parent.mkdir(parents=True, exist_ok=True)
     # Move aside and recheck the exact file before publishing without replacement.
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".inkmosphere-") as staging:
@@ -250,57 +337,66 @@ def install(opts):
     if destination.resolve() != destination:
         raise ValueError(f"Check the installation directory at {destination}.")
 
-    def link_plan():
-        path = project_link(opts.project, home, opts.unlink)
-        return plan(path, plugin, destination, release, opts.unlink)
-
-    link = link_plan() if opts.project else None
-    codex = codex_plan(home, destination, release, opts.unlink) if opts.codex else None
-    if opts.unlink:
-        for entry in (link, codex):
-            if entry:
-                if not opts.dry_run:
-                    publish(*entry)
-                print("Would unlink" if opts.dry_run else "Unlinked", entry[0])
-        return
-    menu = plan(data / "applications/inkmosphere.desktop", desktop, destination, release)
-    install_files(destination, opts.dry_run)
-    if opts.dry_run:
-        print("Would install", destination, "and add", menu[0])
-        for entry in (link, codex):
-            if entry:
-                print("Would update" if entry[1] else "Would link", entry[0])
-        return
+    changes = client_plans(opts, home, destination, release)
     app = destination / "inkmosphere"
-    check(app, version)
-    if link and link_plan() != link:
-        raise ValueError("Project changed during setup. Check the existing plugin and retry.")
-    publish(*menu)
-    for entry in (link, codex):
-        if entry:
-            publish(*entry)
+    linked = opts.codex or opts.claude_code or opts.claude_desktop
+    if not opts.unlink:
+        menu = plan(data / "applications/inkmosphere.desktop", desktop, destination, release)
+        install_files(destination, opts.dry_run)
+    if opts.dry_run:
+        if not opts.unlink:
+            print("Would install", destination, "and add", menu[0])
+        for path, prior, desired in changes:
+            if prior != desired:
+                print("Would unlink" if opts.unlink else "Would update", path)
+        return
+    if not opts.unlink:
+        if subprocess.check_output([app, "--version"], text=True, timeout=10).strip() != f"Inkmosphere {version}":
+            raise ValueError("Installed executable has an unexpected version.")
+        subprocess.run([app, "--check"], check=True, timeout=15)
+        if opts.project or not linked:
+            check_tools(app, version, desktop=False)
+        if linked:
+            check_tools(app, version, desktop=True)
+        if changes != client_plans(opts, home, destination, release):
+            raise ValueError("Client settings changed during setup. Review them and retry.")
+        changes.insert(0, menu)
+    with ExitStack() as rollback:
+        for path, prior, desired in changes:
+            publish(path, prior, desired)
+            rollback.callback(publish, path, desired, prior)
+        rollback.pop_all()
+    if opts.unlink:
+        for path, prior, desired in changes:
+            if prior != desired:
+                print("Unlinked", path)
+        return
     print(f"Verified Inkmosphere {version}, Gleam and local MCP tools at {app}")
     print("Open Inkmosphere from the applications menu. Shift+H shows the controls.")
-    if link:
-        print("Linked", link[0])
-        print("Restart OpenCode in this project and use /paper in the chat you want.")
-    if codex:
-        print("Linked ChatGPT Desktop and Codex CLI using", codex[0])
-        print("Restart the client and ask it to open an Inkmosphere paper.")
-    else:
-        print("To connect ChatGPT Desktop and Codex CLI, run")
-        print(shlex.join([str(app), "install", "--codex"]))
+    if opts.project:
+        print(f"Restart OpenCode in {opts.project.resolve()} and enter /paper in your chat.")
+    if linked:
+        print("Verified the open_paper tool. Restart the linked client.")
+    if opts.codex:
+        print("In ChatGPT Desktop, select @paper in a local Codex workspace. In Codex CLI, enter $paper.")
+    if opts.claude_code:
+        print("In Claude Code, enter /paper.")
+    if opts.claude_desktop:
+        print('In Claude Desktop, ask “Open an Inkmosphere paper.”')
+        print("To add the optional skill, upload paper.zip from the package under Customize > Skills.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, help="link only this existing OpenCode project")
-    parser.add_argument("--codex", action="store_true", help="link ChatGPT Desktop and Codex CLI on this host")
+    parser.add_argument("--codex", action="store_true", help="link ChatGPT Desktop and Codex CLI with the paper skill")
+    parser.add_argument("--claude-code", action="store_true", help="link Claude Code with the /paper skill")
+    parser.add_argument("--claude-desktop", action="store_true", help="link Claude Desktop with the open_paper tool")
     parser.add_argument("--unlink", action="store_true", help="remove only this installation's managed link")
     parser.add_argument("--dry-run", action="store_true", help="show the plan without writing")
     opts = parser.parse_args()
-    if opts.unlink and not (opts.project or opts.codex):
-        parser.error("Use --unlink with --project PATH or --codex")
+    if opts.unlink and not (opts.project or opts.codex or opts.claude_code or opts.claude_desktop):
+        parser.error("Use --unlink with --project PATH, --codex, --claude-code or --claude-desktop")
     try:
         install(opts)
     except subprocess.CalledProcessError as exc:

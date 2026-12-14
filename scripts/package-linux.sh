@@ -49,14 +49,20 @@ awk '/^## Build from source$/ {exit} {print}' NATIVE.md > "$dest/README.md"
 awk '/^## Paper and voice$/ {exit} {print}' PLATFORMS.md > "$dest/PLATFORMS.md"
 install -Dm644 scripts/opencode/index.js "$dest/opencode/index.js"
 install -Dm644 scripts/opencode/connected.mjs "$dest/opencode/connected.mjs"
+install -Dm644 scripts/paper/SKILL.md "$dest/paper/SKILL.md"
+install -Dm644 scripts/paper/agents/openai.yaml "$dest/paper/agents/openai.yaml"
 "$python" -IB scripts/package-speech.py "$dest/speech"
 "$python" -IB scripts/native_notices.py "$dest"
 "$python" -IB - "$dest" <<'PY'
 import hashlib
 from pathlib import Path
 import sys
+import zipfile
 
 root = Path(sys.argv[1])
+with zipfile.ZipFile(root / "paper.zip", "x") as skill:
+    name = "paper/SKILL.md"
+    skill.writestr(zipfile.ZipInfo(name), (root / name).read_bytes())
 pins = {}
 for file in sorted(root.rglob("*")):
     if file.is_file():

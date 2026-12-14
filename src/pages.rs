@@ -43,14 +43,14 @@ pub fn root() -> io::Result<PathBuf> {
     Ok(directory("XDG_DATA_HOME", ".local/share")?.join(APP))
 }
 
-fn named(value: &str) -> io::Result<PathBuf> {
+pub(crate) fn local_name(value: &str) -> io::Result<&str> {
     let value = name(value)?;
     if value.contains('/') || value.len() > 240 {
         return Err(io::Error::other(
             "Choose a short paper name without a slash.",
         ));
     }
-    Ok(Path::new("named").join(format!("{value}.paper")))
+    Ok(value)
 }
 
 pub(crate) fn list(root: &Path) -> io::Result<Vec<String>> {
@@ -78,7 +78,7 @@ pub(crate) fn list(root: &Path) -> io::Result<Vec<String>> {
 pub fn local(root: &Path, title: Option<&str>, link: Option<&str>) -> io::Result<PathBuf> {
     let relative = match (link, title) {
         (Some(id), _) => Path::new("linked").join(key(id)?).join("page.paper"),
-        (None, Some(name)) => named(name)?,
+        (None, Some(name)) => Path::new("named").join(format!("{}.paper", local_name(name)?)),
         (None, None) => PathBuf::from("page.paper"),
     };
     let path = root.join(&relative);

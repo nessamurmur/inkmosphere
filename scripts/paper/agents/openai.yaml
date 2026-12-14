@@ -1,0 +1,7 @@
+interface:
+  display_name: "Paper"
+  short_description: "Open an Inkmosphere paper in this chat"
+  default_prompt: "Use $paper to open an Inkmosphere paper in this chat."
+
+policy:
+  allow_implicit_invocation: false
