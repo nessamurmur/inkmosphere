@@ -96,6 +96,8 @@ impl TabletState {
     pub fn cancel(&mut self) -> bool {
         let was_hold = matches!(self.drag, TabletDrag::Hold);
         self.drag = TabletDrag::Idle;
+        self.in_proximity = false;
+        self.position = None;
         was_hold
     }
 
@@ -427,6 +429,15 @@ pub mod wayland {
             self.tools.values().any(|t| t.on_target)
         }
 
+        fn destroy_proxies(&mut self) {
+            for seat in self.tablet_seats.drain(..) {
+                seat.destroy();
+            }
+            if let Some(manager) = self.manager.take() {
+                manager.destroy();
+            }
+        }
+
         fn bind_tablet_seats(&mut self, qh: &QueueHandle<Self>) {
             let Some(manager) = self.manager.as_ref() else {
                 return;
@@ -621,6 +632,7 @@ pub mod wayland {
     {
         let (mut event_queue, mut state) = attach_registry(&conn, target);
         let _ = conn.flush();
+        let mut initial_globals_checked = false;
 
         loop {
             if event_queue.dispatch_pending(&mut state).is_err() {
@@ -628,6 +640,8 @@ pub mod wayland {
             }
             for ev in state.take_events() {
                 if !emit(ev) {
+                    state.destroy_proxies();
+                    let _ = conn.flush();
                     return;
                 }
             }
@@ -670,6 +684,12 @@ pub mod wayland {
                         }
                     } else {
                         drop(guard);
+                        if !initial_globals_checked {
+                            initial_globals_checked = true;
+                            if state.manager.is_none() {
+                                break;
+                            }
+                        }
                     }
                 }
                 Err(rustix::io::Errno::INTR) => {
@@ -681,6 +701,8 @@ pub mod wayland {
                 }
             }
         }
+        state.destroy_proxies();
+        let _ = conn.flush();
     }
 
     pub fn subscription(handle: WaylandHandle) -> Subscription<TabletEvent> {

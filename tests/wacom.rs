@@ -791,3 +791,37 @@ fn wacom_pen_tip_works_on_foreign_wayland_display_like_winit() {
     assert_eq!(strokes.len(), 1);
     assert_eq!(strokes[0].1, &[Point(90, 110), Point(190, 210)]);
 }
+
+#[test]
+fn opening_help_while_pen_hovers_never_locks_out_mouse_after_returning() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("help-mouse.paper");
+    let mut app = App::open(&path, Mode::Chat).unwrap();
+    let mut harness = WacomHarness::start();
+    let pen = harness.pen();
+    let tablet = harness.tablet();
+    let surface = harness.main_surface();
+
+    // Pen enters proximity while on Canvas.
+    pen.proximity_in(1, &tablet, &surface);
+    pen.motion(200.0, 200.0);
+    pen.frame(100);
+    harness.drain_into(&mut app, 2);
+
+    // User opens Shortcuts (Help) overlay; pen leaves range while Help is open.
+    let _ = app.handle(Input::Shortcuts);
+    pen.proximity_out();
+    pen.frame(110);
+    harness.drain_into(&mut app, 1);
+
+    // User closes Help and draws with a mouse; mouse input must still work.
+    let _ = app.handle(Input::Shortcuts);
+    mouse_stroke(
+        &mut app,
+        &[IcedPoint::new(100., 120.), IcedPoint::new(220., 120.)],
+    );
+
+    drop(app);
+    let saved = Sheet::open(&path).unwrap();
+    assert_eq!(saved.paper().strokes().count(), 1);
+}
