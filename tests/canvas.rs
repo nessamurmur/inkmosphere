@@ -1049,3 +1049,33 @@ fn wacom_barrel_buttons_and_swapped_drivers_never_draw_or_send_on_tap() {
         assert!(!app.waiting());
     }
 }
+
+#[test]
+fn wacom_btn_touch_tip_draws_a_stroke_when_forwarded_as_pointer() {
+    use mouse::{Button, Event as Mouse};
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("wacom-tip.paper");
+    let mut app = App::open(&path, Mode::Chat).unwrap();
+    let mut sim = ui(&app);
+    sim.point_at(Point::new(120., 140.));
+    sim.simulate([
+        Event::Mouse(Mouse::CursorMoved {
+            position: Point::new(120., 140.),
+        }),
+        Event::Mouse(Mouse::ButtonPressed(Button::Other(0x14a))), // BTN_TOUCH
+        Event::Mouse(Mouse::CursorMoved {
+            position: Point::new(180., 160.),
+        }),
+        Event::Mouse(Mouse::CursorMoved {
+            position: Point::new(240., 190.),
+        }),
+        Event::Mouse(Mouse::ButtonReleased(Button::Other(0x14a))),
+    ]);
+    let inputs: Vec<_> = sim.into_messages().collect();
+    for input in inputs {
+        let _ = app.handle(input);
+    }
+    drop(app);
+    let saved = Sheet::open(&path).unwrap();
+    assert_eq!(saved.paper().strokes().count(), 1);
+}

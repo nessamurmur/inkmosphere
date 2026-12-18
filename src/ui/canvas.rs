@@ -33,11 +33,12 @@ impl Pen {
     }
 }
 
-// Compositors can pass the two Linux barrel codes through unmodified.
+// Compositors can pass Linux tablet tip and barrel codes through unmodified.
 fn pointer_button(button: mouse::Button) -> mouse::Button {
     match button {
+        mouse::Button::Other(0x14a) => mouse::Button::Left, // BTN_TOUCH
         mouse::Button::Other(0x14b) => mouse::Button::Middle, // BTN_STYLUS
-        mouse::Button::Other(0x14c) => mouse::Button::Right,  // BTN_STYLUS2
+        mouse::Button::Other(0x14c) => mouse::Button::Right, // BTN_STYLUS2
         button => button,
     }
 }
@@ -145,6 +146,9 @@ impl canvas::Program<Input> for App {
                 return None;
             }
             Event::Mouse(Mouse::ButtonPressed(button)) => {
+                if self.tablet.active() {
+                    return None;
+                }
                 if matches!(pen.drag, Drag::Hold(_)) {
                     return abort(pen);
                 }
@@ -164,6 +168,9 @@ impl canvas::Program<Input> for App {
                 };
             }
             Event::Mouse(Mouse::ButtonReleased(button)) => {
+                if self.tablet.active() && matches!(pen.drag, Drag::Idle) {
+                    return None;
+                }
                 match (pointer_button(button), std::mem::take(&mut pen.drag)) {
                     (Button::Left, Drag::Ink(path)) => return publish(Message::Stroke(path)),
                     (Button::Left, Drag::Erase(at)) => return publish(Message::Erase(at)),
@@ -295,6 +302,9 @@ impl canvas::Program<Input> for App {
                     }
                 }
                 let message = shortcut(key.as_ref(), modifiers)?;
+                if self.tablet.dragging() && !matches!(message, Message::Cancel) {
+                    return None;
+                }
                 if !pen.idle() {
                     if !matches!(message, Message::Cancel) {
                         return None;
@@ -354,22 +364,23 @@ impl canvas::Program<Input> for App {
                 draw_line(&mut frame, note, NOTE, 2.6);
             }
         }
+        let active = if !self.tablet.ink().is_empty() {
+            self.tablet.ink()
+        } else {
+            match &pen.drag {
+                Drag::Ink(ink) => ink.as_slice(),
+                _ => pen.contacts.ink(),
+            }
+        };
         if !matches!(self.phase, Phase::Selecting) {
             let writing = matches!(self.phase, Phase::Writing { .. });
             draw_line(
                 &mut frame,
-                match &pen.drag {
-                    Drag::Ink(path) => path,
-                    _ => pen.contacts.ink(),
-                },
+                active,
                 if writing { NOTE } else { GRAPHITE },
                 if writing { 2.6 } else { 3.5 },
             );
         }
-        let active = match &pen.drag {
-            Drag::Ink(ink) => ink.as_slice(),
-            _ => pen.contacts.ink(),
-        };
         let selection = if matches!(self.phase, Phase::Selecting) {
             active
                 .first()
@@ -399,7 +410,7 @@ impl canvas::Program<Input> for App {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
-        if matches!(pen.drag, Drag::Pan(_)) {
+        if matches!(pen.drag, Drag::Pan(_)) || self.tablet.panning() {
             mouse::Interaction::Grabbing
         } else if cursor.is_over(bounds) {
             mouse::Interaction::Crosshair

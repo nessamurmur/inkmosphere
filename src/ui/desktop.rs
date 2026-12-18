@@ -8,6 +8,7 @@ use crate::{
 use iced::{
     Task, mouse,
     time::{Duration, Instant},
+    window,
 };
 use std::{io, path::PathBuf};
 
@@ -31,6 +32,13 @@ pub enum Input {
     Release(Trigger),
     Interrupt,
     CopyWords,
+    Tablet(super::TabletEvent),
+    ShiftHeld(bool),
+    WindowOpened(window::Id),
+    WindowClosed(window::Id),
+    WindowUnfocused,
+    #[cfg(target_os = "linux")]
+    WaylandSurface(Option<super::tablet::wayland::WaylandHandle>),
 }
 
 impl From<Message> for Input {
@@ -82,6 +90,8 @@ pub(super) struct Desktop {
     pub voice: Voice,
     pub words: String,
     pub link: Option<Link>,
+    #[cfg(target_os = "linux")]
+    pub wayland: Option<super::tablet::wayland::WaylandHandle>,
 }
 
 impl App {
@@ -144,6 +154,10 @@ impl App {
         // The user may choose the paper for a waiting request. Never move
         // a draft, selection or previous share to a different journal.
         next.desktop.link = self.desktop.link.take();
+        #[cfg(target_os = "linux")]
+        {
+            next.desktop.wayland = self.desktop.wayland;
+        }
         *self = next;
         Ok(())
     }
@@ -261,6 +275,7 @@ impl App {
     pub fn handle(&mut self, input: Input) -> Task<Input> {
         match input {
             Input::Shortcuts => {
+                self.tablet.cancel();
                 self.stop_voice();
                 self.desktop.panel = match self.desktop.panel {
                     Panel::Canvas => Panel::Help,
@@ -350,6 +365,59 @@ impl App {
                 };
             }
             Input::Interrupt => self.stop_voice(),
+            Input::ShiftHeld(shift) => self.tablet.set_shift(shift),
+            Input::WindowUnfocused => {
+                if self.tablet.cancel() {
+                    self.stop_voice();
+                }
+            }
+            Input::WindowOpened(_id) => {
+                #[cfg(target_os = "linux")]
+                {
+                    return window::run(_id, |w| {
+                        use window::raw_window_handle::{RawDisplayHandle, RawWindowHandle};
+                        let display = match w.display_handle().ok()?.as_raw() {
+                            RawDisplayHandle::Wayland(d) => d.display.as_ptr() as usize,
+                            _ => return None,
+                        };
+                        let surface = match w.window_handle().ok()?.as_raw() {
+                            RawWindowHandle::Wayland(s) => s.surface.as_ptr() as usize,
+                            _ => return None,
+                        };
+                        Some(super::tablet::wayland::WaylandHandle { display, surface })
+                    })
+                    .map(Input::WaylandSurface);
+                }
+            }
+            Input::WindowClosed(_) => {
+                #[cfg(target_os = "linux")]
+                {
+                    self.desktop.wayland = None;
+                }
+                if self.tablet.cancel() {
+                    self.stop_voice();
+                }
+            }
+            #[cfg(target_os = "linux")]
+            Input::WaylandSurface(handle) => {
+                self.desktop.wayland = handle;
+            }
+            Input::Tablet(event) => {
+                if !matches!(self.desktop.panel, Panel::Canvas) {
+                    if self.tablet.cancel() {
+                        self.stop_voice();
+                    }
+                    return Task::none();
+                }
+                let inputs = self
+                    .tablet
+                    .apply(event, &self.camera, self.pan_button(), self.size);
+                let mut tasks = Vec::new();
+                for next in inputs {
+                    tasks.push(self.handle(next));
+                }
+                return Task::batch(tasks);
+            }
             Input::CopyWords => self.copy_words(),
             Input::Paper(Message::Tick(now)) => {
                 // A quick reply can already be waiting alongside the receipt.
@@ -370,6 +438,13 @@ impl App {
             }
             Input::Paper(Message::Cancel) if !matches!(self.desktop.panel, Panel::Canvas) => {
                 self.desktop.panel = Panel::Canvas
+            }
+            Input::Paper(Message::Cancel | Message::CancelContact) if self.tablet.dragging() => {
+                if self.tablet.cancel_drag() {
+                    self.stop_voice();
+                } else {
+                    self.update(Message::CancelContact);
+                }
             }
             Input::Paper(Message::Cancel | Message::CancelContact) if self.listening() => {
                 self.stop_voice()
@@ -393,6 +468,11 @@ impl App {
                 return iced::exit();
             }
             Input::Paper(message) => {
+                if matches!(message, Message::Cancel | Message::CancelContact)
+                    && self.tablet.cancel_drag()
+                {
+                    self.stop_voice();
+                }
                 if !matches!(message, Message::Resize(_)) {
                     self.stop_voice();
                     self.desktop.notice = None;

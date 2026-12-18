@@ -1,8 +1,10 @@
 mod canvas;
 mod desktop;
 mod overlay;
+pub mod tablet;
 use desktop::{Desktop, Panel};
 pub use desktop::{Destination, Input, Trigger};
+pub use tablet::{TabletEvent, ToolKind};
 mod sharing;
 
 use inkmosphere_core::interaction::Camera;
@@ -35,6 +37,7 @@ pub struct App {
     sheet: Sheet,
     mode: Mode,
     desktop: Desktop,
+    tablet: tablet::TabletState,
     clipboard: Option<arboard::Clipboard>,
     camera: Camera,
     region: Option<Region>,
@@ -79,6 +82,7 @@ impl App {
             sheet,
             mode,
             desktop: Desktop::default(),
+            tablet: tablet::TabletState::default(),
             clipboard: None,
             camera,
             region: None,
@@ -351,47 +355,62 @@ impl App {
     }
 
     pub fn subscription(&self) -> Subscription<Input> {
-        let resize = window::resize_events()
-            .map(|(_, size)| Input::Paper(Message::Resize([size.width, size.height])));
-        let resize = if matches!(self.desktop.panel, Panel::Papers { .. }) {
+        let mut subs = vec![
+            window::resize_events()
+                .map(|(_, size)| Input::Paper(Message::Resize([size.width, size.height]))),
+            window::open_events().map(Input::WindowOpened),
+            window::close_events().map(Input::WindowClosed),
+            iced::event::listen_with(|event, _, _| match event {
+                iced::Event::Keyboard(iced::keyboard::Event::ModifiersChanged(mods)) => {
+                    Some(Input::ShiftHeld(mods.shift()))
+                }
+                iced::Event::Window(window::Event::Unfocused) => Some(Input::WindowUnfocused),
+                _ => None,
+            }),
+        ];
+        #[cfg(target_os = "linux")]
+        if let Some(handle) = self.desktop.wayland {
+            subs.push(tablet::wayland::subscription(handle).map(Input::Tablet));
+        }
+        if matches!(self.desktop.panel, Panel::Papers { .. }) {
             // A focused text input captures Escape to blur itself.
-            Subscription::batch([
-                resize,
-                iced::event::listen_with(|event, _, _| {
-                    use iced::{
-                        Event,
-                        keyboard::{self, Key, key::Named},
-                    };
-                    matches!(
-                        event,
-                        Event::Keyboard(keyboard::Event::KeyPressed {
-                            key: Key::Named(Named::Escape),
-                            repeat: false,
-                            ..
-                        })
-                    )
-                    .then_some(Input::Paper(Message::Cancel))
-                }),
-            ])
-        } else {
-            resize
-        };
+            subs.push(iced::event::listen_with(|event, _, _| {
+                use iced::{
+                    Event,
+                    keyboard::{self, Key, key::Named},
+                };
+                matches!(
+                    event,
+                    Event::Keyboard(keyboard::Event::KeyPressed {
+                        key: Key::Named(Named::Escape),
+                        repeat: false,
+                        ..
+                    })
+                )
+                .then_some(Input::Paper(Message::Cancel))
+            }));
+        }
         let interval = if self.animated().is_some() {
-            16
+            Some(16)
         } else if self.listening() || self.desktop.link.is_some() {
-            40
+            Some(40)
         } else if self.waiting() || matches!(self.phase, Phase::Published(_)) {
-            100
+            Some(100)
         } else if self.desktop.notice.is_some() {
-            250
+            Some(250)
         } else {
-            return resize;
+            None
         };
-        Subscription::batch([
-            resize,
-            time::every(Duration::from_millis(interval))
-                .map(|now| Input::Paper(Message::Tick(now))),
-        ])
+        if let Some(ms) = interval {
+            subs.push(
+                time::every(Duration::from_millis(ms)).map(|now| Input::Paper(Message::Tick(now))),
+            );
+        }
+        Subscription::batch(subs)
+    }
+
+    pub fn has_region(&self) -> bool {
+        self.region.is_some()
     }
 
     pub fn canvas(&self) -> Element<'_, Input> {
