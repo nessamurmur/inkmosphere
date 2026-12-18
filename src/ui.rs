@@ -409,6 +409,10 @@ impl App {
         Subscription::batch(subs)
     }
 
+    pub fn has_region(&self) -> bool {
+        self.region.is_some()
+    }
+
     pub fn canvas(&self) -> Element<'_, Input> {
         Canvas::new(self).width(Fill).height(Fill).into()
     }

@@ -78,6 +78,14 @@ impl TabletState {
         self.in_proximity || !matches!(self.drag, TabletDrag::Idle)
     }
 
+    pub fn dragging(&self) -> bool {
+        !matches!(self.drag, TabletDrag::Idle)
+    }
+
+    pub fn holding(&self) -> bool {
+        matches!(self.drag, TabletDrag::Hold)
+    }
+
     pub fn panning(&self) -> bool {
         matches!(self.drag, TabletDrag::Pan(_))
     }
@@ -93,9 +101,14 @@ impl TabletState {
         self.shift_held = shift;
     }
 
-    pub fn cancel(&mut self) -> bool {
+    pub fn cancel_drag(&mut self) -> bool {
         let was_hold = matches!(self.drag, TabletDrag::Hold);
         self.drag = TabletDrag::Idle;
+        was_hold
+    }
+
+    pub fn cancel(&mut self) -> bool {
+        let was_hold = self.cancel_drag();
         self.in_proximity = false;
         self.position = None;
         was_hold
@@ -261,7 +274,10 @@ pub mod wayland {
     };
     use wayland_protocols::wp::tablet::zv2::client::{
         zwp_tablet_manager_v2::ZwpTabletManagerV2,
-        zwp_tablet_pad_v2::ZwpTabletPadV2,
+        zwp_tablet_pad_group_v2::{self, ZwpTabletPadGroupV2},
+        zwp_tablet_pad_ring_v2::{self, ZwpTabletPadRingV2},
+        zwp_tablet_pad_strip_v2::{self, ZwpTabletPadStripV2},
+        zwp_tablet_pad_v2::{self, ZwpTabletPadV2},
         zwp_tablet_seat_v2::{self, ZwpTabletSeatV2},
         zwp_tablet_tool_v2::{self, ZwpTabletToolV2},
         zwp_tablet_v2::ZwpTabletV2,
@@ -365,16 +381,20 @@ pub mod wayland {
                 }
             }
 
+            if std::mem::take(&mut self.pending_prox_out) {
+                // Compositors synthesize button releases in the same frame as proximity_out.
+                // Drop them so proximity loss interrupts an active hold instead of releasing it.
+                self.pending_buttons.clear();
+                self.leave_surface(out);
+                return;
+            }
+
             for (button, pressed) in self.pending_buttons.drain(..) {
                 out.push(TabletEvent::Button {
                     button,
                     pressed,
                     position: self.position,
                 });
-            }
-
-            if std::mem::take(&mut self.pending_prox_out) {
-                self.leave_surface(out);
             }
         }
 
@@ -543,7 +563,52 @@ pub mod wayland {
         fn event(
             _: &mut Self,
             _: &ZwpTabletPadV2,
-            _: wayland_protocols::wp::tablet::zv2::client::zwp_tablet_pad_v2::Event,
+            _: zwp_tablet_pad_v2::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+        }
+
+        wayland_client::event_created_child!(TabletWaylandState, ZwpTabletPadV2, [
+            zwp_tablet_pad_v2::EVT_GROUP_OPCODE => (ZwpTabletPadGroupV2, ()),
+        ]);
+    }
+
+    impl Dispatch<ZwpTabletPadGroupV2, ()> for TabletWaylandState {
+        fn event(
+            _: &mut Self,
+            _: &ZwpTabletPadGroupV2,
+            _: zwp_tablet_pad_group_v2::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+        }
+
+        wayland_client::event_created_child!(TabletWaylandState, ZwpTabletPadGroupV2, [
+            zwp_tablet_pad_group_v2::EVT_RING_OPCODE => (ZwpTabletPadRingV2, ()),
+            zwp_tablet_pad_group_v2::EVT_STRIP_OPCODE => (ZwpTabletPadStripV2, ()),
+        ]);
+    }
+
+    impl Dispatch<ZwpTabletPadRingV2, ()> for TabletWaylandState {
+        fn event(
+            _: &mut Self,
+            _: &ZwpTabletPadRingV2,
+            _: zwp_tablet_pad_ring_v2::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+        }
+    }
+
+    impl Dispatch<ZwpTabletPadStripV2, ()> for TabletWaylandState {
+        fn event(
+            _: &mut Self,
+            _: &ZwpTabletPadStripV2,
+            _: zwp_tablet_pad_strip_v2::Event,
             _: &(),
             _: &Connection,
             _: &QueueHandle<Self>,

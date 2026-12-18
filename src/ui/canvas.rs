@@ -302,6 +302,9 @@ impl canvas::Program<Input> for App {
                     }
                 }
                 let message = shortcut(key.as_ref(), modifiers)?;
+                if self.tablet.dragging() && !matches!(message, Message::Cancel) {
+                    return None;
+                }
                 if !pen.idle() {
                     if !matches!(message, Message::Cancel) {
                         return None;

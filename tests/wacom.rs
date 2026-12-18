@@ -32,6 +32,10 @@ use wayland_client::{
 };
 use wayland_protocols::wp::tablet::zv2::server::{
     zwp_tablet_manager_v2::{self, ZwpTabletManagerV2},
+    zwp_tablet_pad_group_v2::{self, ZwpTabletPadGroupV2},
+    zwp_tablet_pad_ring_v2::{self, ZwpTabletPadRingV2},
+    zwp_tablet_pad_strip_v2::{self, ZwpTabletPadStripV2},
+    zwp_tablet_pad_v2::{self, ZwpTabletPadV2},
     zwp_tablet_seat_v2::{self, ZwpTabletSeatV2},
     zwp_tablet_tool_v2::{self, ZwpTabletToolV2},
     zwp_tablet_v2::{self, ZwpTabletV2},
@@ -189,6 +193,28 @@ impl ServerDispatch<ZwpTabletManagerV2, ()> for MockCompositor {
             eraser.hardware_id_wacom(0x056a, 0x037a);
             eraser.done();
 
+            // Announce a Wacom ExpressKeys pad with a mandatory pad group, ring, and strip.
+            let pad = client
+                .create_resource::<ZwpTabletPadV2, (), Self>(dh, 1, ())
+                .unwrap();
+            seat.pad_added(&pad);
+            let group = client
+                .create_resource::<ZwpTabletPadGroupV2, (), Self>(dh, 1, ())
+                .unwrap();
+            pad.group(&group);
+            let ring = client
+                .create_resource::<ZwpTabletPadRingV2, (), Self>(dh, 1, ())
+                .unwrap();
+            group.ring(&ring);
+            let strip = client
+                .create_resource::<ZwpTabletPadStripV2, (), Self>(dh, 1, ())
+                .unwrap();
+            group.strip(&strip);
+            group.modes(1);
+            group.done();
+            pad.buttons(4);
+            pad.done();
+
             state.tablet_seat = Some(seat);
             state.tablet = Some(tablet);
             state.pen = Some(pen);
@@ -216,6 +242,58 @@ impl ServerDispatch<ZwpTabletV2, ()> for MockCompositor {
         _: &Client,
         _: &ZwpTabletV2,
         _: zwp_tablet_v2::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+    }
+}
+
+impl ServerDispatch<ZwpTabletPadV2, ()> for MockCompositor {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &ZwpTabletPadV2,
+        _: zwp_tablet_pad_v2::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+    }
+}
+
+impl ServerDispatch<ZwpTabletPadGroupV2, ()> for MockCompositor {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &ZwpTabletPadGroupV2,
+        _: zwp_tablet_pad_group_v2::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+    }
+}
+
+impl ServerDispatch<ZwpTabletPadRingV2, ()> for MockCompositor {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &ZwpTabletPadRingV2,
+        _: zwp_tablet_pad_ring_v2::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+    }
+}
+
+impl ServerDispatch<ZwpTabletPadStripV2, ()> for MockCompositor {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &ZwpTabletPadStripV2,
+        _: zwp_tablet_pad_strip_v2::Request,
         _: &(),
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
@@ -587,6 +665,7 @@ fn wacom_barrel_buttons_pan_and_trigger_voice_while_hovering() {
     pen.button(4, BTN_STYLUS2, zwp_tablet_tool_v2::ButtonState::Pressed);
     pen.frame(320);
     pen.button(5, BTN_STYLUS2, zwp_tablet_tool_v2::ButtonState::Released);
+    pen.frame(324);
     pen.proximity_out();
     pen.frame(325);
     harness.drain_into(&mut app, 8);
@@ -824,4 +903,96 @@ fn opening_help_while_pen_hovers_never_locks_out_mouse_after_returning() {
     drop(app);
     let saved = Sheet::open(&path).unwrap();
     assert_eq!(saved.paper().strokes().count(), 1);
+}
+
+#[test]
+fn escape_during_pen_stroke_cancels_stroke_without_clearing_share_crop() {
+    use digital_paper::{document::Document, ui::Message};
+
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("crop-escape.paper");
+    let mut app = App::open(&path, Mode::Chat).unwrap();
+    let mut harness = WacomHarness::start();
+    let pen = harness.pen();
+    let tablet = harness.tablet();
+    let surface = harness.main_surface();
+
+    // Draw two strokes, then select a region around only the first stroke.
+    app.update(Message::Stroke(vec![Point(40, 60), Point(80, 60)]));
+    app.update(Message::Stroke(vec![Point(40, 220), Point(80, 220)]));
+    app.update(Message::SelectRegion);
+    app.update(Message::Stroke(vec![Point(10, 10), Point(100, 100)]));
+    assert!(app.has_region());
+
+    // Start a new pen stroke and press Escape before lifting the tip.
+    pen.proximity_in(1, &tablet, &surface);
+    pen.motion(150.0, 150.0);
+    pen.down(2);
+    pen.frame(100);
+    pen.motion(200.0, 180.0);
+    pen.frame(110);
+    harness.drain_into(&mut app, 3); // ProximityIn, TipDown, TipMove
+
+    let _ = app.handle(Input::Paper(Message::Cancel));
+
+    // Lifting after Escape must not commit the canceled stroke, and the crop stays intact.
+    pen.up();
+    pen.proximity_out();
+    pen.frame(120);
+    harness.drain_into(&mut app, 2);
+    assert!(app.has_region());
+
+    drop(app);
+    let saved = Sheet::open(&path).unwrap();
+    assert_eq!(
+        Document::capture(saved.paper(), None)
+            .unwrap()
+            .strokes
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn proximity_out_with_synthetic_button_release_interrupts_voice_instead_of_releasing() {
+    use digital_paper::ui::{Message, Trigger, tablet::TabletState};
+    use inkmosphere_core::interaction::Camera;
+
+    let mut harness = WacomHarness::start();
+    let pen = harness.pen();
+    let tablet = harness.tablet();
+    let surface = harness.main_surface();
+
+    pen.proximity_in(1, &tablet, &surface);
+    pen.motion(250.0, 200.0);
+    pen.frame(100);
+    pen.button(2, BTN_STYLUS2, zwp_tablet_tool_v2::ButtonState::Pressed);
+    pen.frame(105);
+    // Compositor emits synthetic button release + proximity_out in the same frame.
+    pen.button(3, BTN_STYLUS2, zwp_tablet_tool_v2::ButtonState::Released);
+    pen.proximity_out();
+    pen.frame(110);
+
+    let mut state = TabletState::default();
+    let camera = Camera::default();
+    let mut emitted = Vec::new();
+    for _ in 0..4 {
+        let ev = harness.recv();
+        emitted.extend(state.apply(
+            ev,
+            &camera,
+            mouse::Button::Middle,
+            [SIZE.width, SIZE.height],
+        ));
+    }
+    harness.assert_no_more_events();
+
+    assert!(
+        matches!(
+            emitted.as_slice(),
+            [Input::Press(Trigger::Pen), Input::Interrupt]
+        ),
+        "expected [Press(Pen), Interrupt], got {emitted:?}"
+    );
+    let _ = Message::Cancel;
 }

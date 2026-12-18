@@ -439,6 +439,13 @@ impl App {
             Input::Paper(Message::Cancel) if !matches!(self.desktop.panel, Panel::Canvas) => {
                 self.desktop.panel = Panel::Canvas
             }
+            Input::Paper(Message::Cancel | Message::CancelContact) if self.tablet.dragging() => {
+                if self.tablet.cancel_drag() {
+                    self.stop_voice();
+                } else {
+                    self.update(Message::CancelContact);
+                }
+            }
             Input::Paper(Message::Cancel | Message::CancelContact) if self.listening() => {
                 self.stop_voice()
             }
@@ -462,7 +469,7 @@ impl App {
             }
             Input::Paper(message) => {
                 if matches!(message, Message::Cancel | Message::CancelContact)
-                    && self.tablet.cancel()
+                    && self.tablet.cancel_drag()
                 {
                     self.stop_voice();
                 }
