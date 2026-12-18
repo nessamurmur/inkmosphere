@@ -1,5 +1,20 @@
 # Changes
 
+## 0.5.1
+
+Fixed Wacom and other Wayland tablet pens not drawing in the native Linux
+desktop app. The window now binds Wayland's `zwp_tablet_manager_v2` protocol
+directly on its own display connection so pen tip contact, strokes, erasers,
+and barrel buttons work on compositors (such as Hyprland and GNOME) that do not
+emulate mouse clicks for tablet tools. Also mapped Linux `BTN_TOUCH` (`0x14a`)
+for compositors that forward tablet tip events over `wl_pointer`, while keeping
+mouse input working without duplicate strokes.
+
+Linux tests now include an in-process Wayland `zwp_tablet_v2` test compositor
+that replays real Wacom pen-tip, eraser, hover, barrel-button, multi-surface,
+and foreign-display event sequences end to end. Physical tablet hardware still
+benefits from a hands-on check on your desktop.
+
 ## 0.5.0
 
 Choose your client before copying the website's install prompt. The prompt
