@@ -22,5 +22,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: actions/cache@v6
+        with:
+          path: ~/.quint
+          key: quint-home-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('quint/package-lock.json') }}
       - run: npm ci --prefix quint
       - run: bash quint/check.sh journal

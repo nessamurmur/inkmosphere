@@ -23,6 +23,10 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - uses: actions/cache@v6
+        with:
+          path: ~/.quint
+          key: quint-home-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('quint/package-lock.json') }}
       - run: npm ci --prefix quint
       - run: bash quint/check.sh history
       - run: |

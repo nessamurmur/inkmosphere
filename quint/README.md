@@ -1,7 +1,10 @@
 # Check all Inkmosphere models
 
 From the repository root, use Node 24, Java 21, and stable Rust (1.89 or later).
-The first run downloads Quint's evaluator and Apalache, which includes TLC.
+The first run downloads Quint's evaluator and Apalache, which includes TLC, into
+`~/.quint` (or `QUINT_HOME`). `check.sh` installs the evaluator once with
+[install-evaluator.sh](install-evaluator.sh) before any parallel `quint test`, and
+CI caches `~/.quint` per runner OS, architecture and `package-lock.json`.
 
 ```sh
 rustup target add wasm32-unknown-unknown

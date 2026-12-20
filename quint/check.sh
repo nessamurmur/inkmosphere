@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 quint=quint/node_modules/.bin/quint
 export FORCE_COLOR=0
+bash quint/install-evaluator.sh
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 log=$work/check.log
