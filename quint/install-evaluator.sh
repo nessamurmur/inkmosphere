@@ -12,14 +12,16 @@ const t = require(q + "download.js").releaseTarget(process.platform, process.arc
 if (t.isLeft()) { console.error(t.value); process.exit(1); }
 console.log(v, t.value.triple, t.value.archive, require(q + "config.js").rustEvaluatorDir(v));
 ')
+# Windows releases are ZIP files with an .exe; quint still fetches those itself.
+[[ $archive == .tar.gz ]] || exit 0
 [[ -x $dir/quint_evaluator ]] && exit 0
-[[ $archive == .tar.gz ]] || { echo "Unsupported evaluator archive: $archive" >&2; exit 1; }
-work=$(mktemp -d)
+mkdir -p "$dir"
+work=$(mktemp -d "$dir/.install.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 curl -fsSL --retry 3 -o "$work/evaluator.tar.gz" \
     "https://github.com/quint-co/quint/releases/download/evaluator/$version/quint_evaluator-$triple$archive"
-mkdir -p "$work/unpacked" "$(dirname "$dir")"
-tar -xzf "$work/evaluator.tar.gz" -C "$work/unpacked"
-chmod +x "$work/unpacked/quint_evaluator"
-mv -T "$work/unpacked" "$dir" 2>/dev/null || [[ -x $dir/quint_evaluator ]]
+tar -xzf "$work/evaluator.tar.gz" -C "$work"
+chmod +x "$work/quint_evaluator"
+# A rename within the same directory is atomic, so a concurrent run never sees a partial file.
+mv -f "$work/quint_evaluator" "$dir/quint_evaluator"
 echo "Installed Quint evaluator $version in $dir"
