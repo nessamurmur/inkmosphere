@@ -41,11 +41,14 @@ Target `main` with your pull request. Keep accepted changes on `main` and
 
 The [build guide](portable/VERIFY.md) lists exact tools, heavier tests, crash recovery
 and speech fixtures. For complex decisions, describe the invariant and how a test
-can break it. [Model and property checks](proofs/README.md) link Lynx to the compiled
-Gleam decisions, Dafny to front-end behavior, Hegel to implementations and Bombadil
-to the packaged browser surface. Run the relevant subset and give a reproducible
+can break it. The [verification guide](proofs/README.md) explains how Lynx checks
+compiled Gleam decisions, Hegel compares implementations with models, and Bombadil
+exercises the packaged browser app. Run the relevant subset and give a reproducible
 seed or minimized trace when a generated test finds a failure.
-[Quint checks](quint/README.md) cover undo and redo history in the Rust core.
+
+Follow the [Quint setup](quint/README.md), then run `bash quint/check.sh` to check
+undo and redo history, tablet input, journal recovery, and all front-end models
+(Review, Ink, Mark, Voice, Answer, Binding, Crop, and Motion).
 
 ## What to preserve
 

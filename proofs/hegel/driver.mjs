@@ -41,14 +41,9 @@ export async function withOracle(command, args, test) {
   }
 }
 
-export const withDafny = test => withOracle("python3", [
-  "-B", "proofs/hegel/reference.py", process.env.INK_DAFNY
-], test)
-
-export const frontend = process.env.INK_QUINT === "1" ? "Quint" : "Dafny"
+export const frontend = "Quint"
 
 export async function withFrontend(test) {
-  if (frontend === "Dafny") return withDafny(test)
   const {operations} = await import("./quint.mjs")
   return test((name, ...args) => operations[name](...args))
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import {cases, int, pick, wasm, withDafny, frontend, withFrontend} from "./driver.mjs"
+import {cases, int, pick, wasm, withOracle, frontend, withFrontend} from "./driver.mjs"
 
 globalThis.window = {inkResources:{wasm:wasm()}}
 globalThis.location = {search:"", hash:""}
@@ -63,7 +63,7 @@ test(`Hegel compares signed ink, transient review, Keep, duplicate delivery and 
 })
 
 test("Hegel runs the project worker against the independent retry model at nanosecond boundaries", async () => {
-  await withDafny(oracle => cases(7102, async tc => {
+  await withOracle("python3", ["-B", "proofs/hegel/worker.py"], oracle => cases(7102, async tc => {
     const steps = [["submit","a"],["retryable",0]]
     for (let i = int(tc, 5, 65); i > 0; i--) {
       const op = pick(tc, ["submit","tick","tick","retryable","retryable","return","fatal"])
@@ -71,7 +71,7 @@ test("Hegel runs the project worker against the independent retry model at nanos
         op === "tick" ? pick(tc, [1,999999999,1000000000,1999999999,2000000000,2000000001,int(tc,0,8000000000)]) : 0
       steps.push([op,arg])
     }
-    const statuses = await oracle("worker",steps)
+    const statuses = await oracle(steps)
     for (const status of new Set(statuses)) tc.event(status)
     assert.ok(statuses.length >= 1)
   }))

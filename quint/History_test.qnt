@@ -31,6 +31,14 @@ module History_test {
     .then(send("Redo", 3))
     .expect(paper.visible == Set(2) and view.revision == 7 and view.redo == 0)
 
+  run matchingRevisionTest = init
+    .then(send("Animate", 1)).expect(invalidChange)
+    .then(send("Draw", 2))
+    .then(send("Animate", 1)).expect(animated and view.animation == 2)
+    .then(send("Undo", 1)).expect(invalidChange and view.animation == 2)
+    .then(send("Undo", 2)).expect(undidMotion and view.animation == 0 and view.revision == 3)
+    .then(send("Undo", 2)).expect(invalidChange and view.revision == 3)
+
   run olderMotionTest = init
     .then(send("Draw", 2))
     .then(send("AnimateArrowRight", 1))

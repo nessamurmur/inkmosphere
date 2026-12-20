@@ -184,10 +184,27 @@ module History {
 
   invariant oneAnimation = live(paper).length() <= 1
 
+  // Once a stroke is validated, Keep depends only on visibility and a still page.
+  // Exercise both effects even on shapes the public request guard would reject.
+  invariant undoRestoresInk = view.animation == 0 implies
+    paper.visible.forall(id => Set("Animate", "AnimateArrowRight").forall(kind => {
+      val kept = accept(paper, fresh(paper, kind, id))
+      val r = paper.revision + 1
+      val shown = observe(kept, r)
+      val undone = apply(kept, fresh(kept, "Undo", r))
+      and {
+        shown.revision == r, shown.animation == r, shown.motion == kind, shown.target == id,
+        shown.strokes == view.strokes,
+        undone.reply == r + 1, undone.page.revision == r + 1,
+        live(undone.page) == [], observe(undone.page, undone.reply).strokes == view.strokes
+      }
+    }))
+
   invariant keepAndUndo = and {
     (accepted and isMotion(last)) implies {
       val undone = apply(paper, fresh(paper, "Undo", view.animation))
       and {
+        live(before) == [], before.visible.contains(last.arg),
         before.visible == paper.visible,
         view.animation == before.revision + 1,
         view.target == last.arg, view.motion == last.kind,
@@ -197,6 +214,7 @@ module History {
       }
     },
     (accepted and last.kind == "Undo") implies and {
+      last.arg != 0, last.arg == top(live(before)),
       before.visible == paper.visible, view.animation == 0,
       paper.past == before.past.select(r => r != last.arg),
       paper.revision == before.revision + 1

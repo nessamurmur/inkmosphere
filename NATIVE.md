@@ -148,6 +148,7 @@ To test the optional OpenCode plugin with Node.js 24 or later, run `node --test 
 ## Verify the paper end to end
 
 Follow the [verification setup](proofs/README.md), then run `bash proofs/verify.sh` on Linux x64.
-Lynx checks the compiled Gleam decisions. Dafny verifies the front-end models and produces executable reference functions.
-Hegel compares the implementations with those functions, including clipped ink, review, voice and overlapping prompts.
+Lynx checks the compiled Gleam decisions. Hegel compares the implementations
+with executable Quint models for clipped ink, motion, review, voice, and overlapping prompts.
+Run [the Quint checks](quint/README.md) separately to check the models within their bounds.
 Bombadil drives the newly packaged paper in an isolated Chromium profile. These checks need no agent login.

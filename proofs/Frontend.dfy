@@ -1,8 +1,0 @@
-include "Review.dfy"
-include "Voice.dfy"
-include "Ink.dfy"
-include "Crop.dfy"
-include "Binding.dfy"
-include "Motion.dfy"
-include "Answer.dfy"
-include "Mark.dfy"

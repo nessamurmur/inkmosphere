@@ -24,7 +24,7 @@ jobs:
           java-version: '21'
       - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
       - run: npm ci --prefix quint
-      - run: bash quint/check.sh
+      - run: bash quint/check.sh history
       - run: |
           export PATH="$PWD/quint/node_modules/.bin:$PATH"
           cargo test --locked -p inkmosphere-core --test history_model

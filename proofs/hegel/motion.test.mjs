@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {travel} from "../../portable/web/motion.js"
-import {cases,int,pick,withDafny} from "./driver.mjs"
+import {cases,int,pick,withFrontend} from "./driver.mjs"
 
 function render(points, progress, reveal) {
   const paths = []
@@ -18,11 +18,11 @@ function render(points, progress, reveal) {
 function near(point, expected) {
   assert.equal(point.length,2)
   assert.ok(Math.hypot(point[0]-expected[0],point[1]-expected[1]) < 1e-7,
-    "Motion disagrees with Dafny "+JSON.stringify({point,expected}))
+    "Motion disagrees with Quint "+JSON.stringify({point,expected}))
 }
 
-test("Hegel compares arrow direction and reveal distance on bent routes with Dafny", async () => {
-  await withDafny(oracle => cases(7110, async tc => {
+test("Hegel compares arrow direction and reveal distance on bent routes with Quint", async () => {
+  await withFrontend(oracle => cases(7110, async tc => {
     let x = int(tc,-3900000,3900000), y = int(tc,-3900000,3900000)
     const points = [[x,y]]
     // Axis-aligned and 3-4-5 legs keep the exact joint distance representable.

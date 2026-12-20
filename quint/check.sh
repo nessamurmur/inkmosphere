@@ -3,50 +3,144 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 quint=quint/node_modules/.bin/quint
 export FORCE_COLOR=0
-
-for file in quint/*.qnt; do
-    echo "Typechecking $file"
-    "$quint" typecheck "$file"
-done
-
-log=$(mktemp)
-trap 'rm -f "$log"' EXIT
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+log=$work/check.log
+models=0 invariants=0 scenarios=0 witnesses=0 states=0 mutants=0 controls=0
 
 check_model() {
-    local model=$1 tests="quint/${1}_test.qnt" witness
-    shift
-    "$quint" test "$tests"
-    "$quint" run "$tests" --seed 42 --max-samples 10000 --max-steps 20 "$@" | tee "$log"
+    local model=$1 minimum=$2 samples=$3 steps=$4 spec="quint/$1.qnt" tests="quint/${1}_test.qnt"
+    local witness count
+    shift 4
+    echo "Checking $model"
+    "$quint" typecheck "$spec"
+    "$quint" typecheck "$tests"
+    "$quint" test "$tests" | tee "$log"
+    if [[ $model == Mark ]]; then grep -Fq 'canReviewTheSameMarkTest passed' "$log"; fi
+    count=$(grep -c ' passed .*test(s)' "$log")
+    [[ $count == "$(grep -c '^  run ' "$tests")" ]]
+    ((scenarios += count))
 
-    # Quint reports counts even when an observation is never reached.
+    "$quint" run "$tests" --seed 42 --max-samples "$samples" --max-steps "$steps" "$@" >"$log" || {
+        cat "$log" >&2
+        exit 1
+    }
+    sed -n '/^Checked invariants:/,$p' "$log"
+    count=$(awk '/^Checked invariants:/ {print NF-2}' "$log")
+    [[ $count == "$(grep -c '^  invariant ' "$spec")" ]]
+    ((invariants += count))
     while read -r witness; do
-        if ! grep -Eq "^$witness was observed in [1-9][0-9]* trace" "$log"; then
-            echo "Missing witness: $witness" >&2
+        if ! grep -Eq "^$witness was observed in [1-9][0-9]* trace.*out of $samples explored" "$log"; then
+            echo "Missing witness: $model.$witness" >&2
             exit 1
         fi
+        ((++witnesses))
     done < <(awk '$1 == "observation" { print $2 }' "$tests")
 
-    "$quint" verify "quint/$model.qnt" --backend tlc < /dev/null
-}
-
-check_mutant() {
-    local tests="quint/${1}_test.qnt" mutant=$2 invariant=$3
-    if "$quint" run "$tests" --step "$mutant" --invariants "$invariant" \
-        --seed 42 --max-samples 1000 --max-steps 20 --verbosity 1 >"$log" 2>&1; then
-        echo "Mutant survived: $mutant" >&2
+    "$quint" verify "$spec" --backend tlc < /dev/null | tee "$log"
+    count=$(awk '/states generated, .* distinct states found, 0 states left/ {print $4}' "$log")
+    if ((count < minimum)); then
+        echo "$model expected at least $minimum distinct TLC states, got ${count:-none}" >&2
         exit 1
     fi
-    cat "$log"
-    grep -Fq '[violation]' "$log"
-    grep -Fq "❌ $invariant" "$log"
-    echo "Caught $mutant with $invariant"
+    ((states += count))
+    ((++models))
 }
 
-check_model History --step sample --hide paper before view
-check_mutant History bumpRetry retryUnchanged
-check_mutant History acceptStale rejectedUnchanged
-check_mutant History keepRedo editClearsRedo
+# A bad step or an isolated copy of one model must fail for the named reason.
+reject() {
+    local file=$1 invariant=$2
+    shift 2
+    if "$quint" run "$file" "$@" --invariants "$invariant" --seed 42 \
+        --max-samples 1000 --max-steps 20 --verbosity 1 >"$log" 2>&1 ||
+        ! grep -Fq '[violation]' "$log" || ! grep -Fq "❌ $invariant" "$log"; then
+        cat "$log" >&2
+        echo "Expected ${file##*/} $* to violate $invariant" >&2
+        exit 1
+    fi
+    echo "Caught ${file##*/} ${*:-mutation} with $invariant"
+    ((++mutants))
+}
 
-check_model Tablet --hide state before
-check_mutant Tablet commitOnCancel cancelCommitsNothing
-check_mutant Tablet eraserInks eraserNeverInks
+mutate() {
+    sed "$3" "quint/$1.qnt" >"$work/$1.qnt"
+    reject "$work/$1.qnt" "$2"
+}
+
+# Model, minimum distinct TLC states, simulation traces, steps per trace.
+history() {
+    check_model History 28196 10000 20 --step sample --hide paper before view
+    reject quint/History_test.qnt retryUnchanged --step bumpRetry
+    reject quint/History_test.qnt rejectedUnchanged --step acceptStale
+    reject quint/History_test.qnt editClearsRedo --step keepRedo
+    check_model Tablet 19657 10000 20 --hide state before
+    reject quint/Tablet_test.qnt cancelCommitsNothing --step commitOnCancel
+    reject quint/Tablet_test.qnt eraserNeverInks --step eraserInks
+}
+
+journal() {
+    check_model Journal 4704 10000 20 --hide state before
+    reject quint/Journal_test.qnt recoveredIsCommitted --step truncatePastFrame
+    reject quint/Journal_test.qnt reopenSame --step cutOneSymbol
+    reject quint/Journal_test.qnt damageNeverDropped --step refusalCutsFrame
+    reject quint/Journal_test.qnt damageNeverDropped --step acceptBadChecksum
+    reject quint/Journal_test.qnt writerSeesCommitted --step ignoreLock
+    reject quint/Journal_test.qnt failsOnlyOnDamage --step headerByPaper
+    reject quint/Journal_test.qnt failsOnlyOnDamage --step writeAfterFailure
+}
+
+frontend() {
+    local target_dir
+    check_model Review 159 1000 20
+    check_model Ink 160 1000 20
+    check_model Mark 169 1000 20
+    check_model Voice 1931 1000 20
+    check_model Answer 335 1000 20
+    check_model Binding 25 1000 20
+    check_model Crop 1250 1000 1
+    check_model Motion 216 1000 1
+
+    mutate Review stalePreviewCannotCommit 's/approve and eligible(s, o)/approve/'
+    mutate Ink oneApprovedStroke 's/keep and s.revision == p.revision and showInk/keep and showInk/'
+    mutate Mark onlyABendArmsTheCheck 's/152 <= x/110 <= x/'
+    mutate Voice completedTalkIsSingleUse 's/note: if (r.success) r.job else 0/note: 0/'
+    mutate Answer onlyTheActiveAnswer 's/event == 2 and not(p.audible)/event == 2/'
+    mutate Binding referenceNeedsMatchingTurn 's/ and readTool$//'
+    mutate Crop integerRound 's/(2\*n + d) \/ (2\*d)/n \/ d/'
+    mutate Motion headFacesForward 's/advance(tip, u, -w)/advance(tip, u, w)/'
+
+    # Count the four callback regressions separately from per-model mutations.
+    local before=$mutants
+    mutate Voice oldResultIgnored 's/ and s.ticket == r.job//'
+    mutate Voice onlyDeliberateReleaseCanArm 's/phase: Decoding/phase: ForChat/'
+    mutate Binding earlierFailureCannotRevokeRetry 's/ and r.attempt == b.attempt//'
+    mutate Answer stopStaysSilent 's/ or p.active != job//'
+    controls=$((mutants - before))
+    mutants=$before
+
+    cargo build --locked -p inkmosphere-web --release --target wasm32-unknown-unknown
+    target_dir=$(cargo metadata --locked --no-deps --format-version=1 | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).target_directory')
+    export INK_QUINT=1 INK_WASM="$target_dir/wasm32-unknown-unknown/release/inkmosphere_web.wasm"
+    node --test --test-concurrency=1 --test-reporter=tap --test-name-pattern=Quint \
+        proofs/hegel/{review,ink,mark,voice,linked,answers,binding,crop,motion}.test.mjs | tee "$log"
+    grep -Fxq '# pass 10' "$log"
+    bash proofs/hegel/controls.sh | tee "$log"
+    ((controls += $(grep -c '^Hegel caught ' "$log")))
+}
+
+totals() {
+    echo "$models models, $invariants invariants, $scenarios scenarios, $witnesses witnesses"
+    echo "$states distinct TLC states, $mutants mutants caught, $controls controls caught"
+    if ((models != $1 || invariants < $2 || scenarios < $3 || witnesses < $4 || mutants < $5 || controls < $6)); then
+        echo "Incomplete Quint checks" >&2
+        exit 1
+    fi
+}
+
+case "$*" in
+    history) history; totals 2 16 18 35 5 0 ;;
+    journal) journal; totals 1 5 12 16 7 0 ;;
+    frontend) frontend; totals 8 31 26 52 8 6 ;;
+    "") history; journal; frontend; totals 11 52 56 103 20 6 ;;
+    *) echo "Usage: bash quint/check.sh [history|journal|frontend]" >&2; exit 2 ;;
+esac

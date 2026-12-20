@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+Moved all front-end formal models and differential checks to Quint and removed the previous verifier.
+
 ## 0.5.1
 
 Fixed Wacom and other tablet pens not drawing in the native Linux desktop app
