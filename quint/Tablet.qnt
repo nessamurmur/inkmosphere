@@ -8,18 +8,20 @@ module Tablet {
     | Begin(int) | Move(int) | End(int) | BeginPen(Tool) | CancelContacts
   type Effect = Stroke | TouchStroke(List[int]) | Erase | Pinch
   type State = { tablet: Pen, contacts: Contacts, out: List[Effect] }
+  type TraceStep = Init | Deliver({ event: Event })
 
   var state: State
   var before: State
   var last: Event
   var commits: int
+  var traceStep: TraceStep
 
   pure val idle: Pen = { near: false, positioned: false, tool: Stylus, drag: Idle }
   pure val empty: Contacts = { down: Set(), pen: NoPen, path: [], navigating: false }
   pure val initial: State = { tablet: idle, contacts: empty, out: [] }
 
   action init = all {
-    state' = initial, before' = initial, last' = Start, commits' = 0
+    state' = initial, before' = initial, last' = Start, commits' = 0, traceStep' = Init
   }
 
   pure val tipEvents = Set(ProximityIn(Stylus), ProximityIn(Eraser), Hover,
@@ -116,7 +118,8 @@ module Tablet {
     val starts = state.tablet.drag == Idle and Set(TipDown(Stylus), TipDown(Eraser)).contains(e)
     all {
       state' = result, before' = current, last' = e,
-      commits' = (if (starts) 0 else commits) + strokeCount(result.out)
+      commits' = (if (starts) 0 else commits) + strokeCount(result.out),
+      traceStep' = Deliver({ event: e })
     }
   }
 

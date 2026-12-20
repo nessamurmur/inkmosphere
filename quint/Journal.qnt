@@ -21,10 +21,18 @@ module Journal {
   type Seen = Start | Opened | Busy | Refused | Appended | Torn | Closed | Damaged
   type Recovery = { ok: bool, events: List[int], kept: List[str] }
   type Step = { seen: Seen, next: State }
+  type TraceOp =
+    | Init
+    | OpenFile({ p: int, reader: Reader })
+    | Commit({ p: int, e: int })
+    | Tear({ p: int, e: int, kept: int })
+    | Close({ p: int })
+    | Corrupt({ f: Fault, i: int })
 
   var state: State
   var before: State
   var seen: Seen
+  var traceOp: TraceOp
 
   pure val PROCS = Set(1, 2)
   pure val EVENTS = Set(1, 2)
@@ -39,7 +47,7 @@ module Journal {
     committed: [], paper: [], settled: false, fault: Intact
   }
 
-  action init = all { state' = blank, before' = blank, seen' = Start }
+  action init = all { state' = blank, before' = blank, seen' = Start, traceOp' = Init }
 
   pure def frame(e: int): List[str] = [crc.get(e), "\t", json.get(e), "\n"]
   pure def encode(events: List[int]): List[str] =
@@ -138,34 +146,39 @@ module Journal {
     if (f == BadHeader) i < header.length() else i < s.committed.length()
   }
 
-  action record(r: Step): bool = all { before' = state, state' = r.next, seen' = r.seen }
+  action record(op: TraceOp, r: Step): bool = all {
+    before' = state, state' = r.next, seen' = r.seen, traceOp' = op
+  }
 
   action openFile(p: int, reader: Reader): bool = all {
     not(writer(state, p).open),
-    record(open(state, p, recover(state.file, reader)))
+    record(OpenFile({ p: p, reader: reader }), open(state, p, recover(state.file, reader)))
   }
 
   action commit(p: int, e: int): bool = {
     val out = bytes(state.file, e)
-    all { canWrite(state, p), record(write(state, p, e, out, out.length(), true)) }
+    all {
+      canWrite(state, p),
+      record(Commit({ p: p, e: e }), write(state, p, e, out, out.length(), true))
+    }
   }
 
   // Covers a crash mid-write and a full write whose sync fails.
   action tear(p: int, e: int, kept: int): bool = all {
     canWrite(state, p),
     kept <= bytes(state.file, e).length(),
-    record(write(state, p, e, bytes(state.file, e), kept, false))
+    record(Tear({ p: p, e: e, kept: kept }), write(state, p, e, bytes(state.file, e), kept, false))
   }
 
   action close(p: int): bool = all {
     writer(state, p).open,
-    record({ seen: Closed, next: { ...state, writers: state.writers.set(p, closed),
+    record(Close({ p: p }), { seen: Closed, next: { ...state, writers: state.writers.set(p, closed),
       holder: if (state.holder == p) 0 else state.holder } })
   }
 
   action corrupt(f: Fault, i: int): bool = all {
     canDamage(state, f, i),
-    record({ seen: Damaged, next: damage(state, f, i) })
+    record(Corrupt({ f: f, i: i }), { seen: Damaged, next: damage(state, f, i) })
   }
 
   action opens = {

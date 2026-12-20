@@ -7,6 +7,8 @@ Moved all front-end formal models and differential checks to Quint and removed t
 Quint checks now install the evaluator once from its release download and CI caches
 the Quint toolchain, so parallel runs no longer fail on GitHub API rate limits.
 
+Connected the Tablet and Journal Quint models to the Rust handlers and mobile journal with `quint-connect` trace and scenario replays in CI.
+
 ## 0.5.1
 
 Fixed Wacom and other tablet pens not drawing in the native Linux desktop app

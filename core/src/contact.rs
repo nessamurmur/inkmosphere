@@ -25,6 +25,18 @@ impl Contacts {
         !self.down.is_empty()
     }
 
+    pub fn down_ids(&self) -> impl Iterator<Item = u64> + '_ {
+        self.down.iter().map(|(id, _)| *id)
+    }
+
+    pub fn pen_tool(&self) -> Option<Tool> {
+        self.pen.map(|(_, tool)| tool)
+    }
+
+    pub fn navigating(&self) -> bool {
+        self.navigating
+    }
+
     pub fn ink(&self) -> &[Point] {
         &self.path
     }

@@ -97,11 +97,21 @@ module Journal_test {
     .then(openFile(2, Sheet))
     .expect(seen == Opened and state.holder == 2)
 
+  action opensRust = {
+    nondet p = PROCS.oneOf()
+    openFile(p, Rust)
+  }
+
+  action stepRust = any { opensRust, writes, others }
+
   // Inject one fault into an otherwise normal walk.
   action openWith(r: (List[str], Reader) => Recovery): bool = {
     nondet p = PROCS.oneOf()
     nondet reader = Set(Rust, Sheet).oneOf()
-    all { not(writer(state, p).open), record(open(state, p, r(file, reader))) }
+    all {
+      not(writer(state, p).open),
+      record(OpenFile({ p: p, reader: reader }), open(state, p, r(file, reader)))
+    }
   }
 
   // Drops the last complete frame along with a torn tail.
@@ -148,7 +158,7 @@ module Journal_test {
       nondet p = PROCS.oneOf()
       nondet reader = Set(Rust, Sheet).oneOf()
       all { not(writer(state, p).open),
-        record(open({ ...state, holder: 0 }, p, recover(file, reader))) }
+        record(OpenFile({ p: p, reader: reader }), open({ ...state, holder: 0 }, p, recover(file, reader))) }
     },
     writes, others
   }
@@ -160,7 +170,7 @@ module Journal_test {
       nondet p = PROCS.oneOf()
       nondet e = EVENTS.oneOf()
       val out = (if (writer(state, p).events == []) header else []).concat(frame(e))
-      all { canWrite(state, p), record(write(state, p, e, out, out.length(), true)) }
+      all { canWrite(state, p), record(Commit({ p: p, e: e }), write(state, p, e, out, out.length(), true)) }
     },
     writes, others
   }
@@ -174,7 +184,7 @@ module Journal_test {
       val out = bytes(file, e)
       all {
         canWrite({ ...state, writers: state.writers.set(p, { ...writer(state, p), failed: false }) }, p),
-        record(write(state, p, e, out, out.length(), true))
+        record(Commit({ p: p, e: e }), write(state, p, e, out, out.length(), true))
       }
     },
     writes, others

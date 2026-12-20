@@ -32,3 +32,6 @@ jobs:
       - run: |
           export PATH="$PWD/quint/node_modules/.bin:$PATH"
           cargo test --locked -p inkmosphere-core --test history_model
+      - run: |
+          export PATH="$PWD/quint/node_modules/.bin:$PATH"
+          ICED_TEST_BACKEND=tiny-skia cargo test --locked -p digital-paper --test tablet_model
