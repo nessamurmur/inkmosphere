@@ -2,12 +2,12 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {setImmediate as settle} from "node:timers/promises"
 import {player} from "../../portable/web/answers.js"
-import {cases,int,pick,withDafny} from "./driver.mjs"
+import {cases,int,pick,frontend,withFrontend} from "./driver.mjs"
 
 // The actual player owns cancellation. The fake device is deliberately
 // uncooperative and can resolve a cancelled fetch or end a stale utterance.
-test("Hegel compares on-demand answers, replay and delayed callbacks with Dafny",async()=>{
-  await withDafny(oracle=>cases(17354,async tc=>{
+test(`Hegel compares on-demand answers, replay and delayed callbacks with ${frontend}`,async()=>{
+  await withFrontend(oracle=>cases(17354,async tc=>{
     const events=[],observed=[],jobs=[]
     const local={lang:"en-CA",localService:true},online={lang:"en-CA",localService:false}
     let starts=0,audible=false

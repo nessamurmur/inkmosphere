@@ -7,7 +7,8 @@ import * as gs from "@hegeldev/hegel/generators"
 
 export const int = (tc, minValue, maxValue) => tc.draw(gs.integers({minValue, maxValue}))
 export const pick = (tc, choices) => choices[int(tc, 0, choices.length - 1)]
-export const wasm = () => readFileSync(new URL("../../portable/host/assets/paper.wasm", import.meta.url), "base64")
+export const wasm = () => readFileSync(process.env.INK_WASM ??
+  new URL("../../portable/host/assets/paper.wasm", import.meta.url), "base64")
 
 export async function cases(seed, check) {
   let count = 0
@@ -43,3 +44,11 @@ export async function withOracle(command, args, test) {
 export const withDafny = test => withOracle("python3", [
   "-B", "proofs/hegel/reference.py", process.env.INK_DAFNY
 ], test)
+
+export const frontend = process.env.INK_QUINT === "1" ? "Quint" : "Dafny"
+
+export async function withFrontend(test) {
+  if (frontend === "Dafny") return withDafny(test)
+  const {operations} = await import("./quint.mjs")
+  return test((name, ...args) => operations[name](...args))
+}

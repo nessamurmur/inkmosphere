@@ -1,12 +1,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import {cases,int,pick,withDafny} from "./driver.mjs"
+import {cases,int,pick,frontend,withFrontend} from "./driver.mjs"
 import {page} from "./voice-surface.mjs"
 
-test("Hegel compares linked paper to Dafny through failed, delayed and interrupted push-to-talk", async () => {
+test(`Hegel compares linked paper to ${frontend} through failed, delayed and interrupted push-to-talk`, async () => {
   const ui=await page(true)
   const outcomes=new Set()
-  await withDafny(oracle=>cases(7110, async tc=>{
+  await withFrontend(oracle=>cases(7110, async tc=>{
     const actions=["Start","Stop","Talk","Share","Blur","ChangeScope","Cancel","latest","oldest","fail"]
     const trace=["Start","Talk","Stop","latest","Talk",pick(tc,["latest","Blur","ChangeScope","Cancel","fail"]),"latest"]
     for(let i=int(tc,3,21);i>0;--i)trace.push(pick(tc,actions))

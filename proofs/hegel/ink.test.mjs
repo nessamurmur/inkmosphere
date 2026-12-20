@@ -1,15 +1,15 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import {cases,int,pick,wasm,withDafny} from "./driver.mjs"
+import {cases,int,pick,wasm,frontend,withFrontend} from "./driver.mjs"
 
 globalThis.window = {inkResources:{wasm:wasm()}}
 globalThis.location = {search:"",hash:""}
 const {engine} = await import("../../portable/web/engine.js")
 
-test("Hegel checks cropped and whole sheet previews, one Keep and Undo against Dafny", async () => {
+test(`Hegel checks cropped and whole sheet previews, one Keep and Undo against ${frontend}`, async () => {
   const run=await engine()
   const witnessed=new Set()
-  await withDafny(oracle=>cases(7111,async tc=>{
+  await withFrontend(oracle=>cases(7111,async tc=>{
     const x=pick(tc,[-4000000,3999700,int(tc,-3900000,3900000)])
     const y=int(tc,-3900000,3900000)
     const w=int(tc,8,265), h=int(tc,8,265)

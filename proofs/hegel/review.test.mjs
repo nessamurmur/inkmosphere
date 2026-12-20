@@ -1,15 +1,15 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import {cases, int, pick, wasm, withDafny} from "./driver.mjs"
+import {cases, int, pick, wasm, withDafny, frontend, withFrontend} from "./driver.mjs"
 
 globalThis.window = {inkResources:{wasm:wasm()}}
 globalThis.location = {search:"", hash:""}
 const {engine} = await import("../../portable/web/engine.js")
 
-test("Hegel compares signed ink, transient review, Keep, duplicate delivery and Undo to Dafny", async () => {
+test(`Hegel compares signed ink, transient review, Keep, duplicate delivery and Undo to ${frontend}`, async () => {
   const run = await engine()
   const checked = new Set()
-  await withDafny(oracle => cases(7101, async tc => {
+  await withFrontend(oracle => cases(7101, async tc => {
     const n = int(tc, 2, 9), target = int(tc, 1, n)
     const x = int(tc, -3999000, 3999000), y = int(tc, -3999000, 3999000)
     const strokes = Array.from({length:n}, (_, i) => {
