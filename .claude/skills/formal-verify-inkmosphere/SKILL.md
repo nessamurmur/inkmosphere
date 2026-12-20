@@ -69,7 +69,7 @@ Run a focused suite matching the GitHub Actions workflows:
 | `bash quint/check.sh journal` | `Journal` | `.github/workflows/quint-journal.yml` (`journal`) |
 | `bash quint/check.sh frontend` | `Review`, `Ink`, `Mark`, `Voice`, `Answer`, `Binding`, `Crop`, `Motion` | `.github/workflows/quint-frontend.yml` (`frontend`) |
 
-The `history` CI job also replays `History.qnt` traces against Rust `Paper::apply` and `Paper::replay`, and replays `Tablet.qnt` traces and `Tablet_test.qnt` scenarios against Rust `TabletState` and `Contacts`. The `journal` CI job replays `Journal.qnt` traces and `Journal_test.qnt` scenarios against Rust `Journal`:
+The `history` CI job also replays `History.qnt` traces against Rust `Paper::apply` and `Paper::replay`, and replays `Tablet.qnt` traces and `Tablet_test.qnt` scenarios against Rust `TabletState` and `Contacts`. The `journal` CI job replays `Journal_test.qnt` traces and scenarios against Rust `Journal`:
 
 ```sh
 export PATH="$PWD/quint/node_modules/.bin:$PATH"

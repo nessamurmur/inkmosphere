@@ -31,4 +31,4 @@ jobs:
       - run: |
           rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
           export PATH="$PWD/quint/node_modules/.bin:$PATH"
-          cargo test --locked -p inkmosphere-mobile --test journal_model
+          QUINT_VERBOSE=1 cargo test --locked -p inkmosphere-mobile --test journal_model
