@@ -4,15 +4,15 @@ import {setImmediate as settle} from "node:timers/promises"
 import {permutations} from "@hegeldev/hegel/generators"
 import {request, setup} from "../../tests/opencode-fixture.mjs"
 import {linkedFixture} from "../../tests/linked-fixture.mjs"
-import {cases,int,pick,withDafny} from "./driver.mjs"
+import {cases,int,pick,frontend,withFrontend} from "./driver.mjs"
 
 const share = "11111111-2222-4333-a444-555555555555"
 const tools = ["inkmosphere_read_sheet","inkmosphere_read_ink","inkmosphere_propose_edit","inkmosphere_propose_ink","inkmosphere_reply_on_paper"]
 
-test("Hegel checks the current paper reference against Dafny across queued turns", async t => {
+test(`Hegel checks the current paper reference against ${frontend} across queued turns`, async t => {
   let now=0
   t.mock.method(Date,"now",()=>now)
-  await withDafny(oracle=>cases(7111,async tc=>{
+  await withFrontend(oracle=>cases(7111,async tc=>{
     now=0
     const {run,offer,prompt,sent,context,close}=linkedFixture()
     const count=int(tc,1,5)
@@ -38,7 +38,7 @@ test("Hegel checks the current paper reference against Dafny across queued turns
         {role:"assistant"},
       ]
       context({sessionID:chat===1?"bound":"other",messages,tools})
-      assert.equal(JSON.stringify(tools).includes(id(count)),expected[i],"paper reference disagrees with Dafny")
+      assert.equal(JSON.stringify(tools).includes(id(count)),expected[i],`paper reference disagrees with ${frontend}`)
       assert.equal(read.description,"read")
       if(!expected[i])assert.deepEqual(tools,allowed?{inkmosphere_read_sheet:read}:{})
     }
@@ -47,10 +47,10 @@ test("Hegel checks the current paper reference against Dafny across queued turns
   }))
 })
 
-test("Hegel checks OpenCode prompt races, expiration and cross-chat attempts against Dafny", async t => {
+test(`Hegel checks OpenCode prompt races, expiration and cross-chat attempts against ${frontend}`, async t => {
   let now = 0
   t.mock.method(Date,"now",()=>now)
-  await withDafny(oracle => cases(7107,async tc => {
+  await withFrontend(oracle => cases(7107,async tc => {
     now = 0
     const attempts = int(tc,2,7)
     const owner = pick(tc,["first","second","third"])
