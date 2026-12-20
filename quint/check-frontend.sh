@@ -66,7 +66,8 @@ controls=$((caught - mutants))
 
 # Compare the same generated cases to Quint and the production JS and Wasm.
 cargo build --locked -p inkmosphere-web --release --target wasm32-unknown-unknown
-export INK_QUINT=1 INK_WASM="${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release/inkmosphere_web.wasm"
+target_dir=$(cargo metadata --locked --no-deps --format-version=1 | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).target_directory')
+export INK_QUINT=1 INK_WASM="$target_dir/wasm32-unknown-unknown/release/inkmosphere_web.wasm"
 node --test --test-concurrency=1 --test-reporter=tap --test-name-pattern=Quint \
     proofs/hegel/{review,ink,mark,voice,linked,answers,binding}.test.mjs | tee "$log"
 grep -Fxq '# pass 8' "$log"
