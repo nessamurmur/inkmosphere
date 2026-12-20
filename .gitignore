@@ -27,3 +27,7 @@ __pycache__/
 *.mobileprovision
 xcuserdata/
 .DS_Store
+
+/quint/node_modules/
+*.itf.json
+_apalache-out/
