@@ -72,4 +72,15 @@ module Binding {
   invariant earlierFailureCannotRevokeRetry =
     (submitted.attempt > 0 and not(failed)) implies
       times.forall(now => now < submitted.expires implies mayUse(state, submitted.owner, now))
+
+  val pendingReply = state.active and last.attempt != state.attempt
+
+  action settleCurrent = {
+    nondet ok = Bool.oneOf()
+    all { pendingReply, reply(state.attempt, ok) }
+  }
+
+  temporal pendingReplySettles =
+    settleCurrent.weakFair(Set(last)) implies
+      always(pendingReply implies eventually(last.attempt == state.attempt or not(state.active)))
 }

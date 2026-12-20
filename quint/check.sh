@@ -7,11 +7,11 @@ bash quint/install-evaluator.sh
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 log=$work/check.log
-models=0 invariants=0 scenarios=0 witnesses=0 states=0 mutants=0 controls=0
+models=0 invariants=0 temporal=0 scenarios=0 witnesses=0 states=0 mutants=0 controls=0
 
 check_model() {
     local model=$1 minimum=$2 samples=$3 steps=$4 spec="quint/$1.qnt" tests="quint/${1}_test.qnt"
-    local witness count
+    local witness count props
     shift 4
     echo "Checking $model"
     "$quint" typecheck "$spec"
@@ -38,8 +38,18 @@ check_model() {
         ((++witnesses))
     done < <(awk '$1 == "observation" { print $2 }' "$tests")
 
-    "$quint" verify "$spec" --backend tlc < /dev/null | tee "$log"
-    count=$(awk '/states generated, .* distinct states found, 0 states left/ {print $4}' "$log")
+    props=$(awk '/^  temporal / { sub(/:$/, "", $2); print $2 }' "$spec" | paste -sd,)
+    if [[ -n $props ]]; then
+        "$quint" verify "$spec" --temporal "$props" --backend tlc < /dev/null | tee "$log"
+        if ! grep -Fq 'Finished checking temporal properties' "$log"; then
+            echo "$model did not finish TLC temporal checks for $props" >&2
+            exit 1
+        fi
+        ((temporal += $(awk '/^  temporal / { n++ } END { print n + 0 }' "$spec")))
+    else
+        "$quint" verify "$spec" --backend tlc < /dev/null | tee "$log"
+    fi
+    count=$(awk '/^[0-9]+ states generated, .* distinct states found, 0 states left/ {print $4}' "$log")
     if ((count < minimum)); then
         echo "$model expected at least $minimum distinct TLC states, got ${count:-none}" >&2
         exit 1
@@ -68,6 +78,25 @@ mutate() {
     reject "$work/$1.qnt" "$2"
 }
 
+reject_temporal() {
+    local file=$1 prop=$2
+    shift 2
+    if "$quint" verify "$file" "$@" --temporal "$prop" --backend tlc < /dev/null >"$log" 2>&1 ||
+        ! grep -Fq 'Error: Temporal property q_temporalProps was violated.' "$log" ||
+        ! grep -Fq '[violation]' "$log"; then
+        cat "$log" >&2
+        echo "Expected ${file##*/} $* to violate $prop" >&2
+        exit 1
+    fi
+    echo "Caught ${file##*/} ${*:-mutation} with $prop"
+    ((++mutants))
+}
+
+mutate_temporal() {
+    sed "$3" "quint/$1.qnt" >"$work/$1.qnt"
+    reject_temporal "$work/$1.qnt" "$2"
+}
+
 # Model, minimum distinct TLC states, simulation traces, steps per trace.
 history() {
     check_model History 28196 10000 20 --step sample --hide paper before view
@@ -88,6 +117,7 @@ journal() {
     reject quint/Journal_test.qnt writerSeesCommitted --step ignoreLock
     reject quint/Journal_test.qnt failsOnlyOnDamage --step headerByPaper
     reject quint/Journal_test.qnt failsOnlyOnDamage --step writeAfterFailure
+    mutate_temporal Journal recoveryAlwaysEnds 's/else if (not(r.ok)) { seen: Refused,/else if (not(r.ok)) { seen: Damaged,/'
 }
 
 frontend() {
@@ -109,6 +139,9 @@ frontend() {
     mutate Binding referenceNeedsMatchingTurn 's/ and readTool$//'
     mutate Crop integerRound 's/(2\*n + d) \/ (2\*d)/n \/ d/'
     mutate Motion headFacesForward 's/advance(tip, u, -w)/advance(tip, u, w)/'
+    mutate_temporal Voice pendingCallbackSettles 's/(s.phase == Decoding or s.phase == ForChat) and s.ticket == r.job/s.phase == ForChat and s.ticket == r.job/'
+    mutate_temporal Answer playbackSettles 's/else if (event == 3) silence(p)/else if (event == 3 and p.audible) silence(p)/'
+    mutate_temporal Binding pendingReplySettles 's/action reply(id: int, ok: bool): bool = all {/action reply(id: int, ok: bool): bool = all { id != state.attempt,/'
 
     # Count the four callback regressions separately from per-model mutations.
     local before=$mutants
@@ -130,18 +163,18 @@ frontend() {
 }
 
 totals() {
-    echo "$models models, $invariants invariants, $scenarios scenarios, $witnesses witnesses"
+    echo "$models models, $invariants invariants, $temporal temporal, $scenarios scenarios, $witnesses witnesses"
     echo "$states distinct TLC states, $mutants mutants caught, $controls controls caught"
-    if ((models != $1 || invariants < $2 || scenarios < $3 || witnesses < $4 || mutants < $5 || controls < $6)); then
+    if ((models != $1 || invariants < $2 || temporal < $3 || scenarios < $4 || witnesses < $5 || mutants < $6 || controls < $7)); then
         echo "Incomplete Quint checks" >&2
         exit 1
     fi
 }
 
 case "$*" in
-    history) history; totals 2 16 18 35 5 0 ;;
-    journal) journal; totals 1 5 12 16 7 0 ;;
-    frontend) frontend; totals 8 31 26 52 8 6 ;;
-    "") history; journal; frontend; totals 11 52 56 103 20 6 ;;
+    history) history; totals 2 16 0 18 35 5 0 ;;
+    journal) journal; totals 1 5 1 12 16 8 0 ;;
+    frontend) frontend; totals 8 31 3 26 52 11 6 ;;
+    "") history; journal; frontend; totals 11 52 4 56 103 24 6 ;;
     *) echo "Usage: bash quint/check.sh [history|journal|frontend]" >&2; exit 2 ;;
 esac

@@ -57,4 +57,13 @@ module Answer {
 
   invariant oldPlaybackCannotInterrupt =
     (last >= 2 and callback != before.active) implies state == before
+
+  action finishActive = all {
+    state.active > 0,
+    send(3, state.active)
+  }
+
+  temporal playbackSettles =
+    finishActive.weakFair(Set(state)) implies
+      always(state.active > 0 implies eventually(state.active == 0))
 }

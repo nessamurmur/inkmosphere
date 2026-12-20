@@ -82,4 +82,15 @@ module Voice {
   invariant cancellationInvalidatesCapture =
     (before.phase != Idle and Set(Cancel, Blur, ChangeScope).contains(last)) implies
       (state.phase == Idle and state.note == 0 and state.ticket > before.ticket)
+
+  val pendingCallback = state.phase == Decoding or state.phase == ForChat
+
+  action deliverComplete = {
+    nondet success = Set(true, false).oneOf()
+    all { pendingCallback, send(Complete({ job: state.ticket, success: success })) }
+  }
+
+  temporal pendingCallbackSettles =
+    deliverComplete.weakFair(Set(state)) implies
+      always(pendingCallback implies eventually(state.phase == Idle))
 }

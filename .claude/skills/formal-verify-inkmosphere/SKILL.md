@@ -7,7 +7,7 @@ description: "Keep Inkmosphere's 11 Quint models and 18 Lynx laws in step with t
 
 Inkmosphere uses two formal verification layers.
 
-- **Quint** (`quint/*.qnt`, `quint/*_test.qnt`, `quint/check.sh`) models and exhaustively checks 11 bounded state machines and geometry specs with TLC, simulates traces with required observations, rejects deliberately broken mutants, and compares the models against real code through `core/tests/history_model.rs`, `tests/tablet_model.rs`, `mobile/tests/journal_model.rs`, and `proofs/hegel/*.test.mjs`.
+- **Quint** (`quint/*.qnt`, `quint/*_test.qnt`, `quint/check.sh`) models and exhaustively checks 11 bounded state machines and geometry specs with TLC (both invariants and temporal liveness properties), simulates traces with required observations, rejects deliberately broken mutants, and compares the models against real code through `core/tests/history_model.rs`, `tests/tablet_model.rs`, `mobile/tests/journal_model.rs`, and `proofs/hegel/*.test.mjs`.
 - **Lynx** (`proofs/*.erl`, `proofs/check-revision.sh`) proves 18 laws in Lean over compiled Gleam bytecode (`sheet/src/paper.gleam` compiled to `paper.beam`) and executable Erlang reference models that Go Hegel tests compare against `portable/host/*.go`.
 
 ## Sync commit and drift check
@@ -98,10 +98,10 @@ LYNX_HOME=<Lynx v0.2.0 checkout> bash proofs/controls.sh
 
 `bash quint/check.sh` prints two summary lines at the end and fails if any minimum count is missed or any mutant survives:
 
-- **Full run.** `11 models, 52 invariants, 56 scenarios, 103 witnesses` and `20 mutants caught, 6 controls caught`.
-- **`history` suite.** `2 models, 16 invariants, 18 scenarios, 35 witnesses`, `5 mutants caught, 0 controls caught`.
-- **`journal` suite.** `1 models, 5 invariants, 12 scenarios, 16 witnesses`, `7 mutants caught, 0 controls caught`.
-- **`frontend` suite.** `8 models, 31 invariants, 26 scenarios, 52 witnesses`, `8 mutants caught, 6 controls caught`, plus `# pass 10` from the Node Hegel test runner.
+- **Full run.** `11 models, 52 invariants, 4 temporal, 56 scenarios, 103 witnesses` and `24 mutants caught, 6 controls caught`.
+- **`history` suite.** `2 models, 16 invariants, 0 temporal, 18 scenarios, 35 witnesses`, `5 mutants caught, 0 controls caught`.
+- **`journal` suite.** `1 models, 5 invariants, 1 temporal, 12 scenarios, 16 witnesses`, `8 mutants caught, 0 controls caught`.
+- **`frontend` suite.** `8 models, 31 invariants, 3 temporal, 26 scenarios, 52 witnesses`, `11 mutants caught, 6 controls caught`, plus `# pass 10` from the Node Hegel test runner.
 - **Minimum distinct TLC states enforced by `quint/check.sh`.** `History` 28196, `Tablet` 19657, `Journal` 4704, `Review` 159, `Ink` 160, `Mark` 169, `Voice` 1931, `Answer` 335, `Binding` 25, `Crop` 1250, `Motion` 216.
 
 `cargo test --locked -p inkmosphere-core --test history_model` passes `paper_matches_history`, replays 100 traces with 1,200 requests, asserts replay coverage floors across every `Change` request kind (at least 10 total and 1 accepted per kind) and every reply kind (`Accepted`, `Retry`, `IdConflict`, `Stale`, `Invalid`, at least 10 per kind), and prints the action, request, and reply histogram (visible with `-- --nocapture`).
@@ -127,7 +127,7 @@ followed by 18 `Verified <name/arity>` lines: `answer_available/0`, `answer_pend
   - `apply`, `accept`, `valid`, `project`, `submit`, `sample`, `step` map to `Paper::apply`, `Paper::project`, `valid_stroke`, and `has_width` in `core/src/paper.rs`.
   - `observe`, `live`, `top`, `edit` map to `Paper::revision`, `Paper::strokes`, `Paper::animation`, `Paper::undo`, and `Paper::redo` in `core/src/paper.rs`.
 - **Key invariants (9).** `revisionMatches`, `retryUnchanged`, `rejectedUnchanged`, `editClearsRedo`, `undoRedoRestoresInk`, `replayMatches` (maps to `Paper::replay`), `oneAnimation`, `undoRestoresInk`, `keepAndUndo`.
-- **Code link.** `core/tests/history_model.rs` (`paper_matches_history`) drives `Paper::apply` and `Paper::replay` from 100 `History.qnt` traces using `quint-connect`, prints the action, request-kind, and reply-kind histogram, and enforces minimum replay counts derived from the driver's exhaustive `Change` and `Rejection` enums.
+- **Code link.** `core/tests/history_model.rs` (`paper_matches_history`) drives `Paper::apply` and `Paper::replay` from 100 `History.qnt` traces using `quint-connect`, prints the action, request-kind, and reply-kind histogram, and checks every request and reply kind defined by the driver's exhaustive `Change` and `Rejection` enums against fixed coverage floors (`10` requests per kind, `1` accepted per kind, and `10` replies per kind).
 
 #### 2. `quint/Tablet.qnt` and `quint/Tablet_test.qnt`
 
@@ -150,6 +150,7 @@ followed by 18 `Verified <name/arity>` lines: `answer_available/0`, `answer_pend
   - `commit`, `tear`, `write`, `bytes`, `canWrite` map to `Journal::commit` in `mobile/src/journal.rs` (sets `self.failed = true` across `write_all` and `sync_all`) and `journal:append/2` in `sheet/src/journal.erl` called from `handle/3` in `sheet/src/paper_sheet.gleam` (which stops the actor via `actor.stop_abnormal` on failure so recovery reruns).
   - `close` and `corrupt` model lock release and between-session disk faults (`BadHeader`, `BadChecksum`, `BadData`, `BadEvent`, `NoTab`).
 - **Key invariants (5).** `recoveredIsCommitted`, `damageNeverDropped`, `reopenSame`, `failsOnlyOnDamage`, `writerSeesCommitted`.
+- **Temporal property (1).** `recoveryAlwaysEnds`. Under `opens.weakFair(Set(seen))`, any non-terminal `seen` value eventually reaches `Opened`, `Busy`, or `Refused`. Its mutant returns `Damaged` instead of `Refused` in `open` on recovery failure.
 - **Code link.** `mobile/tests/journal_model.rs` drives `Journal` (`mobile/src/journal.rs`) from 200 simulated `Journal_test.qnt` (`stepRust`) traces (20 steps each) and replays 11 of 12 `Journal_test.qnt` runs with `#[quint_test]` via `quint-connect`. The Gleam/Erlang `Sheet` reader (`sheet/src/journal.erl`, `sheet/src/paper_sheet.gleam`) and `badEventSheetTest` remain model-only.
 
 #### 4. `quint/Review.qnt` and `quint/Review_test.qnt`
@@ -186,6 +187,7 @@ followed by 18 `Verified <name/arity>` lines: `answer_available/0`, `answer_pend
 - **Actions and pure helpers.**
   - `listen` (`Start`, `Stop`, `ReleaseToChat`, `Cancel`, `Blur`, `ChangeScope`, `Share`, `Complete`) maps to `start`, `stop`, and `cancel` in `portable/web/voice.js`, `paper.startVoice`, `paper.stopVoice(send)`, `cancelVoice`, `changeScope`, and `share` (guarded by `voiceRevision`) in `portable/web/paper.js`, and the `blur`, `cancel`, `Shift+V`, and gesture handlers in `portable/web/input.js`.
 - **Key invariants (6).** `preservesVoice`, `noImplicitSharing`, `onlyDeliberateReleaseCanArm`, `completedTalkIsSingleUse`, `oldResultIgnored`, `cancellationInvalidatesCapture`.
+- **Temporal property (1).** `pendingCallbackSettles`. Under `deliverComplete.weakFair(Set(state))`, any `Decoding` or `ForChat` state eventually returns to `Idle`. Its mutant ignores `Complete` in `Decoding`.
 - **Code link.** `proofs/hegel/voice.test.mjs` and `proofs/hegel/linked.test.mjs` evaluate `listen` through `proofs/hegel/quint.mjs` (`voice`) against `proofs/hegel/voice-surface.mjs`.
 
 #### 8. `quint/Answer.qnt` and `quint/Answer_test.qnt`
@@ -197,6 +199,7 @@ followed by 18 `Verified <name/arity>` lines: `answer_available/0`, `answer_pend
   - `hearStep` event `2` maps to `speak` resolving `api("listen", ...)` and starting playback when `ready()` (`active === run && !document.hidden`) holds.
   - `hearStep` event `3` maps to `finish`, `onend`, `onended`, and the error catch gated by `active === run`.
 - **Key invariants (5).** `playbackValid`, `onlyTheActiveAnswer`, `stopStaysSilent`, `listenAgainStops`, `oldPlaybackCannotInterrupt`.
+- **Temporal property (1).** `playbackSettles`. Under `finishActive.weakFair(Set(state))`, any active playback with `state.active > 0` eventually clears to `0`. Its mutant ignores finish or error events when `not(p.audible)`.
 - **Code link.** `proofs/hegel/answers.test.mjs` evaluates `hearStep` through `proofs/hegel/quint.mjs` (`playback`) against `player` in `portable/web/answers.js`.
 
 #### 9. `quint/Binding.qnt` and `quint/Binding_test.qnt`
@@ -207,6 +210,7 @@ followed by 18 `Verified <name/arity>` lines: `answer_available/0`, `answer_pend
   - `submit` and `settle` (`turn`, `reply`) map to the `/ink` command `execute` handler in `scripts/opencode/index.js` (`entry.submission = attempt`, clearing only when `entry.submission === attempt` in `catch`) and `receive` in `scripts/opencode/connected.mjs`.
   - `offerReference` maps to the `context` session hook in `scripts/opencode/connected.mjs` (checks `active`, `entry.direct`, `entry.submission`, `sessionID`, `expires`, `inkmosphereTurn` marker on the last user message, and `tools.inkmosphere_read_sheet`).
 - **Key invariants (5).** `referenceNeedsMatchingTurn`, `freshTurnRetiresReference`, `sameChatAndExpiry`, `latestAttemptOwnsTools`, `earlierFailureCannotRevokeRetry`.
+- **Temporal property (1).** `pendingReplySettles`. Under `settleCurrent.weakFair(Set(last))`, an active turn without a reply for the current `attempt` eventually receives one or clears `active`. Its mutant drops replies where `id == state.attempt`.
 - **Code link.** `proofs/hegel/binding.test.mjs` evaluates `submit`, `settle`, `mayUse`, and `offerReference` through `proofs/hegel/quint.mjs` (`binding`, `reference`) against `scripts/opencode/index.js` and `scripts/opencode/connected.mjs`.
 
 #### 10. `quint/Crop.qnt` and `quint/Crop_test.qnt`
@@ -274,6 +278,14 @@ quint/node_modules/.bin/quint verify quint/<Model>.qnt --backend tlc --invariant
 
 Or run `quint run quint/<Model>_test.qnt --seed 42 --verbosity 2`, which names each failed invariant with `❌ <invariantName>`.
 
+For specs that declare `temporal` properties, `quint/check.sh` runs TLC with `--temporal`:
+
+```sh
+quint/node_modules/.bin/quint verify quint/<Model>.qnt --temporal <props> --backend tlc < /dev/null
+```
+
+When a temporal property fails, TLC prints `Error: Temporal property q_temporalProps was violated.` followed by prefix states leading into either a repeating lasso (`Back to state N`) or a `Stuttering` suffix. Inspect the loop or stuttering state to separate a missing fairness assumption from a genuine progress bug. If the fair action is enabled throughout the suffix and never taken, the fairness assumption is missing or too narrow. If the pending state stays stuck while the fairness assumption holds (the fair action runs or is blocked by a bad guard without settling the state), you have a genuine progress bug.
+
 ### Translating a counterexample and separating bugs from modelling errors
 
 1. Walk the failing trace from `[State 0]` (or `State 1` in TLC) to the final state.
@@ -298,30 +310,34 @@ Or run `quint run quint/<Model>_test.qnt --seed 42 --verbosity 2`, which names e
 3. Add or update `run ...Test` scenarios and `observation` witnesses in `quint/<Model>_test.qnt` to cover the new behavior.
 4. Update `quint/check.sh`:
    - Adjust the model's minimum distinct TLC state count in `history()`, `journal()`, or `frontend()` if the state space changed.
-   - Update the expected `models`, `invariants`, `scenarios`, `witnesses`, `mutants`, and `controls` counts in the `case "$*"` block at the bottom of `quint/check.sh`.
+   - Update the expected `models`, `invariants`, `temporal`, `scenarios`, `witnesses`, `mutants`, and `controls` counts in the `case "$*"` block at the bottom of `quint/check.sh`.
 5. If a front-end pure function signature changed, update `proofs/hegel/quint.mjs` and the matching `proofs/hegel/*.test.mjs`. If `History.qnt`, `Tablet.qnt`, or `Journal.qnt` changed their events or observed state, update `core/tests/history_model.rs`, `tests/tablet_model.rs`, or `mobile/tests/journal_model.rs`.
 6. Run `bash quint/check.sh` and the matching `quint-connect` tests (`history_model`, `tablet_model`, `journal_model`).
 7. Update the Coverage record and sync commit in this skill.
 
 ## Adding a mutant and proving it is caught
 
-Every property must be able to fail. This repo uses three mutant patterns:
+Every property must be able to fail. This repo uses four mutant patterns:
 
 1. **Broken step action in `quint/<Model>_test.qnt`** (used for `History`, `Tablet`, and `Journal`). Define a step action in `<Model>_test.qnt` that injects one fault (for example `acceptStale` in `quint/History_test.qnt`), then add a `reject` call in `quint/check.sh`:
    ```sh
    reject quint/History_test.qnt rejectedUnchanged --step acceptStale
    ```
-2. **Temporary-copy `sed` mutation in `quint/check.sh`** (used for the 8 front-end models and 4 callback controls). Call `mutate <Model> <invariantName> '<sed-expr>'`, which edits a copy in `$work` and passes it to `reject`:
+2. **Temporary-copy `sed` mutation for invariants in `quint/check.sh`** (used for the 8 front-end models and 4 callback controls). Call `mutate <Model> <invariantName> '<sed-expr>'`, which edits a copy in `$work` and passes it to `reject`:
    ```sh
    mutate Review stalePreviewCannotCommit 's/approve and eligible(s, o)/approve/'
    ```
-3. **Disposable-copy implementation controls** in `proofs/hegel/controls.sh` (mutates copies of `portable/web/motion.js` and `portable/web/review.js` against executable Quint) and `proofs/controls.sh` (mutates copies of `sheet/src/paper.gleam` against Lynx and `portable/host/{conversation,journal,link,answer}.go` against Go Hegel).
+3. **Temporary-copy `sed` mutation for TLC temporal properties in `quint/check.sh`** (used for `Journal`, `Voice`, `Answer`, and `Binding`). Call `mutate_temporal <Model> <temporalName> '<sed-expr>'`, which edits a copy in `$work` and passes it to `reject_temporal`:
+   ```sh
+   mutate_temporal Answer playbackSettles 's/else if (event == 3) silence(p)/else if (event == 3 and p.audible) silence(p)/'
+   ```
+4. **Disposable-copy implementation controls** in `proofs/hegel/controls.sh` (mutates copies of `portable/web/motion.js` and `portable/web/review.js` against executable Quint) and `proofs/controls.sh` (mutates copies of `sheet/src/paper.gleam` against Lynx and `portable/host/{conversation,journal,link,answer}.go` against Go Hegel).
 
 To prove a new mutant is caught:
 
 1. Add the mutant and increment the expected `mutants` or `controls` count in `quint/check.sh` (or add the assertion to `proofs/controls.sh`).
-2. Run the suite and confirm the log prints `Caught ... with <invariant>` (Quint), `Lynx caught ...`, or `Hegel caught ...`.
-3. For a Quint mutant, verify that `reject` sees both `[violation]` and `❌ <invariantName>`. A check that passes or fails for a different invariant fails the run.
+2. Run the suite and confirm the log prints `Caught ... with <property>` (Quint), `Lynx caught ...`, or `Hegel caught ...`.
+3. For a Quint invariant mutant, verify that `reject` sees both `[violation]` and `❌ <invariantName>`. For a Quint temporal mutant, verify that `reject_temporal` sees both `Error: Temporal property q_temporalProps was violated.` and `[violation]`. A check that passes or fails for a different reason fails the run.
 
 ## What the checks leave out
 
