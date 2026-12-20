@@ -7,7 +7,7 @@ description: "Keep Inkmosphere's 11 Quint models and 18 Lynx laws in step with t
 
 Inkmosphere uses two formal verification layers.
 
-- **Quint** (`quint/*.qnt`, `quint/*_test.qnt`, `quint/check.sh`) models and exhaustively checks 11 bounded state machines and geometry specs with TLC, simulates traces with required observations, rejects deliberately broken mutants, and compares the models against real code through `core/tests/history_model.rs` and `proofs/hegel/*.test.mjs`.
+- **Quint** (`quint/*.qnt`, `quint/*_test.qnt`, `quint/check.sh`) models and exhaustively checks 11 bounded state machines and geometry specs with TLC, simulates traces with required observations, rejects deliberately broken mutants, and compares the models against real code through `core/tests/history_model.rs`, `tests/tablet_model.rs`, `mobile/tests/journal_model.rs`, and `proofs/hegel/*.test.mjs`.
 - **Lynx** (`proofs/*.erl`, `proofs/check-revision.sh`) proves 18 laws in Lean over compiled Gleam bytecode (`sheet/src/paper.gleam` compiled to `paper.beam`) and executable Erlang reference models that Go Hegel tests compare against `portable/host/*.go`.
 
 ## Sync commit and drift check
@@ -69,14 +69,16 @@ Run a focused suite matching the GitHub Actions workflows:
 | `bash quint/check.sh journal` | `Journal` | `.github/workflows/quint-journal.yml` (`journal`) |
 | `bash quint/check.sh frontend` | `Review`, `Ink`, `Mark`, `Voice`, `Answer`, `Binding`, `Crop`, `Motion` | `.github/workflows/quint-frontend.yml` (`frontend`) |
 
-The `history` CI job also replays `History.qnt` traces against Rust `Paper::apply` and `Paper::replay`:
+The `history` CI job also replays `History.qnt` traces against Rust `Paper::apply` and `Paper::replay`, and replays `Tablet.qnt` traces and `Tablet_test.qnt` scenarios against Rust `TabletState` and `Contacts`. The `journal` CI job replays `Journal_test.qnt` traces and scenarios against Rust `Journal`:
 
 ```sh
 export PATH="$PWD/quint/node_modules/.bin:$PATH"
 cargo test --locked -p inkmosphere-core --test history_model
+ICED_TEST_BACKEND=tiny-skia cargo test --locked -p digital-paper --test tablet_model
+cargo test --locked -p inkmosphere-mobile --test journal_model -- --test-threads=1
 ```
 
-Note that `history_model` skips locally when `quint` is absent from `PATH` and `quint/node_modules/.bin`, and fails when `CI` is set.
+Note that `history_model`, `tablet_model`, and `journal_model` skip locally when `quint` is absent from `PATH` and `quint/node_modules/.bin`, and fail when `CI` is set.
 
 ### Lynx proofs and mutation controls
 
@@ -103,6 +105,8 @@ LYNX_HOME=<Lynx v0.2.0 checkout> bash proofs/controls.sh
 - **Minimum distinct TLC states enforced by `quint/check.sh`.** `History` 28196, `Tablet` 19657, `Journal` 4704, `Review` 159, `Ink` 160, `Mark` 169, `Voice` 1931, `Answer` 335, `Binding` 25, `Crop` 1250, `Motion` 216.
 
 `cargo test --locked -p inkmosphere-core --test history_model` passes `paper_matches_history` and replays 100 traces with 1,200 requests (visible with `-- --nocapture`).
+`ICED_TEST_BACKEND=tiny-skia cargo test --locked -p digital-paper --test tablet_model` passes `handlers_match_tablet_model` (200 traces x 20 steps, 4,000 events) and all 12 `#[quint_test]` scenario replays from `Tablet_test.qnt`.
+`cargo test --locked -p inkmosphere-mobile --test journal_model -- --test-threads=1` passes `journal_matches_model` (200 traces x 20 steps, 4,000 operations) and 11 of 12 `#[quint_test]` scenario replays from `Journal_test.qnt` (`badEventSheetTest` stays model-only for the Gleam `Sheet` reader).
 
 `bash proofs/check-revision.sh` finishes with:
 
@@ -135,7 +139,7 @@ followed by 18 `Verified <name/arity>` lines: `answer_available/0`, `answer_pend
   - `SurfaceLeave` maps to `wayland::PendingTool::leave_surface` in `src/ui/tablet.rs` (synthesizes `TipUp` when `tip_down` is true, then emits `ProximityOut`).
   - `begin` (`Begin`, `BeginPen`), `moved` (`Move`), `finish` (`End`), `CancelContacts` map to `Contacts::begin`, `Contacts::moved`, `Contacts::end`, and `Contacts::cancel` in `core/src/contact.rs` (called from `src/ui/canvas.rs`).
 - **Key invariants (7).** `oneStroke`, `onlyOnRelease`, `stylusOwnsPath`, `cancelCommitsNothing`, `eraserNeverInks`, `leaveClearsPending`, `secondFingerNavigates`.
-- **Code link.** `Tablet_test.qnt` scenarios mirror `core/tests/interaction.rs` (no automated trace replay against Rust).
+- **Code link.** `tests/tablet_model.rs` drives `TabletState` (`src/ui/tablet.rs`) and `Contacts` (`core/src/contact.rs`) from 200 simulated `Tablet.qnt` traces (20 steps each) and replays all 12 `Tablet_test.qnt` runs with `#[quint_test]` via `quint-connect`.
 
 #### 3. `quint/Journal.qnt` and `quint/Journal_test.qnt`
 
@@ -146,6 +150,7 @@ followed by 18 `Verified <name/arity>` lines: `answer_available/0`, `answer_pend
   - `commit`, `tear`, `write`, `bytes`, `canWrite` map to `Journal::commit` in `mobile/src/journal.rs` (sets `self.failed = true` across `write_all` and `sync_all`) and `journal:append/2` in `sheet/src/journal.erl` called from `handle/3` in `sheet/src/paper_sheet.gleam` (which stops the actor via `actor.stop_abnormal` on failure so recovery reruns).
   - `close` and `corrupt` model lock release and between-session disk faults (`BadHeader`, `BadChecksum`, `BadData`, `BadEvent`, `NoTab`).
 - **Key invariants (5).** `recoveredIsCommitted`, `damageNeverDropped`, `reopenSame`, `failsOnlyOnDamage`, `writerSeesCommitted`.
+- **Code link.** `mobile/tests/journal_model.rs` drives `Journal` (`mobile/src/journal.rs`) from 200 simulated `Journal_test.qnt` (`stepRust`) traces (20 steps each) and replays 11 of 12 `Journal_test.qnt` runs with `#[quint_test]` via `quint-connect`. The Gleam/Erlang `Sheet` reader (`sheet/src/journal.erl`, `sheet/src/paper_sheet.gleam`) and `badEventSheetTest` remain model-only.
 
 #### 4. `quint/Review.qnt` and `quint/Review_test.qnt`
 
@@ -276,7 +281,7 @@ Or run `quint run quint/<Model>_test.qnt --seed 42 --verbosity 2`, which names e
 3. Open the mapped source functions and check whether every transition in the trace can actually happen in the code.
    - If every transition is possible in the real code, you found a real bug. Report the step-by-step sequence in code terms and state the user harm in one sentence. Do not weaken the invariant or the model to make it pass.
    - If a step cannot happen in the real code (for example, an action guard or state shape in the `.qnt` file drifted from the implementation), it is a modelling error. Update the model from the code, not from the failure output, then reverify.
-   - If a Hegel differential test (`proofs/hegel/*.test.mjs`) or `history_model` fails, the implementation and the Quint model disagree on a concrete generated trace. Inspect the printed trace and check which side diverged from the intended contract.
+   - If a Hegel differential test (`proofs/hegel/*.test.mjs`) or a `quint-connect` model test (`history_model`, `tablet_model`, `journal_model`) fails, the implementation and the Quint model disagree on a concrete generated trace. Inspect the printed trace and check which side diverged from the intended contract.
 
 ### Reading a Lynx failure
 
@@ -294,8 +299,8 @@ Or run `quint run quint/<Model>_test.qnt --seed 42 --verbosity 2`, which names e
 4. Update `quint/check.sh`:
    - Adjust the model's minimum distinct TLC state count in `history()`, `journal()`, or `frontend()` if the state space changed.
    - Update the expected `models`, `invariants`, `scenarios`, `witnesses`, `mutants`, and `controls` counts in the `case "$*"` block at the bottom of `quint/check.sh`.
-5. If a front-end pure function signature changed, update `proofs/hegel/quint.mjs` and the matching `proofs/hegel/*.test.mjs`. If `History.qnt`'s `Event` or `View` changed, update `core/tests/history_model.rs`.
-6. Run `bash quint/check.sh` and `cargo test --locked -p inkmosphere-core --test history_model`.
+5. If a front-end pure function signature changed, update `proofs/hegel/quint.mjs` and the matching `proofs/hegel/*.test.mjs`. If `History.qnt`, `Tablet.qnt`, or `Journal.qnt` changed their events or observed state, update `core/tests/history_model.rs`, `tests/tablet_model.rs`, or `mobile/tests/journal_model.rs`.
+6. Run `bash quint/check.sh` and the matching `quint-connect` tests (`history_model`, `tablet_model`, `journal_model`).
 7. Update the Coverage record and sync commit in this skill.
 
 ## Adding a mutant and proving it is caught
@@ -321,8 +326,8 @@ To prove a new mutant is caught:
 ## What the checks leave out
 
 - **History.** TLC checks up to 5 accepted events with empty, dot, or 2-point horizontal strokes. It omits large coordinates, the 16,384-point limit, revision overflow (proved for Gleam by Lynx), storage I/O, and input devices.
-- **Tablet.** Delivers one handler event per step with two finger IDs, one pen ID, and the first three distinct samples, assuming positions are in bounds. It omits coordinates, camera math, barrel buttons, Shift modifier, frame buffering, and physical device timing. Scenarios do not replay traces against Rust.
-- **Journal.** TLC checks two writers, two event values, and up to three committed frames. It omits oversized frames (`MAX_FRAME`), out-of-order disk persistence, and event base or history checks (covered in `History.qnt`).
+- **Tablet.** Delivers one handler event per step with two finger IDs, one pen ID, and the first three distinct samples, assuming positions are in bounds. It omits coordinates, camera math, barrel buttons, Shift modifier, frame buffering, and physical device timing.
+- **Journal.** TLC checks two writers, two event values, and up to three committed frames. It omits oversized frames (`MAX_FRAME`), out-of-order disk persistence, and event base or history checks (covered in `History.qnt`). The Rust model test covers `mobile/src/journal.rs`; the Erlang and Gleam `Sheet` reader (`sheet/src/journal.erl`, `sheet/src/paper_sheet.gleam`) and `badEventSheetTest` stay model-only.
 - **Front-end state (`Review`, `Ink`, `Mark`, `Voice`, `Answer`, `Binding`).** Models use finite revision, ticket, and attempt bounds. `Review` checks one selected line at a time, `Mark` uses integer CSS pixels and abstract proposal IDs, `Binding` assumes fresh turn markers, and `Voice` and `Answer` simulate callbacks without real audio hardware, microphones, or live chat providers.
 - **Geometry (`Crop`, `Motion`).** `Crop` checks grid points from -1 to 3 against two boxes using scaled integer ticks. `Motion` checks two equal legs of length 5, 25, or 50 in 8 fifths directions and 9 timestamps. Hegel checks larger generated inputs (with a 0.0000001 paper-unit tolerance on canvas rendering), but neither covers arbitrary real coordinates, multi-segment rasterization, or hand-drawn arrow recognition.
 - **Lynx (`paper.beam` and Erlang references).** `paper:apply_fresh/3` is a proof cutoff, so valid projection and file I/O are tested rather than proved. `dispatch_laws`, `link_laws`, and `answer_laws` prove laws of executable Erlang references compared to Go by Hegel, leaving filesystem concurrency, OS permissions, trust checks, and live client delivery outside the proof.

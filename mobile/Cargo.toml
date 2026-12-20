@@ -14,3 +14,5 @@ serde_json = "1"
 [dev-dependencies]
 tempfile = "3"
 hegeltest = { version = "0.54", features = ["static-engine"] }
+quint-connect = "0.1.2"
+serde = { version = "1", features = ["derive"] }

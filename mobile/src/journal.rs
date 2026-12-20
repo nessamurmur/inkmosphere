@@ -79,7 +79,15 @@ impl Journal {
         &self.paper
     }
 
-    pub fn commit(&mut self, event: Event) -> io::Result<u32> {
+    pub fn failed(&self) -> bool {
+        self.failed
+    }
+
+    fn commit_with(
+        &mut self,
+        event: Event,
+        write_and_sync: impl FnOnce(&mut File, &[u8]) -> io::Result<()>,
+    ) -> io::Result<u32> {
         if self.failed {
             return Err(io::Error::other("Reopen the sheet before writing again"));
         }
@@ -101,10 +109,27 @@ impl Journal {
         // A failed sync leaves an uncertain tail. Only a new reader can decide
         // whether retrying the operation needs an append.
         self.failed = true;
-        self.file.write_all(&bytes)?;
-        self.file.sync_all()?;
+        write_and_sync(&mut self.file, &bytes)?;
         self.failed = false;
         self.paper = next;
         Ok(revision)
+    }
+
+    pub fn commit(&mut self, event: Event) -> io::Result<u32> {
+        self.commit_with(event, |file, bytes| {
+            file.write_all(bytes)?;
+            file.sync_all()
+        })
+    }
+
+    #[doc(hidden)]
+    pub fn commit_torn(&mut self, event: Event, keep_bytes: usize) -> io::Result<()> {
+        let mut tore = false;
+        let result = self.commit_with(event, |file, bytes| {
+            file.write_all(&bytes[..keep_bytes])?;
+            tore = true;
+            Err(io::Error::other("torn write"))
+        });
+        if tore { Ok(()) } else { result.map(|_| ()) }
     }
 }

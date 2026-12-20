@@ -78,6 +78,18 @@ impl TabletState {
         self.in_proximity || !matches!(self.drag, TabletDrag::Idle)
     }
 
+    pub fn in_proximity(&self) -> bool {
+        self.in_proximity
+    }
+
+    pub fn has_position(&self) -> bool {
+        self.position.is_some()
+    }
+
+    pub fn tool(&self) -> ToolKind {
+        self.tool
+    }
+
     pub fn dragging(&self) -> bool {
         !matches!(self.drag, TabletDrag::Idle)
     }

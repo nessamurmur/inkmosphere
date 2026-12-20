@@ -28,3 +28,7 @@ jobs:
           key: quint-home-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('quint/package-lock.json') }}
       - run: npm ci --prefix quint
       - run: bash quint/check.sh journal
+      - run: |
+          rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+          export PATH="$PWD/quint/node_modules/.bin:$PATH"
+          QUINT_VERBOSE=1 cargo test --locked -p inkmosphere-mobile --test journal_model -- --test-threads=1

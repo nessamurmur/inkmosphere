@@ -32,3 +32,10 @@ jobs:
       - run: |
           export PATH="$PWD/quint/node_modules/.bin:$PATH"
           cargo test --locked -p inkmosphere-core --test history_model
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '27.3.4.1'
+          gleam-version: '1.19.2'
+      - run: |
+          export PATH="$PWD/quint/node_modules/.bin:$PATH"
+          ICED_TEST_BACKEND=tiny-skia cargo test --locked -p digital-paper --test tablet_model

@@ -13,6 +13,8 @@ npm ci --prefix proofs/hegel --ignore-scripts --no-audit --no-fund
 bash quint/check.sh
 export PATH="$PWD/quint/node_modules/.bin:$PATH"
 cargo test --locked -p inkmosphere-core --test history_model
+ICED_TEST_BACKEND=tiny-skia cargo test --locked -p digital-paper --test tablet_model
+cargo test --locked -p inkmosphere-mobile --test journal_model -- --test-threads=1
 ```
 
 For a focused run, use the same command as the corresponding CI job.
@@ -28,7 +30,8 @@ samples traces with seed 42. Every named observation must occur. TLC checks
 the invariants over the finite state space of each model. The script also
 runs deliberately broken steps or edits temporary copies. Each change must
 violate its named invariant. A short count or a surviving mutation fails the run.
-The Rust history replay above runs separately in the history job.
+The Rust history and tablet replays run in the history job, and the Rust journal
+replay runs in the journal job.
 
 ## Front-end behavior
 
@@ -68,6 +71,19 @@ damage, and the Rust writer lock. TLC explores two writers, two event
 values, and up to three frames. The [scenarios](Journal_test.qnt) distinguish
 recoverable tails from corrupt frames. The simulation samples 10,000 traces
 of 20 steps. File ordering and oversized frames are outside this model.
+
+[The Rust test](../mobile/tests/journal_model.rs) drives [Journal](../mobile/src/journal.rs)
+over 200 simulated traces of 20 operations (`stepRust`, seed 42) and replays
+11 of the 12 [scenarios](Journal_test.qnt) with `#[quint_test]`. After each
+step it compares the outcome, parsed disk bytes, lock holder, writer flags and
+events, and recovered paper against the model. The Erlang and Gleam `Sheet`
+reader (`sheet/src/journal.erl` and `sheet/src/paper_sheet.gleam`) stays
+model-only in this test; `badEventSheetTest` is not replayed against Rust
+because `Sheet` truncates an unfinished tail before JSON decoding fails while
+Rust refuses before truncating. It skips locally if Quint is absent and fails
+in CI if Quint is missing. Run it with `--test-threads=1`: the tests start
+Quint processes, and a process started on another test thread can briefly
+inherit an open journal file and keep its lock after the driver closes it.
 
 ## Undo and redo history
 
@@ -148,6 +164,11 @@ math, buttons, Shift, frame buffering, and physical device timing.
 
 [The scenarios](Tablet_test.qnt) follow [the Rust interaction tests](../core/tests/interaction.rs)
 for stylus takeover, interrupted contacts, and both lift orders after a pinch.
-The scenarios check intent and path ownership. They do not replay Quint
-traces against Rust. When either handler changes, update the model and scenarios
-and rerun `bash quint/check.sh` and `cargo test --locked --workspace`.
+[The Rust test](../tests/tablet_model.rs) drives [TabletState](../src/ui/tablet.rs)
+and [Contacts](../core/src/contact.rs) over 200 simulated traces of 20 events
+with seed 42 and replays all 12 [scenarios](Tablet_test.qnt) with `#[quint_test]`.
+After each step it compares proximity, position, tool, drag state, down contacts,
+path ownership, navigation, emitted effects, and commit counts against the model.
+It skips locally if Quint is absent and fails in CI if Quint is missing. When
+either handler changes, update the model and scenarios and rerun `bash quint/check.sh`
+and `cargo test --locked --workspace`.
