@@ -75,7 +75,7 @@ The `history` CI job also replays `History.qnt` traces against Rust `Paper::appl
 export PATH="$PWD/quint/node_modules/.bin:$PATH"
 cargo test --locked -p inkmosphere-core --test history_model
 ICED_TEST_BACKEND=tiny-skia cargo test --locked -p digital-paper --test tablet_model
-cargo test --locked -p inkmosphere-mobile --test journal_model
+cargo test --locked -p inkmosphere-mobile --test journal_model -- --test-threads=1
 ```
 
 Note that `history_model`, `tablet_model`, and `journal_model` skip locally when `quint` is absent from `PATH` and `quint/node_modules/.bin`, and fail when `CI` is set.
@@ -106,7 +106,7 @@ LYNX_HOME=<Lynx v0.2.0 checkout> bash proofs/controls.sh
 
 `cargo test --locked -p inkmosphere-core --test history_model` passes `paper_matches_history` and replays 100 traces with 1,200 requests (visible with `-- --nocapture`).
 `ICED_TEST_BACKEND=tiny-skia cargo test --locked -p digital-paper --test tablet_model` passes `handlers_match_tablet_model` (200 traces x 20 steps, 4,000 events) and all 12 `#[quint_test]` scenario replays from `Tablet_test.qnt`.
-`cargo test --locked -p inkmosphere-mobile --test journal_model` passes `journal_matches_model` (200 traces x 20 steps, 4,000 operations) and 11 of 12 `#[quint_test]` scenario replays from `Journal_test.qnt` (`badEventSheetTest` stays model-only for the Gleam `Sheet` reader).
+`cargo test --locked -p inkmosphere-mobile --test journal_model -- --test-threads=1` passes `journal_matches_model` (200 traces x 20 steps, 4,000 operations) and 11 of 12 `#[quint_test]` scenario replays from `Journal_test.qnt` (`badEventSheetTest` stays model-only for the Gleam `Sheet` reader).
 
 `bash proofs/check-revision.sh` finishes with:
 

@@ -14,7 +14,7 @@ bash quint/check.sh
 export PATH="$PWD/quint/node_modules/.bin:$PATH"
 cargo test --locked -p inkmosphere-core --test history_model
 ICED_TEST_BACKEND=tiny-skia cargo test --locked -p digital-paper --test tablet_model
-cargo test --locked -p inkmosphere-mobile --test journal_model
+cargo test --locked -p inkmosphere-mobile --test journal_model -- --test-threads=1
 ```
 
 For a focused run, use the same command as the corresponding CI job.
@@ -81,7 +81,9 @@ reader (`sheet/src/journal.erl` and `sheet/src/paper_sheet.gleam`) stays
 model-only in this test; `badEventSheetTest` is not replayed against Rust
 because `Sheet` truncates an unfinished tail before JSON decoding fails while
 Rust refuses before truncating. It skips locally if Quint is absent and fails
-in CI if Quint is missing.
+in CI if Quint is missing. Run it with `--test-threads=1`: the tests start
+Quint processes, and a process started on another test thread can briefly
+inherit an open journal file and keep its lock after the driver closes it.
 
 ## Undo and redo history
 
