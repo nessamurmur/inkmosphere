@@ -45,22 +45,32 @@ and [Binding](Binding.qnt) check recording, playback, and chat ownership
 when callbacks arrive late. Each simulation samples 1,000 traces of 20 steps.
 
 TLC also checks three callback liveness properties under explicit weak fairness
-assumptions, paired with existing pending-state witnesses and progress-breaking
-mutants:
+assumptions, paired with pending-state witnesses and progress-breaking mutants.
+Each property is an implication, so it proves progress only on runs where the
+fair action is taken whenever it stays enabled, and says nothing about a
+callback that never arrives.
 
-- `Voice.pendingCallbackSettles` assumes weak fairness of `deliverComplete` on
-  `state`, so any `Decoding` or `ForChat` state eventually returns to `Idle`.
-  Witnesses `decoding`, `armed`, and `ignoredLate` confirm those pending states
-  are reachable, and a mutant that ignores `Complete` in `Decoding` must fail.
+- `Voice.pendingCallbackSettles`: stopping or releasing a recording owes one
+  result, chosen then and held in `callback`. Any `Complete` for the current
+  ticket marks it delivered, whether or not `listen` changes the phase. Under
+  weak fairness of `deliverComplete` on `(state, callback)`, any `Decoding` or
+  `ForChat` state eventually returns to `Idle`. Witnesses `decoding`, `armed`,
+  and `ignoredLate` confirm those pending states are reachable. Mutants that
+  ignore every `Complete` in `Decoding`, or only a failed one, must fail.
 - `Answer.playbackSettles` assumes weak fairness of `finishActive` on `state`,
   so any active playback (`state.active > 0`) eventually clears to `0`.
   Witnesses `requested` and `sounded` confirm active states are reachable, and
   a mutant that ignores finish or error events before `audible` must fail.
-- `Binding.pendingReplySettles` assumes weak fairness of `settleCurrent` on
-  `last`, so an active turn without a reply for the current `attempt` eventually
-  receives one or clears `active`. Witness `ignoredFailure` confirms pending
-  reply states occur, and a mutant that drops replies for the current `attempt`
-  must fail.
+- `Binding.pendingReplySettles`: `replied` records whether the current
+  `attempt` has its own reply. A fresh turn clears it, and late replies for
+  older attempts leave it alone. Under weak fairness of `settleCurrent` on
+  `replied`, an active turn without its reply eventually receives one or clears
+  `active`. Witness `awaitingAfterLateReply` shows an active turn still waiting
+  for its own reply after a reply for an older attempt arrived.
+  `ignoredFailure` shows a late failure for an older attempt leaving the
+  current turn's reference offered, and `lateFailureTest` checks that this
+  failure does not make an already answered turn pending again. A mutant that
+  drops replies for the current `attempt` must fail.
 
 The geometry models generate independent inputs at initialization. Each
 of 1,000 traces then reverses the line or picks a new playback time.

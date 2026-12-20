@@ -98,11 +98,11 @@ LYNX_HOME=<Lynx v0.2.0 checkout> bash proofs/controls.sh
 
 `bash quint/check.sh` prints two summary lines at the end and fails if any minimum count is missed or any mutant survives:
 
-- **Full run.** `11 models, 52 invariants, 4 temporal, 56 scenarios, 103 witnesses` and `24 mutants caught, 6 controls caught`.
+- **Full run.** `11 models, 52 invariants, 4 temporal, 56 scenarios, 104 witnesses` and `25 mutants caught, 6 controls caught`.
 - **`history` suite.** `2 models, 16 invariants, 0 temporal, 18 scenarios, 35 witnesses`, `5 mutants caught, 0 controls caught`.
 - **`journal` suite.** `1 models, 5 invariants, 1 temporal, 12 scenarios, 16 witnesses`, `8 mutants caught, 0 controls caught`.
-- **`frontend` suite.** `8 models, 31 invariants, 3 temporal, 26 scenarios, 52 witnesses`, `11 mutants caught, 6 controls caught`, plus `# pass 10` from the Node Hegel test runner.
-- **Minimum distinct TLC states enforced by `quint/check.sh`.** `History` 28196, `Tablet` 19657, `Journal` 4704, `Review` 159, `Ink` 160, `Mark` 169, `Voice` 1931, `Answer` 335, `Binding` 25, `Crop` 1250, `Motion` 216.
+- **`frontend` suite.** `8 models, 31 invariants, 3 temporal, 26 scenarios, 53 witnesses`, `12 mutants caught, 6 controls caught`, plus `# pass 10` from the Node Hegel test runner.
+- **Minimum distinct TLC states enforced by `quint/check.sh`.** `History` 28196, `Tablet` 19657, `Journal` 4704, `Review` 159, `Ink` 160, `Mark` 169, `Voice` 2957, `Answer` 335, `Binding` 31, `Crop` 1250, `Motion` 216.
 
 `cargo test --locked -p inkmosphere-core --test history_model` passes `paper_matches_history`, replays 100 traces with 1,200 requests, asserts replay coverage floors across every `Change` request kind (at least 10 total and 1 accepted per kind) and every reply kind (`Accepted`, `Retry`, `IdConflict`, `Stale`, `Invalid`, at least 10 per kind), and prints the action, request, and reply histogram (visible with `-- --nocapture`).
 `ICED_TEST_BACKEND=tiny-skia cargo test --locked -p digital-paper --test tablet_model` passes `handlers_match_tablet_model` (200 traces x 20 steps, 4,000 events) and all 12 `#[quint_test]` scenario replays from `Tablet_test.qnt`.
@@ -187,7 +187,7 @@ followed by 18 `Verified <name/arity>` lines: `answer_available/0`, `answer_pend
 - **Actions and pure helpers.**
   - `listen` (`Start`, `Stop`, `ReleaseToChat`, `Cancel`, `Blur`, `ChangeScope`, `Share`, `Complete`) maps to `start`, `stop`, and `cancel` in `portable/web/voice.js`, `paper.startVoice`, `paper.stopVoice(send)`, `cancelVoice`, `changeScope`, and `share` (guarded by `voiceRevision`) in `portable/web/paper.js`, and the `blur`, `cancel`, `Shift+V`, and gesture handlers in `portable/web/input.js`.
 - **Key invariants (6).** `preservesVoice`, `noImplicitSharing`, `onlyDeliberateReleaseCanArm`, `completedTalkIsSingleUse`, `oldResultIgnored`, `cancellationInvalidatesCapture`.
-- **Temporal property (1).** `pendingCallbackSettles`. Under `deliverComplete.weakFair(Set(state))`, any `Decoding` or `ForChat` state eventually returns to `Idle`. Its mutant ignores `Complete` in `Decoding`.
+- **Temporal property (1).** `pendingCallbackSettles`. Under `deliverComplete.weakFair((state, callback))`, any `Decoding` or `ForChat` state eventually returns to `Idle`. `callback` holds the one result a stopped or released capture owes and records its delivery even when `listen` ignores it. Its mutants ignore every `Complete` in `Decoding`, or only a failed one.
 - **Code link.** `proofs/hegel/voice.test.mjs` and `proofs/hegel/linked.test.mjs` evaluate `listen` through `proofs/hegel/quint.mjs` (`voice`) against `proofs/hegel/voice-surface.mjs`.
 
 #### 8. `quint/Answer.qnt` and `quint/Answer_test.qnt`
@@ -210,7 +210,7 @@ followed by 18 `Verified <name/arity>` lines: `answer_available/0`, `answer_pend
   - `submit` and `settle` (`turn`, `reply`) map to the `/ink` command `execute` handler in `scripts/opencode/index.js` (`entry.submission = attempt`, clearing only when `entry.submission === attempt` in `catch`) and `receive` in `scripts/opencode/connected.mjs`.
   - `offerReference` maps to the `context` session hook in `scripts/opencode/connected.mjs` (checks `active`, `entry.direct`, `entry.submission`, `sessionID`, `expires`, `inkmosphereTurn` marker on the last user message, and `tools.inkmosphere_read_sheet`).
 - **Key invariants (5).** `referenceNeedsMatchingTurn`, `freshTurnRetiresReference`, `sameChatAndExpiry`, `latestAttemptOwnsTools`, `earlierFailureCannotRevokeRetry`.
-- **Temporal property (1).** `pendingReplySettles`. Under `settleCurrent.weakFair(Set(last))`, an active turn without a reply for the current `attempt` eventually receives one or clears `active`. Its mutant drops replies where `id == state.attempt`.
+- **Temporal property (1).** `pendingReplySettles`. Under `settleCurrent.weakFair(Set(replied))`, an active turn without its own reply eventually receives one or clears `active`. `replied` is cleared by `turn`, set only by a reply for the current `attempt`, and kept on late replies, so `lateFailureTest` shows a late failure after the current attempt succeeded is not pending. Witness `awaitingAfterLateReply` shows a turn still pending after a late reply. Its mutant drops replies where `id == state.attempt`.
 - **Code link.** `proofs/hegel/binding.test.mjs` evaluates `submit`, `settle`, `mayUse`, and `offerReference` through `proofs/hegel/quint.mjs` (`binding`, `reference`) against `scripts/opencode/index.js` and `scripts/opencode/connected.mjs`.
 
 #### 10. `quint/Crop.qnt` and `quint/Crop_test.qnt`
@@ -284,6 +284,8 @@ For specs that declare `temporal` properties, `quint/check.sh` runs TLC with `--
 quint/node_modules/.bin/quint verify quint/<Model>.qnt --temporal <props> --backend tlc < /dev/null
 ```
 
+Each property is an implication from weak fairness, so it proves progress only on runs where the fair action is taken whenever it stays enabled, and says nothing about a callback that never arrives.
+
 When a temporal property fails, TLC prints `Error: Temporal property q_temporalProps was violated.` followed by prefix states leading into either a repeating lasso (`Back to state N`) or a `Stuttering` suffix. Inspect the loop or stuttering state to separate a missing fairness assumption from a genuine progress bug. If the fair action is enabled throughout the suffix and never taken, the fairness assumption is missing or too narrow. If the pending state stays stuck while the fairness assumption holds (the fair action runs or is blocked by a bad guard without settling the state), you have a genuine progress bug.
 
 ### Translating a counterexample and separating bugs from modelling errors
@@ -323,7 +325,7 @@ Every property must be able to fail. This repo uses four mutant patterns:
    ```sh
    reject quint/History_test.qnt rejectedUnchanged --step acceptStale
    ```
-2. **Temporary-copy `sed` mutation for invariants in `quint/check.sh`** (used for the 8 front-end models and 4 callback controls). Call `mutate <Model> <invariantName> '<sed-expr>'`, which edits a copy in `$work` and passes it to `reject`:
+2. **Temporary-copy `sed` mutation for invariants in `quint/check.sh`** (used for the 8 front-end models and 4 callback controls; `Voice`, `Answer`, and `Binding` also appear under pattern 3). Call `mutate <Model> <invariantName> '<sed-expr>'`, which edits a copy in `$work` and passes it to `reject`:
    ```sh
    mutate Review stalePreviewCannotCommit 's/approve and eligible(s, o)/approve/'
    ```

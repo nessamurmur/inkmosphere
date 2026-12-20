@@ -3,13 +3,16 @@ module Voice {
   type Input = Start | Stop | ReleaseToChat | Cancel | Blur | ChangeScope | Share
     | Complete({ job: int, success: bool })
   type Voice = { phase: Phase, ticket: int, note: int, sends: int }
+  // Stopping a capture owes exactly one result for its ticket.
+  type Callback = Delivered | Owed(bool)
 
   var state: Voice
   var before: Voice
   var last: Input
+  var callback: Callback
 
   pure val initial: Voice = { phase: Idle, ticket: 0, note: 0, sends: 0 }
-  action init = all { state' = initial, before' = initial, last' = Stop }
+  action init = all { state' = initial, before' = initial, last' = Stop, callback' = Delivered }
 
   pure def listen(s: Voice, input: Input): Voice = {
     val stopped = { ...s, phase: Idle, ticket: s.ticket + 1 }
@@ -30,7 +33,11 @@ module Voice {
   }
 
   action send(input: Input): bool = all {
-    before' = state, last' = input, state' = listen(state, input)
+    before' = state, last' = input, state' = listen(state, input),
+    nondet success = Bool.oneOf()
+    callback' =
+      if (state.phase == Recording and Set(Stop, ReleaseToChat).contains(input)) Owed(success)
+      else match input { | Complete(r) => if (r.job == state.ticket) Delivered else callback | _ => callback }
   }
 
   // Up to four tickets. Old callbacks can still arrive after the last capture.
@@ -86,11 +93,11 @@ module Voice {
   val pendingCallback = state.phase == Decoding or state.phase == ForChat
 
   action deliverComplete = {
-    nondet success = Set(true, false).oneOf()
-    all { pendingCallback, send(Complete({ job: state.ticket, success: success })) }
+    nondet success = Bool.oneOf()
+    all { pendingCallback, callback == Owed(success), send(Complete({ job: state.ticket, success: success })) }
   }
 
   temporal pendingCallbackSettles =
-    deliverComplete.weakFair(Set(state)) implies
+    deliverComplete.weakFair((state, callback)) implies
       always(pendingCallback implies eventually(state.phase == Idle))
 }

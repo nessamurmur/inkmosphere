@@ -125,9 +125,9 @@ frontend() {
     check_model Review 159 1000 20
     check_model Ink 160 1000 20
     check_model Mark 169 1000 20
-    check_model Voice 1931 1000 20
+    check_model Voice 2957 1000 20
     check_model Answer 335 1000 20
-    check_model Binding 25 1000 20
+    check_model Binding 31 1000 20
     check_model Crop 1250 1000 1
     check_model Motion 216 1000 1
 
@@ -140,6 +140,7 @@ frontend() {
     mutate Crop integerRound 's/(2\*n + d) \/ (2\*d)/n \/ d/'
     mutate Motion headFacesForward 's/advance(tip, u, -w)/advance(tip, u, w)/'
     mutate_temporal Voice pendingCallbackSettles 's/(s.phase == Decoding or s.phase == ForChat) and s.ticket == r.job/s.phase == ForChat and s.ticket == r.job/'
+    mutate_temporal Voice pendingCallbackSettles 's/(s.phase == Decoding or s.phase == ForChat) and s.ticket == r.job/((s.phase == Decoding and r.success) or s.phase == ForChat) and s.ticket == r.job/'
     mutate_temporal Answer playbackSettles 's/else if (event == 3) silence(p)/else if (event == 3 and p.audible) silence(p)/'
     mutate_temporal Binding pendingReplySettles 's/action reply(id: int, ok: bool): bool = all {/action reply(id: int, ok: bool): bool = all { id != state.attempt,/'
 
@@ -174,7 +175,7 @@ totals() {
 case "$*" in
     history) history; totals 2 16 0 18 35 5 0 ;;
     journal) journal; totals 1 5 1 12 16 8 0 ;;
-    frontend) frontend; totals 8 31 3 26 52 11 6 ;;
-    "") history; journal; frontend; totals 11 52 4 56 103 24 6 ;;
+    frontend) frontend; totals 8 31 3 26 53 12 6 ;;
+    "") history; journal; frontend; totals 11 52 4 56 104 25 6 ;;
     *) echo "Usage: bash quint/check.sh [history|journal|frontend]" >&2; exit 2 ;;
 esac

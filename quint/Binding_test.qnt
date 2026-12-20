@@ -6,6 +6,7 @@ module Binding_test {
     not(offerReference(state, 1, 0, state.attempt - 1, true))
   observation confirmed = offered and last.success and last.attempt == state.attempt
   observation ignoredFailure = offered and last != none and not(last.success) and last.attempt < state.attempt
+  observation awaitingAfterLateReply = pendingReply and last != none
   observation revoked = failed and not(state.active)
   observation stayedRevoked = revoked and last.success
 
@@ -13,7 +14,7 @@ module Binding_test {
     .then(turn).expect(offered)
     .then(turn).expect(retired)
     .then(reply(2, true)).expect(confirmed)
-    .then(reply(1, false)).expect(ignoredFailure)
+    .then(reply(1, false)).expect(ignoredFailure and not(pendingReply))
     .then(reply(2, false)).expect(revoked)
     .then(reply(1, true)).expect(stayedRevoked)
     .then(turn).expect(offered and state.attempt == 3)
