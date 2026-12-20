@@ -25,6 +25,25 @@ Target `main` with your pull request. Keep accepted changes on `main` and
 [tag releases](docs/RELEASE.md) there as `vMAJOR.MINOR.PATCH`. The
 `gh-pages` branch holds the published site.
 
+## Ready to merge
+
+A pull request is ready to merge when all of these are true:
+
+- CI is green, including the Quint history, Quint journal, and Quint front-end
+  workflows plus any other checks on the pull request.
+- `python3 -B scripts/check.py` passes to verify local guide links and the
+  example project.
+- `bash quint/check.sh` passes when the change touches verified behavior or
+  models. `bash proofs/check-revision.sh` passes when the change touches the
+  Gleam sheet or its Lynx laws. These apply only when those parts change and
+  are not needed for docs-only changes.
+- The diff, commits, and pull request text pass a public-safety check with no
+  secrets, local paths, private URLs, or personal data.
+- Review findings are fixed or answered with a reason.
+- User-visible changes update the relevant docs and add an entry under
+  `Unreleased` in [CHANGELOG.md](CHANGELOG.md).
+- The branch is up to date with `main`.
+
 ## Find the right part
 
 | I want to work on… | Start here | A focused check |
