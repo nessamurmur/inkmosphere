@@ -184,7 +184,7 @@ module Journal {
   action others = {
     nondet p = PROCS.oneOf()
     nondet f = Set(BadHeader, BadChecksum, BadData, BadEvent, NoTab).oneOf()
-    nondet i = 0.to(1).oneOf()
+    nondet i = 0.to(LIMIT - 1).oneOf()
     any { close(p), corrupt(f, i) }
   }
 
