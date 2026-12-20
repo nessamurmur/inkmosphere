@@ -1,0 +1,30 @@
+name: Quint
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: quint/package-lock.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - run: npm ci --prefix quint
+      - run: bash quint/check.sh
+      - run: |
+          export PATH="$PWD/quint/node_modules/.bin:$PATH"
+          cargo test --locked -p inkmosphere-core --test history_model

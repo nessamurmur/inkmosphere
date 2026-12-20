@@ -45,6 +45,7 @@ can break it. [Model and property checks](proofs/README.md) link Lynx to the com
 Gleam decisions, Dafny to front-end behavior, Hegel to implementations and Bombadil
 to the packaged browser surface. Run the relevant subset and give a reproducible
 seed or minimized trace when a generated test finds a failure.
+[Quint checks](quint/README.md) cover undo and redo history in the Rust core.
 
 ## What to preserve
 
