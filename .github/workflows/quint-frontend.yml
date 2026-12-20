@@ -26,4 +26,4 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown
       - run: npm ci --prefix quint
       - run: npm ci --prefix proofs/hegel --ignore-scripts --no-audit --no-fund
-      - run: bash quint/check-frontend.sh
+      - run: bash quint/check.sh frontend

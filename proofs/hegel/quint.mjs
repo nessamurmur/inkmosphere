@@ -134,4 +134,35 @@ function reference(current, active, probes) {
     offerReference(entry, num(chat), num(now), num(marker), bool(tool)).toBool())
 }
 
-export const operations = {review, preview_ink, mark, playback, voice, binding, reference}
+function crop([a,b], [left,top,right,bottom]) {
+  const {clip} = model("Crop")
+  const piece = points(clip(record({a:point(a), b:point(b)}),
+    record({left:num(left), top:num(top), right:num(right), bottom:num(bottom)})))
+  // A corner touch or two endpoints rounding to one pixel produce one sample.
+  if (piece.length && piece[0].every((v,i) => v === piece[1][i])) return [piece[0]]
+  return piece
+}
+
+function motion(route, times) {
+  const {scale, travelled, legAt, arrowhead} = model("Motion")
+  const factor = int(scale)
+  let total = 0
+  const legs = list(route.slice(1).map(([x,y], i) => {
+    const [a,b] = route[i]
+    const dx = x-a, dy = y-b
+    const length = Math.sqrt(dx*dx + dy*dy)
+    assert.ok(length > 0 && Number.isInteger(length) && (5*dx)%length === 0 && (5*dy)%length === 0)
+    const leg = record({origin:point([a*factor,b*factor]), unit:point([5*dx/length,5*dy/length]),
+      start:num(total), length:num(length)})
+    total += length
+    return leg
+  }))
+  return times.map(t => {
+    const distance = travelled(num(total), num(t))
+    const leg = legAt(legs, distance)
+    const {left, tip, right} = fields(arrowhead(leg, num(total), distance))
+    return [left,tip,right].map(p => Array.from(p, n => int(n)/factor))
+  })
+}
+
+export const operations = {crop, motion, review, preview_ink, mark, playback, voice, binding, reference}

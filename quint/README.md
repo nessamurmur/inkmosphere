@@ -1,14 +1,70 @@
-# Check history and tablet input
+# Check all Inkmosphere models
 
 From the repository root, use Node 24, Java 21, and stable Rust (1.89 or later).
 The first run downloads Quint's evaluator and Apalache, which includes TLC.
 
 ```sh
+rustup target add wasm32-unknown-unknown
 npm ci --prefix quint
+npm ci --prefix proofs/hegel --ignore-scripts --no-audit --no-fund
 bash quint/check.sh
 export PATH="$PWD/quint/node_modules/.bin:$PATH"
 cargo test --locked -p inkmosphere-core --test history_model
 ```
+
+For a focused run, use the same command as the corresponding CI job.
+
+| Command | Models |
+| --- | --- |
+| `bash quint/check.sh history` | History and Tablet |
+| `bash quint/check.sh journal` | Journal |
+| `bash quint/check.sh frontend` | Review, Ink, Mark, Voice, Answer, Binding, Crop, and Motion |
+
+The script typechecks each model and its tests, runs the scenarios, then
+samples traces with seed 42. Every named observation must occur. TLC checks
+the invariants over the finite state space of each model. The script also
+runs deliberately broken steps or edits temporary copies. Each change must
+violate its named invariant. A short count or a surviving mutation fails the run.
+The Rust history replay above runs separately in the history job.
+
+## Front-end behavior
+
+[Review](Review.qnt), [Ink](Ink.qnt), and [Mark](Mark.qnt) check proposals,
+placement, and approval gestures. [Voice](Voice.qnt), [Answer](Answer.qnt),
+and [Binding](Binding.qnt) check recording, playback, and chat ownership
+when callbacks arrive late. Each simulation samples 1,000 traces of 20 steps.
+
+The geometry models generate independent inputs at initialization. Each
+of 1,000 traces then reverses the line or picks a new playback time.
+
+- [Crop](Crop.qnt) models one segment in [Region::clip](../core/src/document.rs).
+  TLC checks every ordered pair of points on the grid from −1 to 3 on each
+  axis against two boxes. The parameter scale is twice the product of the
+  absolute coordinate differences, replacing zero factors with one. Every
+  crossing and a point between successive crossings are representable.
+  The checks compare interval membership with the original inequalities
+  before rounding. [Scenarios](Crop_test.qnt) include corner contact, parallel
+  lines, and rounding ties.
+- [Motion](Motion.qnt) models [travel](../portable/web/motion.js) on one leg.
+  TLC checks two equal legs of length 5, 25, or 50, eight signed directions,
+  and nine times. Directions use fifths, so axis-aligned and 3-4-5 legs
+  are exact. [Scenarios](Motion_test.qnt) check progress outside the route,
+  the incoming direction at a joint, and the width cap.
+
+[Hegel](../proofs/hegel/quint.mjs) evaluates the same pure functions on
+larger inputs and compares them with the web handlers, Rust WebAssembly,
+and the plugin. It checks both pen directions and eight frames per bent
+route. Only the canvas comparison allows a tolerance of 0.0000001 paper
+units. Neither the bounded models nor the samples cover arbitrary real
+coordinates. Update the models and scenarios when those behaviors change.
+
+## Journal recovery
+
+[Journal](Journal.qnt) checks the mobile and Gleam readers, torn writes,
+damage, and the Rust writer lock. TLC explores two writers, two event
+values, and up to three frames. The [scenarios](Journal_test.qnt) distinguish
+recoverable tails from corrupt frames. The simulation samples 10,000 traces
+of 20 steps. File ordering and oversized frames are outside this model.
 
 ## Undo and redo history
 
@@ -16,6 +72,12 @@ cargo test --locked -p inkmosphere-core --test history_model
 per step. A draw's revision identifies its stroke. Erasing a target hides its
 motion. Legacy undo can remove a live motion beneath newer ink. Undo and redo
 append events. A retry returns the original revision even after an undo.
+
+The request guard accepts motion only on a visible horizontal stroke when
+the page is still. `undoRestoresInk` checks the effect of an already validated
+Keep for both motion kinds and all visible IDs. Undo must name the live
+motion's revision. The page then has its original strokes and no animation,
+two revisions after Keep began.
 
 The script runs the [scenarios](History_test.qnt), samples 10,000 traces of
 20 requests with `--step sample`, then checks the bounded model with TLC.

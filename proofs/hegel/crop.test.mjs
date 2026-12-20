@@ -1,14 +1,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import {cases,int,pick,wasm,withDafny} from "./driver.mjs"
+import {cases,int,pick,wasm,withFrontend} from "./driver.mjs"
 
 globalThis.window = {inkResources:{wasm:wasm()}}
 globalThis.location = {search:"",hash:""}
 const {engine} = await import("../../portable/web/engine.js")
 
-test("Hegel compares region clipping with exact Dafny intersections in both pen directions", async () => {
+test("Hegel compares region clipping with exact Quint intersections in both pen directions", async () => {
   const run = await engine()
-  await withDafny(oracle => cases(7108, async tc => {
+  await withFrontend(oracle => cases(7108, async tc => {
     const x = int(tc,-3900000,3900000), y = int(tc,-3900000,3900000)
     const w = int(tc,4,250), h = int(tc,4,250)
     const region = [[x,y],[x+w,y+h]]

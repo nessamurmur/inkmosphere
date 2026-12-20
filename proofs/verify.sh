@@ -11,13 +11,13 @@ esac
 export LYNX_HOME="$(cd "$LYNX_HOME" && pwd)"
 export PAPER_DIST="${PAPER_DIST:-$PWD/portable/dist}"
 export HEGEL_STATISTICS=true HEGEL_TEST_CASES=500 ICED_TEST_BACKEND=tiny-skia
-export DO_NOT_TRACK=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 PYTHONDONTWRITEBYTECODE=1
+export DO_NOT_TRACK=1 PYTHONDONTWRITEBYTECODE=1
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-export INK_DAFNY="$work/frontend-py" INK_EBIN="$work"
+export INK_EBIN="$work"
 
 bash proofs/check-revision.sh
-dafny translate py --verify-included-files --include-runtime --output "$work/frontend" proofs/Frontend.dfy
+npm ci --prefix quint
 erlc -Werror -o "$work" proofs/hegel/history_oracle.erl
 (cd sheet && gleam format --check src test && gleam test)
 cargo fmt --all --check
