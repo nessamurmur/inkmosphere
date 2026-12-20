@@ -48,7 +48,11 @@ seed or minimized trace when a generated test finds a failure.
 
 Follow the [Quint setup](quint/README.md), then run `bash quint/check.sh` to check
 undo and redo history, tablet input, journal recovery, and all front-end models
-(Review, Ink, Mark, Voice, Answer, Binding, Crop, and Motion).
+(Review, Ink, Mark, Voice, Answer, Binding, Crop, and Motion). When editing
+verified code, follow the
+[formal-verification skill](.claude/skills/formal-verify-inkmosphere/SKILL.md)
+to see which Quint models or Lynx laws cover the change, read counterexamples,
+and keep the models, laws, and coverage record in step with the code.
 
 ## What to preserve
 
