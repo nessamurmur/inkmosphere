@@ -9,6 +9,8 @@ the Quint toolchain, so parallel runs no longer fail on GitHub API rate limits.
 
 Connected the Tablet and Journal Quint models to the Rust handlers and mobile journal with `quint-connect` trace and scenario replays in CI.
 
+Added TLC-checked temporal liveness properties and progress-breaking mutants for the `Voice`, `Answer`, `Binding`, and `Journal` Quint models.
+
 ## 0.5.1
 
 Fixed Wacom and other tablet pens not drawing in the native Linux desktop app

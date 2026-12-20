@@ -237,4 +237,10 @@ module Journal {
   invariant writerSeesCommitted = PROCS.forall(p =>
     (writer(state, p).open and not(writer(state, p).failed)) implies
       (state.holder == p and writer(state, p).events == committed))
+
+  val recoveryResult = Set(Opened, Busy, Refused).contains(seen)
+
+  temporal recoveryAlwaysEnds =
+    opens.weakFair(Set(seen)) implies
+      always(not(recoveryResult) implies eventually(recoveryResult))
 }

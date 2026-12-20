@@ -1,10 +1,12 @@
 # Check all Inkmosphere models
 
 From the repository root, use Node 24, Java 21, and stable Rust (1.89 or later).
-The first run downloads Quint's evaluator and Apalache, which includes TLC, into
-`~/.quint` (or `QUINT_HOME`). `check.sh` installs the evaluator once with
-[install-evaluator.sh](install-evaluator.sh) before any parallel `quint test`, and
-CI caches `~/.quint` per runner OS, architecture and `package-lock.json`.
+The `tablet_model` test also requires Erlang/OTP 27 and Gleam 1.19 because the
+root crate's `build.rs` compiles `sheet/`. The first run downloads Quint's
+evaluator and Apalache, which includes TLC, into `~/.quint` (or `QUINT_HOME`).
+`check.sh` installs the evaluator once with [install-evaluator.sh](install-evaluator.sh)
+before any parallel `quint test`, and CI caches `~/.quint` per runner OS,
+architecture and `package-lock.json`.
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -27,11 +29,13 @@ For a focused run, use the same command as the corresponding CI job.
 
 The script typechecks each model and its tests, runs the scenarios, then
 samples traces with seed 42. Every named observation must occur. TLC checks
-the invariants over the finite state space of each model. The script also
-runs deliberately broken steps or edits temporary copies. Each change must
-violate its named invariant. A short count or a surviving mutation fails the run.
-The Rust history and tablet replays run in the history job, and the Rust journal
-replay runs in the journal job.
+the invariants over the finite state space of each model and checks the
+temporal (liveness) properties on `Voice`, `Answer`, `Binding`, and `Journal`.
+The script also runs deliberately broken steps or edits temporary copies. Each
+change must violate its named invariant or temporal property, rejecting both
+safety regressions and progress-breaking mutants. A short count or a surviving
+mutation fails the run. The Rust history and tablet replays run in the history
+job, and the Rust journal replay runs in the journal job.
 
 ## Front-end behavior
 
@@ -39,6 +43,34 @@ replay runs in the journal job.
 placement, and approval gestures. [Voice](Voice.qnt), [Answer](Answer.qnt),
 and [Binding](Binding.qnt) check recording, playback, and chat ownership
 when callbacks arrive late. Each simulation samples 1,000 traces of 20 steps.
+
+TLC also checks three callback liveness properties under explicit weak fairness
+assumptions, paired with pending-state witnesses and progress-breaking mutants.
+Each property is an implication, so it proves progress only on runs where the
+fair action is taken whenever it stays enabled, and says nothing about a
+callback that never arrives.
+
+- `Voice.pendingCallbackSettles`: stopping or releasing a recording owes one
+  result, chosen then and held in `callback`. Any `Complete` for the current
+  ticket marks it delivered, whether or not `listen` changes the phase. Under
+  weak fairness of `deliverComplete` on `(state, callback)`, any `Decoding` or
+  `ForChat` state eventually returns to `Idle`. Witnesses `decoding`, `armed`,
+  and `ignoredLate` confirm those pending states are reachable. Mutants that
+  ignore every `Complete` in `Decoding`, or only a failed one, must fail.
+- `Answer.playbackSettles` assumes weak fairness of `finishActive` on `state`,
+  so any active playback (`state.active > 0`) eventually clears to `0`.
+  Witnesses `requested` and `sounded` confirm active states are reachable, and
+  a mutant that ignores finish or error events before `audible` must fail.
+- `Binding.pendingReplySettles`: `replied` records whether the current
+  `attempt` has its own reply. A fresh turn clears it, and late replies for
+  older attempts leave it alone. Under weak fairness of `settleCurrent` on
+  `replied`, an active turn without its reply eventually receives one or clears
+  `active`. Witness `awaitingAfterLateReply` shows an active turn still waiting
+  for its own reply after a reply for an older attempt arrived.
+  `ignoredFailure` shows a late failure for an older attempt leaving the
+  current turn's reference offered, and `lateFailureTest` checks that this
+  failure does not make an already answered turn pending again. A mutant that
+  drops replies for the current `attempt` must fail.
 
 The geometry models generate independent inputs at initialization. Each
 of 1,000 traces then reverses the line or picks a new playback time.
@@ -71,6 +103,12 @@ damage, and the Rust writer lock. TLC explores two writers, two event
 values, and up to three frames. The [scenarios](Journal_test.qnt) distinguish
 recoverable tails from corrupt frames. The simulation samples 10,000 traces
 of 20 steps. File ordering and oversized frames are outside this model.
+
+TLC also checks `Journal.recoveryAlwaysEnds`. Under `opens.weakFair(Set(seen))`,
+any non-terminal `seen` value eventually reaches `Opened`, `Busy`, or `Refused`.
+Existing witnesses `appended`, `tornHeader`, `tornTail`, and `syncFailed` show
+that non-terminal states occur, and a progress-breaking mutant where `open`
+returns `Damaged` instead of `Refused` on recovery failure must fail.
 
 [The Rust test](../mobile/tests/journal_model.rs) drives [Journal](../mobile/src/journal.rs)
 over 200 simulated traces of 20 operations (`stepRust`, seed 42) and replays
@@ -121,7 +159,8 @@ quint run quint/History_test.qnt --step acceptStale --invariants rejectedUnchang
   points, live animation, and next undo and redo against the model, and
   replays the accepted log after each request. It counts every action
   (`mbt::actionTaken`), request kind (total and accepted), and reply kind
-  (`Accepted`, `Retry`, `IdConflict`, `Stale`, `Invalid`), prints the
+  (`Accepted`, `Retry` for a repeat of an already accepted request that leaves
+  the revision unchanged, `IdConflict`, `Stale`, `Invalid`), prints the
   histogram (visible with `-- --nocapture`), and fails if any request kind
   or reply kind falls below its coverage floor (10 requests per kind, 1
   accepted per kind, and 10 replies per kind). It skips locally if Quint is
