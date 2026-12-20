@@ -104,7 +104,7 @@ LYNX_HOME=<Lynx v0.2.0 checkout> bash proofs/controls.sh
 - **`frontend` suite.** `8 models, 31 invariants, 26 scenarios, 52 witnesses`, `8 mutants caught, 6 controls caught`, plus `# pass 10` from the Node Hegel test runner.
 - **Minimum distinct TLC states enforced by `quint/check.sh`.** `History` 28196, `Tablet` 19657, `Journal` 4704, `Review` 159, `Ink` 160, `Mark` 169, `Voice` 1931, `Answer` 335, `Binding` 25, `Crop` 1250, `Motion` 216.
 
-`cargo test --locked -p inkmosphere-core --test history_model` passes `paper_matches_history` and replays 100 traces with 1,200 requests (visible with `-- --nocapture`).
+`cargo test --locked -p inkmosphere-core --test history_model` passes `paper_matches_history`, replays 100 traces with 1,200 requests, asserts replay coverage floors across every `Change` request kind (at least 10 total and 1 accepted per kind) and every reply kind (`Accepted`, `Retry`, `IdConflict`, `Stale`, `Invalid`, at least 10 per kind), and prints the action, request, and reply histogram (visible with `-- --nocapture`).
 `ICED_TEST_BACKEND=tiny-skia cargo test --locked -p digital-paper --test tablet_model` passes `handlers_match_tablet_model` (200 traces x 20 steps, 4,000 events) and all 12 `#[quint_test]` scenario replays from `Tablet_test.qnt`.
 `cargo test --locked -p inkmosphere-mobile --test journal_model -- --test-threads=1` passes `journal_matches_model` (200 traces x 20 steps, 4,000 operations) and 11 of 12 `#[quint_test]` scenario replays from `Journal_test.qnt` (`badEventSheetTest` stays model-only for the Gleam `Sheet` reader).
 
@@ -127,7 +127,7 @@ followed by 18 `Verified <name/arity>` lines: `answer_available/0`, `answer_pend
   - `apply`, `accept`, `valid`, `project`, `submit`, `sample`, `step` map to `Paper::apply`, `Paper::project`, `valid_stroke`, and `has_width` in `core/src/paper.rs`.
   - `observe`, `live`, `top`, `edit` map to `Paper::revision`, `Paper::strokes`, `Paper::animation`, `Paper::undo`, and `Paper::redo` in `core/src/paper.rs`.
 - **Key invariants (9).** `revisionMatches`, `retryUnchanged`, `rejectedUnchanged`, `editClearsRedo`, `undoRedoRestoresInk`, `replayMatches` (maps to `Paper::replay`), `oneAnimation`, `undoRestoresInk`, `keepAndUndo`.
-- **Code link.** `core/tests/history_model.rs` (`paper_matches_history`) drives `Paper::apply` and `Paper::replay` from 100 `History.qnt` traces using `quint-connect`.
+- **Code link.** `core/tests/history_model.rs` (`paper_matches_history`) drives `Paper::apply` and `Paper::replay` from 100 `History.qnt` traces using `quint-connect`, prints the action, request-kind, and reply-kind histogram, and enforces minimum replay counts derived from the driver's exhaustive `Change` and `Rejection` enums.
 
 #### 2. `quint/Tablet.qnt` and `quint/Tablet_test.qnt`
 

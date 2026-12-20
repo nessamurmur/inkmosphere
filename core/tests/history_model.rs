@@ -2,7 +2,7 @@ use inkmosphere_core::paper::{Change, Event, Motion, Paper, Point, Rejection, St
 use quint_connect::{Config, Driver, Result, State, Step, runner};
 use serde::Deserialize;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     env,
     io::{self, Write},
     path::Path,
@@ -11,11 +11,76 @@ use std::{
 
 const SHAPES: [&[Point]; 3] = [&[], &[Point(0, 0)], &[Point(0, 0), Point(1, 0)]];
 
+// Seed 42 (100 traces x 12 steps) minimums: 90 requests/kind (Redo),
+// 5 accepted/kind (Redo), and 87 replies/kind (Stale).
+const MIN_REQUESTS_PER_KIND: usize = 10;
+const MIN_ACCEPTED_PER_KIND: usize = 1;
+const MIN_REPLIES_PER_KIND: usize = 10;
+
+macro_rules! covered_enum {
+    ($(#[$meta:meta])* enum $name:ident { $($variant:ident),+ $(,)? }) => {
+        $(#[$meta])*
+        enum $name {
+            $($variant),+
+        }
+
+        impl $name {
+            const ALL: &'static [Self] = &[$(Self::$variant),+];
+        }
+    };
+}
+
+covered_enum! {
+    #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+    enum RequestKind {
+        Draw,
+        Erase,
+        Animate,
+        AnimateArrowRight,
+        Undo,
+        UndoInk,
+        Redo,
+    }
+}
+
+impl RequestKind {
+    fn from_change(change: &Change) -> Self {
+        match change {
+            Change::Draw { .. } => Self::Draw,
+            Change::Erase { .. } => Self::Erase,
+            Change::Animate { .. } => Self::Animate,
+            Change::AnimateArrowRight { .. } => Self::AnimateArrowRight,
+            Change::Undo { .. } => Self::Undo,
+            Change::UndoInk { .. } => Self::UndoInk,
+            Change::Redo { .. } => Self::Redo,
+        }
+    }
+}
+
+covered_enum! {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    enum ReplyKind {
+        Accepted,
+        Retry,
+        IdConflict,
+        Stale,
+        Invalid,
+    }
+}
+
+fn rejection_reply(rejection: Rejection) -> (i64, ReplyKind) {
+    match rejection {
+        Rejection::IdConflict => (-1, ReplyKind::IdConflict),
+        Rejection::Stale => (-2, ReplyKind::Stale),
+        Rejection::Invalid => (-3, ReplyKind::Invalid),
+    }
+}
+
 #[derive(Deserialize)]
 struct Request {
     id: u32,
     base: u32,
-    kind: String,
+    kind: RequestKind,
     arg: u32,
 }
 
@@ -23,17 +88,16 @@ impl Request {
     fn event(self) -> Event {
         let edit = self.arg;
         let stroke_id = StrokeId(edit);
-        let change = match self.kind.as_str() {
-            "Draw" => Change::Draw {
+        let change = match self.kind {
+            RequestKind::Draw => Change::Draw {
                 points: SHAPES[self.arg as usize].to_vec(),
             },
-            "Erase" => Change::Erase { stroke_id },
-            "Animate" => Change::Animate { stroke_id },
-            "AnimateArrowRight" => Change::AnimateArrowRight { stroke_id },
-            "Undo" => Change::Undo { animation: edit },
-            "UndoInk" => Change::UndoInk { edit },
-            "Redo" => Change::Redo { edit },
-            kind => panic!("unknown change {kind}"),
+            RequestKind::Erase => Change::Erase { stroke_id },
+            RequestKind::Animate => Change::Animate { stroke_id },
+            RequestKind::AnimateArrowRight => Change::AnimateArrowRight { stroke_id },
+            RequestKind::Undo => Change::Undo { animation: edit },
+            RequestKind::UndoInk => Change::UndoInk { edit },
+            RequestKind::Redo => Change::Redo { edit },
         };
         Event {
             id: if self.id == 0 {
@@ -122,6 +186,79 @@ struct History {
     reply: i64,
     traces: usize,
     requests: usize,
+    actions: BTreeMap<String, usize>,
+    request_counts: BTreeMap<RequestKind, usize>,
+    accepted_counts: BTreeMap<RequestKind, usize>,
+    reply_counts: BTreeMap<ReplyKind, usize>,
+}
+
+impl History {
+    fn write_histogram(&self, out: &mut impl Write) -> io::Result<()> {
+        writeln!(
+            out,
+            "Replayed {} traces with {} requests",
+            self.traces, self.requests
+        )?;
+        write!(out, "  actions (mbt::actionTaken):")?;
+        for (action, count) in &self.actions {
+            write!(out, " {action}={count}")?;
+        }
+        writeln!(out)?;
+        writeln!(out, "  request kinds (total/accepted):")?;
+        for &kind in RequestKind::ALL {
+            let total = self.request_counts.get(&kind).copied().unwrap_or(0);
+            let accepted = self.accepted_counts.get(&kind).copied().unwrap_or(0);
+            writeln!(out, "    {kind:?}: {total} ({accepted} accepted)")?;
+        }
+        writeln!(out, "  replies:")?;
+        for &kind in ReplyKind::ALL {
+            let count = self.reply_counts.get(&kind).copied().unwrap_or(0);
+            writeln!(out, "    {kind:?}: {count}")?;
+        }
+        Ok(())
+    }
+
+    fn assert_coverage(&self, traces: usize, steps: usize) {
+        let expected_requests = traces * steps;
+        assert_eq!(self.traces, traces);
+        assert_eq!(self.requests, expected_requests);
+        assert_eq!(self.actions.get("init").copied().unwrap_or(0), traces);
+        assert_eq!(
+            self.actions.get("sample").copied().unwrap_or(0),
+            expected_requests
+        );
+        assert_eq!(
+            self.request_counts.values().sum::<usize>(),
+            expected_requests
+        );
+        assert_eq!(self.reply_counts.values().sum::<usize>(), expected_requests);
+        assert_eq!(
+            self.accepted_counts.values().sum::<usize>(),
+            self.reply_counts
+                .get(&ReplyKind::Accepted)
+                .copied()
+                .unwrap_or(0)
+        );
+        for &kind in RequestKind::ALL {
+            let count = self.request_counts.get(&kind).copied().unwrap_or(0);
+            assert!(
+                count >= MIN_REQUESTS_PER_KIND,
+                "History replay under-covered request kind {kind:?}: observed {count}, required at least {MIN_REQUESTS_PER_KIND}"
+            );
+            let accepted = self.accepted_counts.get(&kind).copied().unwrap_or(0);
+            assert!(
+                accepted >= MIN_ACCEPTED_PER_KIND,
+                "History replay under-covered accepted request kind {kind:?}: observed {accepted}, required at least {MIN_ACCEPTED_PER_KIND}"
+            );
+        }
+        for &kind in ReplyKind::ALL {
+            let count = self.reply_counts.get(&kind).copied().unwrap_or(0);
+            assert!(
+                count >= MIN_REPLIES_PER_KIND,
+                "History replay under-covered reply kind {kind:?}: observed {count}, required at least {MIN_REPLIES_PER_KIND}"
+            );
+        }
+    }
 }
 
 impl State<&mut History> for View {
@@ -144,25 +281,37 @@ impl Driver for &mut History {
     }
 
     fn step(&mut self, step: &Step) -> Result {
-        if step.action_taken == "init" {
-            self.paper = Paper::default();
-            self.events.clear();
-            self.reply = 0;
-            self.traces += 1;
-            return Ok(());
+        *self.actions.entry(step.action_taken.clone()).or_default() += 1;
+        match step.action_taken.as_str() {
+            "init" => {
+                self.paper = Paper::default();
+                self.events.clear();
+                self.reply = 0;
+                self.traces += 1;
+                return Ok(());
+            }
+            "sample" => {}
+            other => panic!("unexpected action {other}"),
         }
         let pick = step.nondet_picks.get("request").expect("missing request");
         let event = Request::deserialize(pick.clone())?.event();
-        self.requests += 1;
-        self.reply = match self.paper.apply(event.clone()) {
-            Ok(revision) => i64::from(revision),
-            Err(Rejection::IdConflict) => -1,
-            Err(Rejection::Stale) => -2,
-            Err(Rejection::Invalid) => -3,
+        let request_kind = RequestKind::from_change(&event.change);
+        let before_revision = self.paper.revision();
+        let (reply, reply_kind) = match self.paper.apply(event.clone()) {
+            Ok(revision) if self.paper.revision() > before_revision => {
+                (i64::from(revision), ReplyKind::Accepted)
+            }
+            Ok(revision) => (i64::from(revision), ReplyKind::Retry),
+            Err(rejection) => rejection_reply(rejection),
         };
-        if self.paper.revision() as usize > self.events.len() {
+        self.requests += 1;
+        *self.request_counts.entry(request_kind).or_default() += 1;
+        if reply_kind == ReplyKind::Accepted {
+            *self.accepted_counts.entry(request_kind).or_default() += 1;
             self.events.push(event);
         }
+        *self.reply_counts.entry(reply_kind).or_default() += 1;
+        self.reply = reply;
         Ok(())
     }
 }
@@ -211,13 +360,7 @@ fn paper_matches_history() -> Result {
             gen_config: config,
         },
     )?;
-    assert_eq!(driver.traces, TRACES);
-    assert_eq!(driver.requests, TRACES * STEPS);
-    writeln!(
-        io::stderr(),
-        "Replayed {} traces with {} requests",
-        driver.traces,
-        driver.requests
-    )?;
+    driver.write_histogram(&mut io::stderr())?;
+    driver.assert_coverage(TRACES, STEPS);
     Ok(())
 }

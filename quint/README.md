@@ -118,8 +118,13 @@ quint run quint/History_test.qnt --step acceptStale --invariants rejectedUnchang
   omits large coordinates, size limits, revision overflow, storage, and input devices.
 - [The Rust test](../core/tests/history_model.rs) generates 100 traces of
   12 requests with seed 42. It compares each reply, revision, stroke and its
-  points, live animation, and next undo and redo against the model. It also
-  replays the accepted log after each request. It skips locally if Quint is
+  points, live animation, and next undo and redo against the model, and
+  replays the accepted log after each request. It counts every action
+  (`mbt::actionTaken`), request kind (total and accepted), and reply kind
+  (`Accepted`, `Retry`, `IdConflict`, `Stale`, `Invalid`), prints the
+  histogram (visible with `-- --nocapture`), and fails if any request kind
+  or reply kind falls below its coverage floor (10 requests per kind, 1
+  accepted per kind, and 10 replies per kind). It skips locally if Quint is
   absent and fails in CI if Quint is missing.
 
 Only the model gets exhaustive checking within its bounds. When you change
