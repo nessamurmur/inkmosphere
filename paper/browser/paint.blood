@@ -1,0 +1,97 @@
+namespace browser
+
+// Portable frames reserve a 24-pixel margin on each side.
+priv fn fit(mut b: Board) {
+    let .Some(r) = b.page.bounds() else { return }
+    let sx = (b.size.x-48.0)/std.num.max(1,r.width()).to_f64()
+    let sy = (b.size.y-48.0)/std.num.max(1,r.height()).to_f64()
+    let scale = sx.min(sy).clamp(0.00001,1.0)
+    b.camera = ink.Camera {
+        scale, offset: ink.xy((b.size.x-(r.min.x+r.max.x).to_f64()*scale)*0.5,
+                              (b.size.y-(r.min.y+r.max.y).to_f64()*scale)*0.5)
+    }
+}
+
+priv fn world(c: ink.Camera, at: ink.Screen) -> ink.Point {
+    // Math.round in the portable edition rounds half ties toward +infinity.
+    let d = at.minus(c.offset)
+    ink.pt((d.x/c.scale+0.5).floor().clamp(-2147483648.0,2147483647.0).to_i64(),
+           (d.y/c.scale+0.5).floor().clamp(-2147483648.0,2147483647.0).to_i64())
+}
+
+priv fn routes(b: Board) -> Vec<u32> {
+    let strokes = b.page.strokes()
+    let found: Vec<u32> = []
+    for i in 0..strokes.len {
+        if b.tips[i] == 0 { continue }
+        let visible = true
+        if b.crop is .Some(area) {
+            for point in b.page.points(strokes[i]) {
+                if !area.contains(point) { visible = false; break }
+            }
+        }
+        if visible { found.push(strokes[i]) }
+    }
+    found
+}
+
+priv fn in_view(b: Board, data: [ink.Point]) -> bool {
+    for q in data {
+        let p = b.camera.screen(q)
+        if p.x >= 0.0 && p.x < b.size.x && p.y >= 0.0 && p.y < b.size.y { return true }
+    }
+    false
+}
+
+priv fn path(mut frame: Frame, data: [ink.Point], color: str, width: f64) {
+    if data.len != 0 { frame.paths.push(Path { points: screens(data), color: color.clone(),width }) }
+}
+
+priv fn cycle(time: f64, period: f64) -> f64 { time-(time/period).floor()*period }
+
+priv fn paint(b: Board, now: f64) -> Frame {
+    let frame = Frame { scale: b.camera.scale, offset: b.camera.offset }
+    let clock = ((now-b.started)/1000.0).max(0.0)
+    let playback = if b.playing { routes(b) } else { [] }
+    let phase = cycle(clock/1.55,playback.len().to_f64()+0.55)
+    let next = phase.floor().to_u64()
+    let travelling: u32 = if next < playback.len() { playback[next] } else { 0 }
+    let motion = b.page.animation()
+    if b.preview is .Some(v) && v.target != 0 {
+        let action = if v.change is .AnimateArrowRight { .. } { ink.Action.AnimateArrowRight } else { ink.Action.AnimateLeftToRight }
+        motion = .Some(ink.Proposal { revision: v.revision, stroke_id: v.target, action })
+    }
+    let strokes = b.page.strokes()
+    for i in 0..strokes.len {
+        let id = strokes[i]
+        let points = b.page.points(id)
+        let end = if b.tips[i] != 0 { b.tips[i]+1 } else { points.len }
+        if id == travelling {
+            let arrow = screens(points[0..end])
+            travel(mut frame.paths,arrow.view_of(),(phase-next.to_f64())*1.15,false)
+        } else if !b.playing && motion is .Some(a) && a.stroke_id == id {
+            let arrow = screens(points[0..end])
+            if arrow[0].x > arrow[arrow.len()-1].x { arrow.reverse() }
+            let progress = cycle(clock,ink.PERIOD_SECONDS)/ink.TRAVEL_SECONDS
+            travel(mut frame.paths,arrow.view_of(),progress,a.action == .AnimateLeftToRight)
+        } else {
+            path(mut frame,points,"#202d3b",3.5)
+        }
+    }
+    if b.preview is .Some(v) {
+        if v.change is .Draw { points } {
+            path(mut frame,points.view_of(),"#0d756c",3.5)
+            if in_view(b,points.view_of()) { frame.visible = b.delivery.epoch }
+        } else if in_view(b,b.page.points(v.target)) { frame.visible = b.delivery.epoch }
+    }
+    if b.line is .Some(draft) {
+        path(mut frame,draft.circle.view_of(),"#0d756c",1.7)
+        for p in draft.note { path(mut frame,p.view_of(),"#215184",2.6) }
+    }
+    if b.choosing == .None && !b.pending.is_empty() {
+        if b.line.is_some() { path(mut frame,b.pending.view_of(),"#215184",2.6) }
+        else { path(mut frame,b.pending.view_of(),"#202d3b",3.5) }
+    }
+    frame.again = motion.is_some() || !playback.is_empty()
+    frame
+}

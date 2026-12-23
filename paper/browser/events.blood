@@ -35,7 +35,7 @@ pub enum Event {
     Refused
 }
 
-@derive(std.Json, std.Show)
+@derive(Copy, std.Json, std.Show)
 @std.Json(tag: "op", rename_all: "camelCase")
 pub enum Action {
     Capture { id: i64 }

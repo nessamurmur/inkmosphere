@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import {resolve} from "node:path"
 import {pathToFileURL} from "node:url"
 import "../../portable/tests/runtime.mjs"
-import {bind} from "../../portable/web/input.js"
+import {bind} from "../../portable/tests/bind.mjs"
 
 const original = (await import(pathToFileURL(resolve(process.argv[2],"portable/web/input.js")))).bind
 let clock = 0, seed = 0x68617368, count = 0

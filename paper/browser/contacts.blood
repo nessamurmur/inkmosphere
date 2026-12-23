@@ -75,7 +75,7 @@ priv fn down(mut g: Gestures, input: Input, id: i64, device: str, button: i32, a
     }
     if g.reviewing != 0 && (g.mode == .Secondary || g.mode == .Three) {
         g.mode = if any_key(input.mods) { .Cancel } else { .Review }
-        for i in 0..g.contacts.len() { g.contacts[i].mark = Mark {} }
+        for f in mut g.contacts { f.mark = Mark {} }
     }
 }
 

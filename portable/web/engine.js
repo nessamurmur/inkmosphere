@@ -1,26 +1,13 @@
 import {initialize, service} from "./runtime.js"
 
 // All accepted edits and outgoing pixels come from the shared Blood engine.
-export async function engine() {
+export async function engine(name="paper") {
   const bytes = window.inkResources
     ? Uint8Array.from(atob(window.inkResources.wasm),c=>c.charCodeAt(0))
     : await (await fetch("./paper.wasm")).arrayBuffer()
   const {instance} = await WebAssembly.instantiate(bytes)
-  if (instance.exports.paper_new) {
-    initialize(instance.exports)
-    return service("paper")
-  }
-  const {memory,input,output,run} = instance.exports
-  const encoder = new TextEncoder(), decoder = new TextDecoder()
-  return command => {
-    const bytes = encoder.encode(JSON.stringify(command))
-    const start = input(bytes.length)
-    new Uint8Array(memory.buffer,start,bytes.length).set(bytes)
-    const length = run()
-    const answer = JSON.parse(decoder.decode(new Uint8Array(memory.buffer,output(),length)))
-    if (answer?.error) throw Error(answer.error)
-    return answer
-  }
+  initialize(instance.exports)
+  return service(name)
 }
 
 export function newID() {
@@ -92,15 +79,7 @@ async function phoneOpen() {
 }
 export async function save(event) {
   if(apple) return window.webkit.messageHandlers.journal.postMessage({op:"save",sample,event})
-  if(linkedPhone)return api("save",{event})
-  if (!mobile) {
-    try{return await api("save",{event})}
-    catch(err){
-      // A dropped transport acknowledgement must use the same event ID.
-      if(!(err instanceof TypeError))throw err
-      return api("save",{event})
-    }
-  }
+  if(linkedPhone || !mobile) return api("save",{event})
   const tx=store("readwrite")
   return new Promise((resolve,reject)=>{
     tx.oncomplete=resolve
@@ -124,17 +103,8 @@ export async function open() {
     events=initial.events
     sample=initial.sample
   }
-  if (sample) {
-    const seed=window.inkResources?.example || await (await fetch("./sample.json")).json()
-    // An interrupted first launch can only resume an exact sample prefix.
-    if (events.length<seed.length && events.every((e,i)=>e.id===seed[i].id)) {
-      for (const event of seed.slice(events.length)) {
-        await save(event)
-        events.push(event)
-      }
-    }
-  }
-  return events
+  const seed = sample ? window.inkResources?.example || await (await fetch("./sample.json")).json() : []
+  return {events,seed}
 }
 
 export async function imageWithNote(picture) {

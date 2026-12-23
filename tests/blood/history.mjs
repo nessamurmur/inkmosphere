@@ -9,7 +9,9 @@ const [binary, directory] = process.argv.slice(2)
 globalThis.window = {inkResources: {wasm: readFileSync(binary, "base64")}}
 globalThis.location = {hash:"", search:""}
 const {engine} = await import("../../portable/web/engine.js")
-const run = await engine()
+const bytes = readFileSync(binary)
+const run = WebAssembly.Module.exports(new WebAssembly.Module(bytes)).some(e=>e.name === "paper_new")
+  ? await engine() : await (await import("./legacy.mjs")).legacy(bytes)
 const names = {Draw:"draw", Erase:"erase", Animate:"animate_left_to_right",
   AnimateArrowRight:"animate_arrow_right", Undo:"undo", UndoInk:"undo_ink", Redo:"redo"}
 const points = shape => [[-8,2],[9,2]].slice(0,shape)

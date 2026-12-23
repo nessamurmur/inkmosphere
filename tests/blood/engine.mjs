@@ -12,8 +12,8 @@ const baseline = readFileSync(reference), bytes = readFileSync(candidate)
 const module = await WebAssembly.compile(bytes)
 assert.deepEqual(WebAssembly.Module.imports(module),[])
 assert(WebAssembly.Module.exports(module).some(({name})=>name==="paper_run"))
-window.inkResources={wasm:baseline.toString("base64")}
-const old = await engine()
+const {legacy} = await import("./legacy.mjs")
+const old = await legacy(baseline)
 window.inkResources={wasm:bytes.toString("base64")}
 const run = await engine()
 let count=0, pictures=0, errors=0

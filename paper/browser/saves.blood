@@ -1,0 +1,83 @@
+namespace browser
+
+priv fn durable(b: Board) -> bool { b.saved == b.page.revision() }
+
+priv fn save_next(b: Board, mut out: Update) {
+    if !durable(b) && !b.failed {
+        let event = b.page.history()[b.saved.to_u64()].clone()
+        out.effects.push(.Save { event })
+    }
+}
+
+priv fn ready(host: Host) -> str {
+    if host.phone { "Linked to OpenCode. Drag three fingers down to talk, then right to send" }
+    else if host.connected { "Paper ready. Shift+V talks to the linked chat. V makes a private note" }
+    else { "Paper ready" }
+}
+
+priv fn load(mut b: Board, events: Vec<ink.Event>, seed: Vec<ink.Event>, host: Host, size: ink.Screen, mut out: Update)
+    fails { ink.Error } {
+    if b.opened { fail ink.err("This paper is already open.") }
+    let page = try { ink.replay(events.clone())? } catch { _ => fail ink.err("Invalid history") }
+    if page.revision().to_u64() != events.len() { fail ink.err("Duplicate event in journal") }
+    b.saved = page.revision()
+    // Resume an interrupted example only if every durable event is the
+    // exact matching prefix. Never append fixtures to an edited page.
+    let n = events.len()
+    if n < seed.len() {
+        let same = for i in 0..n { if events[i] != seed[i] { break false } } else { true }
+        if same {
+            for i in n..seed.len() {
+                let _ = try { page.apply(seed[i].clone())? } catch { _ => fail ink.err("Invalid example") }
+            }
+        }
+    }
+    b.page = move page
+    b.opened = true
+    b.host = host
+    b.size = size
+    refresh_tips(mut b)
+    if b.page.revision() != 0 { fit(mut b) }
+    out.refresh = true
+    if durable(b) { out.notify(ready(host)) }
+    else { b.seeding = true; save_next(b,mut out) }
+}
+
+priv fn save_done(mut b: Board, revision: u32, ok: bool, lost: bool, mut out: Update) {
+    if b.failed || durable(b) || revision != b.saved+1 { return }
+    if !ok {
+        if lost && !b.retried && !b.host.mobile {
+            b.retried = true
+            save_next(b,mut out)
+            return
+        }
+        b.failed = true
+        b.delivery.staged = .None
+        if b.delivery.phase == .Staged { b.delivery.phase = .Idle }
+        out.warn("Save failed. Reopen the paper before editing")
+    } else {
+        b.saved = revision
+        b.retried = false
+        if !durable(b) { save_next(b,mut out); return }
+        if b.seeding { b.seeding = false; out.notify(ready(b.host)) }
+        if b.kept == b.saved {
+            out.notify(b.keep_notice)
+            b.kept = 0
+        }
+        if !b.closed { deliver(mut b,mut out) }
+    }
+    if b.closed && !b.host.mobile { out.effects.push(.Close) }
+}
+
+priv fn commit(mut b: Board, move change: ink.Change, nonce: str, mut out: Update) -> bool {
+    if b.failed || b.closed || b.seeding { return false }
+    let idle = durable(b)
+    let event = ink.Event { id: nonce.clone(), base: b.page.revision(), change }
+    if (try b.page.apply(move event)).is_err() { out.warn("Cannot apply that change"); return false }
+    change_scope(mut b,mut out)
+    b.line = .None
+    refresh_tips(mut b)
+    out.refresh = true
+    if idle { save_next(b,mut out) }
+    true
+}

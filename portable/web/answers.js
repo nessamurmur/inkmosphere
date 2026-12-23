@@ -104,5 +104,5 @@ export function player(api, notify) {
     call?.close()
     call = null
   }
-  return {stop,play,read,close}
+  return {stop,play,read,close,playing:()=>jobs.size !== 0}
 }

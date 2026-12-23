@@ -1,5 +1,5 @@
 import "./runtime.mjs"
-import {bind} from "../web/input.js"
+import {bind} from "./bind.mjs"
 
 let release
 export function surface(connected=false,admit=true,shown=()=>null) {

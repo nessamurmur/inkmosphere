@@ -1,26 +1,17 @@
 import {service} from "./runtime.js"
 
-// Normalize a DOM event, keeping object identity for the painted proposal.
+// Normalize a DOM event, keeping the frame identifier for the painted proposal.
 // All gestures and their timing are interpreted by the Blood state machine.
-export function bind(canvas, paper, connected=false, shown=()=>null) {
+export function bind(canvas, paper, connected=false, shown=()=>0) {
   const decide = service("paper_gesture")
   const listeners = new AbortController()
   function listen(target, type, handler, options={}) {
     target.addEventListener(type, handler, {...options, signal:listeners.signal})
   }
-  const ids = new WeakMap()
-  let serial = 0
-  function visible() {
-    const preview = shown()
-    if (!preview) return 0
-    if (!ids.has(preview)) ids.set(preview, ++serial)
-    return ids.get(preview)
-  }
   const point = e => ({x:e.clientX, y:e.clientY})
-  const xy = p => [p.x, p.y]
   function dispatch(event, e={}) {
     const mods = {ctrl:Boolean(e.ctrlKey), meta:Boolean(e.metaKey), shift:Boolean(e.shiftKey), alt:Boolean(e.altKey)}
-    const result = decide({now:performance.now(), shown:visible(), hidden:Boolean(document.hidden),
+    const result = decide({now:performance.now(), shown:shown(), hidden:Boolean(document.hidden),
       connected, mods, event})
     if (result.prevent) e.preventDefault()
     if (result.explore != null) {
@@ -29,10 +20,7 @@ export function bind(canvas, paper, connected=false, shown=()=>null) {
     }
     for (const action of result.actions) {
       if (action.op === "capture") { canvas.setPointerCapture(action.id); continue }
-      const args = action.at ? [xy(action.at)] :
-        action.origin ? [xy(action.origin), xy(action.target), action.scale] :
-        "send" in action ? [action.send] : "prefer" in action ? [action.prefer] : []
-      const reply = paper[action.op](...args)
+      const reply = paper(action)
       if (action.op === "startVoice" && !reply) dispatch({type:"refused"})
     }
   }

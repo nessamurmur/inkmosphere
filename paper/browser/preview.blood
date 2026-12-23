@@ -1,0 +1,81 @@
+namespace browser
+
+priv fn review_hint(phone: bool) -> str {
+    if phone { "With three fingers, draw ✓ to keep or swipe left to dismiss" } else { "Ctrl+K keeps it. Esc discards it" }
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct Drawing { action: str, revision: u32, points: Vec<ink.Point> }
+
+priv fn preview(mut b: Board, reply: std.json.Value, now: f64, mut out: Update) fails { ink.Error, std.json.Bad } {
+    let data = std.json.encode(reply)
+    let hint = review_hint(b.host.phone)
+    if b.line is .Some(line) {
+        let proposal = std.json.decode<ink.Proposal>(data)?
+        if proposal.action == .Unclear || proposal.action == .Unsupported {
+            out.warn("Check the question in your chat")
+            return
+        }
+        let candidate = b.page.preview_motion(line.target,proposal)?
+        b.preview = .Some(move candidate)
+        b.started = now
+        out.notify("Preview only. $hint")
+    } else if b.host.connected {
+        let draw = std.json.decode<Drawing>(data)?
+        if draw.action != "draw" { return }
+        let candidate = b.page.preview_response(b.crop,.Ink { revision: draw.revision, points: draw.points })?
+        b.preview = .Some(move candidate)
+        b.playing = false
+        out.notify("Ink preview. $hint")
+    }
+    out.refresh = true
+}
+
+priv fn poll(mut b: Board, epoch: u64, report: Report, now: f64, mut out: Update) {
+    if epoch != b.delivery.epoch || b.delivery.phase != .Polling { return }
+    let phone = b.host.phone
+    b.delivery.phase = .Idle
+    if report.expired {
+        b.delivery.id = ""
+        out.notify("Request expired. Share again")
+        return
+    }
+    if b.host.connected && report.answer {
+        b.delivery.phase = .Answered
+        out.notify(if phone { "Reply ready. Tap with four fingers to listen" } else { "Reply ready. A listens. Esc stops" })
+        out.effects.push(.Tone { hz: 880 })
+        return
+    }
+    if report.delivery == "unavailable" || report.delivery == "uncertain" {
+        b.delivery.id = ""
+        out.warn(if report.delivery == "uncertain" { "Check the linked chat before retrying" }
+            else if phone { "Not sent. Check OpenCode, then swipe up with three fingers to retry" }
+            else { "Not sent. Check the linked chat and retry with Ctrl+Enter" })
+        return
+    }
+    if report.delivery == "queued" && !b.delivery.queued {
+        b.delivery.queued = true
+        out.notify(if phone { "Queued in OpenCode" } else { "Queued in the linked chat. Check there for a reply" })
+        out.effects.push(.Tone { hz: 700 })
+    }
+    if report.proposal is .Some(p) {
+        b.delivery.id = ""
+        try { preview(mut b,p,now,mut out)? } catch {
+            ink.Error { .. } | std.json.Bad { .. } => out.warn("Preview unavailable. Share again")
+        }
+    } else { later(mut b,400,mut out) }
+}
+
+priv fn keep(mut b: Board, nonce: str, now: f64, mut out: Update) {
+    let .Some(v) = b.preview.clone() else { return }
+    let target = if b.line is .Some(draft) { draft.target } else { 0u32 }
+    if (try v.check(b.page,target)).is_err() {
+        out.warn("This selection is out of date. Send a fresh one.")
+        return
+    }
+    if !commit(mut b,move v.change,nonce,mut out) { return }
+    b.started = now
+    b.kept = b.page.revision()
+    b.keep_notice = if target == 0 { "Ink kept" } else { "Motion kept" }
+}
