@@ -2,9 +2,10 @@
 
 Start with the [Blood models](../paper/models/README.md). These twelve
 Quint specifications give a second implementation of the shared rules.
-The application and its tests in Blood do not import Quint. The six
+The application and its tests in Blood do not import Quint. The seven
 additional Blood models cover phone pairing, Android swipes, granted
-line reads, the practice page, barrel-button release and pointer capture.
+line reads, the practice page, barrel-button release, pointer capture and
+local paper selection.
 
 ## Run from the checkout root
 

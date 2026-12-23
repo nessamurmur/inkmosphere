@@ -10,7 +10,7 @@ OpenCode integration, practice page and shared drawing engine now use the
 same Blood workspace. Kept the Digital Paper 1 format, local speech,
 existing client tools and explicit review before an agent edit.
 
-Added 18 bounded Blood models with four fair-progress checks, generated
+Added 19 bounded Blood models with four fair-progress checks, generated
 properties, fault injection and end-to-end comparisons with the previous
 implementation. Preserved the independent Quint suites and added delivery
 receipts. The new checks cover interrupted recording, stale approvals,

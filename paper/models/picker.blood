@@ -1,0 +1,82 @@
+/// The local paper picker has a text field and two rows (personal,
+/// existing). A field edit is the complete text committed by the toolkit.
+/// Selecting a destination precedes exclusive creation in the journal.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum PaperTitle { Personal, Existing, Fresh, Invalid }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum PickerInput { Start, Edit(PaperTitle), Up, Down, Enter, Open, Save }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum Destination { Editing, Open(PaperTitle), Copy(PaperTitle), Refused }
+
+@derive(Copy, Eq, Hash)
+pub struct PickerState {
+    pub draft: PaperTitle = .Personal
+    pub row: i64 = -1
+    pub last: PickerInput = .Start
+    pub out: Destination = .Editing
+}
+
+@derive(Copy)
+pub struct Picker {
+    priv stale: bool = false
+    priv ignore_row: bool = false
+    priv allow_blank: bool = false
+}
+
+pub fn Picker.new() -> Picker { Picker {} }
+
+pub fn Picker.send(m: Picker, s: PickerState, a: PickerInput) -> PickerState {
+    let n = PickerState { draft: s.draft, row: s.row, last: a }
+    match a {
+        .Start => {}
+        .Edit(title) => { n.draft = title; if !m.stale { n.row = -1 } }
+        .Up => { if s.row >= 0 { n.row -= 1 } }
+        .Down => { if s.row < 1 { n.row += 1 } }
+        .Enter | .Open | .Save => {
+            let title: PaperTitle = if a == .Enter && s.row >= 0 && !m.ignore_row {
+                if s.row == 0 { PaperTitle.Personal } else { .Existing }
+            } else { s.draft }
+            n.out = if title == .Invalid || (a == .Save && title == .Personal && !m.allow_blank) { .Refused }
+                else if a == .Save { .Copy(title) } else { .Open(title) }
+        }
+    }
+    n
+}
+
+impl verify.Model<PickerState,PickerInput> for Picker {
+    fn init(_m: Self, mut out: Vec<PickerState>) { out.push(PickerState {}) }
+    fn actions(_m: Self, _s: PickerState, mut out: Vec<PickerInput>) {
+        out = [.Edit(.Personal), .Edit(.Existing), .Edit(.Fresh), .Edit(.Invalid),
+               .Up, .Down, .Enter, .Open, .Save]
+    }
+    fn step(m: Self, s: PickerState, a: PickerInput) -> Option<PickerState> {
+        .Some(m.send(s,a))
+    }
+    fn check(_m: Self, s: PickerState, mut broken: Vec<verify.FailureId>) {
+        law(mut broken,"editClearsSelection",!(s.last is .Edit(_)) || s.row == -1)
+        law(mut broken,"enterFollowsHighlight",s.last != .Enter || s.row == -1 ||
+            (s.row == 0 && s.out == .Open(.Personal)) || (s.row == 1 && s.out == .Open(.Existing)))
+        law(mut broken,"explicitNamedCopy",!(s.out is .Copy(_)) ||
+            (s.last == .Save && s.draft != .Personal && s.out == .Copy(s.draft)))
+        law(mut broken,"validDestination",s.out != .Open(.Invalid) && s.out != .Copy(.Invalid))
+    }
+}
+
+test "Picker distinguishes the latest field edit from an explicit row choice" {
+    let graph = verify.spec<Picker,PickerState,PickerInput>(Picker.new())
+        .explore(.{ name: "Picker", deadlock: true })
+    assert graph.states_len() == 57
+}
+
+test "Picker detects stale selections, ignored rows and an unnamed copy" {
+    let bad = [Picker { stale: true }, Picker { ignore_row: true }, Picker { allow_blank: true }]
+    let laws = ["editClearsSelection","enterFollowsHighlight","explicitNamedCopy"]
+    for i in 0..bad.len() {
+        let spec = verify.spec<Picker,PickerState,PickerInput>(bad[i])
+        assert caught(spec.try_explore(.{}).verdict,laws[i])
+    }
+}

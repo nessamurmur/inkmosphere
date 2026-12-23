@@ -1,8 +1,8 @@
 # Verifying the Blood implementation
 
 Start with [the executable specifications](../paper/models/README.md).
-Their package imports no app code. The 18 bounded graphs cover 67,261
-distinct states in total, with 85 safety checks and four fair-progress
+Their package imports no app code. The 19 bounded graphs cover 67,318
+distinct states in total, with 89 safety checks and four fair-progress
 properties. The counts add separate graphs. They do not describe every
 possible combined state of an operating system, device and application.
 
