@@ -1,0 +1,139 @@
+namespace ink
+
+priv fn real_offer(o: models.Offer) -> Proposal {
+    let action: Action = match o.effect {
+        .Arrow => .AnimateArrowRight, .Reveal => .AnimateLeftToRight,
+        .Unclear => .Unclear, .Unsupported => .Unsupported
+    }
+    Proposal { action, revision: o.revision.to_u32(), stroke_id: o.stroke.to_u32() }
+}
+
+priv fn apply_change(mut p: Page, move change: Change) -> bool {
+    let base = p.revision()
+    (p.apply(Event { base, change, id: std.json.encode(base) }) ?? 0) == base+1
+}
+
+priv fn fixture(mut p: Page, drawing: models.Drawing) -> bool {
+    for i: i64 in 1..=2 {
+        if !apply_change(mut p,.Draw { points: [pt(0,i),pt(50,i)] }) { return false }
+    }
+    if drawing.motion is .Some(o) {
+        return apply_change(mut p,real_offer(o).change() ?? .Redo { edit: 0 })
+    }
+    if drawing.revision == 4 {
+        return apply_change(mut p,.AnimateArrowRight { stroke_id: 1 }) && apply_change(mut p,.Undo { animation: 3 })
+    }
+    drawing.revision == 2 || apply_change(mut p,.Draw { points: [pt(0,12)] })
+}
+
+priv fn project(s: Surface) -> Option<Proposal> {
+    let .Preview(_,p) = s.stage else { return .None }
+    .Some(Proposal {
+        revision: p.revision, stroke_id: p.target
+        action: if p.change is .AnimateArrowRight { .. } { .AnimateArrowRight } else { .AnimateLeftToRight }
+    })
+}
+
+priv fn maybe_offer(o: Option<models.Offer>) -> Option<Proposal> { if o is .Some(v) { .Some(real_offer(v)) } else { .None } }
+
+priv fn matches_review(state: models.Selection, input: models.ReviewInput, expected: models.Selection) -> bool {
+    let p = Page.new()
+    if !fixture(mut p,state.page) { return false }
+    let target = state.target.to_u32()
+    let s = Surface {}
+    if state.draft is .Some(o) {
+        let proposal = real_offer(o)
+        let preview = Preview {
+            revision: proposal.revision, target: proposal.stroke_id
+            change: proposal.change() ?? .Redo { edit: 0 }
+        }
+        s.stage = .Preview(Draft { revision: 2,target,circle: [] },move preview)
+    }
+    match input {
+        .Receive(o) => {
+            let v = try p.preview_motion(target,real_offer(o))
+            if v is .Ok(preview) {
+                s.stage = .Preview(Draft { revision: 2,target,circle: [] },preview.clone())
+            }
+        }
+        .Choose(id) => target = id.to_u32()
+        .Decide(keep) => {
+            if keep {
+                let change = s.keep(p) ?? .None
+                if change is .Some(c) && !apply_change(mut p,c.clone()) { return false }
+                if (s.keep(p) ?? .None).is_some() { return false }
+            } else { s.cancel() }
+        }
+        .Edit => { if !apply_change(mut p,.Draw { points: [pt(0,12)] }) { return false } }
+        .Undo => {
+            let .Some(c) = p.undo() else { return false }
+            if !apply_change(mut p,c.clone()) { return false }
+        }
+    }
+    if target.to_u64() != expected.target || p.revision().to_u64() != expected.page.revision { return false }
+    if p.animation() != maybe_offer(expected.page.motion) { return false }
+    if project(s) != maybe_offer(expected.draft) { return false }
+    p.points(1)[0] == pt(0,1) && p.points(2)[0] == pt(0,2) && p.shows(1) && p.shows(2)
+}
+
+test "Review and the real preview gate agree on every modeled transition" {
+    let m = models.Review.new()
+    let graph = verify.spec<models.Review,models.ReviewState,models.ReviewInput>(m)
+        .explore(.{ name: "Review", deadlock: true })
+    let actions: Vec<models.ReviewInput> = []
+    let count: u64 = 0
+    for i in 0..graph.states_len() {
+        let r = graph.get_cloned(i) ?? models.ReviewState {}
+        actions.clear()
+        verify.Model.actions(m,r,mut actions)
+        for a in actions {
+            let next = verify.Model.step(m,r,a) ?? r.clone()
+            assert matches_review(r.state,a,next.state)
+            count += 1
+        }
+    }
+    assert graph.states_len() == 159 && graph.generated_edges() == count
+}
+
+test "The same loop can be ink or a lasso. Only the latter prepares a private request" {
+    let p = Page.new()
+    assert apply_change(mut p,.Draw { points: [pt(12,45),pt(64,45)] })
+    let s = Surface {}
+    let ring: Vec<Point> = [pt(0,0),pt(80,0),pt(80,90),pt(0,90),pt(0,0)]
+    assert (s.stroke(p,ring.clone()) ?? .None) == .Some(.Draw { points: ring.clone() })
+    s.select(true)
+    assert (try s.stroke(p,move ring)).is_ok()
+    assert s.stage is .Writing(_,false)
+    assert (try s.stroke(p,[pt(42,100)])).is_ok()
+    s.sent()
+    assert s.stage is .Waiting(_)
+    s.cancel()
+    assert s.stage is .Writing(_,false)
+    s.sent()
+    let unclear = Proposal { revision: 1, stroke_id: 1, action: .Unclear }
+    assert (s.proposal(p,unclear) ?? "") != ""
+    assert s.stage is .Writing(_,true)
+    assert s.undo(p).is_none() && s.stage is .Writing(_,false)
+    assert s.undo(p).is_none() && s.stage is .Drawing && p.revision() == 1
+}
+
+test "Cancel preserves the chosen crop through both delivery and review" {
+    let p = Page.new()
+    assert apply_change(mut p,.Draw { points: [pt(12,45),pt(64,45)] })
+    let crop = Region.new(pt(8,9),pt(70,62))
+    let s = Surface { crop }
+    s.sent()
+    s.cancel()
+    assert s.crop == crop && s.stage is .Drawing
+    s.sent()
+    let reply = Response.Ink { revision: 1, points: [pt(10,10),pt(30,20)] }
+    assert (s.response(p,reply.clone()) ?? "bad") == ""
+    s.cancel()
+    assert s.crop == crop && (s.keep(p) ?? .None).is_none()
+    s.sent()
+    assert (s.response(p,move reply) ?? "bad") == ""
+    assert (s.keep(p) ?? .None) == .Some(.Draw { points: [pt(18,19),pt(38,29)] })
+    assert s.crop == crop && p.revision() == 1
+    s.cancel()
+    assert s.crop.is_none()
+}

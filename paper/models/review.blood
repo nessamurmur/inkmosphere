@@ -31,6 +31,7 @@ pub enum ReviewInput { Receive(Offer), Choose(u64), Decide(bool), Edit, Undo }
 
 @derive(Copy)
 pub struct Review { priv skip_recheck: bool = false }
+pub fn Review.new() -> Review { Review {} }
 
 priv fn offers() -> Vec<Offer> {
     [Offer {}, Offer { effect: .Reveal }, Offer { stroke: 2 }, Offer { effect: .Unclear },

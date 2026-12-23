@@ -1,0 +1,176 @@
+/// Transient drawing state is deliberately separate from the journal.
+/// Only a returned Change may enter the page. The draft, the note, and
+/// unaccepted ink never appear in a saved page or a whole-page picture.
+namespace ink
+
+pub enum Stage {
+    Drawing
+    Selecting
+    Lasso
+    Published
+    SendingVoice
+    InkPreview(Preview)
+    Writing(Draft,bool)
+    Waiting(Draft)
+    Preview(Draft,Preview)
+}
+
+pub struct Surface {
+    pub camera: Camera = Camera {}
+    pub size: Screen = Screen { x: 1024.0, y: 720.0 }
+    pub crop: Option<Region> = .None
+    pub stage: Stage = .Drawing
+}
+
+pub fn Surface.open(page: Page, size: Screen) -> Surface {
+    let s = Surface { size }
+    let viewport = Region.span(pt(0,0),size.point())
+    for id in page.strokes() {
+        if viewport.intersects(page.points(id)) { return s }
+    }
+    s.camera.fit(page,size)
+    s
+}
+
+pub fn Surface.draft(s: Surface) -> Option<view Draft> from { s } {
+    match s.stage {
+        .Writing(d,_) | .Waiting(d) | .Preview(d,_) => .Some(d)
+        _ => .None
+    }
+}
+
+pub fn Surface.scope(s: Surface) -> str {
+    if s.draft().is_some() { "line" } else if s.crop.is_some() { "region" } else { "sheet" }
+}
+
+pub fn Surface.drawing(s: Surface) -> bool { s.stage is .Drawing || s.stage is .Published }
+
+pub fn Surface.pending(s: Surface) -> bool {
+    s.stage is .Published || s.stage is .Waiting(_) || s.stage is .SendingVoice
+}
+
+pub fn Surface.select(mut s: Surface, line: bool) {
+    if s.draft().is_some() { return }
+    s.crop = .None
+    s.stage = if line { .Lasso } else { .Selecting }
+}
+
+/// A failed or canceled delivery leaves the chosen disclosure intact.
+/// Only a subsequent, explicit cancellation can clear the crop.
+pub fn Surface.withdraw(mut s: Surface) {
+    if !s.pending() { return }
+    let old = std.mem.replace(mut s.stage,.Drawing)
+    if old is .Waiting(d) { s.stage = .Writing(d.clone(),false) }
+}
+
+pub fn Surface.cancel(mut s: Surface) {
+    if s.pending() { s.withdraw(); return }
+    if !(s.stage is .InkPreview(_)) { s.crop = .None }
+    s.stage = .Drawing
+}
+
+pub fn Surface.stroke(mut s: Surface, page: Page, move points: Vec<Point>) -> Option<Change> fails { Error } {
+    if points.is_empty() { return .None }
+    if s.stage is .Selecting {
+        let .Some(crop) = Region.new(points[0],points[points.len()-1]) else { fail err("Draw a larger box. Esc cancels.") }
+        s.crop = .Some(crop)
+        s.stage = .Drawing
+        return .None
+    }
+    if s.stage is .Lasso {
+        let g = page.interpret(points.view_of())
+        match move g {
+            .Ink => fail err("Circle one whole line. Esc cancels.")
+            .Unclear(hint) => fail err(hint)
+            .Selected(d) => {
+                if page.animation().is_some() { fail err("Undo the existing animation first.") }
+                s.stage = .Writing(move d,false)
+            }
+        }
+        return .None
+    }
+    if s.stage is .Writing(_,_) {
+        let old = std.mem.replace(mut s.stage,.Drawing)
+        let .Writing(d,_) = move old else { return .None }
+        d.note.push(move points)
+        s.stage = .Writing(move d,false)
+        return .None
+    }
+    // Even a closed loop is ordinary ink outside explicit lasso mode.
+    s.stage = .Drawing
+    .Some(.Draw { points })
+}
+
+pub fn Surface.undo(mut s: Surface, page: Page) -> Option<Change> {
+    if s.drawing() { return page.undo() }
+    if s.stage is .Writing(_,_) {
+        let old = std.mem.replace(mut s.stage,.Drawing)
+        let .Writing(d,_) = move old else { return .None }
+        if !d.note.is_empty() {
+            let _ = d.note.pop() ?? []
+            s.stage = .Writing(move d,false)
+        }
+    } else { s.cancel() }
+    .None
+}
+
+pub fn Surface.keep(mut s: Surface, page: Page) -> Option<Change> fails { Error } {
+    if !(s.stage is .InkPreview(_)) && !(s.stage is .Preview(_,_)) { return .None }
+    let old = std.mem.replace(mut s.stage,.Drawing)
+    match move old {
+        .InkPreview(preview) => {
+            preview.check(page,0)?
+            .Some(preview.change)
+        }
+        .Preview(d,preview) => {
+            preview.check(page,d.target)?
+            .Some(preview.change)
+        }
+        _ => .None
+    }
+}
+
+pub fn Surface.sent(mut s: Surface) {
+    let old = std.mem.replace(mut s.stage,.Drawing)
+    s.stage = match move old {
+        .Waiting(d) | .Writing(d,_) => .Waiting(move d)
+        _ => .Published
+    }
+}
+
+pub fn Surface.response(mut s: Surface, page: Page, move response: Response) -> str fails { Error } {
+    if !(s.stage is .Published) { fail err("No picture is waiting for a response.") }
+    s.stage = .Drawing
+    if response is .Reply(text) {
+        if !valid_reply(text) { fail err(INVALID_TEXT) }
+        return "Reply  ·  $text"
+    }
+    s.stage = .InkPreview(page.preview_response(s.crop,move response)?)
+    ""
+}
+
+pub fn Surface.proposal(mut s: Surface, page: Page, proposal: Proposal) -> str fails { Error } {
+    let .Waiting(draft) = s.stage else { fail err("No line is waiting for a proposal.") }
+    proposal.check(page.revision(),draft.target)?
+    let correction = proposal.action == .Unclear || proposal.action == .Unsupported
+    if correction {
+        let next = draft.clone()
+        s.stage = .Writing(move next,true)
+        if proposal.action == .Unclear { return "What should this line do? Add details or press Ctrl+Z to revise." }
+        return "Try a rightward arrow or a left-to-right reveal. Rewrite the note or press Esc."
+    }
+    let preview = page.preview_motion(draft.target,proposal)?
+    let next = draft.clone()
+    s.stage = .Preview(move next,move preview)
+    ""
+}
+
+pub fn Surface.animation(s: Surface, page: Page) -> Option<Proposal> {
+    if s.stage is .Preview(d,p) {
+        return .Some(Proposal {
+            revision: p.revision, stroke_id: d.target
+            action: if p.change is .AnimateArrowRight { .. } { .AnimateArrowRight } else { .AnimateLeftToRight }
+        })
+    }
+    page.animation()
+}

@@ -34,6 +34,7 @@ pub struct DeliveryState {
 
 @derive(Copy)
 pub struct Delivery { priv ignore_id: bool = false, priv send_twice: bool = false }
+pub fn Delivery.new() -> Delivery { Delivery {} }
 
 priv fn revoke(k: Receipt) -> bool {
     k == .Cancel || k == .Expire || k == .CopyImage || k == .Edit
