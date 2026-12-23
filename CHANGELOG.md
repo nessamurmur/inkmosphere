@@ -2,14 +2,24 @@
 
 ## Unreleased
 
-Moved all front-end formal models and differential checks to Quint and removed the previous verifier.
+## 0.6.0
 
-Quint checks now install the evaluator once from its release download and CI caches
-the Quint toolchain, so parallel runs no longer fail on GitHub API rate limits.
+Rewrote Inkmosphere in Blood 0.0.20. The native Linux app uses GTK 3
+and an in-process journal. The desktop launchers, editor, Android paper,
+OpenCode integration, practice page and shared drawing engine now use the
+same Blood workspace. Kept the Digital Paper 1 format, local speech,
+existing client tools and explicit review before an agent edit.
 
-Connected the Tablet and Journal Quint models to the Rust handlers and mobile journal with `quint-connect` trace and scenario replays in CI.
+Added 16 bounded Blood models with four fair-progress checks, generated
+properties, fault injection and end-to-end comparisons with the previous
+implementation. Preserved the independent Quint suites and added delivery
+receipts. The new checks cover interrupted recording, stale approvals,
+duplicate submissions, file locking, first-save durability, upgrades and
+undo after restart. See the [verification guide](proofs/README.md).
 
-Added TLC-checked temporal liveness properties and progress-breaking mutants for the `Voice`, `Answer`, `Binding`, and `Journal` Quint models.
+This build uses a new native renderer. Exported PNGs can differ at
+antialiased edges. Physical tablet input, Apple device builds, real
+Windows hardware and live provider conversations need independent checks.
 
 ## 0.5.1
 

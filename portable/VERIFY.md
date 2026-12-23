@@ -15,29 +15,23 @@ ambiguous diagram and uses a second, smaller picture to answer a question.
 
 ## Build from source
 
-To install for a project use the [one-command installer](../INSTALL.md).
-To build just a desktop ZIP, use `python3 -IB portable/build.py`
-(Windows users can use `py -3.12 -IB portable/build.py`). It chooses the
-host target from Go by default. `bash portable/build.sh` forwards to
-the same code. The installer and builder don't sign in or change the
-toolchain. The full release and verification steps below use Linux.
+Use the [installer](../INSTALL.md) to set up a project. For the portable
+desktop ZIP alone, `python3 -IB portable/build.py` selects the machine's
+OS and CPU. The release and test host is x86-64 Linux. Cross-build there
+when the target has no supported Blood toolchain.
 
-Run `python3 -IB scripts/test_install.py` to exercise target selection,
-packaging, checksum failure and setup refusals without downloading.
-These tests simulate the OS and CPU, intercept the compiler and launcher
-and inspect the actual archive extraction. They do not run a foreign OS.
-
-Run from the checkout on x86-64 Linux. The tested tools were Rust 1.100.1
-with the wasm32-unknown-unknown target, Go 1.27.5, Python 3.12, Bash, Node
-26.4 and esbuild 0.25.12. Android also uses JDK 21, Maven, curl, unzip,
-keytool and sha256sum. The first build needs access to the dependency
-registries, Google Maven, the Alpha Cephei archive, GitHub and Hugging Face.
-esbuild bundles the offline speech worker for desktop and Android. No API keys.
-Each fresh Android output directory creates its own development key.
-Keep that key private. Back up any papers before changing development builds.
+Use Python 3.12, Bash, [Blood 0.0.20](../NATIVE.md#build-from-source), Clang 19,
+wasm-ld, Zig 0.15.2 and esbuild 0.25.12 on PATH. The three
+[32-bit targets](abi32/README.md) also require the LLVM 19 development
+package and a C++17 compiler. The build tests used Node 26.4. Android
+needs JDK 21, Maven, curl, unzip, keytool and sha256sum. The first build
+fetches dependencies from the package registries, Google Maven, Alpha
+Cephei, GitHub and Hugging Face. Each fresh Android output directory
+gets a new development signing key. Keep the key private and back up
+papers before switching builds.
 
 ```sh
-rustup target add wasm32-unknown-unknown
+blood pkg fetch
 bash portable/build.sh all
 bash portable/android/build.sh portable/dist/speech portable/dist/android
 python3 -B portable/ios/prepare.py
@@ -50,10 +44,10 @@ For one desktop platform replace `all` with a target such as `linux/amd64`,
 `linux/386`, `windows/386` and `linux/arm` (ARMv7) are also available.
 Use `assets` for just the shared files. The build verifies Vosk, KittenTTS,
 the voice pack, pronunciation data, ONNX Runtime and notices. Set `PAPER_CACHE`
-to a populated local download cache for repeat builds. The Linux check
-host used a target sysroot from the matching Rust distribution and a local
-Maven dependency cache. Rebuilds can differ in ZIP metadata, toolchain or
-test signing identity. Compare extracted content and the binary headers.
+to a populated local download cache for repeat builds. Use `wasm` to build
+only the Blood editor and OpenCode modules into `target/blood`. Set
+`PAPER_JOBS` to limit compiler concurrency. Rebuilds can differ in ZIP
+metadata, toolchain or test signing identity. Compare extracted content and the binary headers.
 
 The [Android guide](android/README.md) has installation and physical checks.
 The [Apple guide](ios/README.md) has the Xcode command. Compiling Swift
@@ -63,25 +57,21 @@ copy of the portable launcher before running the tests.
 
 ## Unit, property, model and restart checks
 
-The original native app needs Gleam 1.19.2, OTP 27 and the Rust desktop
-dependencies listed in the [native guide](../NATIVE.md). Use a Linux C
-toolchain for the Go race detector. The Android checks run offline after
-their Maven dependencies are available.
+The [verification guide](../proofs/README.md) lists the native Linux and
+browser prerequisites. The Android checks run offline once their Maven
+dependencies are available.
 
 ```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-HEGEL_STATISTICS=true cargo test --locked --workspace -- --nocapture
-cargo test --locked --lib sheet::tests::kill_beam_and_retry_kept_edit -- --exact
-cargo test --locked --lib sheet::tests::retry_after_synced_keep_with_a_lost_acknowledgement -- --exact
-(cd sheet && gleam format --check src test && gleam test)
-node --test tests/opencode.test.mjs tests/connected.test.mjs portable/tests/*.test.mjs
-(cd portable/host && go vet ./... && go test -race -count=1 ./...)
+bash proofs/verify.sh
+bash quint/check.sh
+bash quint/replay.sh
 bash android/verify-linux.sh
 ```
 
-The two live-client Rust checks stay opt-in. One retry case launches an
-isolated test subprocess. Count its parent once. The portable gesture test
+For packaging-only checks, `python3 -IB scripts/test_install.py` simulates
+different platforms, inspects real archive extraction and checks that bad
+checksums and untrusted links fail. `tests/blood/emulated.py` exercises
+the other Linux launchers under QEMU. The portable gesture test
 feeds 4,374 three-contact combinations through the actual input handler,
 checks 60 interruption cases, exercises separate accessibility commands
 and checks arrowhead direction at 360 angles, three scales and five times.
@@ -298,7 +288,7 @@ unlocked. Leave the system clipboard alone throughout.
    in another chat without running `/paper stop`. Expect that chat's own
    drawing. Stop the link when done.
 
-The Go tests use a temporary Unix socket and simulated ADB to check
+The Blood launcher tests in `tests/blood/phone.py` use a temporary Unix socket and simulated ADB to check
 device selection, rejected tickets, duplicate requests and disconnection
 before a claim. They cannot establish WebView microphone access. Test
 that on Android with the packaged APK.

@@ -14,7 +14,8 @@ local paper when given the same name. A named OpenCode
 paper uses a hash of its name and the chat key. A first launch can copy
 your corresponding earlier journal. The original remains in place.
 
-The local app talks to the Gleam worker and coding clients through pipes.
+The app holds an exclusive lock on the open journal. Local speech decoding
+runs in a child process. Speech samples and responses travel through pipes.
 A chat can request a window through the opt-in `open_paper` tool. It
 receives nothing until you share. That request ends on one send, client
 cancellation, window close or timeout. In OpenCode, `/paper` stays linked

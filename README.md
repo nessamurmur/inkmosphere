@@ -13,8 +13,9 @@ The first paper is blank. Your drawings stay on this computer.
 On **Linux x64**, extract the verified Linux package. Run `./inkmosphere`
 directly or use `./inkmosphere install` for an applications-menu entry.
 If you have a source-only release, use the [checkout instructions](INSTALL.md#one-command-from-a-desktop-checkout)
-for that version. The current Linux app uses Rust and Iced with a local
-Gleam journal worker. The prebuilt app includes its runtime and voice model.
+for that version. The Linux app is written in [Blood](https://github.com/anomalyco/blood)
+and draws through GTK 3. It saves each edit to a checksummed local journal.
+The packaged app includes its offline voice model.
 
 **Shift+H** shows the controls. **Ctrl+O** opens named papers, starts a
 new one or saves a named copy. **F** centers all ink without changing the
@@ -61,6 +62,9 @@ package retains spoken readback and Android pairing. See the
 
 ## Make it yours
 
+- [Build from source](NATIVE.md#build-from-source) with Blood 0.0.20.
+  Start with `blood pkg fetch` and `blood test --engine native paper/models`
+  to run the [16 executable models](paper/models/README.md).
 - [Fork and contribute](CONTRIBUTING.md) or [run the formal models and property tests](proofs/README.md).
 - Explore [two real project exercises](proofs/opencode/CONVERSATIONS.md) and [the worker model](examples/worker/README.md).
 - [Build the offline landing page](site/README.md) with the same example ink and arrow renderer.

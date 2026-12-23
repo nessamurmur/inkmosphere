@@ -10,9 +10,9 @@ reusing an older copy.
 
 For **Linux x64** choose the regular `Linux-x64.zip` asset, verify its hash
 against the release's `SHA256SUMS`, and extract the entire folder. The
-native app includes its Gleam runtime and speech model. Open
-`./inkmosphere` directly or choose a setup command below. Installation
-needs Python 3.11 or newer. No compiler or browser is needed with the ZIP.
+native app includes the Blood installer and offline speech model. Open
+`./inkmosphere` directly or choose a setup command below. The extracted
+app works without Python, a compiler or a browser.
 
 | What you want | Run in the extracted Inkmosphere folder |
 | --- | --- |
@@ -28,7 +28,7 @@ OpenCode project and now want ChatGPT Desktop, run **only**
 OpenCode project as it was. No separate uninstall is needed.
 
 Add `--dry-run` to inspect the plan. If the extractor removed execute
-permissions, run `python3 -IB install.py` with the same options. Setup
+permissions, run `chmod u+x ./inkmosphere` before the command. Setup
 copies verified files to `~/.inkmosphere/versions`, checks a disposable
 stroke and the local MCP catalog, and adds an application-menu entry.
 
@@ -38,8 +38,8 @@ build it on the target system. See [Linux requirements](NATIVE.md).
 
 ## One command from a desktop checkout
 
-From a trusted checkout on Linux x64, use a C toolchain, Python 3.12, Rust
-and Cargo, Gleam and Erlang/OTP 27 or newer. Run from the repository root.
+From a trusted checkout on Linux x64, use [Blood 0.0.20](NATIVE.md#build-from-source),
+Clang, wasm-ld, GTK 3, Bash and Python 3.12. Run from the repository root.
 The first build downloads the locked libraries and verified offline speech
 assets. Pick the same options as the ZIP installer.
 
@@ -133,8 +133,8 @@ The browser edition remains available on Linux x64 as `Linux-x64-Portable`
 for phone pairing and read-aloud. Other Linux architectures, Apple silicon
 macOS and Windows also use the [portable build](portable/VERIFY.md).
 Use `--portable` to choose it from a Linux x64 checkout. This route needs
-Go, esbuild, Rust's `wasm32-unknown-unknown` target and Chromium. Native
-runs and signing on Windows and macOS remain unverified.
+Blood, Clang, wasm-ld, Zig, esbuild and a supported browser. Build these
+archives from Linux x64. Native Windows and macOS runs remain unverified.
 
 | Browser package | OpenCode command |
 | --- | --- |

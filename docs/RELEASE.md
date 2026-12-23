@@ -7,8 +7,8 @@ tag identifies that commit permanently. Leave existing tags in place.
 ## Build the native Linux package alone
 
 Use the [native toolchain](../NATIVE.md#build-from-source) on Linux x64.
-Build on the oldest glibc you intend to support. The app uses Rust and a
-bundled Gleam worker. This command requires a clean commit and a new folder.
+Build on the oldest glibc you intend to support. Start from
+a clean commit and a new folder.
 
 ```sh
 python3 -IB scripts/release.py desktop ../linux-build
@@ -36,7 +36,8 @@ and pass the full check with the reference fix.
    a minor increment for new functionality. Increase the build number in
    [version.json](../portable/host/version.json). Match the numeric version and
    build number in the [iOS property list](../portable/ios/Info.plist).
-   Rust crates and the native Gleam package have independent internal versions.
+   Match the version in the [native](../paper/app/main.blood) and
+   [portable](../paper/host/main.blood) entry points.
 2. Add the version and tested limitations to [CHANGELOG.md](../CHANGELOG.md).
    Land the changes on `main`. Build from a clean checkout of that commit.
 3. Choose a new output path outside the checkout. Leave space for cross-build
