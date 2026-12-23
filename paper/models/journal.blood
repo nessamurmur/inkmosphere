@@ -50,6 +50,7 @@ pub struct Recovery { pub ok: bool, pub kept: Vec<Symbol>, pub events: Vec<u64> 
 priv enum DiskBug { None, PastFrame, ShortCut, CutRefusal, IgnoreSum, IgnoreLock, DoubleHeader, Resume, Hang }
 @derive(Copy)
 pub struct Journal { priv bug: DiskBug = .None }
+pub fn Journal.new() -> Journal { Journal {} }
 
 priv fn header() -> Vec<Symbol> { [.Name,.Version] }
 
