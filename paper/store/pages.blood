@@ -91,7 +91,26 @@ pub fn names(base: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError
 }
 
 pub fn copy(source: str, destination: str) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let _ = std.sys.Fs.copy_file_with(source,destination,std.sys.CopyOptions { overwrite: .FailIfExists })?
+    // Never inherit permissions from an older, possibly world-readable
+    // journal. Publish only the fully synced copy, with no replacement.
+    let fd = std.sys.Fs.open(source,.ReadNonBlockNoFollow)?
+    defer std.sys.Fs.close_quiet(move fd)
+    if std.sys.Fs.stat_fd(fd)?.kind != .File { fail std.sys.io(.Invalid,source) }
+    let size = std.sys.Fs.size(fd)?
+    let fresh = std.sys.AtomicFile.create(destination,0o600)?
+    let (temp,out) = std.sys.AtomicFile.into_parts(move fresh)
+    defer { let _ = (try std.sys.Fs.remove_os(temp)).ok() }
+    defer std.sys.Fs.close_quiet(move out)
+    let offset: u64 = 0
+    while offset < size {
+        let n = std.num.min(size-offset,65536)
+        let data = std.sys.Fs.read_exact_at(fd,offset,n)?
+        std.sys.Fs.write_all(out,data.view_of())?
+        offset += n
+    }
+    if std.sys.Fs.size(fd)? != size { fail std.sys.io(.Invalid,source) }
+    std.sys.Fs.sync(out,.Stable)?
+    std.sys.Fs.link_os(temp,std.path.OsPath.from_str(destination))?
     std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(std.path.parent(destination) ?? "."))?
 }
 

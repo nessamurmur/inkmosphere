@@ -32,8 +32,8 @@ def fake_release(folder):
             archive.write(release.ROOT/"portable/host/version.json",prefix+"version.json")
             archive.write(release.ROOT/"LICENSE",prefix+"LICENSE")
             if target == "Linux-x64":
-                for item in ("inkmosphere", "install.py", "paper/SKILL.md", "paper/agents/openai.yaml", "paper.zip",
-                             "runtime/sheet.sh", "speech/libvosk.so",
+                for item in ("inkmosphere", "files.json", "paper/SKILL.md", "paper/agents/openai.yaml", "paper.zip",
+                             "native.json", "speech/libvosk.so",
                              "THIRD-PARTY.txt", "speech/NOTICE.txt", "speech/model/am/final.mdl"):
                     archive.writestr(prefix + item, "fixture")
     (assets/"release.json").write_text(json.dumps(dict(commit=commit,tag=release.TAG,

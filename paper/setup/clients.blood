@@ -1,0 +1,151 @@
+namespace setup
+
+priv const FORWARD: str = "[\"DISPLAY\", \"XAUTHORITY\", \"WAYLAND_DISPLAY\", \"XDG_RUNTIME_DIR\", \"XDG_CONFIG_HOME\", \"XDG_DATA_HOME\", \"PIPEWIRE_REMOTE\", \"PIPEWIRE_RUNTIME_DIR\", \"TMPDIR\"]"
+
+priv fn codex_block(folder: str) -> str {
+    let binary = std.json.encode(join(folder,"inkmosphere"))
+    "\n[mcp_servers.inkmosphere]\ncommand = $binary\nargs = [\"mcp\", \"--desktop\"]\ntool_timeout_sec = 320\nenv_vars = $FORWARD\n"
+}
+
+priv fn section(text: str) -> Option<str> fails { ink.Error } {
+    let doc = try { toml.parse_with(text,.V1_0)? } catch { _ => fail ink.err("Review the existing Codex TOML configuration.") }
+    let .Some(servers) = doc.get("mcp_servers") else { return .None }
+    if !(servers is .Table(_)) { fail ink.err("Check mcp_servers in the Codex configuration.") }
+    let .Some(entry) = servers.get("inkmosphere") else { return .None }
+    .Some(toml.encode_json(entry,false))
+}
+
+priv fn unmanaged(path: str) -> ink.Error {
+    ink.err("Leaving $path untouched. Check the existing file and original installation.")
+}
+
+priv fn codex_settings(path: str, destination: str, old: Vec<str>, unlink: bool)
+    -> Edit needs { std.sys.Fs } fails { ink.Error } {
+    let e = edit(path,.None)?
+    let config = if e.prior is .Some(data) { data.clone() } else { "" }
+    let server = section(config)?
+    let block = codex_block(destination)
+    let next = ""
+    if server.is_some() {
+        let managed = false
+        for index in 0..(old.len()+1) {
+            if unlink && index > 0 { break }
+            let entry = if index == 0 { block.clone() } else { codex_block(old[index-1]) }
+            if config.split(entry).len() != 2 || section(entry)? != server { continue }
+            next = config.replace(entry,if unlink { "" } else { block.clone() })
+            managed = true
+            break
+        }
+        if !managed { fail unmanaged(path) }
+    } else if unlink { e.desired = e.prior.clone(); return e }
+    else { next = "$config$block" }
+    let expected: Option<str> = if unlink { .None } else { section(block)? }
+    if section(next)? != expected { fail unmanaged(path) }
+    e.desired = .Some(move next)
+    e
+}
+
+priv fn unique(v: std.json.Value) -> bool {
+    if v is .Object { keys,values } {
+        let seen: Map<str,bool> = Map.new()
+        for i in 0..keys.len() {
+            let key = keys.get(i)
+            if seen.contains(key) || !unique(values.get(i)) { return false }
+            seen.insert(key.clone(),true)
+        }
+    } else if v.is_array() {
+        for i in 0..v.len() {
+            if v.at_view(i) is .Some(item) && !unique(item) { return false }
+        }
+    }
+    true
+}
+
+priv fn empty_object() -> std.json.Value { std.json.ObjectBuilder.finish(std.json.object()) }
+
+priv fn changing(obj: std.json.Value, name: str, value: Option<std.json.Value>) -> std.json.Value {
+    let builder = std.json.object()
+    if obj is .Object { keys,values } {
+        for i in 0..keys.len() {
+            let key = keys.get(i)
+            if key != name { builder.push(key,values.get(i)) }
+        }
+    }
+    if value is .Some(v) { builder.push(name,v) }
+    std.json.ObjectBuilder.finish(move builder)
+}
+
+priv fn claude_server(folder: str, code: bool) -> std.json.Value {
+    let binary = std.json.encode(join(folder,"inkmosphere"))
+    let fields = if code { ",\"type\":\"stdio\",\"env\":{}" } else { "" }
+    std.json.Value.parse("{\"command\":$binary,\"args\":[\"mcp\",\"--desktop\"]$fields}") ?? std.json.Value.Null
+}
+
+// Compare the managed members irrespective of object order. Any extra
+// member, including disabled or env settings, makes the entry user-owned.
+priv fn same_server(left: std.json.Value, right: std.json.Value) -> bool {
+    if !left.is_object() || left.len() != right.len() { return false }
+    if right is .Object { keys,values } {
+        for i in 0..keys.len() {
+            let .Some(found) = left.get_view(keys.get(i)) else { return false }
+            if found != values.get(i) { return false }
+        }
+        return true
+    }
+    false
+}
+
+priv fn claude_settings(path: str, destination: str, old: Vec<str>, unlink: bool, code: bool)
+    -> Edit needs { std.sys.Fs } fails { ink.Error } {
+    let e = edit(path,.None)?
+    let config = if e.prior is .Some(data) { std.json.Value.parse(data) ?? std.json.Value.Null } else { empty_object() }
+    let servers = config.get("mcpServers") ?? empty_object()
+    if !config.is_object() || !servers.is_object() || !unique(config) { fail ink.err("Review the Claude MCP settings in $path.") }
+    let server = claude_server(destination,code)
+    if servers.get_view("inkmosphere") is .Some(current) {
+        if same_server(current,server) {
+            if !unlink { e.desired = e.prior.clone(); return e }
+        } else {
+            if unlink { fail unmanaged(path) }
+            let managed = for prior in old { if same_server(current,claude_server(prior,code)) { break true } } else { false }
+            if !managed { fail unmanaged(path) }
+        }
+    } else if unlink { e.desired = e.prior.clone(); return e }
+    let updated = changing(servers,"inkmosphere",if unlink { .None } else { .Some(move server) })
+    let doc = changing(config,"mcpServers",.Some(move updated))
+    let output = std.json.encode_pretty(doc)
+    e.desired = .Some("$output\n")
+    e
+}
+
+priv fn plugin_reference(text: str) -> bool {
+    let decoded = ""
+    std.enc.push_percent_decode_lossy(mut decoded,text)
+    let name = std.text.ascii_lower_str(decoded).replace("\\","/")
+    let base = std.path.file_name(name) ?? ""
+    base.contains("inkmosphere") || (base == "opencode" && name.contains("inkmosphere"))
+}
+
+priv fn configured(text: str) -> bool {
+    let value = try { std.json.Value.parse(text)? } catch {
+        std.json.Bad { .. } => {
+            let decoded = ""
+            std.enc.push_percent_decode_lossy(mut decoded,text)
+            return std.text.ascii_lower_str(decoded).contains("inkmosphere")
+        }
+    }
+    if !value.is_object() || !unique(value) { return true }
+    if value.get_view("mcp") is .Some(mcp) && mcp is .Object { keys,.. } {
+        for i in 0..keys.len() {
+            if std.text.ascii_lower_str(keys.get(i)) == "inkmosphere" { return true }
+        }
+    }
+    let .Some(plugins) = value.get_view("plugins") else { return false }
+    if !plugins.is_array() { return true }
+    for i in 0..plugins.len() {
+        let .Some(entry) = plugins.at_view(i) else { return true }
+        if entry.as_str_view() is .Some(s) && plugin_reference(s) { return true }
+        if entry.get_view("package") is .Some(pkg) && pkg.as_str_view() is .Some(s) && plugin_reference(s) { return true }
+    }
+    false
+}

@@ -1,0 +1,136 @@
+/// Publish only the bytes seen in the plan. Hold the old file until the
+/// new link exists, retaining a recovery copy on a concurrent writer.
+namespace setup
+
+pub fn join(base: str, name: str) -> str { std.path.join(base,name) }
+
+priv fn parent(path: str) -> str { std.path.parent(path) ?? "." }
+
+priv fn check_path(path: str) needs { std.sys.Fs } fails { ink.Error } {
+    if path == "/" || path == "." { return }
+    if path.is_empty() || std.path.normalize(path) != path { fail ink.err("Review the path $path.") }
+    let dir = parent(path)
+    if dir == path { fail ink.err("Expected an ordinary path.") }
+    check_path(dir)?
+    try {
+        if std.sys.Fs.lstat(path)?.kind == .Symlink { fail ink.err("Check the link at $path before installing.") }
+    } catch {
+        std.sys.IoError { kind: .NotFound, .. } => {}
+        std.sys.IoError { .. } => fail ink.err("Cannot inspect $path.")
+        e => fail e
+    }
+}
+
+priv fn exists(path: str) -> bool needs { std.sys.Fs } fails { ink.Error } {
+    check_path(path)?
+    try { std.sys.Fs.exists(path)? } catch { _ => fail ink.err("Cannot inspect $path.") }
+}
+
+priv fn read(path: str) -> Option<str> needs { std.sys.Fs } fails { ink.Error } {
+    if !exists(path)? { return .None }
+    try {
+        let bytes = std.sys.Fs.read_regular_bounded_nofollow(path,2_097_152)?
+        .Some(bytes.to_str()?)
+    } catch { _ => fail ink.err("Review the existing file at $path.") }
+}
+
+priv fn required(path: str) -> str needs { std.sys.Fs } fails { ink.Error } {
+    let data = read(path)?
+    let .Some(value) = move data else { fail ink.err("Missing $path. Use a complete package.") }
+    value
+}
+
+priv fn link(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.link_os(std.path.OsPath.from_str(from),std.path.OsPath.from_str(to))?
+}
+
+priv fn remove(path: str) needs { std.sys.Fs } {
+    let _ = (try std.sys.Fs.remove(path)).ok()
+}
+
+priv fn stage(path: str, data: [u8], mode: u32) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path),.CreateNew,mode)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd,data)?
+    std.sys.Fs.sync(fd,.Stable)?
+}
+
+@derive(Eq)
+pub struct Edit {
+    pub path: str
+    pub prior: Option<str>
+    pub desired: Option<str>
+}
+
+priv fn edit(path: str, desired: Option<str>) -> Edit needs { std.sys.Fs } fails { ink.Error } {
+    Edit { path: path.clone(), prior: read(path)?, desired: desired.clone() }
+}
+
+priv fn changed(path: str) -> ink.Error { ink.err("Changed during setup. Review $path.") }
+
+priv fn replace(path: str, prior: Option<str>, desired: Option<str>)
+    needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError, ink.Error } {
+    if prior == desired { return }
+    if read(path)? != prior { fail changed(path) }
+    let dir = parent(path)
+    store.ensure_dir(dir)?
+    let id = store.uuid()?
+    let temp = join(dir,".inkmosphere-$id")
+    let backup = "$temp.previous"
+    let data = if desired is .Some(v) { v.clone() } else { "" }
+    try { stage(temp,data,0o600)? } catch {
+        std.sys.IoError { kind: .Exists, .. } => fail changed(path)
+        e => { remove(temp); fail e }
+    }
+    defer remove(temp)
+    if prior.is_none() {
+        link(temp,path)?
+        return
+    }
+    // Check hard-link support before moving the user's file. Rename over
+    // our own test link keeps the backup name occupied throughout.
+    link(temp,backup)?
+    try { std.sys.Fs.rename(path,backup)? } catch { e => { remove(backup); fail e } }
+    try {
+        if read(backup)? != prior { fail changed(path) }
+        if desired.is_some() { link(temp,path)? }
+    } catch {
+        e => {
+            try { link(backup,path)? } catch {
+                _ => fail ink.err("Changed during setup. The previous file is at $backup.")
+            }
+            remove(backup)
+            fail e
+        }
+    }
+    remove(backup)
+}
+
+priv fn apply(e: Edit, undo: bool) needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    try {
+        if undo { replace(e.path,e.desired,e.prior)? } else { replace(e.path,e.prior,e.desired)? }
+    } catch {
+        std.sys.IoError { kind, .. } => {
+            let what = kind.message()
+            let path = e.path.clone()
+            fail ink.err("Cannot update $path. $what")
+        }
+        other => fail other
+    }
+}
+
+priv fn install_edits(edits: Vec<Edit>) needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    for i in 0..edits.len() {
+        try { apply(edits[i],false)? } catch {
+            ink.Error { message } => {
+                let reason = message.clone()
+                let n = i
+                while n > 0 {
+                    n -= 1
+                    try { apply(edits[n],true)? } catch { ink.Error { message: more } => reason.push(" $more") }
+                }
+                fail ink.err(reason)
+            }
+        }
+    }
+}

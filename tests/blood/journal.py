@@ -96,6 +96,7 @@ def legacy(exe, env, root, ui, page):
     old = Path(env["XDG_CONFIG_HOME"])/"Inkmosphere/sheets/page.paper"
     old.parent.mkdir(parents=True)
     old.write_bytes(page.read_bytes())
+    old.chmod(0o644)  # Source permissions must never carry over.
     with launch(exe, env) as app:
         ui.focus()
         dest = root/"page.paper"

@@ -1,0 +1,5 @@
+Package {
+    name: "setup"
+    caps: [.Fs, .Env, .Random]
+    deps: [Dep { name: "ink" }, Dep { name: "store", caps: [.Fs, .Env, .Random] }, Dep { name: "toml", source: .Blood, caps: [] }]
+}

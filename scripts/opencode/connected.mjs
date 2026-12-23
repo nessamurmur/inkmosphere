@@ -31,7 +31,7 @@ function turn(sessionID, { id, png, voice, scope }, native) {
 // One launcher per explicit command. The session comes from the command context
 // and cannot be supplied, switched or overridden by the page or the recording.
 export function connection(ctx, executable, shares, configured, launch = spawn) {
-  const native = existsSync(join(dirname(executable), "runtime", "sheet.sh"))
+  const native = existsSync(join(dirname(executable), "native.json")) || existsSync(join(dirname(executable), "runtime", "sheet.sh"))
   let active
   // Keep the visible user turn in the user's own words. Only the model's
   // read_sheet description for that exact turn gets the temporary reference.

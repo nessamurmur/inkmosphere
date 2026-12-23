@@ -95,6 +95,10 @@ priv fn run(args: [str]) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys
             return
         }
     }
+    if args.len > 0 && (args[0] == "install" || args[0] == "unlink") {
+        install(executable()?,VERSION,args)?
+        return
+    }
     if (args.len == 1 || args.len == 2) && args[0] == "mcp" {
         let desktop = args.len == 2 && args[1] == "--desktop"
         let dir = if args.len == 2 && !desktop { args[1].clone() } else { "" }
