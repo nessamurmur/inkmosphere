@@ -17,48 +17,11 @@ pub fn Desk.hit(mut a: Desk, target: Hit) needs { std.sys.Fs, std.sys.Env, Gtk, 
         .Close => a.panel = .Canvas
         .Browse => a.open_list()?
         .Swap => a.swap()
-        .Open | .Copy => {
-            let name = a.papers.name.clone()
-            a.switch(name,target == .Copy)?
-        }
-        .Select(i) => {
-            if i > a.papers.list.len() { return }
-            let name = if i == 0 { "" } else { a.papers.list[i-1].clone() }
-            a.switch(name,false)?
-        }
+        .Open => a.switch(.Open)?
+        .Copy => a.switch(.Save)?
+        .Select(i) => { if i <= a.papers.list.len() { a.switch(.Row(i))? } }
         .Empty => {}
     }
-}
-
-priv fn type_name(mut a: Desk, key: u32, character: u32, mods: u32)
-    needs { std.sys.Fs, std.sys.Env, Gtk, Gio } fails { ink.Error } {
-    a.dirty = true
-    a.papers.error = ""
-    if key == ENTER || key == 0xff8d {
-        if mods == 4 { a.hit(.Copy)? }
-        else if a.papers.selected >= 0 { a.hit(.Select(a.papers.selected.to_u64()))? }
-        else { a.hit(.Open)? }
-        return
-    }
-    if key == 0xff52 || key == 0xff54 {
-        let delta: i64 = if key == 0xff52 { -1 } else { 1 }
-        a.papers.selected = std.num.clamp(a.papers.selected+delta,-1,a.papers.list.len().to_i64())
-        a.scroll = (a.papers.selected.to_f64()*36.0-32.0).max(0.0)
-        return
-    }
-    if key == 'a' && mods == 4 { a.papers.select_all = true; return }
-    if mods != 0 && mods != 1 { return }
-    if key == 0xff08 || key == 0xffff {
-        let name = a.papers.name.clone()
-        if a.papers.select_all { a.papers.name = "" }
-        else if name.len() > 0 { a.papers.name = name[0..name.floor_char_boundary(name.len()-1)].clone() }
-    } else if character >= 32 && character != 127 {
-        if a.papers.select_all { a.papers.name = "" }
-        if a.papers.name.len() < 256 { std.text.push_scalar(mut a.papers.name,character) }
-    } else { return }
-    a.papers.select_all = false
-    a.papers.selected = -1
-    a.scroll = 0.0
 }
 
 priv fn Desk.idle(a: Desk) -> bool { a.pen.drag == .Idle && !a.contacts.active() }
@@ -80,7 +43,7 @@ priv fn Desk.cancel(mut a: Desk) needs { Gio, std.sys.Stdio } {
     }
 }
 
-priv fn key_input(mut a: Desk, pressed: bool, key: u32, character: u32, mask: u32)
+priv fn key_input(mut a: Desk, pressed: bool, key: u32, mask: u32)
     needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, std.sys.Stdio, Gtk, Gio } fails { ink.Error } {
     let mods = mask & MODS
     if key == CONTROL_L || key == CONTROL_R { a.control = pressed }
@@ -119,7 +82,15 @@ priv fn key_input(mut a: Desk, pressed: bool, key: u32, character: u32, mask: u3
         if a.panel != .Canvas { a.hit(.Close)? } else { a.cancel() }
         return
     }
-    if a.panel == .Papers { type_name(mut a,key,character,mods)?; return }
+    if a.panel == .Papers {
+        if (key == ENTER || key == 0xff8d) && mods == 4 { a.hit(.Copy)? }
+        if key == 0xff52 || key == 0xff54 {
+            a.papers.step(key == 0xff54)
+            a.follow_row()
+            a.dirty = true
+        }
+        return
+    }
     if !a.idle() { return }
     if key == 'h' && mods == 1 {
         a.hit(if a.panel == .Help { .Close } else { .Shortcuts })?
@@ -230,7 +201,11 @@ pub fn Desk.handle(mut a: Desk, input: Raw)
             let _ = a.pen.send(.Lost,a.surface.camera,a.surface.size)
             a.dirty = true
         }
-        .Key { pressed,key,character,mask } => key_input(mut a,pressed,key,character,mask)?
+        .Title(text) => {
+            if a.panel == .Papers { a.papers.edit(text); a.scroll = 0.0; a.dirty = true }
+        }
+        .Activate => { if a.panel == .Papers { a.switch(.Enter)? } }
+        .Key { pressed,key,mask } => key_input(mut a,pressed,key,mask)?
         .Pointer { kind,at,button,device,mask } => pointer(mut a,kind,at,button,device,mask)?
         .Wheel { at,steps } => {
             if a.mic.busy() { a.stop_voice(false) }

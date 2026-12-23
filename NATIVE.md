@@ -22,8 +22,10 @@ binary requires a newer system library than your distribution provides.
 | `./inkmosphere --check` | Save and reopen a temporary stroke in a private directory. |
 | `./inkmosphere install` | Add a versioned copy and a launcher to your user account. |
 
-Use **Ctrl+O** to see personal papers, open one or create a new one. Type a
-name and choose **Save a copy** to keep the current ink and undo history
+Use **Ctrl+O** to see personal papers, open one or create a new one.
+Use the arrow keys and **Enter** to open a listed paper. Typing or pasting
+a title clears the highlight. Choose **Save a copy** or press **Ctrl+Enter**
+with a new name to keep the current ink and undo history
 under that name. Existing names cannot be overwritten. Names appear in the
 corner and window title. An unnamed paper has neither a label nor a visible ID.
 You can choose the paper while ChatGPT Desktop, Codex CLI or Claude

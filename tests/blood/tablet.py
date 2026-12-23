@@ -143,7 +143,9 @@ class Compositor:
     def commit(self, obj):
         if obj == self.surface and self.toplevel and not self.configured:
             self.send(obj, 0, self.output)
-            self.send(self.toplevel, 0, 1024, 768, encode(4))  # activated
+            # Activated and fullscreen. No compositor- or theme-dependent
+            # client decorations between the surface and the drawing area.
+            self.send(self.toplevel, 0, 1024, 768, encode(4) + encode(2))
             self.send(self.shell, 0, self.stamp())
             self.configured = True
         if buf := self.buffers.pop(obj, None):
@@ -289,7 +291,7 @@ def verify(exe):
             {"kind": "draw", "points": [[270, 487]]},
             {"kind": "erase", "stroke_id": 1},
             {"kind": "draw", "points": [[190, 427]]},
-        ]
+        ], events(path)
         print("PASS Wayland pen stroke, single-frame tap, eraser, hover pan and world coordinates")
         display.frame(PEN, "in", (480, 400), "down")
         display.click(480, 400, 50)

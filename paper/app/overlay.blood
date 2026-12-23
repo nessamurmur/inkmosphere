@@ -145,24 +145,22 @@ priv fn shortcuts(cr: u64, a: Desk, width: f64) needs { Gtk, Gio } {
     label(cr,"Esc cancels. Release Shift before V to cancel a voice message.",27.0,y+132.0,14.0,MUTED,width-54.0)
 }
 
-priv fn local_papers(cr: u64, a: Desk, width: f64) needs { Gtk, Gio } {
-    let info = layout(cr,"A new name opens a blank paper. Save a copy to keep your current ink and its history under a new name.",14.0)
-    Gtk.set_width(info,((width-50.0)*1024.0).to_i32())
-    show(cr,info,25.0,70.0,MUTED)
-    rounded(cr,rect(25.5,122.5,width-51.0,42.0),8.0,0xffffff,TEAL)
-    let text = if a.papers.name == "" { "Paper name" } else { a.papers.name.clone() }
-    if a.papers.select_all && a.papers.name != "" { rounded(cr,rect(35.0,129.0,width-72.0,29.0),3.0,0xcde6df,0) }
-    label(cr,text,37.0,132.0,16.0,if a.papers.name == "" { MUTED } else { INK },width-74.0)
-    if a.papers.name == "" {
-        Gtk.rect(cr,36.0,133.0,1.0,20.0)
-        tint(cr,TEAL,1.0)
-        Gtk.fill(cr)
+priv fn local_papers(cr: u64, a: Desk, r: Box) needs { Gtk, Gio } {
+    let width = r.w
+    if r.compact() == 0.0 {
+        let info = layout(cr,"A new name opens a blank paper. Save a copy to keep your current ink and its history under a new name.",14.0)
+        Gtk.set_width(info,((width-50.0)*1024.0).to_i32())
+        show(cr,info,25.0,70.0,MUTED)
     }
+    Gtk.translate(cr,0.0,-r.compact())
     label(cr,"Save a copy",35.0,185.0,15.0,MUTED,0.0)
     rounded(cr,rect(width-108.0,176.0,83.0,39.0),8.0,TEAL,0)
     label(cr,"Open",width-86.0,185.0,15.0,0xffffff,0.0)
     if a.papers.error != "" { label(cr,a.papers.error,26.0,220.0,14.0,ALERT,width-52.0) }
     let scroll = a.scroll.min(a.scroll_limit())
+    Gtk.rect(cr,24.0,242.0,width-48.0,r.h+r.compact()-260.0)
+    Gtk.clip(cr)
+    Gtk.translate(cr,0.0,-scroll)
     for i in 0..(a.papers.list.len()+1) {
         let y = 242.0+i.to_f64()*36.0
         if y < scroll+30.0 || y > a.surface.size.y+scroll { continue }
@@ -187,12 +185,15 @@ priv fn overlay(cr: u64, a: Desk) needs { Gtk, Gio } {
     let limit = a.scroll_limit()
     let scroll = a.scroll.min(limit)
     if limit > 0.0 {
-        let travel = r.h-84.0
+        let top = if help { 68.0 } else { 242.0-r.compact() }
+        let travel = r.h-top-16.0
         let thumb = (travel*travel/(travel+limit)).max(12.0)
-        rounded(cr,rect(r.w-16.0,68.0+(travel-thumb)*scroll/limit,5.0,thumb),2.5,EDGE,0)
+        rounded(cr,rect(r.w-16.0,top+(travel-thumb)*scroll/limit,5.0,thumb),2.5,EDGE,0)
     }
     Gtk.rect(cr,14.0,66.0,r.w-30.0,r.h-84.0)
     Gtk.clip(cr)
-    Gtk.translate(cr,0.0,-scroll)
-    if help { shortcuts(cr,a,r.w) } else { local_papers(cr,a,r.w) }
+    if help {
+        Gtk.translate(cr,0.0,-scroll)
+        shortcuts(cr,a,r.w)
+    } else { local_papers(cr,a,r) }
 }

@@ -75,6 +75,10 @@ try 2,000 combinations of interruption, pointer identity and time.
 transitions. The [Wayland replay](../../tests/blood/tablet.py) exercises
 the corresponding GTK input paths, including a synthetic button release
 in the same frame as proximity loss.
+[Picker tests](../store/picker_tests.blood) check all 513 transitions
+with concrete Unicode titles, whitespace and invalid path components.
+[The field replay](../../tests/blood/titles.py) sends keystrokes and
+clipboard data to GTK and reads back the files created on disk.
 
 `verify.property` uses deterministic tapes and shrinking for longer and
 larger cases. These tests add sampled evidence beyond the finite graphs.

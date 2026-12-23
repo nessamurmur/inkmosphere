@@ -22,7 +22,7 @@ jobs:
             quint/package-lock.json
             proofs/hegel/package-lock.json
       - name: Install native test dependencies
-        run: sudo apt-get install -y libgtk-3-dev xvfb x11-xkb-utils ffmpeg python3-xlib python3-pil
+        run: sudo apt-get install -y libgtk-3-dev xvfb xclip x11-xkb-utils ffmpeg python3-xlib python3-pil
       - name: Models, properties, Wasm and negative controls
         run: bash proofs/verify.sh --logic
       - name: Native process, journal and GUI
@@ -30,7 +30,7 @@ jobs:
           bash scripts/build.sh target/blood/inkmosphere --dev
           target/blood/inkmosphere --check
           python3 -IB scripts/package-speech.py target/blood/speech
-          for suite in desktop journal mcp session standalone voice tablet android; do
+          for suite in desktop journal mcp session titles standalone voice tablet android; do
             /usr/bin/python3 -B "tests/blood/$suite.py" "$PWD/target/blood/inkmosphere"
           done
       - name: Check guides and example project

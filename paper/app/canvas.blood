@@ -117,6 +117,8 @@ priv fn draw_canvas(cr: u64, a: Desk) needs { Gtk } {
 
 pub fn Desk.paint(mut a: Desk) needs { Gtk, Gio } {
     if a.window.frame == 0 { return }
+    let r = a.papers_box()
+    a.window.field(a.panel == .Papers,r.y+122.0-r.compact(),r.w-50.0)
     let cr = Gtk.create(a.window.frame)
     draw_canvas(cr,a)
     overlay(cr,a)

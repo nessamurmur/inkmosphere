@@ -123,6 +123,7 @@ priv fn desktop(mut a: Desk)
         a.time = now()
         if a.window.resize() {
             a.surface.size = ink.xy(a.window.width.to_f64(),a.window.height.to_f64())
+            if a.panel == .Papers && a.papers.selected >= 0 { a.follow_row() }
             a.dirty = true
         }
         for raw in batch {

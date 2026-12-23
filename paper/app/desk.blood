@@ -3,14 +3,6 @@ namespace app
 @derive(Copy,Eq)
 pub enum Panel { Canvas, Help, Papers }
 
-pub struct Papers {
-    name: str = ""
-    list: Vec<str> = []
-    error: str = ""
-    selected: i64 = -1
-    select_all: bool = false
-}
-
 pub linear struct Desk {
     window: Window
     root: str
@@ -36,7 +28,7 @@ pub linear struct Desk {
     control: bool = false
     pressed: Vec<u32> = []
     panel: Panel = .Canvas
-    papers: Papers = Papers {}
+    papers: store.Picker = store.Picker {}
     scroll: f64 = 0.0
 }
 
@@ -97,18 +89,17 @@ pub fn Desk.open_list(mut a: Desk) needs { std.sys.Fs } fails { ink.Error } {
     if a.launch.mode == .Conversation { fail ink.err("Use /paper stop, then /paper NAME in this chat.") }
     if !a.surface.drawing() || a.mic.busy() || a.connection.sending() { fail ink.err("Finish or cancel the current action first.") }
     let list = try { store.names(a.root)? } catch { _ => fail ink.err("Cannot list your local papers.") }
-    a.papers = Papers { list }
+    a.papers = store.Picker { list }
     a.scroll = 0.0
     a.panel = .Papers
     a.dirty = true
 }
 
-pub fn Desk.switch(mut a: Desk, name: str, copy: bool)
+pub fn Desk.switch(mut a: Desk, action: store.Submit)
     needs { std.sys.Fs, std.sys.Env, Gtk, Gio } fails { ink.Error } {
-    let title: Option<str> = if std.text.trim_view(name) == "" { .None } else { .Some(store.local_title(name)?) }
+    let title = a.papers.destination(action)?
     let path = store.local(a.root,title,.None)?
-    if copy {
-        if title.is_none() { fail ink.err("Choose a new name for the copy.") }
+    if action == .Save {
         try { store.copy(a.sheet.path,path)? } catch {
             std.sys.IoError { kind: .Exists, .. } => fail ink.err("Choose a new name for the copy.")
             _ => fail ink.err("Cannot save a copy here.")
@@ -126,7 +117,7 @@ pub fn Desk.switch(mut a: Desk, name: str, copy: bool)
         a.stop_voice(true)
         a.notice = ""
     }
-    a.papers = Papers {}
+    a.papers = store.Picker {}
     a.panel = .Canvas
     a.dirty = true
 }

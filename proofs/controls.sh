@@ -47,6 +47,8 @@ mutant portal/tools 'Line tools refine all reachable grants' \
     's/target != (a.snap.ink.stroke_id ?? 0).to_u64()/target == 0/' 'a retargeted proposal'
 mutant store/journal 'Locked journal and the acknowledged directory' \
     's/if !j.synced_name {/if j.synced_name {/' 'a lost first acknowledgement'
+mutant store/picker 'Picker title, highlighted row' \
+    's/p.selected = -1$/p.selected = 0/' 'a field edit submitted to the wrong paper'
 mutant practice/controls 'Practice replays the page controls' \
     's/if d.preview || !d.path.is_empty() { return }/if (d.preview \&\& op != .Save) || !d.path.is_empty() { return }/' \
     'a practice preview leaked into a download'

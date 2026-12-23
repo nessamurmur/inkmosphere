@@ -16,7 +16,7 @@ earlier checks.
 | Command | What runs |
 | --- | --- |
 | `blood pkg fetch` then `BLOOD_NO_VERDICT_CACHE=1 blood test --engine native paper/models --timeout 300` | Model exploration, progress, generated cases and named negative controls |
-| `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, ten faulty implementations in scratch copies |
+| `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, eleven faulty implementations in scratch copies |
 | `bash proofs/verify.sh --logic` | Adds Node, Hegel, two more Wasm controls, example exercises, installer, offline delivery and site build tests |
 | `bash proofs/verify.sh` | Adds the standalone site, extracted Linux desktop and portable apps, subprocesses, forced restarts, GUI, local speech, Chromium and Bombadil |
 
@@ -53,6 +53,7 @@ OpenCode and Codex command-line checks below are separate.
 | --- | --- |
 | Retries return the original revision. A rejected edit leaves the sheet unchanged. Undo restores the drawing and an edit clears Redo. | [All 398,406 History edges](../paper/ink/history_tests.blood), longer generated histories, a native model oracle and [7,200 Quint transitions through Wasm](../quint/replay.sh) |
 | A pen owns its stroke. A second finger navigates. Cancellation and erasing cannot add ink. | [All 432,454 Tablet and 520 Pointer edges](../paper/ink/input_tests.blood), [Android swipes](../paper/mobile/swipe_tests.blood), X11, Wayland and JNI tests |
+| Typing a new name clears any highlighted row. Saving a copy requires a name and keeps the original file intact. | [All 513 Picker transitions](../paper/store/picker_tests.blood), [Unicode clipboard, editing and rapid submit in GTK](../tests/blood/titles.py) |
 | Acknowledged edits survive loss of the writer. A failed write stops accepting new edits. A corrupt record cannot silently disappear. | [9,719 Journal states](../paper/store/journal_tests.blood), every final byte cut and single-bit corruption in a test frame, generated power loss, [real process kills and file locks](../tests/blood/journal.py) |
 | A crop shares only in-bounds ink. The world origin stays private. An offer needs the right picture, target, revision and a deliberate Keep. | [Exact crop comparisons](../paper/ink/crop_tests.blood), [review gate](../paper/ink/review_tests.blood), [12,348 line transitions through MCP](../paper/portal/line_tests.blood), [desktop clipboard and chat](../tests/blood/session.py) |
 | Expiry, disconnect, cancellation and a newer request invalidate old work. A private claim delivers once. | [Delivery frames](../paper/ink/delivery_tests.blood), [chat binding](../paper/client/binding_tests.blood), [receipt and readback policy](../paper/portal/policy_tests.blood), [ADB transport and tunnel checks](../tests/blood/phone.py) |
@@ -115,6 +116,10 @@ replacement and are counted separately.
   and a [tablet-v2 replay](../tests/blood/tablet.py) cover the fix.
 - A parallel mouse stream ended a pen stroke early. Input now stays
   with the device that started the gesture until it finishes or cancels.
+- A burst containing Ctrl+O, a title and Return could reach the canvas
+  before the title field had focus. GTK now processes changes of focus
+  before dispatching more keys. Keyboard navigation also keeps the
+  highlighted row visible when only one row fits.
 - The first renderer treated a one-pixel diagonal like a wide brush.
   The worst overlap in the original image corpus rose from 67.18% to
   94.21% with a hairline path and to 98.12% with finer alpha coverage.
