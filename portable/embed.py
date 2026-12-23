@@ -11,6 +11,22 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 MAGIC = b"Inkmosphere package 1\t"
+ASSETS = frozenset("""
+    abi.js answers.js engine.js english.bin index.html input.js motion.js narrator.js
+    paper.css paper.js paper.wasm reader.js record.js runtime.js runtime.wasm
+    sample.json style.bin vocab.json voice.js vosk.js words.json
+""".split())
+
+
+def checked_assets(assets):
+    """An ignored build directory must never leak into a desktop archive or APK."""
+    present = {p.name for p in assets.iterdir()}
+    if present != ASSETS:
+        raise ValueError(f"Unexpected or missing files in {assets}: {sorted(ASSETS ^ present)}")
+    files = sorted(assets.iterdir())
+    if any(p.is_symlink() or not p.is_file() for p in files):
+        raise ValueError(f"Expected only regular files in {assets}")
+    return files
 
 
 def pack(target, assets=HERE / "host/assets", manifest=HERE / "host/bundle.json"):
@@ -18,9 +34,7 @@ def pack(target, assets=HERE / "host/assets", manifest=HERE / "host/bundle.json"
     index = json.loads(manifest.read_bytes())[system]
     index.update(target=target, assets={})
     body = bytearray()
-    for file in [HERE/"host/version.json", *sorted(assets.iterdir())]:
-        if not file.is_file() or file.is_symlink() or file.name.startswith("."):
-            continue
+    for file in [HERE/"host/version.json", *checked_assets(assets)]:
         data = file.read_bytes()
         index["assets"]["assets/"+file.name] = dict(start=len(body), size=len(data),
                                                      sha256=sha256(data).hexdigest())

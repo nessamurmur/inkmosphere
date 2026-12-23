@@ -16,6 +16,7 @@ sys.path.insert(0, str(here))
 from dependency import get  # noqa: E402
 from sample import example_events  # noqa: E402
 from static_speech import static_worker  # noqa: E402
+from embed import checked_assets  # noqa: E402
 
 root = here.parent
 cache = Path(sys.argv[1]).resolve()
@@ -88,3 +89,4 @@ shutil.copyfile(root/"scripts/opencode/abi.mjs", assets/"abi.js")
 runtime = assets/"runtime.js"
 runtime.write_text(runtime.read_text().replace("../../scripts/opencode/abi.mjs", "./abi.js"))
 shutil.copyfile(root/"target/blood/paper.wasm", assets/"paper.wasm")
+checked_assets(assets)

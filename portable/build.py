@@ -1,15 +1,17 @@
 """Build the portable paper and desktop packages without a platform shell."""
 
-from contextlib import nullcontext
 import os
 from pathlib import Path
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+import platform
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-HOST = HERE / "host"
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "scripts"))
+import cross
+from install import platform_target
 WASM = "wasm32-unknown-unknown"
 TARGETS = ("linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64",
            "darwin/arm64", "linux/386", "windows/386", "linux/arm")
@@ -17,8 +19,7 @@ TARGETS = ("linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64",
 
 def plan(request):
     if not request:
-        host = subprocess.check_output(["go", "env", "GOHOSTOS", "GOHOSTARCH"], cwd=HOST, text=True)
-        request = ["/".join(host.splitlines())]
+        request = [platform_target(platform.system(), platform.machine())[0]]
     if request == ["assets"]:
         return ()
     if request == ["all"]:
@@ -38,19 +39,12 @@ def script(name, *args, **options):
 
 
 def compile_paper():
-    # Probe the same Rust sysroot and target that Cargo will build against.
-    sysroot = os.environ.get("PAPER_WASM_SYSROOT")
-    flags = ["--sysroot=" + sysroot] if sysroot else []
-    lib = subprocess.check_output(
-        ["rustc", *flags, "--target", WASM, "--print", "target-libdir"], cwd=ROOT, encoding="utf-8")
-    if not next(Path(lib.strip()).glob("libstd-*.rlib"), None):
-        raise ValueError(f"Missing Rust support for {WASM}. With rustup, run "
-                         f"'rustup target add {WASM}' for this toolchain or use a matching desktop ZIP.")
-    cargo = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
-    flags += [f"--remap-path-prefix={ROOT}=.", f"--remap-path-prefix={cargo}=registry"]
-    env = dict(os.environ, CARGO_PROFILE_RELEASE_OPT_LEVEL="s", CARGO_PROFILE_RELEASE_STRIP="symbols",
-               CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags))
-    run("cargo", "build", "--locked", "-p", "inkmosphere-web", "--release", "--target", WASM, env=env)
+    dest = ROOT / "target/blood"
+    dest.mkdir(parents=True, exist_ok=True)
+    run("blood", "pkg", "fetch")
+    for package, module in (("web", "paper"), ("client", "client")):
+        run("blood", "build", package + ".root", "--emit", "cdylib", "--target", WASM,
+            "-o", dest / (module + ".wasm"))
 
 
 def build(request):
@@ -67,22 +61,12 @@ def build(request):
     with (out / "THIRD-PARTY.txt").open("wb") as notices:
         script("notices.py", cache, stdout=notices)
     script("package.py", out, "manifest")
-    if not targets:
-        return
-    run("go", "vet", "./...", cwd=HOST)
-    run("go", "test", "-count=1", "./...", cwd=HOST)
     for target in targets:
         system, cpu = target.split("/")
         ext = ".exe" if system == "windows" else ""
         binary = out / "bin" / f"{system}-{cpu}{ext}"
         print("Building", target, flush=True)
-        env = dict(os.environ, CGO_ENABLED="0", GOARM="7", GOOS=system, GOARCH=cpu)
-        serial = os.environ.get("PAPER_SERIAL_CACHE") == "1"
-        with TemporaryDirectory(dir=out, prefix="gocache.") if serial else nullcontext() as temporary:
-            if temporary:
-                env["GOCACHE"] = temporary
-            run("go", "build", "-buildvcs=false", "-trimpath", "-ldflags=-s -w",
-                "-o", binary, ".", cwd=HOST, env=env)
+        cross.build(target, binary)
         script("package.py", out, target)
 
 

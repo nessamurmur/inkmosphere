@@ -8,6 +8,13 @@ out="$(cd "$2" && pwd -P)"
 cd "$(dirname "$0")"
 test -s "$speech/model.tar.gz"
 test -s ../host/assets/paper.wasm
+python3 -IB - <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path("..").resolve()))
+from embed import checked_assets
+checked_assets(Path("../host/assets"))
+PY
 deps="${PAPER_HOST_DEPS:-$out/dependencies}"
 if [[ -z "${PAPER_HOST_DEPS:-}" ]]; then
   mvn -B -ntp -f ../../android/verification/pom.xml \

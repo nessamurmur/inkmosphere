@@ -39,7 +39,7 @@ class Installer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
                 patch.object(install.platform, "system", return_value="Linux"), \
                 patch.object(install.platform, "machine", return_value="x86_64"), \
-                patch.object(install.shutil, "which", side_effect=lambda tool: None if tool in {"go", "esbuild"} else tool), \
+                patch.object(install.shutil, "which", side_effect=lambda tool: None if tool in {"zig", "esbuild"} else tool), \
                 patch.object(install.subprocess, "run") as run, contextlib.redirect_stdout(io.StringIO()) as output:
             opts = argparse.Namespace(project=Path(tmp), archive=None, sha256=None, dry_run=True, portable=False)
             install.install(opts)
@@ -91,7 +91,7 @@ class Installer(unittest.TestCase):
 
                 with patch.object(install.platform,"system",return_value=system), \
                         patch.object(install.platform,"machine",return_value=cpu), \
-                        patch.object(install.shutil,"which",side_effect=lambda n:n if n in {"go","cargo","rustc","esbuild"} else None), \
+                        patch.object(install.shutil,"which",side_effect=lambda n:n if n in {"blood","clang","wasm-ld","zig","esbuild"} else None), \
                         patch.object(install.subprocess,"run",side_effect=intercept), \
                         contextlib.redirect_stdout(io.StringIO()) as output:
                     install.install(opts)
@@ -107,7 +107,7 @@ class Installer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(install.subprocess, "run") as run, \
                 patch.object(install.shutil,"which",return_value=None):
             opts=argparse.Namespace(project=Path(tmp),archive=None,sha256=None,dry_run=False,portable=True)
-            with self.assertRaisesRegex(ValueError,"cargo, rustc, go, esbuild"):
+            with self.assertRaisesRegex(ValueError,"blood, clang, wasm-ld, zig, esbuild"):
                 install.install(opts)
             self.assertEqual(list(Path(tmp).iterdir()),[])
             run.assert_not_called()
