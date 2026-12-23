@@ -18,22 +18,22 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "portable/tests"))
 import sketches
 
+COMMAND = ["blood", "test", "--engine", "native"]
 CASES = {
     "late": {
-        "files": ["scripts/opencode/index.js", "tests/opencode.test.mjs", "tests/opencode-fixture.mjs",
-                  "scripts/opencode/connected.mjs"],
-        "undo": [("          // An older failed prompt must not close a later submission's tools.\n", ""),
-                 ("if (entry.submission === attempt) entry.submission = null", "entry.submission = null")],
-        "hide": ('test("overlapping sends', 'test("a missing or disconnected'),
-        "failure": "earlier failure revoked the retry",
-        "test": ["node", "--test", "tests/opencode.test.mjs"],
+        "member": "client",
+        "files": ["paper/client/binding.blood", "paper/client/retry_tests.blood",
+                  "paper/client/protocol.blood", "paper/client/state.blood",
+                  "paper/client/delivery.blood", "paper/ink/delivery.blood"],
+        "undo": [("g.attempt == attempt && !success", "!success")],
+        "failure": "Earlier failure cannot cancel a successful overlapping retry",
     },
     "undo": {
-        "files": ["portable/host/" + n for n in ("journal.go", "journal_test.go", "go.mod")],
-        "undo": [('\tif j.seen[item.ID] {\n\t\treturn errors.New("edit id already used")\n\t}\n', "")],
-        "hide": ("func TestLateStrokeAfterUndoAndReopen", "func TestRestartRetryAndTornTail"),
-        "failure": "late stroke was appended again after Undo",
-        "test": ["go", "test", "-count=1", "-v", "."],
+        "member": "store",
+        "files": ["paper/ink/page.blood", "paper/store/retry_tests.blood", "paper/ink/event.blood",
+                  "paper/store/journal.blood", "paper/store/path.blood", "paper/store/pages.blood"],
+        "undo": [("if p.by_id.lookup_str(e.id)", "if e.base != p.revision() && p.by_id.lookup_str(e.id)")],
+        "failure": "A late stroke cannot reappear after undo and reopen",
     },
 }
 
@@ -43,6 +43,12 @@ def copy_files(dest, name):
         path = dest / filename
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / filename, path)
+    # Keep the exercise independent of GUI bindings and external packages.
+    (dest / "workspace.blood").write_text('Workspace { members: ["paper/*"], toolchain: "0.0.20" }\n')
+    member = CASES[name]["member"]
+    (dest / "paper/ink/package.blood").write_text('Package { name: "ink", caps: [] }\n')
+    (dest / "paper" / member / "package.blood").write_text(
+        'Package { name: "' + member + '", deps: [Dep { name: "ink" }] }\n')
 
 
 def start(base, name):
@@ -58,8 +64,10 @@ def start(base, name):
         code = code.replace(before, after)
     source.write_text(code)
     tests_text = tests.read_text()
-    first, last = (tests_text.index(s) for s in spec["hide"])
-    tests.write_text((tests_text[:first] + tests_text[last:]).replace('\t"fmt"\n\t"hash/crc32"\n', ''))
+    marker = 'test "' + spec["failure"] + '"'
+    if tests_text.count(marker) != 1:
+        raise ValueError(f"Update the {name} exercise to match the tests")
+    tests.write_text(tests_text[:tests_text.index(marker)].rstrip() + "\n")
     paper = base / "drawing"
     paper.mkdir()
     paths, _, _ = getattr(sketches, name)()
@@ -83,18 +91,14 @@ def review(base, name):
     return result
 
 
-def where(project, name):
-    return project / "portable/host" if name == "undo" else project
-
-
 def verify(base, name):
     spec = CASES[name]
 
     def test(project, failure=False):
-        p = subprocess.run(spec["test"], cwd=where(project, name), timeout=120, text=True,
-                           env=dict(os.environ, GOWORK="off", GOPROXY="off", GOTOOLCHAIN="local"),
+        p = subprocess.run(COMMAND, cwd=project, timeout=120, text=True,
+                           env=dict(os.environ, BLOOD_NO_VERDICT_CACHE="1"),
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        if (p.returncode != 0) != failure or (failure and spec["failure"] not in p.stdout):
+        if (p.returncode != 0) != failure or (failure and (spec["failure"] not in p.stdout or "failed=1" not in p.stdout or "refused=0" not in p.stdout)):
             raise RuntimeError(p.stdout[-3000:])
         if failure:
             print("Caught", spec["failure"])
@@ -130,7 +134,7 @@ if __name__ == "__main__":
             print("Run the native Linux app with", shlex.join(["./inkmosphere", "--chat", str(area / "drawing/page.paper")]))
             print("Run the browser edition with", shlex.join(["./inkmosphere", "--data", str(area / "drawing")]))
         print("Project", output)
-        print("Test directory", where(output, args.case))
-        print(shlex.join(CASES[args.case]["test"]))
+        print("Test directory", output)
+        print(shlex.join(COMMAND))
     else:
         parser.error("Use --verify alone or specify a case and directory")

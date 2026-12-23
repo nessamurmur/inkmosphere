@@ -1,48 +1,65 @@
 #!/usr/bin/env bash
-# Linux verification from source, no harness account or physical devices.
+# Test Linux builds in private homes with no live accounts or devices.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
 case "$*" in
-  ""|--logic) ;;
-  *) echo 'Usage: bash proofs/verify.sh [--logic]' >&2; exit 2 ;;
+  ""|--blood|--logic) ;;
+  *) echo 'Usage: bash proofs/verify.sh [--blood|--logic]' >&2; exit 2 ;;
 esac
-: "${LYNX_HOME:?Set LYNX_HOME to a Lynx v0.2.0 checkout}"
-export LYNX_HOME="$(cd "$LYNX_HOME" && pwd)"
+export BLOOD_NO_VERDICT_CACHE=1 DO_NOT_TRACK=1 PYTHONDONTWRITEBYTECODE=1
+export HEGEL_STATISTICS=true HEGEL_TEST_CASES=500
 export PAPER_DIST="${PAPER_DIST:-$PWD/portable/dist}"
-export HEGEL_STATISTICS=true HEGEL_TEST_CASES=500 ICED_TEST_BACKEND=tiny-skia
-export DO_NOT_TRACK=1 PYTHONDONTWRITEBYTECODE=1
+export PAPER_CACHE="${PAPER_CACHE:-$PWD/target/dependencies}"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-export INK_EBIN="$work"
+mkdir -p target/blood
 
-bash proofs/check-revision.sh
-npm ci --prefix quint
-erlc -Werror -o "$work" proofs/hegel/history_oracle.erl
-(cd sheet && gleam format --check src test && gleam test)
-cargo fmt --all --check
-cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo test --locked --workspace -- --nocapture
-if [[ $# == 0 ]]; then
-  bash portable/build.sh linux/amd64
-else
-  bash portable/build.sh assets
+# The model suite is also runnable alone with "blood test paper/models".
+blood pkg fetch
+blood check
+blood lint
+blood test --engine native --timeout 300 --slowest 8
+blood build oracle.main -o target/blood/oracle
+bash portable/build.sh wasm
+if [[ $* == --blood ]]; then
+    bash proofs/controls.sh --native
+    exit 0
 fi
-(
-  cd portable/host
-  test -z "$(gofmt -l *.go)"
-  go vet ./...
-  go test -count=1 -tags hegel -mod=readonly -modfile=../../proofs/hegel/host.mod -v .
-)
-npm --prefix proofs/hegel ci --ignore-scripts --no-audit --no-fund
-node --test --test-concurrency=1 tests/opencode.test.mjs tests/connected.test.mjs portable/tests/*.test.mjs proofs/hegel/*.test.mjs
+
+npm ci --prefix quint --ignore-scripts --no-audit --no-fund
+npm ci --prefix proofs/hegel --ignore-scripts --no-audit --no-fund
+export INK_WASM="$PWD/target/blood/paper.wasm" INK_HISTORY="$PWD/target/blood/oracle"
+node --test --test-concurrency=1 tests/*.test.mjs portable/tests/*.test.mjs proofs/hegel/*.test.mjs
 bash proofs/controls.sh
-if [[ $# == 0 ]]; then
-  unzip -q "$PAPER_DIST/Inkmosphere-Linux-x64.zip" -d "$work"
-  options=(--seconds "${INK_SECONDS:-35}")
-  if [[ -n "${INK_FRAMES:-}" ]]; then options+=(--frames "$INK_FRAMES"); fi
-  python3 proofs/hegel/browser.py "$work/Inkmosphere/inkmosphere" "${options[@]}"
-  python3 proofs/hegel/browser.py "$work/Inkmosphere/inkmosphere" --linked --seconds "${INK_SECONDS:-35}"
-else
-  echo "Logic checks only. Skipped the package and Bombadil."
-fi
+python3 -B proofs/opencode/practice.py --verify
+python3 -IB scripts/test_install.py
+python3 -IB scripts/test_offline.py
+if [[ $* == --logic ]]; then exit 0; fi
+
+bash scripts/package-linux.sh "$work/native"
+native=$work/native/inkmosphere
+"$native" --check
+python3 -B tests/blood/installation.py "$work/native"
+for suite in mcp desktop journal session standalone voice android; do
+    python3 -B "tests/blood/$suite.py" "$native"
+done
+
+bash portable/build.sh linux/amd64
+unzip -q "$PAPER_DIST/Inkmosphere-Linux-x64.zip" -d "$work"
+portable=$work/Inkmosphere/inkmosphere
+python3 -B tests/blood/portable.py "$portable"
+python3 -B tests/blood/portable_install.py "$work/Inkmosphere"
+python3 -B tests/blood/phone.py "$portable" --timeout
+python3 -B portable/tests/linux_launch.py "$work/Inkmosphere" "$work/first"
+python3 -B portable/tests/voices.py "$work/audio"
+browser=${INK_CHROMIUM:-chromium}
+opts=(--chromium "$browser" --wav "$work/audio/voice.wav")
+python3 -B portable/tests/interruptions.py "$portable" "$work/interruptions" "${opts[@]}"
+if [[ -n ${INK_MCPORTER:-} ]]; then opts+=(--mcporter "$INK_MCPORTER"); fi
+python3 -B portable/tests/desktop.py "$portable" "$work/web" "${opts[@]}" --line-wav "$work/audio/line.wav"
+
+opts=(--chromium "$browser" --seconds "${INK_SECONDS:-45}")
+python3 -B proofs/hegel/browser.py "$portable" "${opts[@]}" --linked
+if [[ -n ${INK_FRAMES:-} ]]; then opts+=(--frames "$INK_FRAMES"); fi
+python3 -B proofs/hegel/browser.py "$portable" "${opts[@]}"

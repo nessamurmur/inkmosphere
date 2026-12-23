@@ -159,9 +159,8 @@ frontend() {
     controls=$((mutants - before))
     mutants=$before
 
-    cargo build --locked -p inkmosphere-web --release --target wasm32-unknown-unknown
-    target_dir=$(cargo metadata --locked --no-deps --format-version=1 | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).target_directory')
-    export INK_QUINT=1 INK_WASM="$target_dir/wasm32-unknown-unknown/release/inkmosphere_web.wasm"
+    bash portable/build.sh wasm
+    export INK_QUINT=1 INK_WASM="$PWD/target/blood/paper.wasm"
     node --test --test-concurrency=1 --test-reporter=tap --test-name-pattern=Quint \
         proofs/hegel/{review,ink,mark,voice,linked,answers,binding,crop,motion}.test.mjs | tee "$log"
     grep -Fxq '# pass 10' "$log"

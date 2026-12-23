@@ -1,0 +1,43 @@
+namespace client
+
+priv const KEY: str = "11111111-2222-4333-a444-555555555555"
+
+priv fn connected() -> Client {
+    let c = Client.new()
+    let _ = c.step(.Configure { enabled: true, native: true },0)
+    let text = "Read my Inkmosphere image with the inkmosphere read_sheet MCP tool (share_id=$KEY). A question?"
+    let _ = c.step(.Paste { session: "mine", text },0)
+    c
+}
+
+priv fn allowed(mut c: Client, owner: str, now: u64) -> bool {
+    c.step(.Guard { session: owner.clone(), tool: "inkmosphere_read_sheet", id: KEY },now) is .Idle
+}
+
+test "A failed first send leaves the reservation with the same owner for a retry" {
+    let c = connected()
+    let send = Command.Submit { id: KEY, ticket: 1, online: true }
+    assert c.step(send.clone(),4) is .Submit { attempt: 1, .. }
+    assert allowed(mut c,"mine",5) && !allowed(mut c,"other",5)
+    let _ = c.step(.Settled { id: KEY, ticket: 1, attempt: 1, success: false },6)
+    assert !allowed(mut c,"mine",7)
+    assert c.step(send.clone(),1000) is .Submit { attempt: 2, .. }
+    assert allowed(mut c,"mine",1001) && !allowed(mut c,"other",1001)
+    assert !allowed(mut c,"mine",300_000)
+}
+
+test "Earlier failure cannot cancel a successful overlapping retry" {
+    for older_first in [true,false] {
+        let c = connected()
+        let send = Command.Submit { id: KEY, ticket: 1, online: true }
+        let _ = c.step(send.clone(),10)
+        let _ = c.step(send.clone(),20)
+        for old in [older_first,!older_first] {
+            let n: u64 = if old { 1 } else { 2 }
+            let _ = c.step(.Settled { id: KEY, ticket: 1, attempt: n, success: !old },30)
+        }
+        assert allowed(mut c,"mine",31)
+        assert !allowed(mut c,"other",32)
+        assert allowed(mut c,"mine",299_999) && !allowed(mut c,"mine",300_000)
+    }
+}

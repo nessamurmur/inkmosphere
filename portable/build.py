@@ -51,6 +51,9 @@ def build(request):
     if os.name == "posix":
         os.umask(0o077)
     os.chdir(ROOT)
+    if request == ["wasm"]:
+        compile_paper()
+        return
     targets = plan(request)
     out = Path(os.environ.get("PAPER_DIST") or HERE / "dist").resolve()
     cache = Path(os.environ.get("PAPER_CACHE") or out / "dependencies").resolve()

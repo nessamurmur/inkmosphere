@@ -1,0 +1,40 @@
+namespace store
+
+priv fn draw(id: str, base: u32) -> ink.Event {
+    ink.Event { id: id.clone(), base, change: .Draw { points: [ink.pt(10,10),ink.pt(12,40)] } }
+}
+
+priv fn save_two(path: str) needs { std.sys.Fs } fails { ink.Error } {
+    let j = Journal.open(path)?
+    defer Journal.close(move j)
+    let _ = j.commit(draw("first",0))?
+    let _ = j.commit(draw("second",1))?
+    let _ = j.commit(ink.Event { id: "undo", base: 2, change: .UndoInk { edit: 2 } })?
+}
+
+test "A drawing survives reopen with one undone stroke" {
+    provide { std.sys.MemFs } {
+        save_two("/paper")?
+        let j = Journal.open("/paper")?
+        defer Journal.close(move j)
+        assert j.page.revision() == 3 && j.page.shows(1) && !j.page.shows(2)
+        assert j.page.redo() == .Some(.Redo { edit: 2 })
+        assert j.commit(draw("third",3))? == 4 && j.page.redo().is_none()
+    }
+}
+
+test "A late stroke cannot reappear after undo and reopen" {
+    provide { std.sys.MemFs } {
+        save_two("/paper")?
+        let original = std.sys.Fs.read("/paper")?
+        let j = Journal.open("/paper")?
+        defer Journal.close(move j)
+        assert j.commit(draw("second",1))? == 2
+        assert (try j.commit(draw("second",3))).is_err()
+        assert (try j.commit(draw("fresh",1))).is_err()
+        assert j.page.revision() == 3 && !j.page.shows(2)
+        assert j.page.redo() == .Some(.Redo { edit: 2 })
+        assert std.sys.Fs.read("/paper")? == original
+        assert j.commit(draw("fresh",3))? == 4 && j.page.shows(4)
+    }
+}

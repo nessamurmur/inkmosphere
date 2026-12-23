@@ -91,6 +91,15 @@ priv fn replay(path: str, events: Vec<ink.Event>, count: u64) needs { std.sys.Fs
     if j.page.revision().to_u64() != events.len() { fail ink.err("Retry added a row") }
     for i in 0..events.len() {
         if j.page.history()[i] != events[i] { fail ink.err("Wrong event") }
+        let used = events[i].clone()
+        used.base = j.page.revision()
+        if (try j.commit(move used)).is_ok() { fail ink.err("Rebased ID accepted") }
+        let stale = events[i].clone()
+        stale.id = "unused"
+        if (try j.commit(move stale)).is_ok() { fail ink.err("Old base accepted") }
+        let changed = events[i].clone()
+        changed.change = .Draw { points: [ink.pt(1,3)] }
+        if (try j.commit(move changed)).is_ok() { fail ink.err("Conflicting edit accepted") }
     }
 }
 
