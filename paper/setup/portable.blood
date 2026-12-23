@@ -31,15 +31,15 @@ priv fn match_prior(p: Portable, entry: str, bytes: str) -> bool needs { std.sys
     try {
         let old = release(folder)?
         let current = p.bundle.release
-        if old == current {
-            // The 0.5.1 Go distribution predates the embedded Blood client.
-            // Permit that migration in one direction only.
-            if old.version != "0.5.1" || exists(join(folder,"opencode/client.wasm"))? ||
+        if old.version == current.version || old.version == "" || old.build < 1 ||
+           old.build >= current.build { return false }
+        if old.version == "0.5.1" {
+            // Require the known adapter from the last pre-Blood release.
+            if old.build != 12 || exists(join(folder,"opencode/client.wasm"))? ||
                digest(join(folder,"opencode/connected.mjs"))? != "99270691b93b0152e6b42ad292a628526fe094028bb698a79bb5600872d87f96" {
                 return false
             }
-        } else if old.version == current.version || old.version == "" || old.build < 1 ||
-                  old.build >= current.build { return false }
+        }
         version_id(old.version,p.target,digest(join(folder,p.exe))?) == entry
     } catch { ink.Error { .. } => false }
 }

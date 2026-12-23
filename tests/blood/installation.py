@@ -65,7 +65,66 @@ def check(package):
         print("PASS checksum, extraction, package probes, private assets, all links, repeat install and selective unlink")
 
 
+def upgrade(previous, package):
+    """Move only the owned entries, preserving the old app and personal data."""
+    with tempfile.TemporaryDirectory() as work:
+        root = Path(work)
+        home, project = root/"paper user", root/"my project"
+        project.mkdir()
+        code = home/".codex"
+        code.mkdir(parents=True)
+        conf = code/"config.toml"
+        original = b'# keep these comments\n[projects."hello"]\ntrust_level = "trusted"\n'
+        conf.write_bytes(original)
+        data = home/".local/share/digital-paper"
+        data.mkdir(parents=True)
+        sheet = data/"page.paper"
+        untouched = b"private user bytes"
+        sheet.write_bytes(untouched)
+        env = dict(HOME=str(home), PATH=os.environ["PATH"])
+        flags = ["--project", project, "--codex", "--claude-code", "--claude-desktop"]
+        link = project/".opencode/plugins/inkmosphere.js"
+        claude = [home/".claude.json", home/".config/Claude/claude_desktop_config.json"]
+
+        def install(folder, *extra, expected=True):
+            p = subprocess.run([folder/"inkmosphere", "install", *flags, *extra],
+                               cwd=project, env=env, capture_output=True, timeout=75)
+            assert (p.returncode == 0) == expected, (p.stdout[:400], p.stderr[:400])
+            assert sheet.read_bytes() == untouched
+            return p
+
+        def installed():
+            current = Path(tomllib.loads(conf.read_text())["mcp_servers"]["inkmosphere"]["command"])
+            assert current.is_file() and conf.read_bytes().startswith(original)
+            assert current.parent.name in link.read_text()
+            for path in claude:
+                assert json.loads(path.read_bytes())["mcpServers"]["inkmosphere"]["command"] == str(current)
+            return current
+
+        install(previous)
+        old = installed()
+        saved = {f: f.read_bytes() for f in (link, conf, *claude)}
+        install(package, "--dry-run")
+        assert all(f.read_bytes() == b for f,b in saved.items())
+        link.write_bytes(saved[link]+b"// my edit\n")
+        install(package, expected=False)
+        assert link.read_bytes() == saved[link]+b"// my edit\n"
+        assert all(f.read_bytes() == b for f,b in saved.items() if f != link)
+        link.write_bytes(saved[link])
+        install(package)
+        new = installed()
+        assert new != old and old.is_file()
+        assert (new.parent/"opencode/client.wasm").read_bytes().startswith(b"\0asm")
+        install(previous, expected=False)
+        assert installed() == new
+        print("PASS native upgrade, edited plugin refusal, user files, all clients and downgrade refusal")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("package", type=Path)
-    check(parser.parse_args().package.resolve())
+    parser.add_argument("--previous", type=Path, help="a trusted earlier native package")
+    opts = parser.parse_args()
+    check(opts.package.resolve())
+    if opts.previous:
+        upgrade(opts.previous.resolve(), opts.package.resolve())

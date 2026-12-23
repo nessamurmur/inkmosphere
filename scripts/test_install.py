@@ -318,10 +318,18 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
         (old.parent/"runtime").mkdir()
         (old.parent/"runtime/sheet.sh").write_text("#!/bin/sh")
         (old.parent/"install.py").write_text("# previous installer")
-        self.invoke(*options)
+        # A layout alone cannot prove an upgrade. Keep refusing a changed
+        # executable at the same version even with the old runtime present.
+        self.invoke(*options, ok=False)
+        self.assertEqual(original, self.link.read_bytes())
+        new = self.package("0.6.0", 13)
+        self.invoke(*options, script=new)
         self.assertNotEqual(original, self.link.read_bytes())
         self.assertTrue(old.is_file())
-        self.invoke(*options, "--unlink")
+        migrated = self.link.read_bytes()
+        self.invoke(*options, ok=False)
+        self.assertEqual(migrated, self.link.read_bytes())
+        self.invoke(*options, "--unlink", script=new)
         self.assertFalse(self.link.exists())
 
     def test_codex_opt_in_keeps_other_settings_and_forwards_the_display(self):

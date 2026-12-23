@@ -51,7 +51,7 @@ priv fn ownership(mut t: std.Tape) -> bool needs { std.sys.Fs, std.sys.Random } 
     let plan = Portable {
         flags: Flags { project }, home: "/user", source: "/stage",
         dest: "/user/.inkmosphere/versions/current", target, exe: exe.clone(),
-        bundle: Bundle { release: Release { version: "0.5.1", build: 12 }, files: [] }, programs: []
+        bundle: Bundle { release: Release { version: "0.6.0", build: 13 }, files: [] }, programs: []
     }
     let managed = bytes(plugin(plan.dest))
     let earlier = bytes(plugin(dir))

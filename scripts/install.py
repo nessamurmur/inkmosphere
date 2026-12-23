@@ -103,7 +103,7 @@ def install(opts):
             raise ValueError(f"{clients[0]} requires the native Linux x64 app.")
         args.extend(clients)
         if not opts.archive:
-            tools = ("blood", "bash") if native else ("blood", "clang", "wasm-ld", "zig", "esbuild")
+            tools = ("blood", "bash", "clang", "wasm-ld") if native else ("blood", "clang", "wasm-ld", "zig", "esbuild")
             missing = [name for name in tools if not shutil.which(name)]
             if missing:
                 raise ValueError("Build tools missing: " + ", ".join(missing) + ". See INSTALL.md or use a release ZIP.")

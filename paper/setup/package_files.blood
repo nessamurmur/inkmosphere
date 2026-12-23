@@ -88,12 +88,7 @@ priv fn bundle_folder(b: Bundle, home: str) -> str fails { ink.Error } {
 priv fn earlier(folder: str, current: Release) -> bool needs { std.sys.Fs } {
     try {
         let prior = release(folder)?
-        // Permit a one-way migration from the original desktop package
-        // even if the release number is unchanged. The launcher digest,
-        // managed settings and old layout must all still match.
-        let migrated = prior == current && !exists(join(folder,"native.json"))? &&
-            exists(join(folder,"runtime/sheet.sh"))? && exists(join(folder,"install.py"))?
-        if !migrated && (prior.build == 0 || prior.build >= current.build || prior.version == current.version) { return false }
+        if prior.build == 0 || prior.build >= current.build || prior.version == current.version { return false }
         let v = prior.version.clone()
         let hash = digest(join(folder,"inkmosphere"))?
         let tag = hash[0..16].clone()

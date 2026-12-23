@@ -70,7 +70,7 @@ def cross_open(exe, reference, env, root, ui):
         assert ui.frame("back-again").getpixel((70, 325))[0] > 244
         close(last, ui)
     assert page.read_bytes().startswith(prefix)
-    print("PASS alternating writers, cross-version locks, SIGKILL recovery, prefix preservation, Undo and Redo", flush=True)
+    print("PASS alternating writers, exclusive file locks, SIGKILL recovery, prefix preservation, Undo and Redo", flush=True)
     return page
 
 

@@ -1,7 +1,7 @@
 namespace host
 
-pub const VERSION: str = "0.5.1"
-pub const BUILD: u32 = 12
+pub const VERSION: str = "0.6.0"
+pub const BUILD: u32 = 13
 
 priv const HELP: str = """
 Inkmosphere

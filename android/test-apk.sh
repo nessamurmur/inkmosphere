@@ -14,14 +14,17 @@ fi
 printf '%s  %s\n' c070ed1394629d74641aa0906f60b2ffa1ee77e6366a1f93437f59717b1aeb89 "$sig" | sha256sum --check --quiet
 bash build-native.sh arm64-v8a
 bash build-native.sh x86_64
+read -r version build < <(python3 -IB -c 'import json; v=json.load(open("../portable/host/version.json")); print(v["version"], v["build"])')
 "$run/aapt2" link -I "$api" --debug-mode --min-sdk-version 30 --target-sdk-version 35 \
-  --version-code 1 --version-name 0.1 --manifest "$run/AndroidManifest.xml" -o "$run/app.apk"
+  --version-code "$build" --version-name "$version" --manifest "$run/AndroidManifest.xml" -o "$run/app.apk"
 python3 -IB - "$run" <<'PY'
 import sys, zipfile
 from pathlib import Path
 run = Path(sys.argv[1])
 with zipfile.ZipFile(run/"app.apk", "a", compression=zipfile.ZIP_DEFLATED) as app:
     app.write(run/"dex/classes.dex", "classes.dex")
+    for name in ("LICENSE", "notices/Blood.txt", "notices/tiny-skia.txt"):
+        app.write("../" + name, "assets/" + name)
     for abi in ("arm64-v8a", "x86_64"):
         name = abi + "/libinkmosphere_android.so"
         app.write(Path("build/native")/name, "lib/" + name)
