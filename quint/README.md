@@ -40,8 +40,10 @@ The runner typechecks the spec and its scenarios, checks coverage with
 seed 42, exhausts the finite graph with TLC and requires each negative
 control to fail for the intended reason. A full pass also catches six
 additional controls, including two faults compiled into disposable copies
-of the Blood browser code. The 12 distinct-state counts sum to 63,622.
-This is a sum over separate abstractions, not a product of their states.
+of the Blood browser code. The 12 distinct-state counts sum to 63,622
+across separate abstractions. Each count must match its counterpart
+in the [Blood model table](../paper/models/README.md) exactly.
+Investigate missing or unexpected transitions before updating a bound.
 
 ## How the checks reach the implementation
 

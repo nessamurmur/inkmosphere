@@ -10,7 +10,7 @@ log=$work/check.log
 models=0 invariants=0 temporal=0 scenarios=0 witnesses=0 states=0 mutants=0 controls=0
 
 check_model() {
-    local model=$1 minimum=$2 samples=$3 steps=$4 spec="quint/$1.qnt" tests="quint/${1}_test.qnt"
+    local model=$1 expected=$2 samples=$3 steps=$4 spec="quint/$1.qnt" tests="quint/${1}_test.qnt"
     local witness count props
     shift 4
     echo "Checking $model"
@@ -50,8 +50,8 @@ check_model() {
         "$quint" verify "$spec" --backend tlc < /dev/null | tee "$log"
     fi
     count=$(awk '/^[0-9]+ states generated, .* distinct states found, 0 states left/ {print $4}' "$log")
-    if ((count < minimum)); then
-        echo "$model expected at least $minimum distinct TLC states, got ${count:-none}" >&2
+    if [[ $count != "$expected" ]]; then
+        echo "$model expected $expected distinct TLC states, got ${count:-none}" >&2
         exit 1
     fi
     ((states += count))
@@ -97,7 +97,7 @@ mutate_temporal() {
     reject_temporal "$work/$1.qnt" "$2"
 }
 
-# Model, minimum distinct TLC states, simulation traces, steps per trace.
+# Model, exact distinct TLC states, simulation traces, steps per trace.
 history() {
     check_model History 28196 10000 20 --step sample --hide paper before view
     reject quint/History_test.qnt retryUnchanged --step bumpRetry
@@ -109,7 +109,7 @@ history() {
 }
 
 journal() {
-    check_model Journal 4704 10000 20 --hide state before
+    check_model Journal 9719 10000 20 --hide state before
     reject quint/Journal_test.qnt recoveredIsCommitted --step truncatePastFrame
     reject quint/Journal_test.qnt reopenSame --step cutOneSymbol
     reject quint/Journal_test.qnt damageNeverDropped --step refusalCutsFrame
