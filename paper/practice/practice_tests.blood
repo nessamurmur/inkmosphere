@@ -1,0 +1,110 @@
+namespace practice
+
+priv fn example(limit: u64) -> Desk {
+    let d = Desk { limit }
+    load(mut d,[[ink.pt(0,0),ink.pt(100,0),ink.pt(84,10),ink.pt(100,0),ink.pt(84,-10)]])
+    d
+}
+
+priv fn sketch(p: Sheet) -> models.Sketch {
+    match p.source {
+        .Original => .Example
+        .WithReply => .Kept
+        .Changed => if p.ink.is_empty() { .Empty } else if p.routes.is_empty() { .Plain } else { .Arrows }
+    }
+}
+
+priv fn agrees(d: Desk, expected: models.Exercise) -> bool {
+    let mode: models.Activity = if d.playing { .Playing } else if d.preview { .Review }
+        else if d.path.is_empty() { .Idle } else { .Writing }
+    if mode != expected.mode || sketch(d.page) != expected.sheet || d.undo.len() != expected.stack.len() { return false }
+    if (d.preview && d.playing) || (!d.path.is_empty() && (d.preview || d.playing)) { return false }
+    let copy = d.clone()
+    for i in 0..expected.stack.len() {
+        back(mut copy)
+        if sketch(copy.page) != expected.stack[expected.stack.len()-1-i] { return false }
+    }
+    true
+}
+
+priv fn enact(mut d: Desk, a: models.PracticeAction) {
+    // Try and Keep occupy the same button at different times.
+    let op: Op = match a {
+        .Try => if d.preview { .Frame } else { .Suggest }
+        .Keep => if d.preview { .Suggest } else { .Frame }
+        .Discard => .Discard
+        .Play => .Play
+        .End => .Frame
+        .Undo => .Undo
+        .Clear => .Clear
+        .Reset => .Reset
+        .Touch => .Down
+        .Stroke => .Up
+        .Blur => .Cancel
+        .Hide => .Hide
+        .Escape => .Escape
+        .Download => .Save
+        .Arrow => {
+            for p in [ink.pt(100,0),ink.pt(84,10),ink.pt(100,0)] {
+                apply_input(mut d,Input { op: .Move, local: p })
+            }
+            apply_input(mut d,Input { op: .Up, local: ink.pt(84,-10) })
+            return
+        }
+    }
+    apply_input(mut d,Input { op, now: if a == .End { 1000000.0 } else { 1.0 } })
+}
+
+test "Practice replays the page controls on all short histories and evictions" {
+    let m = models.Practice.new()
+    let graph = verify.spec<models.Practice,models.PracticeStep,models.PracticeAction>(m)
+        .explore(.{ name: "Practice", deadlock: true })
+    let choices: Vec<models.PracticeAction> = []
+    let edges: u64 = 0
+    for i in 0..graph.states_len() {
+        let state = graph.get_cloned(i) ?? models.PracticeStep {}
+        let prefix = graph.trace(std.arena.Ordinal.of(i))
+        let start = example(2)
+        for prior in prefix { enact(mut start,prior) }
+        assert agrees(start,state.end)
+        choices.clear()
+        verify.Model.actions(m,state,mut choices)
+        for a in choices {
+            let d = start.clone()
+            let expected = m.act(state.end,a,2)
+            enact(mut d,a)
+            assert d.download == expected.saved && agrees(d,expected.end)
+            edges += 1
+        }
+    }
+    assert edges == 45900
+}
+
+test "Practice retains exactly one hundred undo slots across resets" {
+    let d = example(100)
+    for _ in 0..71 { enact(mut d,.Clear); enact(mut d,.Reset) }
+    for _ in 0..50 {
+        enact(mut d,.Undo)
+        assert d.page.ink.is_empty()
+        enact(mut d,.Undo)
+        assert d.page.source == .Original
+    }
+    assert d.undo.is_empty()
+}
+
+test "A canceled or late check can never keep a local practice reply" {
+    verify.property(seed: 9745, trials: 2000) { mut t =>
+        let d = example(100)
+        enact(mut d,.Try)
+        apply_input(mut d,Input { op: .Down, mouse: true, button: 2, id: 5, now: 50.0 })
+        let fault = t.pick(6)
+        let age = t.uint_span(500,2100)
+        apply_input(mut d,Input { op: .Move, buttons: 2, id: 5, x: 55.0, y: 56.0, now: 150.0 })
+        if fault == 1 { enact(mut d,.Blur) }
+        if fault == 2 { enact(mut d,.Hide) }
+        apply_input(mut d,Input { op: .Up, button: 2, id: if fault == 3 { 6 } else { 5 },
+            x: 162.0, y: -52.0, now: 50.0+age.to_f64(), modified: fault == 4, hidden: fault == 5 })
+        let ok = fault == 0 && age < 1800
+        d.preview != ok && (d.page.source == .WithReply) == ok && d.undo.len() == (if ok { 1 } else { 0 })
+    }
+}

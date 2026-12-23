@@ -1,4 +1,5 @@
-// The page builder adds the application's motion functions and sample ink.
+// Blood owns the practice sheet, controls and review. The browser owns
+// pointer capture, scheduling, canvas drawing, focus and PNG downloads.
 const $ = selector => document.querySelector(selector)
 const canvas = $("#practice")
 const ctx = canvas.getContext("2d", {alpha: false})
@@ -11,201 +12,83 @@ const suggest = $("#suggest")
 const discard = $("#discard")
 const hint = $("#paper-tip")
 const initialHint = hint.textContent
-const stroke = (points, color) => ({points, color, shaft: arrow(points)})
-const diagram = sample.map(points => stroke(points, "#202d3b"))
-// Playback of the public example. The same single-stroke return route as
-// the SDK check, placed in this site's example coordinates. No client call.
-const reply = stroke([[610,389],[587,385],[571,378],[558,364],[554,346],
-  [558,333],[568,323],[583,317],[610,314],[725,312],[749,306],[765,296],
-  [775,277],[777,249],[764,265],[777,249],[789,267]],"#202d3b")
-let ink = diagram
-let reviewing = false
-let check = null
-let draft = null
 let frame = 0
-const history = []
+let view
 
-function paint(active = null, progress = 0) {
+function paint(paths) {
   ctx.setTransform(2, 0, 0, 2, 0, 0)
   ctx.fillStyle = "#fdfcf8"
   ctx.fillRect(0, 0, 1024, 600)
   ctx.lineCap = ctx.lineJoin = "round"
-  for (const item of ink) {
-    if (item === active) travel(ctx, item.shaft, progress)
-    else path(ctx, item.points, item.color)
-  }
-  if (reviewing) path(ctx,reply.points,"#0d756c",4)
-  if (draft) path(ctx, draft.points, "#244bdd")
-}
-
-function update(message) {
-  hint.textContent = message
-  run.disabled = reviewing
-  undo.disabled = reviewing || !history.length
-  save.disabled = blank.disabled = reviewing || !ink.length
-  restore.disabled = ink === diagram || reviewing
-  suggest.hidden = ink !== diagram
-  suggest.textContent = reviewing ? "Keep arrow" : "Try a reply"
-  discard.hidden = !reviewing
-  canvas.setAttribute("aria-label", reviewing
-    ? "Preview of an arrow leading from retry back to the worker. Still unsaved."
-    : ink === diagram
-    ? "Practice drawing of Client to API to Worker. Retry three times, wait two seconds."
-    : ink.length ? "Practice drawing with " + ink.length + " strokes" : "Blank practice sheet")
-  paint()
-}
-
-function stop() {
-  if (!frame) return
-  cancelAnimationFrame(frame)
-  frame = 0
-  run.querySelector("span").textContent = "Play arrows"
-  run.querySelector("use").setAttribute("href", "#play")
-  update(initialHint)
-}
-
-function play() {
-  if (reviewing || draft) return
-  if (frame) return stop()
-  const routes = ink.filter(s => s.shaft)
-  if (!routes.length) {
-    hint.textContent = "Try drawing an arrow in one stroke. Go from tail to tip, draw one wing, return to the tip and draw the other."
-    return
-  }
-  const start = performance.now()
-  function animate(now) {
-    const phase = Math.max(0, (now - start) / 1550)
-    if (phase >= routes.length) return stop()
-    paint(routes[Math.floor(phase)], (phase % 1) * 1.15)
-    frame = requestAnimationFrame(animate)
-  }
-  run.querySelector("span").textContent = "Stop playback"
-  run.querySelector("use").setAttribute("href", "#stop")
-  hint.textContent = "Playing " + routes.length + (routes.length === 1 ? " arrow." : " arrows in drawing order.")
-  frame = requestAnimationFrame(animate)
-}
-
-function edit(next, message) {
-  stop()
-  history.push(ink)
-  if (history.length > 100) history.shift()
-  ink = next
-  update(message)
-}
-
-function at(event) {
-  const rect = canvas.getBoundingClientRect()
-  return [Math.round((event.clientX - rect.left) * 1024 / rect.width),
-          Math.round((event.clientY - rect.top) * 600 / rect.height)]
-}
-
-function cancel() {
-  check = null
-  if (!draft) return
-  draft = null
-  paint()
-}
-
-canvas.addEventListener("pointerdown", event => {
-  if (check) { cancel(); return }
-  if (reviewing && event.pointerType==="mouse" && event.button===2 && !modified(event)) {
-    canvas.setPointerCapture(event.pointerId)
-    check={id:event.pointerId, x:event.clientX, y:event.clientY, start:performance.now(), mark:mark()}
-    return
-  }
-  if (!event.isPrimary || event.button !== 0 || draft) return
-  if (reviewing) dismiss()
-  stop()
-  canvas.setPointerCapture(event.pointerId)
-  draft = {id: event.pointerId, points: [at(event)]}
-  paint()
-})
-function modified(event) {
-  return event.ctrlKey || event.shiftKey || event.altKey || event.metaKey
-}
-function reviewPoint(event, ending) {
-  if (!reviewing || event.pointerId!==check.id || modified(event) || document.hidden ||
-      performance.now()-check.start>=1800 || (ending?event.button!==2:event.buttons!==2)) {
-    check=null
-    return
-  }
-  const x=event.clientX-check.x, y=event.clientY-check.y
-  trace(check.mark,x,y)
-  if (ending) {
-    const choice=verdict(check.mark,x,y)
-    check=null
-    if (choice==="keep") suggest.click()
-    if (choice==="discard") discard.click()
+  for (const {points, color, width} of paths) {
+    if (!points.length) continue
+    const [first] = points
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.beginPath()
+    ctx.moveTo(first.x, first.y)
+    if (points.length === 1) ctx.lineTo(first.x + .01, first.y)
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y)
+    ctx.stroke()
   }
 }
-canvas.addEventListener("contextmenu", e=>{if(reviewing || check)e.preventDefault()})
-function extend(event) {
-  if (check) { reviewPoint(event,false); return }
-  if (event.pointerId !== draft?.id) return
-  const point = at(event)
-  if (draft.points.length < 16384 && distance(point, draft.points.at(-1))) {
-    draft.points.push(point)
-    paint()
+
+function dispatch(op, data) {
+  view = practice({op, now: performance.now(), ...data})
+  if (view.error) throw Error(view.error)
+  paint(view.paths)
+  if (frame) cancelAnimationFrame(frame)
+  frame = view.playing ? requestAnimationFrame(now => dispatch("frame", {now})) : 0
+  if (op === "frame" && view.playing) return
+  hint.textContent = view.hint || initialHint
+  run.disabled = !view.can_play
+  run.querySelector("span").textContent = view.playing ? "Stop playback" : "Play arrows"
+  run.querySelector("use").setAttribute("href", view.playing ? "#stop" : "#play")
+  undo.disabled = !view.can_undo
+  save.disabled = blank.disabled = !view.can_edit
+  restore.disabled = !view.can_reset
+  suggest.hidden = !view.can_suggest
+  suggest.textContent = view.preview ? "Keep arrow" : "Try a reply"
+  discard.hidden = !view.preview
+  canvas.setAttribute("aria-label", view.label)
+  if (view.capture) canvas.setPointerCapture(data.id)
+  if (view.focus) document.getElementById(view.focus).focus({preventScroll: true})
+  if (view.download) {
+    const link = document.createElement("a")
+    link.download = "Inkmosphere-sketch.png"
+    link.href = canvas.toDataURL("image/png")
+    link.click()
   }
 }
-canvas.addEventListener("pointermove", extend)
-canvas.addEventListener("pointerup", event => {
-  if (check) { reviewPoint(event,true); return }
-  if (event.pointerId !== draft?.id) return
-  extend(event)
-  const item = stroke(draft.points, "#244bdd")
-  draft = null
-  edit([...ink, item], item.shaft ? "Arrow added. Press play to follow it." : initialHint)
-})
-for (const name of ["pointercancel", "lostpointercapture"]) canvas.addEventListener(name, cancel)
-window.addEventListener("blur", cancel)
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { cancel(); stop() }
-})
+
+for (const op of ["down", "move", "up"]) {
+  canvas.addEventListener("pointer" + op, event => {
+    if (op === "move" && !canvas.hasPointerCapture(event.pointerId) && !event.buttons) return
+    const rect = canvas.getBoundingClientRect()
+    const {clientX: x, clientY: y, button, buttons, pointerId: id, isPrimary: primary} = event
+    dispatch(op, {
+      x, y, id, button, buttons, primary, mouse: event.pointerType === "mouse",
+      modified: event.ctrlKey || event.shiftKey || event.altKey || event.metaKey,
+      hidden: document.hidden,
+      local: [Math.round((x - rect.left) * 1024 / rect.width),
+              Math.round((y - rect.top) * 600 / rect.height)]
+    })
+  })
+}
+canvas.addEventListener("contextmenu", e => { if (view.preview) e.preventDefault() })
+for (const name of ["pointercancel", "lostpointercapture"]) {
+  canvas.addEventListener(name, () => dispatch("cancel"))
+}
+window.addEventListener("blur", () => dispatch("cancel"))
+document.addEventListener("visibilitychange", () => { if (document.hidden) dispatch("hide") })
 window.addEventListener("keydown", event => {
-  if (event.key === "Escape" && !document.querySelector("dialog[open]")) {
-    cancel(); stop()
-    if (reviewing) {dismiss();suggest.focus({preventScroll:true})}
-  }
+  if (event.key === "Escape" && !document.querySelector("dialog[open]")) dispatch("escape")
 })
-
-function dismiss() {
-  check=null
-  reviewing=false
-  update("Preview discarded. The drawing is unchanged.")
+for (const [button, op] of [[run, "play"], [undo, "undo"], [blank, "clear"], [restore, "reset"],
+                            [save, "save"], [suggest, "suggest"], [discard, "discard"]]) {
+  button.addEventListener("click", () => dispatch(op))
 }
-suggest.addEventListener("click",()=>{
-  if (ink!==diagram || draft) return
-  stop()
-  if (!reviewing) {
-    reviewing=true
-    update("The teal arrow returns to Worker. Use Keep arrow or draw a large ✓ with the right mouse button.")
-  } else {
-    check=null
-    reviewing=false
-    edit([...ink,reply],"Return arrow kept. Play the four arrows or undo that change.")
-    run.focus({preventScroll:true})
-  }
-})
-discard.addEventListener("click",()=>{dismiss();suggest.focus({preventScroll:true})})
-run.addEventListener("click", play)
-undo.addEventListener("click", () => {
-  stop()
-  if (history.length) {
-    ink = history.pop()
-    update("Undid your last change.")
-  }
-})
-blank.addEventListener("click", () => edit([], "An empty sheet. Use Reset to bring back the example."))
-restore.addEventListener("click", () => edit(diagram, initialHint))
-save.addEventListener("click", () => {
-  stop()
-  const link = document.createElement("a")
-  link.download = "Inkmosphere-sketch.png"
-  link.href = canvas.toDataURL("image/png")
-  link.click()
-})
-update(initialHint)
+dispatch("load", {example: sample})
 
 // Arrow keys move between all three parts of the worked example.
 const tabs = Array.from(document.querySelectorAll('[role="tab"]'))
@@ -285,8 +168,8 @@ function desktopSetup() {
   const args = flag ? " " + flag : project ? " --project" + path : ""
   $("#commands code").textContent = command + " -IB scripts/install.py" + args
   $("#requirements").textContent = linux
-    ? "For Linux x64 use Python 3.12, Rust, Gleam and Erlang/OTP 27 or newer."
-    : "For the browser edition use Python 3.12, Go, esbuild, Rust with wasm32-unknown-unknown and Chromium."
+    ? "On Linux x64 use Python 3.12, Blood 0.0.20, Clang, wasm-ld and GTK 3."
+    : "For the browser edition use Python 3.12, Blood 0.0.20, Clang, wasm-ld, Zig 0.15.2, esbuild and Chromium."
   $("#copy-note").textContent = linux
     ? "Tested on Linux x64. See INSTALL.md for the setup check."
     : "Cross-built on Linux. Native installation still needs testing."
@@ -314,7 +197,7 @@ if (film) {
   const video = film.querySelector("video")
   $("#watch").addEventListener("click", event => {
     event.preventDefault()
-    stop()
+    dispatch("hide")
     film.showModal()
     video.play().catch(() => video.focus())
   })

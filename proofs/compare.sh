@@ -34,6 +34,9 @@ node tests/blood/engine.mjs "$wasm" "$INK_WASM" | python3 -B tests/blood/pixels.
 node tests/blood/gestures.mjs "$old"
 node tests/blood/english.mjs "$old" "$PAPER_CACHE"
 python3 -B tests/blood/captions.py "$old" --chromium "$browser"
+python3 -B "$old/site/build.py" --out "$work/page-before" --single "$work/before.html"
+python3 -B site/build.py --out "$work/page-after" --single "$work/after.html"
+python3 -B site/test_practice.py "$work/after.html" --reference "$work/before.html" --chromium "$browser"
 if [[ $* != --all ]]; then exit 0; fi
 
 (cd "$old" && cargo build --locked -p digital-paper)

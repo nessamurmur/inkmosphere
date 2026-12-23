@@ -1,5 +1,7 @@
 """Check the practice gesture and install choices on a local single-file build."""
 import argparse
+from base64 import b64decode
+from hashlib import sha256
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -57,6 +59,7 @@ def review(page):
     before = pixels()
     button.click()
     expect(button).to_have_text("Keep arrow")
+    expect(page.locator("#paper-tip")).to_contain_text("large ✓")
     shown = pixels()
     assert shown != before
     tick = [(50,60),(172,-63)]
@@ -78,11 +81,80 @@ def review(page):
     page.locator("#undo-stroke").click()
     assert pixels() == before
     print("PASS practice preview, interruption, straight drag, dismissal, check mark, button parity and Undo")
+    return [before, shown, kept]
+
+
+def draw(page):
+    canvas = page.locator("#practice")
+    def pixels():
+        return canvas.evaluate("el => el.toDataURL()")
+
+    # Use the same frame times in both builds. Leave drawing, event delivery,
+    # painting, serialization and downloads to the actual page and browser.
+    states = page.evaluate("""() => {
+        const raf = window.requestAnimationFrame, cancel = window.cancelAnimationFrame
+        const clock = performance.now, play = document.querySelector("#run")
+        let next
+        try {
+          performance.now = () => 30
+          window.requestAnimationFrame = f => { next = f; return 1 }
+          window.cancelAnimationFrame = () => { next = null }
+          play.click()
+          const frames = [30, 300, 1350, 1700, 2410, 3426, 4680].map(now => {
+            const callback = next
+            next = null
+            callback(now)
+            return document.querySelector("#practice").toDataURL()
+          })
+          if (next || !play.textContent.includes("Play arrows")) throw Error("playback did not finish")
+          return frames
+        } finally {
+          window.requestAnimationFrame = raf
+          window.cancelAnimationFrame = cancel
+          performance.now = clock
+        }
+    }""")
+    assert len(set(states)) == len(states)
+    original = pixels()
+    page.locator("#blank").click()
+    blank = pixels()
+    assert blank != original
+    expect(page.locator("#save")).to_be_disabled()
+    box = canvas.bounding_box()
+    x, y = box["x"]+box["width"]*.33, box["y"]+box["height"]*.45
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x+150, y+70, steps=5)
+    page.keyboard.press("Escape")
+    page.mouse.up()
+    assert pixels() == blank
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for dx, dy in [(175, 0), (151, 21), (175, 0), (151, -21)]:
+        page.mouse.move(x+dx, y+dy, steps=3)
+    page.mouse.up()
+    marked = pixels()
+    assert marked not in (original, blank)
+    expect(page.locator("#paper-tip")).to_contain_text("Arrow added")
+    with page.expect_download() as transfer:
+        page.locator("#save").click()
+    download = transfer.value
+    assert download.suggested_filename == "Inkmosphere-sketch.png"
+    assert download.path().read_bytes() == b64decode(marked.split(",")[1])
+    page.locator("#restore").click()
+    assert pixels() == original
+    for expected in (marked, blank, original):
+        page.locator("#undo-stroke").click()
+        assert pixels() == expected
+    expect(page.locator("#undo-stroke")).to_be_disabled()
+    print("PASS timed playback, canceled pen, manual arrow, exact PNG, reset and three Undo steps")
+    return [*states, blank, marked]
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("single",type=Path)
+    parser.add_argument("--reference", type=Path)
     parser.add_argument("--chromium",default="/usr/bin/chromium")
     args = parser.parse_args()
     with sync_playwright() as pw:
@@ -91,9 +163,29 @@ if __name__ == "__main__":
         page = browser.new_page(viewport={"width":1280,"height":890},reduced_motion="reduce")
         faults = []
         page.on("pageerror",lambda exc:faults.append(type(exc).__name__))
-        page.route("http**://**/*",lambda route:route.abort())
-        page.goto(args.single.resolve().as_uri()+"#paper")
-        review(page)
+        # Serve exactly the built file in memory. Block every other request
+        # including unexpected imports, remote fonts and analytics.
+        origin = "https://practice.test/"
+        html = args.single.read_bytes()
+        requests = []
+        def local(route):
+            requests.append(route.request.url)
+            if route.request.url == origin:
+                route.fulfill(content_type="text/html; charset=utf-8", body=html)
+            else:
+                route.abort()
+        page.route("**/*", local)
+        page.goto(origin+"#paper")
+        def exercise():
+            return [sha256(raw.encode()).digest() for raw in review(page) + draw(page)]
+        frames = exercise()
         install_choices(page)
+        if args.reference:
+            html = args.reference.read_bytes()
+            page.reload()
+            before = exercise()
+            assert before == frames, [i for i, (a,b) in enumerate(zip(before, frames)) if a != b]
+            print(f"PASS all {len(frames)} practice snapshots identical to the reference")
         assert not faults, faults
+        assert requests == [origin] * (2 if args.reference else 1), requests
         browser.close()

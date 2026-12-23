@@ -37,7 +37,10 @@ class PageTests(TestCase):
         self.assertNotIn("Download source", page)
         self.assertIn("See an example", page)
         self.assertIn("MIT License", page)
-        self.assertIn("function arrow(", page)
+        self.assertIn("new WebAssembly.Module(bytes)", page)
+        self.assertIn("Blood 0.0.20", page)
+        self.assertIn("'wasm-unsafe-eval'", page)
+        self.assertNotIn("'unsafe-eval'", page)
 
     def test_preview_and_matching_download(self):
         self.args.source = self.root / "code.zip"
@@ -117,8 +120,10 @@ class PageTests(TestCase):
         self.assertIn("Try a reply", page)
         self.assertIn("Copy install prompt", page)
         self.assertIn("upgrade its verified link", page)
-        self.assertIn("function verdict(", page)
-        self.assertIn("large ✓", page)
+        module = b64decode(re.search(r'atob\("([^"]+)"\)', page)[1], validate=True)
+        self.assertTrue(module.startswith(b"\0asm"))
+        self.assertIn(b"practice_run", module)
+        self.assertIn("large ✓".encode(), module)
         self.assertTrue((self.args.out / ".nojekyll").is_file())
         self.assertNotIn("source.zip", page)
         self.assertFalse(list(self.args.out.rglob("*.zip")))

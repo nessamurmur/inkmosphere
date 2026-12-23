@@ -34,7 +34,8 @@ two implementations behave identically.
 | [Pairing](pairing.blood) | 46 | Two device transports, failed and late handshakes, disconnect and removal of the tunnel |
 | [Swipe](swipe.blood) | 162 | At most four simultaneous contacts, time windows, partial lifts, axis changes and cancellation |
 | [Line](line.blood) | 294 | Image reads, wrong recipients, six classes of malformed proposals, four supported replies, withdrawal and one-shot release |
-| Total | 64,124 | Separate graphs |
+| [Practice](practice.blood) | 3,060 | Playback, a pending sketch or review, editing and downloads with two undo slots and eviction |
+| Total | 67,184 | Separate graphs |
 
 History checks 398,406 edges. TLC's count of 454,593 includes the
 initial state and 56,186 overlapping branches of the disjunctive guard.
@@ -58,13 +59,15 @@ finite link, delivery and readback cases previously checked in Erlang.
 They sample the full 32-bit revision range with explicit overflow checks.
 
 The first twelve models have supplementary Quint specifications. The
-remaining three were written directly in Blood. [Line tests](../portal/line_tests.blood)
+remaining four were written directly in Blood. [Line tests](../portal/line_tests.blood)
 replay the shortest sequence that reaches each state through the real
 window. They check all 12,348 outgoing transitions, then vary the page
 revision and target in 2,500 generated conversations. [Swipe tests](../mobile/swipe_tests.blood)
 use the same method with touch input. [Installation tests](../setup/ownership_tests.blood)
 check all eight ownership decisions against real link planning and file
-operations on a memory filesystem.
+operations on a memory filesystem. [Practice tests](../practice/practice_tests.blood)
+replay 45,900 control transitions, check the full hundred-entry history and
+try 2,000 combinations of interruption, pointer identity and time.
 
 `verify.property` uses deterministic tapes and shrinking for longer and
 larger cases. These tests add sampled evidence beyond the finite graphs.

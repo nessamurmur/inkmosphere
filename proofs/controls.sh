@@ -43,5 +43,8 @@ mutant portal/tools 'Line tools refine all reachable grants' \
     's/target != (a.snap.ink.stroke_id ?? 0).to_u64()/target == 0/' 'a retargeted proposal'
 mutant store/journal 'Locked journal and the acknowledged directory' \
     's/if !j.synced_name {/if j.synced_name {/' 'a lost first acknowledgement'
+mutant practice/controls 'Practice replays the page controls' \
+    's/if d.preview || !d.path.is_empty() { return }/if (d.preview \&\& op != .Save) || !d.path.is_empty() { return }/' \
+    'a practice preview leaked into a download'
 
 if [[ $* != --native ]]; then bash proofs/hegel/controls.sh; fi

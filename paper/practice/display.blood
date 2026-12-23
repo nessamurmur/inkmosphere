@@ -1,0 +1,73 @@
+namespace practice
+
+@derive(std.Json)
+priv struct Output {
+    paths: Vec<browser.Path>
+    hint: str
+    label: str
+    focus: str
+    capture: bool
+    preview: bool
+    playing: bool
+    download: bool
+    can_play: bool
+    can_edit: bool
+    can_undo: bool
+    can_reset: bool
+    can_suggest: bool
+}
+
+priv fn output(d: Desk, now: f64) -> Output {
+    let phase = ((now-d.start)/1550.0).max(0.0)
+    let index = phase.to_u64()
+    let active = if d.playing && index < d.page.routes.len() { d.page.routes[index] } else { d.page.ink.len() }
+    let paths: Vec<browser.Path> = []
+    for i in 0..d.page.ink.len() {
+        let item = d.page.ink[i]
+        if i == active && item.tip is .Some(end) {
+            browser.travel(mut paths,item.path.points.items.slice(0,end+1),(phase-index.to_f64())*1.15,false)
+        } else { paths.push(item.path.clone()) }
+    }
+    if d.preview {
+        paths.push(browser.Path { points: d.reply.path.points.clone(), color: "#0d756c", width: 4.0 })
+    }
+    let drawing = !d.path.is_empty()
+    if drawing { paths.push(browser.Path { points: d.path.clone(), color: "#244bdd" }) }
+    let count = d.page.ink.len()
+    let example = d.page.source == .Original
+    let free = !drawing && !d.preview
+    let label = if d.preview { "Preview of an arrow leading from retry back to the worker. Still unsaved." }
+        else if example { "Practice drawing of Client to API to Worker. Retry three times, wait two seconds." }
+        else if count == 0 { "Blank practice sheet" }
+        else { "Practice drawing with $count strokes" }
+    Output {
+        paths, hint: d.message.clone(), label, focus: d.focus.clone(), capture: d.capture,
+        preview: d.preview, playing: d.playing, download: d.download,
+        can_play: free, can_edit: free && count != 0, can_undo: free && !d.undo.is_empty(),
+        can_reset: free && !example, can_suggest: example && !drawing
+    }
+}
+
+pub fn root() {}
+
+@export("practice_new")
+pub fn create() -> u64 { abi.create(Desk {}) }
+
+@export("practice_run")
+pub fn request(handle: u64, input: [u8]) -> u32 {
+    let s = std.hot.box_take<abi.Session<Desk>>(handle)
+    s.output = try {
+        let e = std.json.decode_bytes<Input>(input)?
+        apply_input(mut s.state,e)
+        std.json.encode(output(s.state,e.now))
+    } catch { std.json.Bad { .. } => std.json.encode(ink.Failure { error: "Unknown practice input" }) }
+    let n = s.output.len().to_u32()
+    std.hot.box_put(handle,move s)
+    n
+}
+
+@export("practice_copy")
+pub fn copy(handle: u64, mut dest: [u8]) -> u32 { abi.copy<Desk>(handle,mut dest) }
+
+@export("practice_drop")
+pub fn release(handle: u64) { abi.release<Desk>(handle) }

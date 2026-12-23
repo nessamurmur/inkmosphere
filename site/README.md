@@ -1,7 +1,8 @@
 # Build the Inkmosphere landing page
 
-From the project root, use Python 3.12. The page is static. Building it locally
-needs no package manager, account, network connection or running agent.
+Use Python 3.12, [Blood 0.0.20](https://github.com/anomalyco/blood/releases/tag/v0.0.20)
+and wasm-ld. The first build fetches the locked Blood packages. Both the
+site and the single-file copy work offline after building.
 
 ```sh
 python3 -B site/build.py
@@ -10,7 +11,8 @@ python3 -B site/build.py
 Open `site/dist/index.html` in a current browser. Where local file navigation
 is unavailable, run `python3 -m http.server --bind 127.0.0.1 --directory site/dist 8000`
 and open `http://127.0.0.1:8000/` on the same computer. Stop it with Ctrl+C.
-The practice sheet uses a local example and `portable/web/motion.js`.
+The [practice sheet](../paper/practice) uses a local example and the
+[portable editor's motion and review code](../paper/browser) in one WebAssembly module.
 It is independent of the blank desktop paper. Draw, play, undo and
 download a PNG locally. It keeps strokes in memory and has no dictation,
 storage, agent or automatic submission. The project example illustrates the

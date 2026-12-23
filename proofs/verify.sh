@@ -35,8 +35,11 @@ bash proofs/controls.sh
 python3 -B proofs/opencode/practice.py --verify
 python3 -IB scripts/test_install.py
 python3 -IB scripts/test_offline.py
+python3 -B site/test_build.py
 if [[ $* == --logic ]]; then exit 0; fi
 
+python3 -B site/build.py --out "$work/site" --single "$work/practice.html"
+python3 -B site/test_practice.py "$work/practice.html" --chromium "${INK_CHROMIUM:-chromium}"
 bash scripts/package-linux.sh "$work/native"
 native=$work/native/inkmosphere
 "$native" --check
