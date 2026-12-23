@@ -76,7 +76,7 @@ priv fn open(mut c: Client, session: str, text: str, attached: bool) -> Effect {
     if mode == "stop" {
         let window = c.link.window
         close(mut c)
-        return .Close { window, wait: c.native }
+        return .Close { window }
     }
     if !c.enabled { return denied("Check this chat and /mcps before opening paper.") }
     if c.link.window != 0 { return denied("A paper is open here. Close it or run /paper stop before reopening.") }

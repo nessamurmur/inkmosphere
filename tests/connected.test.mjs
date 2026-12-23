@@ -4,6 +4,15 @@ import { setImmediate as tick } from "node:timers/promises"
 import test from "node:test"
 import { linkedFixture as fixture } from "./linked-fixture.mjs"
 
+test("portable stop releases the fixed listener before another chat can open", async () => {
+  const {run,child,close}=fixture()
+  try {
+    await run()
+    await run("bound","stop")
+    assert.equal(child.exitCode,0)
+  } finally { close() }
+})
+
 test("phone opens only in the requesting chat and can neither pick a destination nor change it", async () => {
   for(const sample of [false,true]){
     const {run,offer,prompt,sent,close}=fixture(sample?["--phone","--sample"]:["--phone"])

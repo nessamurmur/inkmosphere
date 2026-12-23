@@ -100,7 +100,8 @@ export function connection(ctx, executable, {launch = spawn, enabled = false} = 
       const {window} = effect
       if (effect.kind === "close") {
         const child = children.get(window)
-        const closed = effect.wait && child && once(child, "exit", {signal:AbortSignal.timeout(10000)})
+        // EOF asks the process to close. Exit releases its file lock and loopback listener.
+        const closed = child && once(child, "exit", {signal:AbortSignal.timeout(10000)})
         disconnect(window)
         try { await closed }
         catch { throw Error("Close the paper window before reopening it.") }

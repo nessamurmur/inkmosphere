@@ -11,6 +11,11 @@ export function linkedFixture(flags=["--sample"]) {
   const sent=[], replies=[]
   const child = Object.assign(new EventEmitter(), {stdout:new PassThrough(),stdin:new PassThrough()})
   child.stdin.on("data",buf=>replies.push(JSON.parse(buf)))
+  child.stdin.once("finish",async ()=>{
+    await tick()
+    child.exitCode = 0
+    child.emit("exit",0)
+  })
   const write = data => child.stdout.write(JSON.stringify(data)+"\n")
   const ctx = {
     session:{get:async ({sessionID})=>({id:sessionID}), prompt:async msg=>{sent.push(msg)}},
@@ -31,5 +36,5 @@ export function linkedFixture(flags=["--sample"]) {
     await tick()
   }
   const access = (id, sessionID="bound") => paper.guard({sessionID,tool:"inkmosphere_read_sheet",input:{share_id:id}})
-  return {run,offer,prompt,ctx,sent,replies,access,context:paper.context,close:paper.close}
+  return {run,offer,prompt,ctx,sent,replies,access,child,context:paper.context,close:paper.close}
 }

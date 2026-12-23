@@ -38,7 +38,7 @@ pub enum Effect {
     Submit { session: str, attempt: u64 }
     Lookup { window: u64, session: str }
     Launch { args: Vec<str>, error: str }
-    Close { window: u64, wait: bool }
+    Close { window: u64 }
     Check { ticket: u64, session: str }
     Respond { receipt: ink.Receipt }
     Post { ticket: u64, session: str, text: str, filename: str, turn: str }
