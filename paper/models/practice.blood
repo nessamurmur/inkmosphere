@@ -1,0 +1,112 @@
+/// Standalone practice paper. Two undo slots expose the oldest-entry
+/// eviction boundary. An indeterminate number of pen samples is represented
+/// by either a plain stroke or an arrow at release.
+namespace models
+
+@derive(Copy,Eq,Hash,std.Show)
+pub enum Sketch { Example, Empty, Plain, Arrows, Kept }
+@derive(Copy,Eq,Hash,std.Show)
+pub enum Activity { Idle, Review, Writing, Playing }
+@derive(Copy,Eq,Hash,std.Show)
+pub enum PracticeAction { Play, End, Undo, Clear, Reset, Try, Keep, Discard, Touch, Stroke, Arrow, Blur, Hide, Escape, Download }
+
+@derive(Eq,Hash,std.Show)
+pub struct Exercise {
+    pub sheet: Sketch = .Example
+    pub mode: Activity = .Idle
+    pub stack: Vec<Sketch> = []
+}
+
+@derive(Eq,Hash,std.Show)
+pub struct PracticeStep {
+    pub start: Exercise = Exercise {}
+    pub action: PracticeAction = .Escape
+    pub end: Exercise = Exercise {}
+    pub saved: bool = false
+}
+
+@derive(Copy)
+pub struct Practice {
+    priv implicit: bool = false
+    priv leak: bool = false
+    priv forget: bool = false
+}
+
+pub fn Practice.new() -> Practice { Practice {} }
+pub fn Sketch.arrows(x: Sketch) -> bool { x == .Example || x == .Arrows || x == .Kept }
+
+priv fn change(mut e: Exercise, next: Sketch, depth: u64) {
+    if e.stack.len() == depth { e.stack = e.stack.items.slice(1,depth).to_vec() }
+    e.stack.push(e.sheet)
+    e.sheet = next
+    e.mode = .Idle
+}
+
+pub fn Practice.act(m: Practice, e: Exercise, a: PracticeAction, depth: u64) -> PracticeStep {
+    let n = e.clone()
+    let saved = false
+    let free = e.mode == .Idle || e.mode == .Playing
+    match a {
+        .Play => if free && e.sheet.arrows() {
+            n.mode = if e.mode == .Playing { .Idle } else { .Playing }
+        }
+        .End => if e.mode == .Playing { n.mode = .Idle }
+        .Undo => if free && !e.stack.is_empty() {
+            let last = n.stack.pop() ?? Sketch.Empty
+            n.sheet = if m.forget { .Empty } else { last }
+            n.mode = .Idle
+        }
+        .Clear => if free && e.sheet != .Empty { change(mut n,.Empty,depth) }
+        .Reset => if free && e.sheet != .Example { change(mut n,.Example,depth) }
+        .Try => if free && e.sheet == .Example { n.mode = .Review }
+        .Keep => if e.mode == .Review { change(mut n,.Kept,depth) }
+        .Discard => if e.mode == .Review { n.mode = .Idle }
+        .Touch => { n.mode = .Writing }
+        .Stroke | .Arrow => if e.mode == .Writing {
+            change(mut n,if a == .Arrow || e.sheet.arrows() { .Arrows } else { .Plain },depth)
+        }
+        .Blur => if e.mode == .Writing { n.mode = .Idle }
+        .Hide => if e.mode != .Review { n.mode = .Idle }
+        .Escape => if e.mode == .Review && m.implicit { change(mut n,.Kept,depth) } else { n.mode = .Idle }
+        .Download => if (free || m.leak) && e.sheet != .Empty { saved = true; n.mode = .Idle }
+    }
+    PracticeStep { start: e.clone(), action: a, end: n, saved }
+}
+
+impl verify.Model<PracticeStep,PracticeAction> for Practice {
+    fn init(_m: Self, mut out: Vec<PracticeStep>) { out.push(PracticeStep {}) }
+    fn actions(_m: Self, _s: PracticeStep, mut out: Vec<PracticeAction>) {
+        for a in [PracticeAction.Play,.End,.Undo,.Clear,.Reset,.Try,.Keep,.Discard,.Touch,
+                  .Stroke,.Arrow,.Blur,.Hide,.Escape,.Download] { out.push(a) }
+    }
+    fn step(m: Self, s: PracticeStep, a: PracticeAction) -> Option<PracticeStep> { .Some(m.act(s.end,a,2)) }
+    fn check(_m: Self, s: PracticeStep, mut broken: Vec<verify.FailureId>) {
+        let a = s.action
+        let e = s.start
+        let n = s.end
+        let idle = e.mode == .Idle || e.mode == .Playing
+        law(mut broken,"exportCommittedOnly", !s.saved || (a == .Download && idle && e.sheet != .Empty))
+        law(mut broken,"realArrowsOnly", n.mode != .Playing || n.sheet.arrows())
+        law(mut broken,"reviewIsTemporary", n.mode != .Review || n.sheet == .Example)
+        law(mut broken,"keepRequiresConfirmation", n.sheet != .Kept || e.sheet == .Kept || a == .Undo ||
+            (a == .Keep && e.mode == .Review))
+        law(mut broken,"boundedPracticeHistory", n.stack.len() <= 2)
+        if a == .Undo && idle && !e.stack.is_empty() {
+            law(mut broken,"previousSheetReturns", n.sheet == e.stack[e.stack.len()-1] && n.stack.len()+1 == e.stack.len())
+        }
+    }
+}
+
+test "Practice explores button, gesture, cancellation and playback interleavings" {
+    let graph = verify.spec<Practice,PracticeStep,PracticeAction>(Practice.new()).explore(.{ name: "Practice", deadlock: true })
+    assert graph.states_len() == 3060 && graph.generated_edges() == 45900
+}
+
+test "Practice catches implicit approval, leaked drafts and destructive Undo" {
+    let bad = [Practice { implicit: true }, Practice { leak: true }, Practice { forget: true }]
+    let laws = ["keepRequiresConfirmation","exportCommittedOnly","previousSheetReturns"]
+    for i in 0..bad.len() {
+        let spec = verify.spec<Practice,PracticeStep,PracticeAction>(bad[i])
+        assert caught(spec.try_explore(.{}).verdict,laws[i])
+    }
+}
