@@ -28,8 +28,11 @@ pub fn dispatch(phase: DeliveryPhase, receipt: Receipt, current: bool) -> (Deliv
     (phase,false)
 }
 
-pub fn answer_view(current: bool, phase: DeliveryPhase, ready: bool, listen: bool) -> (bool, bool) {
-    if current && phase == .Queued && ready { (true, listen) } else { (false, false) }
+@derive(Copy)
+pub struct AnswerQuery { pub current: bool, pub phase: DeliveryPhase, pub ready: bool, pub listen: bool }
+
+pub fn answer_view(q: AnswerQuery) -> (bool, bool) {
+    if q.current && q.phase == .Queued && q.ready { (true, q.listen) } else { (false, false) }
 }
 
 test "Links preserve foreign bytes, require a verified upgrade and round-trip exactly" {
@@ -65,7 +68,7 @@ test "Dispatch checks 50 receipt cases and all 40 availability and disclosure ca
             }
             for ready in [false,true] {
                 for listen in [false,true] {
-                    let (exists,text) = answer_view(live,phase,ready,listen)
+                    let (exists,text) = answer_view(AnswerQuery { current: live, phase, ready, listen })
                     if exists {
                         shows += 1
                         assert live && phase == .Queued && ready

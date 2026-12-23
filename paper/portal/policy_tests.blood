@@ -59,7 +59,7 @@ test "Every receipt and on-demand answer case agrees with the finite disclosure 
                 for listen in [false,true] {
                     let w = stage_fixture(p,phase)?
                     if ready { w.active.answer = "not disclosed by polling" }
-                    let (exists,allowed) = models.answer_view(live,phase,ready,listen)
+                    let (exists,allowed) = models.answer_view(models.AnswerQuery { current: live, phase, ready, listen })
                     let request = Command { op: if listen { "listen" } else { "poll" }, tab: "owner",
                         id: if live { "A" } else { "past" }, device: true }
                     let result = w.paper(request,p,Keys {},30) ?? Work.Done("")

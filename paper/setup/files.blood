@@ -15,7 +15,7 @@ priv fn check_path(path: str) needs { std.sys.Fs } fails { ink.Error } {
     try {
         if std.sys.Fs.lstat(path)?.kind == .Symlink { fail ink.err("Check the link at $path before installing.") }
     } catch {
-        std.sys.IoError { kind: .NotFound, .. } => {}
+        std.sys.IoError { kind: .NotFound, .. } => return
         std.sys.IoError { .. } => fail ink.err("Cannot inspect $path.")
         e => fail e
     }

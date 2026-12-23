@@ -41,11 +41,18 @@ pub fn Link.cancel(mut l: Link) {
     l.phase = .Idle
 }
 
-pub fn Link.offer(mut l: Link, id: str, scope: str, move png: str, voice: str) {
+pub struct Prompt {
+    pub scope: str
+    pub png: str = ""
+    pub voice: str
+}
+
+pub fn Link.offer(mut l: Link, id: str, move message: Prompt) {
     l.cancel()
     l.frames.push(.Offer { id: id.clone() })
     l.id = id.clone()
-    l.pending = .Some(.Prompt { id: id.clone(), scope: scope.clone(), png, voice: voice.clone() })
+    let Prompt { scope, png, voice } = move message
+    l.pending = .Some(.Prompt { id: id.clone(), scope, png, voice })
     l.phase = .Offered
 }
 

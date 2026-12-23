@@ -27,16 +27,15 @@ priv fn codex_settings(path: str, destination: str, old: Vec<str>, unlink: bool)
     let block = codex_block(destination)
     let next = ""
     if server.is_some() {
-        let managed = false
-        for index in 0..(old.len()+1) {
-            if unlink && index > 0 { break }
-            let entry = if index == 0 { block.clone() } else { codex_block(old[index-1]) }
-            if config.split(entry).len() != 2 || section(entry)? != server { continue }
-            next = config.replace(entry,if unlink { "" } else { block.clone() })
-            managed = true
-            break
+        if config.split(block).len() == 2 && section(block)? == server {
+            next = if unlink { config.replace(block,"") } else { config.clone() }
+        } else {
+            if unlink { fail unmanaged(path) }
+            next = for folder in old {
+                let entry = codex_block(folder)
+                if config.split(entry).len() == 2 && section(entry)? == server { break config.replace(entry,block) }
+            } else { fail unmanaged(path) }
         }
-        if !managed { fail unmanaged(path) }
     } else if unlink { e.desired = e.prior.clone(); return e }
     else { next = "$config$block" }
     let expected: Option<str> = if unlink { .None } else { section(block)? }

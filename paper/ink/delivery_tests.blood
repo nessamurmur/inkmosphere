@@ -4,7 +4,7 @@ priv fn concrete_link(s: models.Link) -> Link {
     let l = Link {}
     if s.phase == .Idle { return l }
     let id = std.json.encode(s.id)
-    l.offer(id,"line","pixels","request")
+    l.offer(id,Prompt { scope: "line", png: "pixels", voice: "request" })
     let _ = l.take()
     if s.phase != .Offered {
         let _ = l.receive(.Some(Receipt { kind: .Claim, id: id.clone() }))
@@ -19,7 +19,7 @@ priv fn delivered(before: models.Link, a: models.Signal) -> bool {
     let expected = models.Delivery.new().deliver(before,a)
     let id = std.json.encode(a.id)
     let delivery: Delivery = match a.kind {
-        .Offer => { l.offer(id,"line","pixels","request"); .None }
+        .Offer => { l.offer(id,Prompt { scope: "line", png: "pixels", voice: "request" }); .None }
         .Edit | .Expire | .Cancel | .CopyImage => { l.cancel(); .None }
         .Disconnect => l.receive(.None)
         .Claim => l.receive(.Some(Receipt { id: id.clone(), kind: .Claim }))

@@ -122,7 +122,7 @@ priv fn recover(path: str, events: Vec<ink.Event>, cut: u64) -> str needs { std.
     std.json.encode(count)
 }
 
-priv fn answer(q: Query) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Random }
+priv fn answer(q: Query) -> str needs { std.sys.Fs, std.sys.Env }
     fails { ink.Error, std.sys.IoError } {
     let .Some(cut) = q.cut else { return observe(q.events) }
     let dir = std.r#test.TempDir.with_prefix("inkmosphere-recovery")?
@@ -138,7 +138,7 @@ priv fn run_cut(path: str, events: Vec<ink.Event>, cut: u64) -> str needs { std.
     }
 }
 
-priv fn serve() needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Random }
+priv fn serve() needs { std.sys.Stdio, std.sys.Fs, std.sys.Env }
     fails { ink.Error, std.sys.IoError } {
     let rows = protocol.Lines {}
     let data = std.bytes.Bytes.new()

@@ -17,7 +17,7 @@ pub struct Grant {
     pub pending: u64 = 0
 }
 
-@derive(Copy, Eq, Hash, std.Show)
+@derive(Eq, Hash, std.Show)
 pub struct Decision {
     pub before: Grant = Grant {}
     pub query: Query = .WrongId

@@ -172,6 +172,6 @@ priv fn protected_writes(n: u32, refused: u32) -> bool fails { ink.Error } {
 test "Protected file storage replaces only the next acknowledged prefix, never outstanding edits" {
     verify.property(seed: 223581,trials: 1000) { mut t =>
         let n = 1+t.pick(24)
-        (try { protected_writes(n.to_u32(),t.pick(n+1).to_u32())? } catch { _ => false })
+        protected_writes(n.to_u32(),t.pick(n+1).to_u32()) ?? false
     }
 }

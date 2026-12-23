@@ -146,7 +146,7 @@ priv fn offer(mut w: Window, move cmd: Command, page: ink.Page, keys: Keys, now:
             fail ink.err("no active conversation or repeated request")
         }
         w.ticket = cmd.ticket
-        w.link.offer(keys.id,picture.ink.scope,picture.png.clone(),picture.voice)
+        w.link.offer(keys.id,ink.Prompt { scope: picture.ink.scope.clone(), png: picture.png.clone(), voice: picture.voice.clone() })
         delivery = "offered"
     } else { w.link.cancel() }
     w.active = Active { id: keys.id.clone(), read_id: keys.read.clone(), snap: move picture,

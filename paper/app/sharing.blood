@@ -28,7 +28,7 @@ priv fn Desk.publish(mut a: Desk, move content: Content, move png: str)
     let share = publish(move content,a.mic.gate.words)?
     if a.connection.active {
         a.revoke()
-        a.connection.link.offer(share.id,scope,move png,a.mic.gate.words)
+        a.connection.link.offer(share.id,ink.Prompt { scope, png, voice: a.mic.gate.words.clone() })
     } else {
         let text = share.prompt()
         if a.mic.gate.words != "" { text.push("\n"); text.push(a.mic.gate.words) }
@@ -63,7 +63,7 @@ pub fn Desk.send(mut a: Desk)
             if a.connection.active {
                 let id = new_id()?
                 a.revoke()
-                a.connection.link.offer(id,"voice","",a.mic.gate.words)
+                a.connection.link.offer(id,ink.Prompt { scope: "voice", voice: a.mic.gate.words.clone() })
                 a.surface.stage = .SendingVoice
             } else { a.copy_words()? }
         } else {

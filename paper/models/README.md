@@ -33,7 +33,8 @@ two implementations behave identically.
 | [Delivery](delivery.blood) | 773 | Three offers, four possible receipt IDs and explicit revocation |
 | [Pairing](pairing.blood) | 46 | Two device transports, failed and late handshakes, disconnect and removal of the tunnel |
 | [Swipe](swipe.blood) | 162 | At most four simultaneous contacts, time windows, partial lifts, axis changes and cancellation |
-| Total | 63,830 | Separate graphs |
+| [Line](line.blood) | 294 | Image reads, wrong recipients, six classes of malformed proposals, four supported replies, withdrawal and one-shot release |
+| Total | 64,124 | Separate graphs |
 
 History checks 398,406 edges. TLC's count of 454,593 includes the
 initial state and 56,186 overlapping branches of the disjunctive guard.
@@ -53,8 +54,17 @@ require a liveness counterexample with a cycle. The tests include faults
 such as sending a prompt twice, completing an old recording, accepting a
 stale share, dropping a complete frame, ignoring the lock and continuing
 after a failed sync. [Additional policies](protocols.blood) cover the
-finite link, delivery and readback cases in `proofs/*_laws.erl`, and
-sample the full 32-bit revision range with explicit overflow checks.
+finite link, delivery and readback cases previously checked in Erlang.
+They sample the full 32-bit revision range with explicit overflow checks.
+
+The first twelve models have supplementary Quint specifications. The
+remaining three were written directly in Blood. [Line tests](../portal/line_tests.blood)
+replay the shortest sequence that reaches each state through the real
+window. They check all 12,348 outgoing transitions, then vary the page
+revision and target in 2,500 generated conversations. [Swipe tests](../mobile/swipe_tests.blood)
+use the same method with touch input. [Installation tests](../setup/ownership_tests.blood)
+check all eight ownership decisions against real link planning and file
+operations on a memory filesystem.
 
 `verify.property` uses deterministic tapes and shrinking for longer and
 larger cases. These tests add sampled evidence beyond the finite graphs.
