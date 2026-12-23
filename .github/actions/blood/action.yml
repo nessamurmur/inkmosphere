@@ -1,0 +1,28 @@
+name: Set up Blood
+description: Install the compiler pinned in workspace.blood on Ubuntu x64.
+runs:
+  using: composite
+  steps:
+    - name: Install Clang and the Wasm linker
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y clang-18 lld-18
+        echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+    - name: Verify the installer and install Blood
+      shell: bash
+      run: |
+        file="$(mktemp)"
+        trap 'rm -f "$file"' EXIT
+        curl --fail --silent --show-error --location --retry 3 \
+          https://raw.githubusercontent.com/anomalyco/blood/aca318dd3399d2e5fd63f1c4ac201eb34419c615/tools/install/install.sh \
+          -o "$file"
+        echo "2e2c0e901fda87443130bc45e69678974c581a466e645b441b3dc0d0dfe44ab8  $file" | sha256sum --check
+        sh "$file" --version 0.0.20
+        echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+    - name: Verify the workspace lock
+      shell: bash
+      run: |
+        blood --version
+        blood pkg fetch
+        git diff --exit-code -- package.lock

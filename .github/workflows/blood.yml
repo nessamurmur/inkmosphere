@@ -1,0 +1,36 @@
+name: Blood
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/blood
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            quint/package-lock.json
+            proofs/hegel/package-lock.json
+      - name: Install native test dependencies
+        run: sudo apt-get install -y libgtk-3-dev xvfb python3-xlib python3-pil
+      - name: Models, properties, Wasm and negative controls
+        run: bash proofs/verify.sh --logic
+      - name: Native process, journal and GUI
+        run: |
+          bash scripts/build.sh target/blood/inkmosphere --dev
+          target/blood/inkmosphere --check
+          for suite in desktop journal mcp session standalone android; do
+            /usr/bin/python3 -B "tests/blood/$suite.py" "$PWD/target/blood/inkmosphere"
+          done
+      - name: Check guides and example project
+        run: python3 -IB scripts/check.py
