@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import time
 
-from PIL import Image
+from PIL import Image, ImageChops
 from Xlib import X
 
 from desktop import CTRL, SHIFT, events, expect, isolated, launch, png, wait_for
@@ -56,6 +56,22 @@ def click_save_as(ui):
     ui.drag((356, max(ys) - 16))
 
 
+def type_title(ui, name):
+    # The reference builds the submit action from the last painted title.
+    # If Return arrives in the last character's batch it opens "ne" for
+    # "new". Synchronize on the glyphs, ignoring a blinking 1px caret.
+    image = ui.panel("picker")
+    base = max(y for y in range(image.height) if image.getpixel((655, y)) == (13, 117, 108))
+    box = (310, base-95, 520, base-52)
+    for char in name:
+        before = ui.frame(None).crop(box)
+        ui.press(char)
+        def changed():
+            diff = ImageChops.difference(before, ui.frame(None).crop(box))
+            return sum(diff.convert("L").histogram()[32:]) > 25
+        wait_for(changed, f"painted letter {char} in the paper title")
+
+
 def named(exe, env, root, ui):
     original = root / "page.paper"
     copy = root / "named/sketch.paper"
@@ -72,10 +88,7 @@ def named(exe, env, root, ui):
         ui.press("Escape")
         ui.panel(None)
         ui.press(CTRL, "o")
-        ui.panel("picker")
-
-        for c in "sketch":
-            ui.press(c)
+        type_title(ui, "sketch")
         ui.frame("save-as")
         click_save_as(ui)
         ui.focus("sketch · Inkmosphere")
@@ -85,9 +98,7 @@ def named(exe, env, root, ui):
         assert len(events(original)) == 1
         ui.panel(None)
         ui.press(CTRL, "o")
-        ui.panel("picker")
-        for c in "new":
-            ui.press(c)
+        type_title(ui, "new")
         ui.press("Return")
         ui.focus("new · Inkmosphere")
         assert other.exists() and not events(other)
@@ -96,9 +107,7 @@ def named(exe, env, root, ui):
         assert expect(other, 1, "draw")["points"][0] == [18, 109]
         ui.panel(None)
         ui.press(CTRL, "o")
-        ui.panel("picker")
-        for c in "sketch":
-            ui.press(c)
+        type_title(ui, "sketch")
         click_save_as(ui)
         ui.panel("conflict")
         assert ui.find("new · Inkmosphere") and len(events(copy)) == 2
