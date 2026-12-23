@@ -16,6 +16,8 @@ priv struct Leg { priv start: i64, priv origin: XY, priv unit: XY }
 @derive(Copy)
 pub struct Motion { priv backwards: bool = false }
 
+pub fn Motion.new() -> Motion { Motion {} }
+
 priv fn normal(u: XY) -> XY { xy(u.y, -u.x) }
 
 priv fn advance(p: XY, u: XY, d: i64) -> XY { xy(p.x + d*u.x/5, p.y + d*u.y/5) }

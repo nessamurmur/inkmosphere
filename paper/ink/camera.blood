@@ -1,6 +1,6 @@
 namespace ink
 
-@derive(Copy, std.Show)
+@derive(Copy, std.Show, std.Json)
 pub struct Screen { pub x: f64 = 0.0, pub y: f64 = 0.0 }
 
 pub fn xy(x: f64, y: f64) -> Screen { Screen { x, y } }

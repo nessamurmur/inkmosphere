@@ -1,8 +1,12 @@
 // Synchronous calls across the Blood cdylib ABI. The module owns its state.
 // Reacquire each view after allocation in case WebAssembly grew its memory.
+const initialized = new WeakSet()
 export function session(exports, prefix) {
   const e = exports, encode = new TextEncoder(), decode = new TextDecoder("utf-8", {fatal:true})
-  e.__wasm_call_ctors?.()
+  if (!initialized.has(e)) {
+    e.__wasm_call_ctors?.()
+    initialized.add(e)
+  }
   let handle = e[prefix+"_new"]()
   function buffer(size, use) {
     const address = e.blood_alloc(size, 16) >>> 0

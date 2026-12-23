@@ -1,29 +1,28 @@
 #!/usr/bin/env bash
-# Change the renderer and gesture recognizer in a disposable copy.
+# Mutate only a disposable Blood checkout. Execute the same DOM/canvas
+# tests and independent Quint oracle used by the unmodified application.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-mkdir -p "$work"/{portable/web,portable/tests,proofs/hegel}
-cp portable/web/{motion,input,review}.js "$work/portable/web/"
-cp portable/tests/surface.mjs "$work/portable/tests/"
-cp proofs/hegel/{driver,quint,motion.test,mark.test}.mjs "$work/proofs/hegel/"
-ln -s "$PWD/proofs/hegel/node_modules" "$work/proofs/hegel/"
-ln -s "$PWD/quint" "$work/quint"
-cd "$work"
-
-# Point a wing ahead of the tip in the renderer, leaving the model intact.
-sed -i 's/tip\[0\]-dx\*l/tip[0]+dx*l/' portable/web/motion.js
-if node --test --test-reporter=tap proofs/hegel/motion.test.mjs >motion.log 2>&1 ||
-   ! grep -q 'Motion disagrees with Quint' motion.log; then
-  tail -20 motion.log >&2
-  exit 1
-fi
+mkdir -p "$work/.blood" "$work/tests/blood"
+cp workspace.blood package.lock "$work"
+cp -R paper "$work/"
+cp -R tests/blood/setupfixture "$work/tests/blood/"
+cp -R .blood/pkgs "$work/.blood/"
+export INK_WASM="$work/paper.wasm"
+mutant() {
+  (cd "$work" && blood build web.root --emit cdylib --target wasm32-unknown-unknown -o paper.wasm)
+  if node --test --test-reporter=tap "proofs/hegel/$1.test.mjs" >"$work/$1.log" 2>&1 ||
+     ! grep -q "$2 disagrees with Quint" "$work/$1.log"; then
+    tail -40 "$work/$1.log" >&2
+    exit 1
+  fi
+}
+sed -i 's/tip.x-d.x\*extent/tip.x+d.x*extent/' "$work/paper/browser/motion.blood"
+mutant motion Motion
 echo 'Hegel caught reversed arrow geometry against executable Quint'
-sed -i 's/x>=152/x>=110/' portable/web/review.js
-if node --test --test-reporter=tap proofs/hegel/mark.test.mjs >mark.log 2>&1 ||
-   ! grep -q 'Mark disagrees with Quint' mark.log; then
-  tail -20 mark.log >&2
-  exit 1
-fi
+cp paper/browser/motion.blood "$work/paper/browser/"
+sed -i 's/x >= 152.0/x >= 110.0/' "$work/paper/browser/mark.blood"
+mutant mark Mark
 echo 'Hegel caught a shortened gesture accepting a proposal'

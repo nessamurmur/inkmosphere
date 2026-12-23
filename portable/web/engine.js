@@ -1,4 +1,4 @@
-import {session} from "../../scripts/opencode/abi.mjs"
+import {initialize, service} from "./runtime.js"
 
 // All accepted edits and outgoing pixels come from the shared Blood engine.
 export async function engine() {
@@ -6,7 +6,10 @@ export async function engine() {
     ? Uint8Array.from(atob(window.inkResources.wasm),c=>c.charCodeAt(0))
     : await (await fetch("./paper.wasm")).arrayBuffer()
   const {instance} = await WebAssembly.instantiate(bytes)
-  if (instance.exports.paper_new) return bloodEngine(instance.exports)
+  if (instance.exports.paper_new) {
+    initialize(instance.exports)
+    return service("paper")
+  }
   const {memory,input,output,run} = instance.exports
   const encoder = new TextEncoder(), decoder = new TextDecoder()
   return command => {
@@ -18,17 +21,6 @@ export async function engine() {
     if (answer?.error) throw Error(answer.error)
     return answer
   }
-}
-
-function bloodEngine(exports) {
-  const call = session(exports, "paper")
-  const run = request => {
-    const response = call(request)
-    if (response?.error) throw Error(response.error)
-    return response
-  }
-  run.close = call.close
-  return run
 }
 
 export function newID() {

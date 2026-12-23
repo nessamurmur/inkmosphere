@@ -13,13 +13,18 @@ pub fn create<T: std.Storable>(move state: T) -> u64 {
 
 pub fn copy<T: std.Storable>(handle: u64, mut dest: [u8]) -> u32 {
     let session = std.hot.box_take<Session<T>>(handle)
-    let n = session.output.len()
-    if dest.len >= n {
-        let bytes: [u8] = session.output
-        for i in 0..n { dest[i] = bytes[i] }
-        session.output = ""
-    }
+    let n = transfer(mut session.output,mut dest)
     std.hot.box_put(handle,move session)
+    n
+}
+
+pub fn transfer(mut result: str, mut dest: [u8]) -> u32 {
+    let n = result.len()
+    if dest.len >= n {
+        let bytes: [u8] = result
+        for i in 0..n { dest[i] = bytes[i] }
+        result = ""
+    }
     n.to_u32()
 }
 

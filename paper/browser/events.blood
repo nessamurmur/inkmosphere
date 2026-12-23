@@ -1,0 +1,118 @@
+/// The host supplies one timestamp, visibility and rendered proposal
+/// identity per DOM event. Each result is consumed before the next event.
+namespace browser
+
+@derive(Copy, std.Json)
+pub struct Modifiers {
+    pub ctrl: bool = false
+    pub meta: bool = false
+    pub shift: bool = false
+    pub alt: bool = false
+}
+
+@derive(std.Json)
+pub struct Input {
+    pub now: f64
+    pub shown: u64
+    pub hidden: bool
+    pub connected: bool
+    pub mods: Modifiers
+    pub event: Event
+}
+
+@derive(std.Json)
+@std.Json(tag: "type", rename_all: "snake_case")
+pub enum Event {
+    Explore { enabled: bool }
+    Command { name: str }
+    Cancel
+    Down { id: i64, device: str, button: i32, at: ink.Screen }
+    Motion { id: i64, buttons: i32, at: ink.Screen }
+    Up { id: i64, button: i32, at: ink.Screen }
+    Lost { id: i64 }
+    Wheel { at: ink.Screen, delta: f64 }
+    Key { key: str, down: bool, repeat: bool, composing: bool, v: bool }
+    Refused
+}
+
+@derive(std.Json, std.Show)
+@std.Json(tag: "op", rename_all: "camelCase")
+pub enum Action {
+    Capture { id: i64 }
+    Begin { at: ink.Screen }
+    Extend { at: ink.Screen }
+    End
+    CancelStroke
+    Erase { at: ink.Screen }
+    Pinch { origin: ink.Screen, target: ink.Screen, scale: f64 }
+    Select
+    Line
+    Keep
+    Escape
+    Undo
+    Redo
+    Share
+    Copy
+    StartVoice
+    StopVoice { send: bool }
+    CancelVoice
+    Listen
+    ReadBack { prefer: bool }
+    Play
+    Fit
+    Home
+}
+
+@derive(std.Json)
+pub struct Output {
+    pub actions: Vec<Action> = []
+    pub prevent: bool = false
+    pub explore: Option<bool> = .None
+}
+
+@derive(Copy, Eq)
+priv enum Mode { Idle, Draw, Pen, Pan, Erase, Secondary, Pinch, Three, Four, Review, Talk, Cancel }
+
+priv struct Finger {
+    id: i64
+    at: ink.Screen
+    down: ink.Screen
+    device: str
+    up: bool = false
+    moved: f64 = 0.0
+    mark: Mark = Mark {}
+    verdict: Verdict = .Pending
+}
+
+@derive(Copy)
+priv struct Chord { center: ink.Screen = ink.Screen {}, span: f64 = 0.0 }
+
+pub struct Gestures {
+    priv contacts: Vec<Finger> = []
+    priv mode: Mode = .Idle
+    priv began: f64 = 0.0
+    priv joined: f64 = 0.0
+    priv base: Chord = Chord {}
+    priv typing: bool = false
+    priv command: bool = false
+    priv shift: bool = false
+    priv direct: bool = false
+    priv exploring: bool = false
+    priv line_hold: bool = false
+    priv reviewing: u64 = 0
+}
+
+pub fn Gestures.new() -> Gestures { Gestures {} }
+
+priv fn contact(g: Gestures, id: i64) -> Option<u64> {
+    for i in 0..g.contacts.len() { if g.contacts[i].id == id { return .Some(i) } }
+    .None
+}
+
+priv fn cancel(mut g: Gestures, mut out: Output) {
+    out.actions.push(.CancelVoice)
+    out.actions.push(.CancelStroke)
+    g = Gestures { exploring: g.exploring }
+}
+
+priv fn any_key(mods: Modifiers) -> bool { mods.ctrl || mods.meta || mods.shift || mods.alt }

@@ -20,6 +20,8 @@ pub struct MarkState {
 @derive(Copy)
 pub struct Mark { priv finish: i64 = 152 }
 
+pub fn Mark.new() -> Mark { Mark {} }
+
 priv fn bends(p: XY) -> bool {
     p.x >= 36 && p.x <= 96 && p.y >= 40 && p.y <= 96 && (p.x - p.y).abs() <= 28
 }

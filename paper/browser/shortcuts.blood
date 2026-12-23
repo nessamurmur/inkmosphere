@@ -1,0 +1,107 @@
+namespace browser
+
+priv fn accessible(mut g: Gestures, input: Input, name: str, mut out: Output) {
+    if input.hidden { return }
+    if name == "cancel" { cancel(mut g,mut out); return }
+    if name == "stop" {
+        g.typing = false
+        g.direct = false
+        out.actions.push(.StopVoice { send: false })
+        return
+    }
+    if !g.contacts.is_empty() { return }
+    if name == "start" { out.actions.push(.StartVoice) }
+    else if name == "share" { out.actions.push(.Share) }
+    else if name == "read" { out.actions.push(.ReadBack { prefer: input.connected }) }
+    else if name == "play" { out.actions.push(.Play) }
+    else if input.connected && input.shown != 0 {
+        if name == "keep" { out.actions.push(.Keep) }
+        if name == "dismiss" { out.actions.push(.Escape) }
+    }
+}
+
+priv fn pressed(mut g: Gestures, input: Input, key: str, mut out: Output) {
+    if input.hidden { return }
+    if key == "Shift" { g.shift = true; return }
+    if key == "Control" || key == "Meta" { g.command = true; return }
+    if key == "Escape" {
+        if g.contacts.is_empty() { out.actions.push(.Escape) }
+        cancel(mut g,mut out)
+        return
+    }
+    let m = input.mods
+    if !g.contacts.is_empty() || m.alt { return }
+    let k = std.text.ascii_lower_str(key)
+    if m.ctrl || m.meta {
+        if !g.command { return }
+        if k == "enter" && !m.shift { out.actions.push(.Share) }
+        else if (k == "c" || k == "enter") && m.shift { out.actions.push(.Copy) }
+        else if k == "k" && !m.shift { out.actions.push(.Keep) }
+        else if k == "z" { out.actions.push(if m.shift { Action.Redo } else { Action.Undo }) }
+        else { return }
+    } else if k == "v" && !g.typing && (!m.shift || (input.connected && g.shift)) {
+        g.direct = m.shift
+        g.typing = true
+        out.actions.push(.StartVoice)
+    } else if !m.shift {
+        if k == "r" { out.actions.push(.Select) }
+        else if k == "l" { out.actions.push(.Line) }
+        else if k == "t" { out.actions.push(.ReadBack { prefer: false }) }
+        else if input.connected && k == "a" { out.actions.push(.Listen) }
+        else if k == " " { out.actions.push(.Play) }
+        else if k == "f" { out.actions.push(.Fit) }
+        else if k == "home" { out.actions.push(.Home) }
+        else { return }
+    } else { return }
+    out.prevent = true
+}
+
+priv fn released(mut g: Gestures, input: Input, key: str, v: bool, mut out: Output) {
+    if key == "Control" || key == "Meta" { g.command = false }
+    if key == "Shift" {
+        g.shift = false
+        if g.direct { cancel(mut g,mut out) }
+    }
+    if g.typing && (v || key == "v" || key == "V") {
+        let m = input.mods
+        let send = g.direct && m.shift && !m.ctrl && !m.meta && !m.alt && !input.hidden
+        g.typing = false
+        g.direct = false
+        out.actions.push(.StopVoice { send })
+    }
+}
+
+pub fn Gestures.input(mut g: Gestures, input: Input) -> Output {
+    let out = Output {}
+    match input.event {
+        .Explore { enabled } => {
+            g.exploring = enabled
+            if enabled { cancel(mut g,mut out) }
+            out.explore = .Some(enabled)
+        }
+        .Command { name } => accessible(mut g,input,name,mut out)
+        .Cancel => cancel(mut g,mut out)
+        .Key { key,down,repeat,composing,v } => {
+            if !down { released(mut g,input,key,v,mut out) }
+            else if !repeat && !composing { pressed(mut g,input,key,mut out) }
+        }
+        .Down { id,device,button,at } => down(mut g,input,id,device,button,at,mut out)
+        .Motion { id,buttons,at } => motion(mut g,input,id,buttons,at,false,mut out)
+        .Up { id,button,at } => up(mut g,input,id,button,at,mut out)
+        .Lost { id } => {
+            if contact(g,id) is .Some(i) && !g.contacts[i].up { cancel(mut g,mut out) }
+        }
+        .Wheel { at,delta } => {
+            out.prevent = true
+            if g.contacts.is_empty() {
+                let factor = (-delta*0.0018).clamp(-20.0,20.0).exp()
+                out.actions.push(.Pinch { origin: at,target: at,scale: factor })
+            }
+        }
+        .Refused => {
+            if g.mode == .Talk { g.mode = .Cancel }
+            else { g.typing = false; g.direct = false }
+        }
+    }
+    out
+}

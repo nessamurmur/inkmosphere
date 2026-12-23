@@ -1,0 +1,106 @@
+/// The portable player also animates vertical and leftward routes drawn
+/// by hand. Advance by arc length. A joint belongs to the incoming leg.
+namespace browser
+
+pub fn screens(points: [ink.Point]) -> Vec<ink.Screen> {
+    let out: Vec<ink.Screen> = []
+    for p in points { out.push(ink.xy(p.x.to_f64(),p.y.to_f64())) }
+    out
+}
+
+priv fn side(d: ink.Screen, unit: ink.Screen) -> f64 { d.x*unit.y-d.y*unit.x }
+priv fn back(d: ink.Screen, unit: ink.Screen) -> f64 { -d.x*unit.x-d.y*unit.y }
+
+pub fn tip_at(points: [ink.Screen]) -> Option<u64> {
+    let n = points.len
+    if n < 5 { return .None }
+    let origin = points[0]
+    let end = points[n-1]
+    let i: u64 = 1
+    let span = 0.0
+    for k in 1..(n-3) {
+        let length = origin.distance(points[k])
+        if length > span { span = length; i = k }
+    }
+    if span < 18.0 || end.distance(origin) < span*0.45 { return .None }
+    let tip = points[i]
+    let j = i-1
+    while j > 0 && tip.distance(points[j]) < span*0.22 { j -= 1 }
+    let d = tip.minus(points[j])
+    let last = tip.distance(points[j])
+    if last <= 0.0 { return .None }
+    let unit = ink.xy(d.x/last,d.y/last)
+    let wing = end.minus(tip)
+    let opposite = side(wing,unit)
+    if opposite.abs() < 2.0 || back(wing,unit) < 2.0 || tip.distance(end) > span*0.48 { return .None }
+    let first = false
+    let retraced = false
+    for k in (i+1)..(n-1) {
+        let distance = tip.distance(points[k])
+        if distance > span*0.48 { return .None }
+        let offset = points[k].minus(tip)
+        if back(offset,unit) > 2.0 && side(offset,unit)*opposite < -4.0 { first = true }
+        if first && distance < (span*0.045).max(3.0) { retraced = true }
+    }
+    if retraced { .Some(i) } else { .None }
+}
+
+@derive(std.Json, std.Show)
+pub struct Path {
+    pub points: Vec<ink.Screen>
+    pub color: str = "#202d3b"
+    pub width: f64 = 3.5
+}
+
+priv fn wing(tip: ink.Screen, d: ink.Screen, extent: f64, sign: f64) -> ink.Screen {
+    ink.xy(tip.x-d.x*extent+sign*d.y*extent*0.6,tip.y-d.y*extent-sign*d.x*extent*0.6)
+}
+
+pub fn travel(mut out: Vec<Path>, points: [ink.Screen], progress: f64, reveal: bool) {
+    let total = 0.0
+    for i in 1..points.len { total += points[i-1].distance(points[i]) }
+    if total <= 0.0 { return }
+    let run = progress.clamp(0.0,1.0)
+    let remaining = total*run
+    let trail: Vec<ink.Screen> = [points[0]]
+    if !reveal { out.push(Path { points: points.to_vec(), color: "#b5c9c6" }) }
+    for i in 1..points.len {
+        let a = points[i-1]
+        let b = points[i]
+        let length = a.distance(b)
+        if length == 0.0 { continue }
+        if remaining > length && i < points.len-1 {
+            trail.push(b)
+            remaining -= length
+            continue
+        }
+        let d = ink.xy((b.x-a.x)/length,(b.y-a.y)/length)
+        let tip = ink.xy(a.x+d.x*remaining,a.y+d.y*remaining)
+        trail.push(tip)
+        out.push(Path { points: move trail })
+        if !reveal {
+            let extent = (total*0.22).min(18.0).min(total*run)
+            out.push(Path { points: [wing(tip,d,extent,1.0),tip,wing(tip,d,extent,-1.0)],
+                            color: "#0d756c", width: 4.5 })
+        }
+        return
+    }
+}
+
+@derive(std.Json)
+@std.Json(tag: "op", rename_all: "snake_case")
+pub enum MotionQuery {
+    Tip { points: Vec<ink.Screen> }
+    Frame { points: Vec<ink.Screen>, progress: f64, reveal: bool }
+}
+
+pub fn MotionQuery.render(q: MotionQuery) -> str {
+    match q {
+        .Tip { points } => std.json.encode(tip_at(points.view_of()))
+        .Frame { points,progress,reveal } => {
+            let paths: Vec<Path> = []
+            travel(mut paths,points.view_of(),progress,reveal)
+            std.json.encode(paths)
+        }
+    }
+}

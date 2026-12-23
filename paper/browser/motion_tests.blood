@@ -1,0 +1,47 @@
+namespace browser
+
+priv fn close_point(p: ink.Screen, q: models.XY) -> bool {
+    let scale = models.SCALE.to_f64()
+    (p.x-q.x.to_f64()/scale).abs() < 0.0000001 && (p.y-q.y.to_f64()/scale).abs() < 0.0000001
+}
+
+priv fn follows(r: models.Route, want: models.Head) -> bool {
+    let first = ink.xy(-2.0,1.0)
+    let dx = (r.unit.x*r.length).to_f64()/5.0
+    let dy = (r.unit.y*r.length).to_f64()/5.0
+    let bend = ink.xy(first.x+dx,first.y+dy)
+    let last = ink.xy(bend.x+dy,bend.y-dx)
+    let route = [first,bend,last]
+    let progress = r.time.to_f64()/1024.0
+    let frame: Vec<Path> = []
+    travel(mut frame,route[0..3],progress,false)
+    if frame.len() != 3 || frame[2].points.len() != 3 { return false }
+    let head = frame[2].points.view_of()
+    if !close_point(head[0],want.left) || !close_point(head[1],want.tip) || !close_point(head[2],want.right) { return false }
+    let reveal: Vec<Path> = []
+    travel(mut reveal,route[0..3],progress,true)
+    if reveal.len() != 1 || reveal[0].points.len() != frame[1].points.len() { return false }
+    let n = reveal[0].points.len()
+    close_point(frame[1].points[n-1],want.tip) && close_point(reveal[0].points[n-1],want.tip)
+}
+
+test "Travel and reveal agree with all 216 fixed-point Motion frames" {
+    let m = models.Motion.new()
+    let graph = verify.spec<models.Motion,models.Route,i64>(m).explore(.{name: "Motion",deadlock: true})
+    for i in 0..graph.states_len() {
+        let .Some(route) = graph.get_cloned(i) else { assert false; continue }
+        assert follows(route,m.frame(route))
+    }
+    assert graph.states_len() == 216
+}
+
+test "Portable routes handle repeated vertices and empty drawings" {
+    let paths: Vec<Path> = []
+    let data = [ink.xy(10.0,0.0),ink.xy(10.0,0.0),ink.xy(10.0,40.0),ink.xy(10.0,40.0)]
+    travel(mut paths,data[0..0],1.0,false)
+    travel(mut paths,data[0..1],1.0,false)
+    travel(mut paths,data[0..2],1.0,false)
+    assert paths.is_empty()
+    travel(mut paths,data[0..4],1.0,false)
+    assert paths.len() == 3 && paths[2].points[1].y == 40.0 && paths[2].points[2].y < 40.0
+}
