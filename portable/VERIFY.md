@@ -227,6 +227,13 @@ revocation and a stale proposal. It drops the first successful Keep
 response, restarts the launcher and checks Undo and Redo. Test proposals
 are deterministic. The interruption check releases a real recognition
 result after cancellation and checks a fresh, deliberately scoped retry.
+It acquires and stops Chromium microphone tracks, then schedules the
+test WAV on the same audio clock as the recorder for the delayed result.
+This avoids losing input frames under scheduling pressure. The application
+worklet and the offline model must produce the exact expected transcript.
+Use `--device-clock` with `portable/tests/interruptions.py` to exercise
+Chromium's live timing throughout. `portable/tests/desktop.py` uses the
+file-backed device directly.
 
 A separate disposable OpenCode SDK instance has two test conversations
 and a scripted provider. It checks image parity, permission denial,
