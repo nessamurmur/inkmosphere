@@ -1,0 +1,46 @@
+namespace ink
+
+priv fn recording(mic: models.Mic) -> Recording {
+    match mic {
+        .Idle => .Idle
+        .Recording => .Listening
+        .Decoding => .Transcribing
+        .ForChat => .Sending
+    }
+}
+
+priv fn note(n: u64) -> str { if n == 0 { "" } else { std.json.encode(n) } }
+
+priv fn compare_voice(c: models.Capture, input: models.VoiceInput, after: models.Capture) -> bool {
+    let v = Voice { ticket: c.ticket, state: recording(c.phase), words: note(c.note) }
+    let send = false
+    match input {
+        .Start => { let _ = v.start() }
+        .Stop => v.stop(false)
+        .ReleaseToChat => v.stop(true)
+        .Cancel | .Blur => v.cancel(false)
+        .ChangeScope => v.cancel(true)
+        .Share => send = v.ready()
+        .Complete { job,success } => send = v.complete(job,if success { note(job) } else { "  " })
+    }
+    v.state == recording(after.phase) && v.ticket == after.ticket && v.words == note(after.note) &&
+        after.sends == c.sends + (if send { 1 } else { 0 })
+}
+
+test "Recording and release implement every Voice transition, including canceled jobs" {
+    let m = models.Voice.new()
+    let graph = verify.spec<models.Voice,models.VoiceState,models.VoiceStep>(m)
+        .explore(.{ name: "Voice", deadlock: true })
+    let actions: Vec<models.VoiceStep> = []
+    let count: u64 = 0
+    for i in 0..graph.states_len() {
+        let s = graph.get_cloned(i) ?? models.VoiceState {}
+        actions.clear()
+        verify.Model.actions(m,s,mut actions)
+        for a in actions {
+            assert compare_voice(s.state,a.input,m.listen(s.state,a.input))
+            count += 1
+        }
+    }
+    assert graph.states_len() == 2957 && count == graph.generated_edges()
+}

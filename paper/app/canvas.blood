@@ -1,0 +1,127 @@
+namespace app
+
+pub const PAPER: u32 = 0xfdfcf8
+pub const INK: u32 = 0x202d3b
+pub const TEAL: u32 = 0x0d756c
+pub const NOTE: u32 = 0x215184
+
+pub fn tint(cr: u64, rgb: u32, alpha: f64) needs { Gtk } {
+    Gtk.color(cr,(rgb>>16).to_f64()/255.0,((rgb>>8)&255).to_f64()/255.0,(rgb&255).to_f64()/255.0,alpha)
+}
+
+/// Clip each segment at the moving edge. The path can cross it any
+/// number of times, and can have been drawn in either direction.
+priv fn route(cr: u64, points: [ink.Point], rgb: u32, width: f64, edge: f64) needs { Gtk } {
+    if points.len == 0 { return }
+    tint(cr,rgb,1.0)
+    Gtk.pen(cr,width)
+    let x = points[0].x.to_f64()
+    let y = points[0].y.to_f64()
+    if points.len == 1 {
+        Gtk.arc(cr,x,y,width*0.5,0.0,6.283185307179586)
+        Gtk.fill(cr)
+        return
+    }
+    if x <= edge { Gtk.begin(cr,x,y) }
+    for i in 1..points.len {
+        let nx = points[i].x.to_f64()
+        let ny = points[i].y.to_f64()
+        if (x <= edge) != (nx <= edge) {
+            let cut = y+(ny-y)*(edge-x)/(nx-x)
+            if nx <= edge { Gtk.begin(cr,edge,cut) } else { Gtk.line(cr,edge,cut) }
+        }
+        if nx <= edge { Gtk.line(cr,nx,ny) }
+        x = nx
+        y = ny
+    }
+    Gtk.stroke(cr)
+}
+
+priv fn line(cr: u64, points: [ink.Point], rgb: u32, width: f64) needs { Gtk } {
+    route(cr,points,rgb,width,2147483648.0)
+}
+
+priv fn moving_arrow(cr: u64, points: [ink.Point], t: f64) needs { Gtk } {
+    let original = ink.drawn_arrow(points)
+    let shaft = if original is .Some(a) { a.shaft(points) } else { points }
+    let .Some(arrow) = ink.arrow(shaft,t) else { line(cr,points,INK,3.5); return }
+    line(cr,shaft,0xb8c9c6,3.5)
+    route(cr,shaft,INK,3.5,arrow.tip.x)
+    if original is .Some(a) {
+        Gtk.save(cr)
+        if t < 1.0 {
+            let pivot = points[a.pivot]
+            Gtk.translate(cr,arrow.tip.x-pivot.x.to_f64(),arrow.tip.y-pivot.y.to_f64())
+        }
+        line(cr,a.head(points),TEAL,4.0)
+        Gtk.restore(cr)
+    } else {
+        tint(cr,TEAL,1.0)
+        Gtk.pen(cr,5.2)
+        Gtk.begin(cr,arrow.upper.x,arrow.upper.y)
+        Gtk.line(cr,arrow.tip.x,arrow.tip.y)
+        Gtk.line(cr,arrow.lower.x,arrow.lower.y)
+        Gtk.stroke(cr)
+    }
+}
+
+priv fn motion(cr: u64, points: [ink.Point], action: ink.Action, elapsed: u64) needs { Gtk } {
+    if action == .AnimateArrowRight {
+        moving_arrow(cr,points,(elapsed%2_650_000_000).to_f64()/1_800_000_000.0)
+    } else {
+        let r = ink.Region.span(points[0],points[0])
+        r.include(points)
+        let t = ((elapsed%2_800_000_000).to_f64()/1_700_000_000.0).min(1.0)
+        route(cr,points,INK,3.5,r.min.x.to_f64()-3.0+(r.width().to_f64()+6.0)*t)
+    }
+}
+
+priv fn draw_canvas(cr: u64, a: Desk) needs { Gtk } {
+    tint(cr,PAPER,1.0)
+    Gtk.paint(cr)
+    Gtk.save(cr)
+    Gtk.cap(cr,1)
+    Gtk.join(cr,1)
+    let c = a.surface.camera
+    Gtk.translate(cr,c.offset.x,c.offset.y)
+    Gtk.zoom(cr,c.scale,c.scale)
+    let animation = a.surface.animation(a.sheet.page)
+    for id in a.sheet.page.strokes() {
+        let points = a.sheet.page.points(id)
+        if animation is .Some(m) && m.stroke_id == id { motion(cr,points,m.action,a.time-a.started) }
+        else { line(cr,points,INK,3.5) }
+    }
+    if a.surface.stage is .InkPreview(p) && p.change is .Draw { points } {
+        line(cr,points.view_of(),TEAL,3.5)
+    }
+    if a.surface.draft() is .Some(d) {
+        line(cr,d.circle.view_of(),TEAL,1.7)
+        for note in d.note { line(cr,note.view_of(),NOTE,2.6) }
+    }
+    let active = if a.pen.ink().len != 0 { a.pen.ink() } else { a.contacts.ink() }
+    let crop = a.surface.crop
+    if a.surface.stage is .Selecting {
+        if active.len > 0 { crop = ink.Region.new(active[0],active[active.len-1]) }
+    } else if a.surface.stage is .Writing(_,_) { line(cr,active,NOTE,2.6) }
+    else { line(cr,active,INK,3.5) }
+    if crop is .Some(r) {
+        Gtk.rect(cr,r.min.x.to_f64(),r.min.y.to_f64(),r.width().to_f64(),r.height().to_f64())
+        tint(cr,TEAL,0.045)
+        Gtk.fill_keep(cr)
+        tint(cr,TEAL,1.0)
+        Gtk.pen(cr,1.4/c.scale)
+        Gtk.stroke(cr)
+    }
+    Gtk.restore(cr)
+}
+
+pub fn Desk.paint(mut a: Desk) needs { Gtk, Gio } {
+    if a.window.frame == 0 { return }
+    let cr = Gtk.create(a.window.frame)
+    draw_canvas(cr,a)
+    overlay(cr,a)
+    Gtk.release(cr)
+    Gtk.invalidate(a.window.widget)
+    a.last_frame = a.time
+    a.dirty = false
+}

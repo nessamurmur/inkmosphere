@@ -96,8 +96,8 @@ class Peer:
         assert reply["id"] == self.n and "result" in reply, str(reply)[:200]
         return reply["result"]
 
-    def tool(self, name, **arguments):
-        return self.request("tools/call", name=name, arguments=arguments)
+    def tool(self, tool, **arguments):
+        return self.request("tools/call", name=tool, arguments=arguments)
 
 
 @contextmanager
@@ -180,11 +180,20 @@ class Screen:
         self.fire(X.ButtonRelease, button)
         time.sleep(0.09)
 
+    def panel(self, name):
+        def expected():
+            current = self.frame(None)
+            return (current.getpixel((40, 40))[0] < 244) == bool(name)
+
+        wait_for(expected, name or "return to drawing", timeout=20)
+        if name:
+            return self.frame(name)
+
     def frame(self, name):
         size = self.window.get_geometry()
         raw = self.window.get_image(0, 0, size.width, size.height, X.ZPixmap, 0xffffffff)
         im = Image.frombytes("RGB", (size.width, size.height), raw.data, "raw", "BGRX")
-        if self.frames:
+        if self.frames and name:
             self.frames.mkdir(exist_ok=True, parents=True)
             im.save(self.frames / (name + ".png"))
         return im
@@ -252,11 +261,13 @@ def drawing(exe, env, root, ui):
         assert expect(page,6,"draw")["points"][0] == [150,370]
         ui.press("Home")
         ui.press(SHIFT,"h")
-        ui.frame("help")
+        ui.panel("help")
         ui.press("Escape")
+        ui.panel(None)
         ui.press(CTRL,"o")
-        ui.frame("papers")
+        ui.panel("papers")
         ui.press("Escape")
+        ui.panel(None)
         ui.close()
         assert app.proc.wait(timeout=6) == 0
     with launch(exe,env) as app:

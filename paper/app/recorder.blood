@@ -1,0 +1,192 @@
+namespace app
+
+@derive(Copy,Eq)
+pub enum Trigger { Pen, Dictate, Talk }
+
+@derive(Copy,Eq)
+pub enum Mic { Off, Armed, Recording, Stopping, Decoding }
+
+pub struct Recorder {
+    gate: ink.Voice = ink.Voice {}
+    stage: Mic = .Off
+    trigger: Trigger = .Dictate
+    process: Child = Child {}
+    deadline: u64 = 0
+    ticket: u64 = 0
+    pcm: Vec<u8> = []
+    written: u64 = 0
+    reply: Vec<u8> = []
+    eof: bool = false
+}
+
+pub fn Recorder.busy(v: Recorder) -> bool { v.stage != .Off }
+
+priv fn start_audio(args: Vec<str>, decode: bool) -> Child needs { Gio } fails { ink.Error } {
+    let p = child(args,decode,decode)?
+    if Gio.nonblocking(p.output,1,0) == 0 || (decode && Gio.nonblocking(p.input,1,0) == 0) {
+        p.stop()
+        fail ink.err("Cannot open a microphone pipe.")
+    }
+    p.bytes = Vec.filled(32768,0)
+    watch_child(p)
+    p
+}
+
+priv fn Recorder.record(mut v: Recorder, time: u64) needs { std.sys.Fs, Gio } fails { ink.Error } {
+    let _ = speech_dir()?
+    let next = try { start_audio(["pw-record","--raw","--rate=16000","--channels=1","--format=s16","-"],false)? }
+        catch { _ => try { start_audio(["arecord","-q","-t","raw","-r","16000","-f","S16_LE","-c","1"],false)? }
+            catch { _ => fail ink.err("Install pw-record or arecord for voice.") } }
+    v.process = move next
+    v.ticket = v.gate.start()
+    v.deadline = time+30_000_000_000
+    v.stage = .Recording
+}
+
+priv fn Recorder.cleanup(mut v: Recorder) needs { Gio } {
+    v.process.stop()
+    v.pcm = []
+    v.reply = []
+    v.written = 0
+    v.eof = false
+    v.stage = .Off
+}
+
+pub fn Desk.stop_voice(mut a: Desk, clear: bool) needs { Gio } {
+    if a.mic.busy() {
+        a.mic.cleanup()
+        a.tell("Recording canceled")
+    }
+    a.mic.gate.cancel(clear)
+}
+
+pub fn Desk.press_voice(mut a: Desk, trigger: Trigger) needs { std.sys.Fs, Gio } fails { ink.Error } {
+    if a.mic.busy() { return }
+    if a.connection.sending() { fail ink.err("Waiting for the chat to confirm delivery.") }
+    if !a.surface.drawing() && !(a.surface.stage is .Writing(_,_)) {
+        fail ink.err("Finish the selection or review first.")
+    }
+    a.notice = ""
+    a.mic.trigger = trigger
+    if trigger == .Pen { a.mic.stage = .Armed; a.mic.deadline = a.time+220_000_000 }
+    else { a.mic.record(a.time)? }
+    a.dirty = true
+}
+
+pub fn Desk.release_voice(mut a: Desk, trigger: Trigger) needs { Gio } {
+    if trigger != a.mic.trigger { return }
+    if a.mic.stage == .Armed { a.mic.stage = .Off; a.dirty = true; return }
+    if a.mic.stage != .Recording { return }
+    if a.time >= a.mic.deadline || a.mic.eof || status(a.mic.process) != 0 {
+        a.stop_voice(false)
+        a.tell("Recording interrupted. Try again.")
+        return
+    }
+    a.mic.gate.stop(trigger != .Dictate)
+    a.mic.process.signal(15)
+    a.mic.stage = .Stopping
+    a.mic.deadline = a.time+2_000_000_000
+    a.dirty = true
+}
+
+priv fn Recorder.read(mut v: Recorder) needs { std.os.Libc } fails { ink.Error } {
+    if v.eof { return }
+    for _ in 0..8 {
+        let n = pipe_read(v.process.output,mut v.process.bytes.view_of_mut())
+        if n < 0 { break }
+        if n == 0 { v.eof = true; break }
+        if v.stage == .Decoding {
+            v.reply.push_bytes(v.process.bytes.items.slice(0,n.to_u64()))
+            if v.reply.len() > 65536 { fail ink.err("Invalid recognition result.") }
+        } else {
+            v.pcm.push_bytes(v.process.bytes.items.slice(0,n.to_u64()))
+            if v.pcm.len() >= AUDIO_LIMIT { fail ink.err("Voice timed out. Try a shorter note.") }
+        }
+    }
+}
+
+priv fn Recorder.pipe_audio(mut v: Recorder) needs { std.os.Libc, Gio } fails { ink.Error } {
+    if v.process.input < 0 { return }
+    let n = try { std.os.Libc.write(v.process.input,v.pcm.items.slice(v.written,v.pcm.len()))? } catch {
+        std.os.Errno { code } => {
+            if code == std.os.EINTR || code == std.os.EAGAIN { return }
+            fail ink.err("Transcription failed.")
+        }
+    }
+    if n <= 0 { fail ink.err("Cannot deliver the recording to the offline recognizer.") }
+    v.written += n.to_u64()
+    if v.written == v.pcm.len() {
+        let _ = Gio.close(Gio.input(v.process.handle),0,0)
+        v.process.input = -1
+        v.pcm = []
+    }
+}
+
+priv fn normal_stop(p: Child) -> bool needs { Gio } {
+    if Gio.exited(p.handle) != 0 {
+        let code = Gio.exit_code(p.handle)
+        return code == 0 || code == 1
+    }
+    Gio.signaled(p.handle) != 0 && Gio.term_signal(p.handle) == 15
+}
+
+priv fn Recorder.advance(mut v: Recorder, time: u64) -> bool
+    needs { std.sys.Fs, std.os.Libc, Gio } fails { ink.Error } {
+    if v.stage == .Armed {
+        if time >= v.deadline { v.record(time)? }
+        return false
+    }
+    if time >= v.deadline { fail ink.err("Voice timed out. Try a shorter note.") }
+    if v.stage == .Decoding { v.pipe_audio()? }
+    v.read()?
+    let done = status(v.process)
+    if v.stage == .Recording {
+        if done != 0 || v.eof { fail ink.err("Recording stopped. Check the microphone.") }
+        return false
+    }
+    if done == 0 || !v.eof { return false }
+    if v.stage == .Stopping {
+        if !normal_stop(v.process) { fail ink.err("Recording interrupted. Try again.") }
+        check_audio(v.pcm.view_of())?
+        v.process.detach()
+        v.process = start_audio([executable()?,"--decode-voice"],true)?
+        v.eof = false
+        v.deadline = time+30_000_000_000
+        v.stage = .Decoding
+        return false
+    }
+    let words = if done == 1 { std.text.from_utf8_slice(v.reply.view_of()) ?? "" } else { "" }
+    let send = v.gate.complete(v.ticket,words)
+    v.cleanup()
+    if v.gate.words == "" { fail ink.err("No speech heard. Try again.") }
+    send
+}
+
+pub fn Desk.poll_voice(mut a: Desk)
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.os.Libc, Gtk, Gio } {
+    let before = a.mic.stage
+    if before == .Off { return }
+    try {
+        let send = a.mic.advance(a.time)?
+        if a.mic.stage != before { a.dirty = true }
+        if send { a.send()? }
+    } catch {
+        ink.Error { message } => {
+            if a.mic.busy() { a.stop_voice(false) }
+            a.tell(message)
+        }
+    }
+}
+
+pub fn Recorder.hint(v: Recorder, linked: bool) -> str {
+    match v.stage {
+        .Armed => "Hold to talk"
+        .Recording => {
+            if v.trigger == .Dictate { "Recording privately   ·   Release V to review   ·   Esc cancels" }
+            else if linked { "Recording   ·   Release to send   ·   Esc cancels" }
+            else { "Recording   ·   Release to copy a chat request   ·   Esc cancels" }
+        }
+        .Stopping | .Decoding => "Transcribing on this device   ·   Esc cancels"
+        .Off => ""
+    }
+}

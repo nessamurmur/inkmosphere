@@ -1,0 +1,236 @@
+/// Line-oriented JSON-RPC. Responses include only serialized, validated
+/// values. Desktop image messages carry metadata in their text block so a
+/// client preferring structuredContent cannot accidentally hide the image.
+namespace app
+
+pub fn field(v: std.json.Value, key: str) -> std.json.Value { v.get(key) ?? std.json.Value.Null }
+
+pub fn string_field(v: std.json.Value, key: str) -> str {
+    let .Some(item) = v.get_view(key) else { return "" }
+    item.as_str() ?? ""
+}
+
+pub fn quoted(text: str) -> str { std.json.encode(text) }
+
+pub fn success(id: str, result: str) -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$result}"
+}
+
+priv fn error_response(id: str, code: i32, detail: str) -> str {
+    let text = quoted(detail)
+    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":$code,\"message\":$text}}"
+}
+
+pub fn message(text: str, failed: bool) -> str {
+    let body = quoted(text)
+    "{\"content\":[{\"type\":\"text\",\"text\":$body}],\"isError\":$failed}"
+}
+
+priv fn structured(text: str, data: str) -> str {
+    let body = quoted(text)
+    "{\"content\":[{\"type\":\"text\",\"text\":$body}],\"isError\":false,\"structuredContent\":$data}"
+}
+
+priv fn image_result(info: str, png: str, desktop: bool) -> str {
+    let meta = quoted(info)
+    let data = quoted(png)
+    let extra = if desktop { "" } else { ",\"structuredContent\":$info" }
+    "{\"content\":[{\"type\":\"text\",\"text\":$meta},{\"type\":\"image\",\"mimeType\":\"image/png\",\"data\":$data}],\"isError\":false$extra}"
+}
+
+priv fn tools(local: bool, desktop: bool) -> str {
+    let list = if local { LOCAL_TOOLS } else if desktop { "$SHARED_TOOLS,$DESKTOP_TOOLS" } else { SHARED_TOOLS }
+    let json = "{\"tools\":[$list]}"
+    let v = std.json.Value.parse(json) ?? std.json.Value.Null
+    v.encode()
+}
+
+priv fn initialize(params: std.json.Value) -> str {
+    let asked = string_field(params,"protocolVersion")
+    let version = if asked == "2024-11-05" || asked == "2025-03-26" || asked == "2025-06-18" {
+        asked
+    } else { "2025-11-25" }
+    "{\"protocolVersion\":\"$version\",\"serverInfo\":{\"name\":\"inkmosphere\",\"version\":\"$VERSION\"},\"capabilities\":{\"tools\":{\"listChanged\":false}}}"
+}
+
+priv fn outcome(action: ink.Action) -> str {
+    let text = match action {
+        .AnimateArrowRight => "Rightward arrow preview requested. Ctrl+K keeps it. Esc cancels. Nothing is saved yet."
+        .AnimateLeftToRight => "Preview requested. Ctrl+K keeps the animation on paper. Esc cancels. Nothing is saved yet."
+        .Unclear => "No preview. Ask a focused question about the intended edit."
+        .Unsupported => "No preview. This canvas currently supports left-to-right animation only."
+    }
+    message(text,false)
+}
+
+priv fn offer_motion(dir: str, line: Selection, args: str) -> str
+    needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    let proposal = try { std.json.decode<ink.Proposal>(args)? }
+        catch { _ => fail ink.err("Expected a typed edit.") }
+    proposal.check(line.revision,line.stroke_ids[0])?
+    respond(dir,std.json.encode(proposal))?
+    outcome(proposal.action)
+}
+
+priv fn offer_on_picture(dir: str, doc: ink.Document, name: str, args: str) -> str
+    needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    if name == "reply_on_paper" {
+        let a = try { std.json.decode<ink.AnswerOffer>(args)? } catch { _ => fail ink.err(ink.INVALID_TEXT) }
+        let reply = ink.AnswerOffer.review(move a,doc.revision)?
+        respond(dir,reply.encode())?
+        return message("Reply offered on the paper.",false)
+    }
+    let a = try { std.json.decode<ink.DrawingOffer>(args)? } catch { _ => fail ink.err(ink.INVALID_INK) }
+    let reply = ink.DrawingOffer.review(move a,doc.revision,doc.size)?
+    respond(dir,reply.encode())?
+    message("Preview proposed. Only the user can keep this stroke.",false)
+}
+
+priv fn tool_args(args: std.json.Value) -> str {
+    let out = std.json.object()
+    if args is .Object { keys,values } {
+        for i in 0..keys.len() {
+            let k = keys.get(i)
+            if k != "share_id" && k != "read_id" { out.push(k,values.get(i)) }
+        }
+    }
+    std.json.ObjectBuilder.finish(move out).encode()
+}
+
+@derive(std.Json)
+priv struct ImageInfo {
+    scope: str
+    revision: u32
+    @std.Json(omit_empty: true) size: Option<ink.Point> = .None
+    @std.Json(omit_empty: true) paths: Option<u64> = .None
+    @std.Json(omit_empty: true) stroke_id: Option<u32> = .None
+    @std.Json(omit_empty: true) share_id: Option<str> = .None
+    read_id: str
+    @std.Json(omit_empty: true) voice_note: str = ""
+}
+
+priv fn snapshot_image(snap: Snapshot, desktop: bool, share_id: Option<str>, expected: Option<str>) -> str fails { ink.Error } {
+    let info = ImageInfo { scope: "line", revision: 0, read_id: snap.read_id.clone(),
+                           voice_note: snap.voice.clone(), share_id: share_id.clone() }
+    let png = ""
+    if snap.content.drawing is .Some(doc) {
+        info.scope = if doc.scope == .Region { "region" } else { "sheet" }
+        info.revision = doc.revision
+        info.paths = .Some(doc.strokes.len())
+        info.size = .Some(doc.size)
+        png = ink.encoded(doc.render()?)?
+    } else if snap.content.line is .Some(line) {
+        info.revision = line.revision
+        info.stroke_id = .Some(line.stroke_ids[0])
+        png = line.png.clone()
+    } else { fail ink.err(UNAVAILABLE) }
+    if expected is .Some(wanted) {
+        if wanted != png { fail ink.err("The picture changed.") }
+    }
+    image_result(std.json.encode(info),png,desktop)
+}
+
+@derive(Copy)
+priv struct Invalid {}
+
+priv fn shared_call(name: str, args: std.json.Value, desktop: bool) -> str
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Env, std.os.Libc }
+    fails { Invalid, ink.Error } {
+    if !args.is_object() { fail Invalid {} }
+    let .Some(id) = args.get_view("share_id") else { fail Invalid {} }
+    let .Some(key) = id.as_str_view() else { fail Invalid {} }
+    let (dir,snap) = open_share(key)?
+    if name == "read_sheet" && args.len() == 1 { return snapshot_image(snap,desktop,.None,.None)? }
+    if name == "read_ink" {
+        if snap.content.line.is_some() { fail ink.err("Line shares contain only a crop.") }
+        if args.len() != 1 { fail Invalid {} }
+        let .Some(doc) = snap.content.drawing else { fail Invalid {} }
+        let data = std.json.encode(doc)
+        return structured(data,data)
+    }
+    if name != "propose_edit" && name != "propose_ink" && name != "reply_on_paper" { fail Invalid {} }
+    if string_field(args,"read_id") != snap.read_id { fail ink.err("Read this exact picture first.") }
+    if snap.content.line is .Some(line) {
+        if name != "propose_edit" { fail ink.err("Use propose_edit on a circled line.") }
+        return offer_motion(dir,line,tool_args(args))?
+    }
+    if name == "propose_edit" { fail ink.err("Circle a line to request motion, or use propose_ink to preview new ink.") }
+    let .Some(doc) = snap.content.drawing else { fail Invalid {} }
+    offer_on_picture(dir,doc,name,tool_args(args))?
+}
+
+pub struct Server {
+    wait: Waiting = Waiting {}
+    initialized: bool = false
+    desktop: bool = false
+    dir: str = ""
+    local: Option<Selection> = .None
+    read: bool = false
+}
+
+priv fn local_call(mut s: Server, name: str, args: std.json.Value) -> str
+    needs { std.sys.Fs, std.sys.Random } fails { Invalid, ink.Error } {
+    let .Some(line) = s.local else { fail Invalid {} }
+    if name == "read_selection" && args.is_object() && args.len() == 0 {
+        s.read = true
+        let revision = line.revision
+        let ids = std.json.encode(line.stroke_ids)
+        return image_result("{\"revision\":$revision,\"stroke_ids\":$ids}",line.png,false)
+    }
+    if name == "propose_edit" {
+        if !s.read { fail ink.err("Read the selection first.") }
+        return offer_motion(s.dir,line,args.encode())?
+    }
+    fail Invalid {}
+}
+
+priv fn dispatch(mut s: Server, line: [u8]) -> str
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Env, std.os.Libc, Gio } {
+    let req = try { std.json.Value.parse_bytes(line)? }
+        catch { std.json.Bad { .. } => return error_response("null",-32700,"Parse error") }
+    let method = string_field(req,"method")
+    if req.get_view("id").is_none() && std.text.starts_with(method,"notifications/") {
+        if method == "notifications/cancelled" && field(field(req,"params"),"requestId").encode() == s.wait.id {
+            detach(mut s.wait)
+        }
+        return ""
+    }
+    let rid = field(req,"id")
+    let id = rid.encode()
+    if string_field(req,"jsonrpc") != "2.0" || (!rid.is_str() && !rid.is_number()) {
+        return error_response(id,-32600,"Invalid request")
+    }
+    let params = field(req,"params")
+    if method == "initialize" { s.initialized = true; return success(id,initialize(params)) }
+    if method == "ping" { return success(id,"{}") }
+    if !s.initialized { return error_response(id,-32002,"Initialize first") }
+    if method == "tools/list" { return success(id,tools(s.local.is_some(),s.desktop)) }
+    if method != "tools/call" { return error_response(id,-32601,"Method not found") }
+    let name = string_field(params,"name")
+    let args = params.get("arguments") ?? std.json.ObjectBuilder.finish(std.json.object())
+    let result = try {
+        if s.local.is_some() { local_call(mut s,name,args)? }
+        else if s.desktop && name == "open_paper" { open_paper(mut s.wait,id,args)?; return "" }
+        else { shared_call(name,args,s.desktop)? }
+    } catch {
+        Invalid {} => return error_response(id,-32602,"Unknown tool or invalid arguments")
+        ink.Error { message: reason } => message(reason,true)
+    }
+    success(id,result)
+}
+
+pub fn serve(dir: str, desktop: bool)
+    needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.os.Libc, Gio }
+    fails { std.sys.IoError, ink.Error } {
+    let s = Server { desktop, dir: dir.clone() }
+    if dir != "" {
+        let input = read_private(std.path.join(dir,"selection.json"),32_000_000)?
+        let selection = try { std.json.decode<Selection>(input)? } catch { _ => fail ink.err("Invalid selection.") }
+        if selection.stroke_ids.len() != 1 { fail ink.err("Invalid selection.") }
+        s.local = .Some(selection)
+    }
+    try { rpc_loop(mut s)? } catch {
+        e => { detach(mut s.wait); fail e }
+    }
+    detach(mut s.wait)
+}

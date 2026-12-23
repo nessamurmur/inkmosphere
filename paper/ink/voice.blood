@@ -1,0 +1,42 @@
+/// A recording may have several callbacks posted when the drawing, chat or
+/// microphone changes. A ticket and an explicit release distinguish dictation
+/// from a one-shot request. Only one completion can consume the release.
+namespace ink
+
+@derive(Copy,Eq)
+pub enum Recording { Idle, Listening, Transcribing, Sending }
+
+pub struct Voice {
+    pub ticket: u64 = 0
+    pub state: Recording = .Idle
+    pub words: str = ""
+}
+
+pub fn Voice.ready(v: Voice) -> bool { v.state == .Idle }
+
+pub fn Voice.start(mut v: Voice) -> u64 {
+    if v.ready() {
+        v.ticket += 1
+        v.words = ""
+        v.state = .Listening
+    }
+    v.ticket
+}
+
+pub fn Voice.stop(mut v: Voice, send: bool) {
+    if v.state == .Listening { v.state = if send { .Sending } else { .Transcribing } }
+}
+
+pub fn Voice.cancel(mut v: Voice, clear: bool) {
+    v.ticket += 1
+    v.state = .Idle
+    if clear { v.words = "" }
+}
+
+pub fn Voice.complete(mut v: Voice, ticket: u64, text: str) -> bool {
+    if v.ticket != ticket || (v.state != .Sending && v.state != .Transcribing) { return false }
+    let send = v.state == .Sending
+    v.state = .Idle
+    v.words = std.text.trim(text)
+    send && v.words != ""
+}

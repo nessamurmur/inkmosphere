@@ -1,0 +1,58 @@
+namespace app
+
+@derive(Copy)
+pub struct Box { x: f64, y: f64, w: f64, h: f64 }
+
+pub fn rect(x: f64, y: f64, w: f64, h: f64) -> Box { Box { x,y,w,h } }
+
+pub fn Box.contains(r: Box, p: ink.Screen) -> bool {
+    p.x >= r.x && p.x < r.x+r.w && p.y >= r.y && p.y < r.y+r.h
+}
+
+pub fn Desk.hint(a: Desk) -> Box {
+    rect(a.surface.size.x-162.0,a.surface.size.y-45.0,147.0,33.0)
+}
+
+pub fn Desk.papers_box(a: Desk) -> Box {
+    let size = a.surface.size
+    let w = (size.x-40.0).min(460.0)
+    let h = (size.y-44.0).min(300.0+36.0*a.papers.list.len().to_f64())
+    rect((size.x-w)*0.5,(size.y-h)*0.5,w,h)
+}
+
+pub fn Desk.help_box(a: Desk) -> Box {
+    let size = a.surface.size
+    let w = (size.x-40.0).min(668.0)
+    let h = (size.y-44.0).min(a.help_height())
+    rect((size.x-w)*0.5,(size.y-h)*0.5,w,h)
+}
+
+pub fn Desk.help_height(a: Desk) -> f64 { if a.surface.size.x > 640.0 { 580.0 } else { 884.0 } }
+
+pub fn Desk.scroll_limit(a: Desk) -> f64 {
+    if a.panel == .Papers {
+        (300.0+36.0*a.papers.list.len().to_f64()-a.papers_box().h).max(0.0)
+    } else { (a.help_height()-a.help_box().h).max(0.0) }
+}
+
+pub fn Desk.hit_test(a: Desk, at: ink.Screen) -> Hit {
+    if a.panel == .Canvas { return if a.hint().contains(at) { .Shortcuts } else { .Empty } }
+    let r = if a.panel == .Papers { a.papers_box() } else { a.help_box() }
+    if !r.contains(at) { return .Empty }
+    let x = at.x-r.x
+    let y = at.y-r.y
+    if y < 67.0 && x >= r.w-108.0 { return .Close }
+    if y < 67.0 { return .Empty }
+    let shifted = y+a.scroll.min(a.scroll_limit())
+    if a.panel == .Help {
+        if x > r.w-178.0 && shifted >= a.help_height()-181.0 && shifted <= a.help_height()-142.0 { return .Swap }
+        if shifted >= 349.0 && shifted <= 384.0 && (r.w <= 600.0 || x < r.w*0.5) { return .Browse }
+    } else {
+        if shifted >= 175.0 && shifted <= 218.0 {
+            if x >= r.w-112.0 { return .Open }
+            if x < 168.0 { return .Copy }
+        }
+        if shifted >= 242.0 { return .Select(((shifted-242.0)/36.0).to_u64()) }
+    }
+    .Empty
+}

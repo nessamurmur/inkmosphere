@@ -1,0 +1,146 @@
+namespace app
+
+pub fn Desk.copy_words(mut a: Desk) needs { Gtk } fails { ink.Error } {
+    if a.mic.gate.words == "" { fail ink.err("Hold V to dictate a private note first.") }
+    copy_text(a.mic.gate.words)?
+    a.tell("Voice note copied. Paste it into your chat.")
+}
+
+pub fn Desk.copy_ink(mut a: Desk) needs { Gtk, Gio, std.sys.Fs } fails { ink.Error } {
+    let scope = a.surface.scope()
+    let png = if a.surface.draft() is .Some(draft) {
+        ink.png(draft.render(a.sheet.page,a.mic.gate.words)?)?
+    } else if a.surface.drawing() || a.surface.stage is .InkPreview(_) {
+        ink.png(a.sheet.page.capture(a.surface.crop)?.render()?)?
+    } else {
+        fail ink.err("Finish the selection first.")
+    }
+    copy_picture(png.view_of())?
+    // A failed copy must never revoke a still-useful clipboard request.
+    if a.share.is_some() { a.surface.withdraw(); a.revoke() }
+    if a.mic.gate.words == "" { a.tell("Copied $scope as PNG. Paste into your chat.") }
+    else { a.tell("Paste the PNG first. Ctrl+Shift+V copies your words.") }
+}
+
+priv fn Desk.publish(mut a: Desk, move content: Content, move png: str)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, Gtk, Gio } fails { ink.Error } {
+    let scope = a.surface.scope()
+    let share = publish(move content,a.mic.gate.words)?
+    if a.connection.active {
+        a.revoke()
+        a.connection.link.offer(share.id,scope,move png,a.mic.gate.words)
+    } else {
+        let text = share.prompt()
+        if a.mic.gate.words != "" { text.push("\n"); text.push(a.mic.gate.words) }
+        try { copy_text(text)? } catch { e => { Share.withdraw(move share); fail e } }
+        a.revoke()
+        a.tell("Copied $scope request. Paste in chat within 5 minutes.")
+    }
+    let previous = std.mem.replace(mut a.share,.Some(move share))
+    match move previous { .Some(old) => Share.withdraw(move old), .None => {} }
+    a.surface.sent()
+}
+
+pub fn Desk.send(mut a: Desk)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, std.sys.Stdio, Gtk, Gio } fails { ink.Error } {
+    if a.mic.busy() || !a.mic.gate.ready() { return }
+    if a.connection.sending() { fail ink.err("Waiting for the chat to confirm delivery.") }
+    if a.surface.stage is .Writing(_,true) { fail ink.err("Correct the note first. Ctrl+Z removes a stroke.") }
+    if a.surface.stage is .Selecting || a.surface.stage is .Lasso { fail ink.err("Select ink first. Esc cancels.") }
+    if a.surface.stage is .Waiting(_) && a.share.is_none() { return }
+    if a.surface.stage is .Preview(_,_) || a.surface.stage is .InkPreview(_) { return }
+    if a.surface.draft() is .Some(draft) {
+        let png = ink.encoded(draft.render(a.sheet.page,a.mic.gate.words)?)?
+        let line = Selection { revision: draft.revision, stroke_ids: [draft.target], png: png.clone() }
+        if a.launch.mode == .Codex || a.launch.mode == .Handoff {
+            if a.mic.gate.words != "" { fail ink.err("This mode accepts handwritten instructions. Use --chat for voice notes.") }
+            a.agent = Agent.start(a.launch,line)?
+            a.surface.sent()
+        } else { a.publish(Content { line: .Some(move line) },move png)? }
+    } else if a.surface.drawing() {
+        if a.surface.crop.is_none() && a.sheet.page.bounds().is_none() && a.mic.gate.words != "" {
+            if a.connection.active {
+                let id = new_id()?
+                a.revoke()
+                a.connection.link.offer(id,"voice","",a.mic.gate.words)
+                a.surface.stage = .SendingVoice
+            } else { a.copy_words()? }
+        } else {
+            let doc = a.sheet.page.capture(a.surface.crop)?
+            let png = if a.connection.active { ink.encoded(doc.render()?)? } else { "" }
+            a.publish(Content { drawing: .Some(move doc) },move png)?
+        }
+    }
+    a.dirty = true
+}
+
+priv fn receive_response(mut a: Desk, data: str) fails { ink.Error } {
+    let hint = if a.surface.stage is .Waiting(_) {
+        let motion = try { std.json.decode<ink.Proposal>(data)? } catch { _ => fail ink.err("Invalid proposal.") }
+        let feedback = a.surface.proposal(a.sheet.page,motion)?
+        a.started = a.time
+        feedback
+    } else {
+        let response = try { ink.Response.decode(data)? } catch { _ => fail ink.err("Invalid response.") }
+        a.surface.response(a.sheet.page,move response)?
+    }
+    a.tell(hint)
+}
+
+priv fn poll_snapshot(mut a: Desk) needs { std.sys.Fs, std.sys.Clock, Gio } fails { ink.Error } {
+    let dir = if a.share is .Some(s) {
+        if s.expired() { fail ink.err("Request expired. Ctrl+Enter retries with the same selection.") }
+        s.dir.clone()
+    } else if a.agent.dir != "" {
+        if !a.agent.ready()? { return }
+        a.agent.dir.clone()
+    } else { return }
+    let path = std.path.join(dir,"proposal.json")
+    if !(std.sys.Fs.exists(path) ?? true) {
+        if a.agent.process.active() { fail ink.err("No proposal received.") }
+        return
+    }
+    let response = read_private(path,1_048_576)?
+    receive_response(mut a,response)?
+}
+
+priv fn poll_link(mut a: Desk) needs { std.os.Libc, std.sys.Fs, Gio } {
+    let result = a.connection.poll()
+    if result == .None { return }
+    let once = a.launch.mode == .Receive
+    if a.surface.stage is .SendingVoice { a.surface.stage = .Drawing }
+    if result == .Queued {
+        a.mic.gate.words = ""
+        a.tell(if once { "Shared once. Ctrl+Enter copies the next request." } else { "Queued in OpenCode" })
+    } else if result == .Disconnected {
+        if !once { a.closed = true }
+        else {
+            a.surface.withdraw()
+            a.revoke()
+            a.stop_voice(false)
+            a.tell("Chat stopped waiting. Ctrl+Enter copies a request.")
+        }
+    } else {
+        a.surface.withdraw()
+        a.revoke()
+        if result == .Uncertain { a.tell("Check the chat before retrying. Delivery is uncertain.") }
+        else { a.tell("Could not send. Check the connection and try again.") }
+    }
+    if once { a.connection = Connection {} }
+}
+
+pub fn Desk.poll(mut a: Desk) needs { std.os.Libc, std.sys.Fs, std.sys.Clock, Gio } {
+    if !a.surface.pending() { a.revoke() }
+    // A very fast answer may arrive together with its delivery receipt.
+    // Consume the receipt before retiring the snapshot.
+    if a.connection.active { poll_link(mut a) }
+    if a.time-a.last_poll >= 40_000_000 {
+        a.last_poll = a.time
+        try { poll_snapshot(mut a)? } catch { ink.Error { message } => {
+            a.surface.withdraw()
+            a.tell(message)
+        } }
+        if !a.surface.pending() { a.revoke() }
+    }
+    if a.notice != "" && a.time >= a.until { a.tell("") }
+}

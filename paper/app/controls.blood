@@ -1,0 +1,244 @@
+namespace app
+
+pub const ESC: u32 = 0xff1b
+pub const ENTER: u32 = 0xff0d
+pub const HOME: u32 = 0xff50
+priv const CONTROL_L: u32 = 0xffe3
+priv const CONTROL_R: u32 = 0xffe4
+priv const MODS: u32 = 0x1c00000d
+
+@derive(Copy,Eq)
+pub enum Hit { Empty, Shortcuts, Browse, Swap, Open, Copy, Select(u64), Close }
+
+pub fn Desk.hit(mut a: Desk, target: Hit) needs { std.sys.Fs, std.sys.Env, Gtk, Gio } fails { ink.Error } {
+    a.dirty = true
+    match target {
+        .Shortcuts => { a.scroll = 0.0; a.panel = .Help }
+        .Close => a.panel = .Canvas
+        .Browse => a.open_list()?
+        .Swap => a.swap()
+        .Open | .Copy => {
+            let name = a.papers.name.clone()
+            a.switch(name,target == .Copy)?
+        }
+        .Select(i) => {
+            if i > a.papers.list.len() { return }
+            let name = if i == 0 { "" } else { a.papers.list[i-1].clone() }
+            a.switch(name,false)?
+        }
+        .Empty => {}
+    }
+}
+
+priv fn type_name(mut a: Desk, key: u32, character: u32, mods: u32)
+    needs { std.sys.Fs, std.sys.Env, Gtk, Gio } fails { ink.Error } {
+    a.dirty = true
+    a.papers.error = ""
+    if key == ENTER || key == 0xff8d {
+        if mods == 4 { a.hit(.Copy)? }
+        else if a.papers.selected >= 0 { a.hit(.Select(a.papers.selected.to_u64()))? }
+        else { a.hit(.Open)? }
+        return
+    }
+    if key == 0xff52 || key == 0xff54 {
+        let delta: i64 = if key == 0xff52 { -1 } else { 1 }
+        a.papers.selected = std.num.clamp(a.papers.selected+delta,-1,a.papers.list.len().to_i64())
+        a.scroll = (a.papers.selected.to_f64()*36.0-32.0).max(0.0)
+        return
+    }
+    if key == 'a' && mods == 4 { a.papers.select_all = true; return }
+    if mods != 0 && mods != 1 { return }
+    if key == 0xff08 || key == 0xffff {
+        let name = a.papers.name.clone()
+        if a.papers.select_all { a.papers.name = "" }
+        else if name.len() > 0 { a.papers.name = name[0..name.floor_char_boundary(name.len()-1)].clone() }
+    } else if character >= 32 && character != 127 {
+        if a.papers.select_all { a.papers.name = "" }
+        if a.papers.name.len() < 256 { std.text.push_scalar(mut a.papers.name,character) }
+    } else { return }
+    a.papers.select_all = false
+    a.papers.selected = -1
+    a.scroll = 0.0
+}
+
+priv fn Desk.idle(a: Desk) -> bool { a.pen.drag == .Idle && !a.contacts.active() }
+
+priv fn Desk.cancel(mut a: Desk) needs { Gio } {
+    if !a.idle() {
+        let _ = a.pen.send(.Cancel,a.surface.camera,a.surface.size)
+        a.contacts.cancel()
+        a.surface.withdraw()
+    } else if a.mic.gate.words != "" && !a.surface.pending() {
+        a.stop_voice(true)
+        a.tell("Voice note cleared")
+    } else if a.connection.active && a.launch.mode == .Receive && a.surface.stage is .Drawing && a.surface.crop.is_none() {
+        a.closed = true
+    } else { a.surface.cancel() }
+}
+
+priv fn key_input(mut a: Desk, pressed: bool, key: u32, character: u32, mask: u32)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, std.sys.Stdio, Gtk, Gio } fails { ink.Error } {
+    let mods = mask & MODS
+    if key == CONTROL_L || key == CONTROL_R { a.control = pressed }
+    if key == 0xffe1 || key == 0xffe2 { a.pen.shift = pressed }
+    if a.mic.busy() {
+        let shift = key == 0xffe1 || key == 0xffe2
+        let modified = key == CONTROL_L || key == CONTROL_R || key == 0xffe9 || key == 0xffea || key == 0xffeb || key == 0xffec
+        if !pressed && key == 'v' && a.mic.trigger != .Pen {
+            a.release_voice(a.mic.trigger)
+        } else if pressed && key == ESC {
+            let _ = a.pen.send(.Cancel,a.surface.camera,a.surface.size)
+            a.stop_voice(false)
+            return
+        } else if pressed && (key == ENTER || key == 0xff8d) {
+            return
+        } else if (a.mic.stage == .Recording || a.mic.stage == .Armed) &&
+            ((shift && pressed != (a.mic.trigger == .Talk)) || (modified && pressed)) {
+            let _ = a.pen.send(.Cancel,a.surface.camera,a.surface.size)
+            a.stop_voice(false)
+        } else if pressed && key != 'v' && !shift && !modified { a.stop_voice(false) }
+    }
+    if !pressed {
+        for i in 0..a.pressed.len() {
+            if a.pressed[i] == key { let _ = a.pressed.swap_remove(i) ?? 0; break }
+        }
+        return
+    }
+    // Never honor a held shortcut after focus moved from another app.
+    if mods & 4 != 0 && !a.control { return }
+    if a.pressed.contains(key) {
+        if a.panel != .Papers { return }
+    } else { a.pressed.push(key) }
+    if key == ESC {
+        a.notice = ""
+        a.dirty = true
+        if a.panel != .Canvas { a.hit(.Close)? } else { a.cancel() }
+        return
+    }
+    if a.panel == .Papers { type_name(mut a,key,character,mods)?; return }
+    if !a.idle() { return }
+    if key == 'h' && mods == 1 {
+        a.hit(if a.panel == .Help { .Close } else { .Shortcuts })?
+        return
+    }
+    if key == 'o' && mods == 4 { a.hit(.Browse)?; return }
+    if a.panel != .Canvas { return }
+    if key == CONTROL_L || key == CONTROL_R || key == 0xffe1 || key == 0xffe2 { return }
+    a.notice = ""
+    a.dirty = true
+    if key == 'v' && (mods == 0 || mods == 1) {
+        a.press_voice(if mods == 1 { .Talk } else { .Dictate })?
+        return
+    }
+    if key == HOME { a.surface.camera = ink.Camera {}; return }
+    if mods == 4 && (key == ENTER || key == 0xff8d) { a.send()?; return }
+    if mods == 5 && key == 'c' { a.copy_ink()?; return }
+    if mods == 5 && key == 'v' { a.copy_words()?; return }
+    if mods == 0 && (key == 'r' || key == 'l') && a.surface.draft().is_none() {
+        a.surface.select(key == 'l')
+        a.stop_voice(true)
+        return
+    }
+    if mods == 0 && key == 'f' { a.surface.camera.fit(a.sheet.page,a.surface.size); return }
+    let change: Option<ink.Change> = if mods == 4 && key == 'k' { a.surface.keep(a.sheet.page)? }
+        else if mods == 4 && key == 'z' { a.surface.undo(a.sheet.page) }
+        else if mods == 5 && key == 'z' && a.surface.drawing() { a.sheet.page.redo() }
+        else { .None }
+    a.commit(move change)?
+}
+
+priv fn intent(mut a: Desk, move action: ink.Intent)
+    needs { std.sys.Fs, std.sys.Random, Gio } fails { ink.Error } {
+    a.dirty = true
+    let change: Option<ink.Change> = match move action {
+        .Hold => { a.press_voice(.Pen)?; .None }
+        .Release => { a.release_voice(.Pen); .None }
+        .Interrupt => { a.stop_voice(false); .None }
+        .Stroke(points) => {
+            a.notice = ""
+            a.surface.stroke(a.sheet.page,move points)?
+        }
+        .Erase(at) => if a.surface.drawing() { a.surface.camera.erase(a.sheet.page,at) } else { .None }
+        .Pinch { start,end,factor } => { a.surface.camera.pinch(start,end,factor); .None }
+        .Pan(delta) => { a.surface.camera.pan(delta); .None }
+        _ => .None
+    }
+    a.commit(move change)?
+}
+
+priv fn pointer(mut a: Desk, kind: i32, at: ink.Screen, button: u32, device: i32, mask: u32)
+    needs { std.sys.Fs, std.sys.Random, std.sys.Env, Gtk, Gio } fails { ink.Error } {
+    if kind == 4 && a.mic.busy() && a.pen.drag != .Hold { a.stop_voice(false) }
+    if kind == 4 && button == 1 && a.idle() {
+        let hit = a.hit_test(at)
+        if hit != .Empty { a.hit(hit)?; return }
+    }
+    if a.panel != .Canvas { return }
+    if a.contacts.active() && device != 1 && device != 2 { return }
+    let tool: ink.Tool = if device == 2 { .Eraser } else { .Stylus }
+    let cam = a.surface.camera
+    let size = a.surface.size
+    let b: u32 = match button { 330 => 1, 331 => 2, 332 => 3, _ => button }
+    let input: ink.PenInput = match kind {
+        3 => {
+            if a.pen.drag == .Idle { let _ = a.pen.send(.Hover(at),cam,size); return }
+            .Move(at)
+        }
+        20 => .Proximity(tool)
+        21 => .Out
+        11 => {
+            if device == 1 || device == 2 { .Leave }
+            else if a.pen.drag == .Hold || a.pen.drag == .Erase { .Cancel }
+            else { return }
+        }
+        4 | 7 => {
+            let down = kind == 4
+            if down { a.contacts.cancel(); a.pen.shift = mask & 1 != 0 }
+            if b == 1 { if down { .Down(tool,at) } else { .Up(at) } }
+            else if b == 2 || b == 3 {
+                let pan = if a.swapped { b == 3 } else { b == 2 }
+                if !pan && down && mask & MODS != 0 { return }
+                let _ = a.pen.send(.Hover(at),cam,size)
+                .Button { pan, pressed: down }
+            } else { return }
+        }
+        _ => return
+    }
+    let action = a.pen.send(input,cam,size)
+    intent(mut a,move action)?
+}
+
+pub fn Desk.handle(mut a: Desk, input: Raw)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, std.sys.Stdio, Gtk, Gio } fails { ink.Error } {
+    match input {
+        .Close => a.closed = true
+        .Blur => {
+            a.stop_voice(false)
+            a.control = false
+            a.pressed.clear()
+            a.contacts.cancel()
+            let _ = a.pen.send(.Lost,a.surface.camera,a.surface.size)
+            a.dirty = true
+        }
+        .Key { pressed,key,character,mask } => key_input(mut a,pressed,key,character,mask)?
+        .Pointer { kind,at,button,device,mask } => pointer(mut a,kind,at,button,device,mask)?
+        .Wheel { at,steps } => {
+            if a.mic.busy() { a.stop_voice(false) }
+            if !a.idle() { return }
+            if a.panel == .Canvas { a.surface.camera.zoom(at,std.f64.pow(1.2,steps)) }
+            else { a.scroll = (a.scroll-steps*36.0).clamp(0.0,a.scroll_limit()) }
+            a.dirty = true
+        }
+        .Touch { kind,at,id } => {
+            if kind == 37 && a.mic.busy() { a.stop_voice(false) }
+            if a.panel != .Canvas || a.pen.drag != .Idle { return }
+            let action: ink.Intent = match kind {
+                37 => { a.contacts.begin(id,.Finger,at,a.surface.camera); .Nothing }
+                38 => a.contacts.moved(id,at,a.surface.camera)
+                39 => a.contacts.end(id,at,a.surface.camera)
+                _ => { a.contacts.cancel(); .Nothing }
+            }
+            intent(mut a,move action)?
+        }
+    }
+}

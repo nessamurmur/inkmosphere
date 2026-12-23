@@ -1,0 +1,142 @@
+namespace app
+
+@derive(Copy,Eq)
+pub enum Panel { Canvas, Help, Papers }
+
+pub struct Papers {
+    name: str = ""
+    list: Vec<str> = []
+    error: str = ""
+    selected: i64 = -1
+    select_all: bool = false
+}
+
+pub linear struct Desk {
+    window: Window
+    root: str
+    launch: Launch
+    sheet: store.Journal
+    surface: ink.Surface
+    pen: ink.Pen = ink.Pen.new()
+    contacts: ink.Contacts = ink.Contacts.new()
+    connection: Connection
+    agent: Agent = Agent {}
+    share: Option<Share> = .None
+    started: u64 = 0
+    time: u64 = 0
+    last_poll: u64 = 0
+    last_frame: u64 = 0
+    dirty: bool = true
+    closed: bool = false
+    mic: Recorder = Recorder {}
+    notice: str = ""
+    until: u64 = 0
+    swapped: bool = false
+    control: bool = false
+    pressed: Vec<u32> = []
+    panel: Panel = .Canvas
+    papers: Papers = Papers {}
+    scroll: f64 = 0.0
+}
+
+pub fn Desk.open(move launch: Launch) -> Desk
+    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.os.Libc, Gtk, Gio } fails { ink.Error } {
+    let root = store.root()?
+    let path = if launch.path == "" { store.local(root,launch.title,launch.link)? } else { launch.path.clone() }
+    let connection = Connection.open(launch.mode)?
+    let swapped = (read_private(std.path.join(root,"pan-button"),64) ?? "").trim() == "right"
+    let time = now()
+    let sheet = store.Journal.open(path)?
+    let window = try { Window.open(launch.title)? } catch {
+        e => { store.Journal.close(move sheet); fail e }
+    }
+    let surface = ink.Surface.open(sheet.page,ink.xy(1024.0,720.0))
+    Desk { window: move window, root, launch, sheet: move sheet, surface, connection, started: time, time, swapped }
+}
+
+pub fn Desk.tell(mut a: Desk, message: str) {
+    a.notice = message.clone()
+    a.until = a.time+5_000_000_000
+    a.dirty = true
+}
+
+pub fn Desk.revoke(mut a: Desk) needs { std.sys.Fs, Gio } {
+    a.agent.stop()
+    let live = a.share.take()
+    match move live {
+        .Some(share) => Share.withdraw(move share)
+        .None => {}
+    }
+    a.connection.link.cancel()
+}
+
+pub fn Desk.close(move a: Desk) needs { std.sys.Fs, Gtk, Gio } {
+    a.stop_voice(true)
+    a.revoke()
+    let Desk { window, sheet, share, .. } = move a
+    match move share {
+        .Some(live) => Share.withdraw(move live)
+        .None => {}
+    }
+    store.Journal.close(move sheet)
+    Window.close(move window)
+}
+
+pub fn Desk.commit(mut a: Desk, move change: Option<ink.Change>) needs { std.sys.Fs, std.sys.Random, Gio } fails { ink.Error } {
+    let .Some(c) = move change else { return }
+    let before = a.sheet.page.animation()
+    a.surface.stage = .Drawing
+    a.revoke()
+    let _ = a.sheet.edit(move c)?
+    if a.sheet.page.animation() != before { a.started = a.time }
+    a.dirty = true
+}
+
+pub fn Desk.open_list(mut a: Desk) needs { std.sys.Fs } fails { ink.Error } {
+    if a.launch.mode == .Conversation { fail ink.err("Use /paper stop, then /paper NAME in this chat.") }
+    if !a.surface.drawing() || a.mic.busy() || a.connection.sending() { fail ink.err("Finish or cancel the current action first.") }
+    let list = try { store.names(a.root)? } catch { _ => fail ink.err("Cannot list your local papers.") }
+    a.papers = Papers { list }
+    a.scroll = 0.0
+    a.panel = .Papers
+    a.dirty = true
+}
+
+pub fn Desk.switch(mut a: Desk, name: str, copy: bool)
+    needs { std.sys.Fs, std.sys.Env, Gtk, Gio } fails { ink.Error } {
+    let title: Option<str> = if std.text.trim_view(name) == "" { .None } else { .Some(store.local_title(name)?) }
+    let path = store.local(a.root,title,.None)?
+    if copy {
+        if title.is_none() { fail ink.err("Choose a new name for the copy.") }
+        try { store.copy(a.sheet.path,path)? } catch {
+            std.sys.IoError { kind: .Exists, .. } => fail ink.err("Choose a new name for the copy.")
+            _ => fail ink.err("Cannot save a copy here.")
+        }
+    }
+    if path != a.sheet.path {
+        let sheet = store.Journal.open(path)?
+        a.revoke()
+        let previous = std.mem.replace(mut a.sheet,move sheet)
+        store.Journal.close(move previous)
+        a.surface = ink.Surface.open(a.sheet.page,a.surface.size)
+        a.started = a.time
+        a.launch = Launch { mode: if a.connection.active { .Receive } else { .Chat }, title }
+        a.window.name(a.launch.title)
+        a.stop_voice(true)
+        a.notice = ""
+    }
+    a.papers = Papers {}
+    a.panel = .Canvas
+    a.dirty = true
+}
+
+pub fn Desk.swap(mut a: Desk) needs { std.sys.Fs } {
+    a.swapped = !a.swapped
+    let path = std.path.join(a.root,"pan-button")
+    let value = if a.swapped { "right" } else { "middle" }
+    try {
+        store.ensure_dir(a.root)?
+        std.sys.Fs.write_atomic(path,value)?
+    } catch { std.sys.IoError { .. } => a.tell("Button mapping changed for this session only.") }
+    a.dirty = true
+}

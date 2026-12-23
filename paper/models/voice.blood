@@ -38,6 +38,7 @@ pub struct VoiceStep {
 priv enum VoiceFault { None, ArmStop, LoseNote, WrongJob, IgnoreDictation, IgnoreFailure }
 @derive(Copy)
 pub struct Voice { priv fault: VoiceFault = .None }
+pub fn Voice.new() -> Voice { Voice {} }
 
 priv fn waiting(s: Capture) -> bool { s.phase == .Decoding || s.phase == .ForChat }
 

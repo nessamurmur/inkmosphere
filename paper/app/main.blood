@@ -1,0 +1,154 @@
+namespace app
+
+pub const VERSION: str = "0.5.1"
+
+priv const HELP: str = """
+Inkmosphere
+  inkmosphere                          Open your paper. A new page starts blank.
+  inkmosphere --name NAME              Open a separate named paper.
+  inkmosphere --chat [file.paper]      Draw and use your existing conversation.
+  inkmosphere file.paper               Use standalone codex exec for circled requests.
+  inkmosphere mcp [--desktop]          Serve shared snapshots over standard input.
+  inkmosphere install [links]          Install the app and the selected links.
+  inkmosphere unlink <links>           Remove only the selected links.
+  inkmosphere --check                  Test a temporary journal without opening a window.
+
+Links on Linux x64
+  --codex             ChatGPT Desktop (@paper) and Codex CLI ($$paper)
+  --claude-code       Claude Code (/paper)
+  --claude-desktop    Claude Desktop (ask to open an Inkmosphere paper)
+  --project DIR       OpenCode (/paper in this project)
+
+Shift+H shows shortcuts and pen gestures. F centers all ink. Ctrl+O opens local papers.
+Ctrl+Shift+C copies a PNG to paste into the chat you choose.
+Ctrl+Enter shares with a linked chat or copies an MCP request for you to paste.
+"""
+
+@derive(Copy, Eq)
+pub enum Mode { Chat, Receive, Conversation, Handoff, Codex }
+
+pub struct Launch {
+    pub mode: Mode = .Chat
+    pub title: Option<str> = .None
+    pub link: Option<str> = .None
+    pub dir: str = ""
+    pub path: str = ""
+}
+
+priv fn optional_title(args: [str]) -> Option<str> fails { ink.Error } {
+    if args.len == 0 { return .None }
+    if args.len == 2 && args[0] == "--name" { return .Some(store.title(args[1])?) }
+    fail ink.err("Invalid linked paper options.")
+}
+
+priv fn parse(args: [str]) -> Launch fails { ink.Error } {
+    let n = args.len
+    if n == 0 || (n == 1 && args[0] == "--chat") { return Launch {} }
+    let flag = args[0]
+    if flag == "--name" && n == 2 {
+        return Launch { title: .Some(store.local_title(args[1])?) }
+    }
+    if flag == "--chat" && n == 2 { return Launch { path: args[1].clone() } }
+    if flag == "--receive" {
+        return Launch { mode: .Receive, title: optional_title(args[1..n])? }
+    }
+    if flag == "--conversation" && n >= 3 && args[1] == "--paper-key" {
+        if !store.valid_key(args[2]) { fail ink.err("Invalid paper key. Reopen /paper in the original chat.") }
+        return Launch { mode: .Conversation, title: optional_title(args[3..n])?, link: .Some(args[2].clone()) }
+    }
+    if flag == "--handoff" && n == 3 {
+        return Launch { mode: .Handoff, dir: args[1].clone(), path: args[2].clone() }
+    }
+    if n == 1 && !std.text.starts_with(flag,"-") {
+        return Launch { mode: .Codex, path: flag.clone() }
+    }
+    fail ink.err("See inkmosphere --help")
+}
+
+priv fn check_journal(path: str) needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    let j = store.Journal.open(path)?
+    let r = j.edit(.Draw { points: [ink.pt(12,34)] }) ?? 0
+    store.Journal.close(move j)
+    if r != 1 { fail ink.err("The journal could not save a stroke.") }
+    let reader = store.Journal.open(path)?
+    let valid = reader.page.revision() == 1 && reader.page.points(1)[0] == ink.pt(12,34)
+    store.Journal.close(move reader)
+    if !valid { fail ink.err("The journal could not be reopened.") }
+}
+
+priv fn check_local() needs { std.sys.Fs, std.sys.Env, std.sys.Random } fails { std.sys.IoError, ink.Error } {
+    let dir = std.r#test.TempDir.with_prefix("inkmosphere-check")?
+    let path = std.path.join(dir.path(),"check.paper")
+    let result = try check_journal(path)
+    std.r#test.TempDir.close(move dir)?
+    if result is .Err(e) { fail e }
+}
+
+priv fn run(args: [str]) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, std.sys.Clock, std.os.Libc, Gio, Gtk }
+    fails { std.sys.IoError, ink.Error } {
+    if args.len == 1 {
+        if args[0] == "--version" { std.sys.Stdio.write_out("Inkmosphere $VERSION\n")?; return }
+        if args[0] == "--help" { std.sys.Stdio.write_out(HELP)?; return }
+        if args[0] == "--check" {
+            check_local()?
+            std.sys.Stdio.write_out("Blood journal verified. Wrote and reopened a temporary stroke.\n")?
+            return
+        }
+    }
+    if (args.len == 1 || args.len == 2) && args[0] == "mcp" {
+        let desktop = args.len == 2 && args[1] == "--desktop"
+        let dir = if args.len == 2 && !desktop { args[1].clone() } else { "" }
+        serve(dir,desktop)?
+        return
+    }
+    let launch = parse(args)?
+    if store.env("WAYLAND_DISPLAY") == "" && store.env("WAYLAND_SOCKET") == "" && store.env("DISPLAY") == "" {
+        fail ink.err("Open Inkmosphere in a Wayland or X11 desktop session.")
+    }
+    let desk = Desk.open(move launch)?
+    desktop(mut desk)
+    Desk.close(move desk)
+}
+
+priv fn desktop(mut a: Desk)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, std.sys.Clock, std.os.Libc, Gio, Gtk } {
+    while !a.closed {
+        let animated = a.surface.animation(a.sheet.page).is_some()
+        let active = animated || a.mic.busy() || a.connection.active || a.surface.pending() || a.notice != ""
+        let batch = a.window.events(!a.dirty && !active)
+        a.time = now()
+        if a.window.resize() {
+            a.surface.size = ink.xy(a.window.width.to_f64(),a.window.height.to_f64())
+            a.dirty = true
+        }
+        for raw in batch {
+            try { a.handle(raw)? } catch { ink.Error { message } => {
+                if a.panel == .Papers { a.papers.error = message; a.dirty = true }
+                else { a.tell(message) }
+            } }
+            if a.closed { break }
+            if !a.surface.pending() { a.revoke() }
+        }
+        if a.closed { break }
+        a.poll()
+        a.poll_voice()
+        if a.dirty || (animated && a.time-a.last_frame >= 16_000_000) { a.paint() }
+        if active && batch.is_empty() { std.sys.Clock.sleep(std.time.millis(6)) }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc, Gio, Gtk } {
+        std.sys.Process.ignore_sigpipe()
+        let args = std.os.args()
+        try {
+            if args.len() == 1 && args[0] == "--decode-voice" {
+                provide { std.Unsafe } { provide { Speech } { decode_voice()? } }
+            } else { run(args.view_of())? }
+            0u8
+        } catch {
+            ink.Error { message } => { std.sys.Stdio.eprintln(message); 1u8 }
+            std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln(kind.message()); 1u8 }
+        }
+    }
+}
