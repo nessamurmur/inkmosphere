@@ -1,0 +1,76 @@
+/// The pipes are owned by the launching chat. Bound the work on each
+/// tick so a stalled reader cannot block drawing or cancellation.
+namespace pipe
+
+pub struct Transport {
+    pub active: bool = false
+    priv incoming: protocol.Lines = protocol.Lines { limit: 65536 }
+    priv outgoing: Vec<str> = []
+    priv first: u64 = 0
+    priv progress: u64 = 0
+    priv data: Vec<u8> = []
+}
+
+pub fn Transport.new() -> Transport { Transport {} }
+
+priv fn connect_pipe(fd: i32) needs { std.os.Libc } fails { std.os.Errno, ink.Error } {
+    let st = std.sys.zero_stat()
+    let _ = std.os.Libc.fstat(fd,mut st)?
+    let kind = std.sys.stat_mode(st) & 0o170000
+    if kind != 0o010000 && kind != 0o140000 { fail ink.err("Open this paper from the intended chat.") }
+    std.os.fcntl_nonblocking(fd,true)?
+}
+
+pub fn Transport.open() -> Transport needs { std.os.Libc } fails { ink.Error } {
+    try { connect_pipe(0)?; connect_pipe(1)? } catch {
+        _ => fail ink.err("Open this paper from the intended chat.")
+    }
+    Transport { active: true, outgoing: ["{\"kind\":\"ready\"}\n"], data: Vec.filled(8192,0) }
+}
+
+pub fn Transport.flush(mut c: Transport, move frames: Vec<ink.Frame>) -> bool needs { std.os.Libc } {
+    if !frames.is_empty() && c.first != 0 {
+        let pending: Vec<str> = []
+        for i in c.first..c.outgoing.len() { pending.push(c.outgoing.take(i) ?? "") }
+        c.outgoing = move pending
+        c.first = 0
+    }
+    for frame in frames {
+        if c.outgoing.len() == 8 { return false }
+        let row = std.json.encode(frame)
+        row.push("\n")
+        c.outgoing.push(move row)
+    }
+    while c.first < c.outgoing.len() {
+        let row: [u8] = c.outgoing[c.first]
+        let end = row.len
+        let n = try { std.os.Libc.write(1,row[c.progress..end])? } catch {
+            std.os.Errno { code } => { return code == std.os.EAGAIN || code == std.os.EINTR }
+        }
+        if n <= 0 { return false }
+        c.progress += n.to_u64()
+        if c.progress < end { break }
+        c.first += 1
+        c.progress = 0
+    }
+    if c.first == c.outgoing.len() { c.outgoing.clear(); c.first = 0 }
+    true
+}
+
+pub fn Transport.receive(mut c: Transport) -> Vec<ink.Receipt> needs { std.os.Libc } fails { ink.Error } {
+    if !c.active { return [] }
+    let n = try { std.os.Libc.read(0,mut c.data.view_of_mut())? } catch {
+        std.os.Errno { code } => if code == std.os.EAGAIN || code == std.os.EINTR { -1i64 } else { 0i64 }
+    }
+    if n < 0 { return [] }
+    if n == 0 { fail ink.err("The conversation closed.") }
+    let rows = c.incoming.push(c.data.items.slice(0,n.to_u64()),false)?
+    let output: Vec<ink.Receipt> = []
+    for row in rows {
+        let r = try { std.json.decode_bytes<ink.Receipt>(row.view_of())? } catch {
+            std.json.Bad { .. } => fail ink.err("Invalid conversation receipt.")
+        }
+        output.push(move r)
+    }
+    output
+}

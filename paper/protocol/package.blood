@@ -1,1 +1,1 @@
-Package { name: "protocol", caps: [] }
+Package { name: "protocol", caps: [], deps: [Dep { name: "ink" }] }

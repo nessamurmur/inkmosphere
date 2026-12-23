@@ -99,6 +99,10 @@ priv fn listen(mut w: Window, id: str, device: bool, revision: u32) -> Work fail
     .Listen(Render { id: id.clone(), tab: w.tab.clone(), text: w.active.answer.clone() })
 }
 
+pub fn Window.abandon(mut w: Window, job: Render) {
+    if w.tab == job.tab && w.owns(job.id) && job.text == w.active.answer { w.active.rendering = false }
+}
+
 pub fn Window.rendered(mut w: Window, job: Render, wav: str, revision: u32, now: u64) -> str fails { ink.Error } {
     let _ = w.tick(now)
     if w.tab != job.tab || !can_listen(w,job.id,revision) || !w.active.rendering || job.text != w.active.answer {

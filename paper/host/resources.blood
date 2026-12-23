@@ -1,0 +1,78 @@
+/// Resources and the exact installer file list travel with the executable.
+/// Asset names are drawn only from the HTTP allowlist, never filesystem paths.
+namespace host
+
+priv const MAGIC: str = "Inkmosphere package 1\t"
+
+@derive(std.Json)
+priv struct Asset { start: u64, size: u64, sha256: str }
+
+@derive(std.Json)
+priv struct File { sha256: str, executable: bool }
+
+@derive(std.Json)
+priv struct Index {
+    target: str
+    exe: str
+    files: Map<str,File>
+    assets: Map<str,Asset>
+}
+
+priv struct Resources {
+    executable: str
+    start: u64
+    size: u64
+    index: Index
+}
+
+priv fn damaged() -> ink.Error { ink.err("Use the complete matching Inkmosphere package.") }
+
+priv fn package(path: str) -> Resources needs { std.sys.Fs } fails { ink.Error, std.sys.IoError } {
+    let fd = std.sys.Fs.open(path,.ReadNonBlockNoFollow)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let size = std.sys.Fs.size(fd)?
+    let n = std.num.min(size,if std.os.target() is .MacOs { 4194304 } else { 4096 })
+    let end = std.sys.Fs.read_exact_at(fd,size-n,n)?
+    let .Some(at) = std.bytes.rfind(end.view_of(),MAGIC) else { fail damaged() }
+    if at < 24 { fail damaged() }
+    let lengths = std.bytes.to_str(end.view_of()[at-24..at]) ?? ""
+    if lengths.len() != 24 || !lengths.is_ascii() { fail damaged() }
+    let payload = std.text.parse_u64(lengths[0..12]) ?? 0
+    let directory = std.text.parse_u64(lengths[12..24]) ?? 0
+    let limit = size-n+at-24
+    if directory == 0 || payload == 0 || directory > 1048576 || payload+directory > limit { fail damaged() }
+    let data = std.sys.Fs.read_exact_at(fd,limit-directory,directory)?
+    let index = try { std.json.decode_bytes<Index>(data.view_of())? }
+        catch { std.json.Bad { .. } => fail damaged() }
+    Resources { executable: path.clone(), start: limit-directory-payload, size: payload, index }
+}
+
+priv fn checked(move data: Vec<u8>, digest: str) -> Vec<u8> fails { ink.Error } {
+    let hash = std.crypto.sha256(data.view_of())
+    if std.enc.hex_str(hash[0..32]) != digest { fail damaged() }
+    data
+}
+
+priv fn resources_dir(bundle: Resources) -> str {
+    let folder = std.path.parent(bundle.executable) ?? "."
+    if std.os.target() is .MacOs { std.path.join(std.path.parent(folder) ?? ".","Resources") } else { folder }
+}
+
+priv fn asset(bundle: Resources, name: str) -> Vec<u8> needs { std.sys.Fs } fails { ink.Error, std.sys.IoError } {
+    if name == "model.tar.gz" {
+        let path = std.path.join(resources_dir(bundle),"speech/model.tar.gz")
+        let key = if std.os.target() is .MacOs { "Inkmosphere.app/Contents/Resources/speech/model.tar.gz" }
+            else { "speech/model.tar.gz" }
+        let .Some(entry) = bundle.index.files.lookup_str(key) else { fail damaged() }
+        let data = std.sys.Fs.read_regular_bounded_nofollow(path,67108864)?
+        return checked(std.bytes.Bytes.into_vec(move data),entry.sha256)?
+    }
+    let .Some(entry) = bundle.index.assets.lookup_str("assets/$name") else { fail damaged() }
+    if entry.start >= bundle.size || entry.size > bundle.size-entry.start || entry.size > 67108864 {
+        fail damaged()
+    }
+    let fd = std.sys.Fs.open(bundle.executable,.ReadNonBlockNoFollow)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let data = std.sys.Fs.read_exact_at(fd,bundle.start+entry.start,entry.size)?
+    checked(move data,entry.sha256)?
+}

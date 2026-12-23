@@ -43,7 +43,7 @@ priv fn find(c: Client, id: str) -> Option<u64> {
 priv fn guard(c: Client, session: str, tool: str, id: str, now: u64) -> Effect {
     if !guarded(tool) { return .Idle }
     if c.enabled && find(c,id) is .Some(i) && c.grants[i].permits(session,now) { return .Idle }
-    denied("No matching share in this chat. Use /ink here with a fresh Inkmosphere request.")
+    denied("No matching share in this chat. This picture is unavailable. Use /ink with a fresh Inkmosphere request.")
 }
 
 priv fn paste(mut c: Client, session: str, text: str, now: u64) -> Effect {

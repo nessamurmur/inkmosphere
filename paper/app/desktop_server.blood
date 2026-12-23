@@ -10,7 +10,7 @@ priv struct Waiting {
     claim: str = ""
     deadline: u64 = 0
     generation: u64 = 0
-    lines: Lines = Lines { limit: 67108864 }
+    lines: protocol.Lines = protocol.Lines { limit: 67108864 }
 }
 
 priv fn detach(mut w: Waiting) needs { Gio } {
@@ -82,7 +82,7 @@ priv fn output(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
 priv fn rpc_loop(mut s: Server)
     needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.os.Libc, Gio }
     fails { std.sys.IoError, ink.Error } {
-    let requests = Lines {}
+    let requests = protocol.Lines {}
     let data: Vec<u8> = Vec.filled(65536,0)
     loop {
         let waiting = s.wait.process.active()

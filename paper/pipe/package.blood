@@ -1,0 +1,4 @@
+Package {
+    name: "pipe"
+    deps: [Dep { name: "ink" }, Dep { name: "protocol" }]
+}

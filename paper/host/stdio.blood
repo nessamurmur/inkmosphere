@@ -1,0 +1,62 @@
+namespace host
+
+priv fn local() -> std.sys.SocketAddr { std.sys.SocketAddr.localhost(49837) }
+priv fn millis() -> u64 needs { std.sys.Clock } { std.sys.Clock.now()/1_000_000 }
+
+priv fn forward(params: str) -> str needs { std.sys.Net, std.sys.Clock }
+    fails { ink.Error, std.sys.IoError } {
+    let unavailable = ink.err(portal.OFFLINE)
+    let stop = millis()+10000
+    let fd = std.sys.Net.connect(local(),.Some(std.os.Timespec { sec: 5, nsec: 0 }))?
+    defer std.sys.Net.close_quiet(move fd)
+    std.sys.Net.set_nonblocking(fd,true)?
+    let query = post("/tool",ADDRESS,params)
+    let sent: u64 = 0
+    let reply = std.bytes.Bytes.new()
+    while millis() < stop {
+        try {
+            if sent < query.len() {
+                let n = std.sys.Net.send_from(fd,query,sent)?
+                if n == 0 { fail unavailable }
+                sent += n
+                continue
+            }
+            if std.sys.Net.recv_upto(fd,mut reply,131072)? == 0 {
+                let message = try { http.parse_reply_bounded(reply.view_of(),false,2*MAX_BODY)? }
+                    catch { _ => fail ink.err(portal.OFFLINE) }
+                if message.status != 200 { fail unavailable }
+                let response = std.json.decode_bytes<std.json.Value>(message.body.view_of()) ?? std.json.Value.Null
+                if !response.is_object() { fail unavailable }
+                return response.encode()
+            }
+            if reply.len() > 2*MAX_BODY+65536 { fail unavailable }
+        } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => std.sys.Clock.sleep(std.time.millis(2))
+            e => fail e
+        }
+    }
+    fail unavailable
+}
+
+priv fn stdio(version: str) needs { std.sys.Net, std.sys.Clock, std.sys.Stdio }
+    fails { ink.Error, std.sys.IoError } {
+    let rows = protocol.Lines { limit: 1_048_576 }
+    let data = std.bytes.Bytes.new()
+    loop {
+        data.clear()
+        let n = std.sys.Stdio.read_in_max(mut data,65536)?
+        for line in rows.push(data.view_of(),n == 0)? {
+            let text = std.bytes.to_str(line.view_of()) ?? ""
+            let response = match portal.rpc(text,version) {
+                .Ignore => continue
+                .Answer(body) => body.clone()
+                .Forward { id,params } => {
+                    let result = forward(params) ?? protocol.message(portal.OFFLINE,true)
+                    protocol.success(id,result)
+                }
+            }
+            std.sys.Stdio.write_out("$response\n")?
+        }
+        if n == 0 { return }
+    }
+}

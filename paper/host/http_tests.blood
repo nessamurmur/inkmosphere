@@ -1,0 +1,65 @@
+namespace host
+
+priv fn request(s: str) -> Route {
+    let raw = std.bytes.Bytes.new()
+    raw.push_bytes(s)
+    let scanned: u64 = 0
+    match parse(raw,mut scanned) {
+        .Whole { req } => route(req,raw.view_of(),"local")
+        .Refused { status,.. } => .Refused(status)
+        .More => .Refused(400)
+    }
+}
+
+priv fn body(path: str, fields: str) -> str {
+    "POST /$path HTTP/1.1\r\nHost: $ADDRESS\r\nContent-Length: 2\r\nContent-Type: application/json\r\n$fields\r\n{}"
+}
+
+test "The page key and origin are both mandatory. Web requests cannot use the local MCP adapter" {
+    let fields = "Origin: $ORIGIN\r\nX-Inkmosphere: local\r\n"
+    let good = body("paper",fields)
+    assert request(good) == .Page
+    assert request(good.replace("local","old")) == .WrongKey
+    assert request(good.replace("Origin:","Other:")) == .WrongKey
+    assert request(good.replace(ORIGIN,"http://localhost:49837")) == .WrongKey
+    assert request(good.replace(ADDRESS,"localhost:49837")) == .Refused(404)
+    assert request(body("tool","")) == .Tool
+    assert request(body("tool",fields)) == .Refused(404)
+    assert request(body("tool","Sec-Fetch-Site: same-origin\r\n")) == .Refused(404)
+    assert request(body("tool","Origin: null\r\n")) == .Refused(404)
+    assert request(body("tool","").replace("application/json","text/plain")) == .Refused(404)
+}
+
+test "The service lists no directory, page, configuration or unbundled resource" {
+    let get = "GET / HTTP/1.1\r\nHost: $ADDRESS\r\n\r\n"
+    assert request(get) == .Asset("index.html")
+    assert request(get.replace("/ ","/paper.js?touch ")) == .Asset("paper.js")
+    assert request(get.replace("/ ","/favicon.ico ")) == .Empty
+    for path in ["page.paper","folder/words.json","../index.html","voice.json","%2e%2e/paper.js","other.js"] {
+        assert request(get.replace("/ ","/$path ")) == .Refused(404)
+    }
+}
+
+test "Fragmented POST requests must have exactly one complete bounded body" {
+    let fields = "Origin: $ORIGIN\r\nX-Inkmosphere: local\r\n"
+    let good = body("paper",fields)
+    assert request(good.replace("Length: 2","Length: 33554433")) == .Refused(413)
+    assert request(good.replace("Length: 2","Length: 2\r\nTransfer-Encoding: chunked")) == .Refused(400)
+    verify.property(seed: 529, trials: 1500) { mut t =>
+        let data: [u8] = good
+        let input = std.bytes.Bytes.new()
+        let scanned: u64 = 0
+        while input.len() < data.len {
+            let start = input.len()
+            let next = std.num.min(start+t.uint_span(1,60),data.len)
+            input.push_bytes(data[start..next])
+            match parse(input,mut scanned) {
+                .More => if next == data.len { return false }
+                .Refused { .. } => return false
+                .Whole { req } => return next == data.len && route(req,input.view_of(),"local") == .Page &&
+                    std.bytes.eq(input.view_span(req.body),"{}")
+            }
+        }
+        false
+    }
+}

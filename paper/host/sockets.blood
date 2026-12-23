@@ -1,0 +1,175 @@
+/// A bounded, nonblocking set of one-request peers. A client stalled in
+/// a read or a large model download must not stall withdrawal or saving.
+namespace host
+
+priv const PEERS: u64 = 48
+priv const LISTENER: u64 = 2*PEERS
+
+priv struct Channel {
+    input: std.bytes.Bytes = std.bytes.Bytes.new()
+    output: std.bytes.Bytes = std.bytes.Bytes.new()
+    audio: Option<Sound> = .None
+    extended: bool = false
+    scanned: u64 = 0
+    sent: u64 = 0
+    expires: u64 = 0
+}
+
+priv fn drop_fd(slot: u64, mut fds: Vec<Option<std.os.Fd>>, mut poller: std.sys.Poller)
+    needs { std.sys.Net, std.sys.Poll } {
+    let held = std.mem.replace<Option<std.os.Fd>>(mut fds[slot],.None)
+    if move held is .Some(fd) {
+        let _ = (try std.sys.Poll.deregister_fd(mut poller,fd.borrow())).ok()
+        std.sys.Net.close_quiet(move fd)
+    }
+}
+
+priv fn disconnect(slot: u64, mut fds: Vec<Option<std.os.Fd>>, mut peers: Vec<Channel>,
+    mut poller: std.sys.Poller, mut window: portal.Window) needs { std.sys.Net, std.sys.Poll } {
+    if peers[slot].audio is .Some(a) {
+        window.abandon(a.job)
+        drop_fd(slot+PEERS,mut fds,mut poller)
+    }
+    drop_fd(slot,mut fds,mut poller)
+    peers[slot] = Channel {}
+}
+
+priv fn close_all(move fds: Vec<Option<std.os.Fd>>) needs { std.sys.Net } {
+    Vec.drain_with<Option<std.os.Fd>>(move fds) { move held =>
+        if move held is .Some(fd) { std.sys.Net.close_quiet(move fd) }
+    }
+}
+
+priv fn accept(listener: std.os.Fd, mut fds: Vec<Option<std.os.Fd>>, mut peers: Vec<Channel>,
+    mut poller: std.sys.Poller, now: u64) needs { std.sys.Net, std.sys.Poll } fails { std.sys.IoError } {
+    for _ in 0..12 {
+        let fd = try { std.sys.Net.accept_nonblocking(listener)? } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => return
+            e => { if e.is_interrupted() { return }; fail e }
+        }
+        let i = for j in 0..PEERS { if fds[j] is .None { break j } } else { PEERS }
+        if i == PEERS { std.sys.Net.close_quiet(move fd); return }
+        let prev = std.mem.replace<Option<std.os.Fd>>(mut fds[i],.Some(move fd))
+        if move prev is .Some(old) { std.sys.Net.close_quiet(move old) }
+        peers[i] = Channel { expires: now+5000 }
+        if fds[i] is .Some(current) {
+            std.sys.Poll.register_fd(mut poller,current.borrow(),std.sys.Token { raw: i },std.sys.Interest.of(.Readable))?
+        }
+    }
+}
+
+priv fn advance(mut c: Channel, fd: std.os.Fd, slot: u64, mut poller: std.sys.Poller, now: u64,
+    mut s: Server, mut book: store.Journal, bundle: Resources) -> bool
+    needs { std.sys.Net, std.sys.Poll, std.sys.Fs, std.sys.Random } fails { std.sys.IoError } {
+    if c.audio.is_some() { return false }
+    if c.output.is_empty() {
+        if std.sys.Net.recv_upto(fd,mut c.input,131072)? == 0 { return false }
+        c.output = match parse(c.input,mut c.scanned) {
+            .More => {
+                if c.input.len() > MAX_BODY+32768 { return false }
+                if c.input.len() > 32768 && !c.extended { c.extended = true; c.expires += 25000 }
+                return true
+            }
+            .Refused { status,.. } => refused(status)
+            .Whole { req } => {
+                let result = respond(mut s,mut book,bundle,c.input,req,now)
+                match move result {
+                    .Immediate(bytes) => move bytes
+                    .Later(task) => {
+                        c.audio = .Some(move task)
+                        c.input = std.bytes.Bytes.new()
+                        c.expires = now+8000
+                        return true
+                    }
+                }
+            }
+        }
+        c.input = std.bytes.Bytes.new()
+        c.expires = now+90000
+        std.sys.Poll.modify_fd(mut poller,fd.borrow(),std.sys.Token { raw: slot },std.sys.Interest.of(.Writable))?
+    }
+    let n = std.sys.Net.send_from(fd,c.output,c.sent)?
+    c.sent += n
+    n > 0 && c.sent < c.output.len()
+}
+
+// Finish only after processing browser events from this poll batch, so
+// withdrawal and edits take precedence over simultaneous voice results.
+priv fn render(i: u64, mut c: Channel, mut fds: Vec<Option<std.os.Fd>>, mut poller: std.sys.Poller,
+    mut s: Server, now: u64, revision: u32, events: Vec<std.sys.PollEvent>)
+    needs { std.sys.Net, std.sys.Poll } fails { std.sys.IoError } {
+    let .Some(a) = std.mem.take(mut c.audio) else { return }
+    let slot = i+PEERS
+    let wav: Option<str> = if now >= c.expires || !s.window.owns(a.job.id) { .Some("") }
+    else if fds[slot] is .Some(fd) {
+        let ready = for event in events { if event.token.raw == slot { break true } } else { false }
+        if !ready { .None }
+        else {
+            try { process_sound(mut a,fd,i,mut poller)? } catch {
+                std.sys.IoError { kind: .WouldBlock, .. } => .None
+                std.sys.IoError { .. } => .Some("")
+            }
+        }
+    } else if s.speaker is .Some(voice) {
+        try {
+            let fd = dial(voice,i,mut poller)?
+            let prev = std.mem.replace<Option<std.os.Fd>>(mut fds[slot],.Some(move fd))
+            if move prev is .Some(old) { std.sys.Net.close_quiet(move old) }
+            .None
+        } catch { std.sys.IoError { .. } => .Some("") }
+    } else { .Some("") }
+    let .Some(sound) = wav else { c.audio = .Some(move a); return }
+    drop_fd(slot,mut fds,mut poller)
+    c.output = try { packet(200,JSON,s.window.rendered(a.job,sound,revision,now)?) }
+        catch { ink.Error { message } => packet(409,JSON,error_response(message)) }
+    c.expires = now+90000
+    if fds[i] is .Some(client) {
+        std.sys.Poll.modify_fd(mut poller,client.borrow(),std.sys.Token { raw: i },std.sys.Interest.of(.Writable))?
+    }
+}
+
+priv fn serve(listener: std.os.Fd, mut s: Server, mut book: store.Journal, bundle: Resources)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Random, std.os.Libc } fails { std.sys.IoError } {
+    std.sys.Net.set_nonblocking(listener,true)?
+    let poller = std.sys.Poll.open()?
+    defer { let _ = try std.sys.Poll.close(mut poller) }
+    std.sys.Poll.register_fd(mut poller,listener.borrow(),std.sys.Token { raw: LISTENER },std.sys.Interest.of(.Readable))?
+    let fds = Vec.new_linear<Option<std.os.Fd>>()
+    defer close_all(move fds)
+    let peers: Vec<Channel> = []
+    for _ in 0..LISTENER { fds.push_linear(.None) }
+    for _ in 0..PEERS { peers.push(Channel {}) }
+    let events: Vec<std.sys.PollEvent> = []
+    loop {
+        let interval: u64 = if s.chat.active { 12000000 } else { 200000000 }
+        let _ = std.sys.Poll.wait(mut poller,mut events,.Some(interval))?
+        let now = millis()
+        if s.window.tick(now) && s.quit_on_close { return }
+        if s.chat.active {
+            let acks = try { s.chat.receive()? } catch { ink.Error { .. } => return }
+            for msg in acks { s.window.receipt(msg,book.page.revision(),now) }
+            if !s.chat.flush(s.window.frames()) { return }
+        }
+        let listening = false
+        for event in events {
+            let i = event.token.raw
+            if i == LISTENER { listening = true; continue }
+            if i >= PEERS { continue }
+            let .Some(fd) = fds[i] else { continue }
+            let keep = try { advance(mut peers[i],fd,i,mut poller,now,mut s,mut book,bundle)? }
+                catch { std.sys.IoError { kind,.. } => kind == .WouldBlock }
+            if !keep { disconnect(i,mut fds,mut peers,mut poller,mut s.window) }
+        }
+        let after = millis()
+        for i in 0..PEERS {
+            if peers[i].audio.is_some() {
+                let status = try render(i,mut peers[i],mut fds,mut poller,mut s,after,book.page.revision(),events)
+                if status.is_err() { disconnect(i,mut fds,mut peers,mut poller,mut s.window) }
+            }
+            if peers[i].expires != 0 && after >= peers[i].expires {
+                disconnect(i,mut fds,mut peers,mut poller,mut s.window)
+            }
+        }
+        if listening { accept(listener,mut fds,mut peers,mut poller,after)? }
+    }
+}

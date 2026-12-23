@@ -1,0 +1,46 @@
+namespace host
+
+pub const VERSION: str = "0.5.1"
+pub const BUILD: u32 = 12
+
+priv const HELP: str = """
+Inkmosphere
+  inkmosphere                       Open the drawing paper
+  inkmosphere --sample              Open the separate editable example
+  inkmosphere --no-open             Print a private link for this computer
+  inkmosphere --data DIR            Use a specific journal directory
+  inkmosphere mcp                   Serve shared pictures on standard input
+  inkmosphere install [--project DIR] [--dry-run]
+  inkmosphere unlink --project DIR [--dry-run]
+
+Use /paper inside your OpenCode conversation to open a linked sheet.
+"""
+
+priv fn run(args: [str])
+    needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Net, std.sys.Poll,
+            std.sys.Fs, std.sys.Clock, std.sys.Random, std.os.Libc }
+    fails { std.sys.IoError, ink.Error } {
+    if args.len == 1 && args[0] == "mcp" { stdio(VERSION)?; return }
+    if args.len == 1 && (args[0] == "--help" || args[0] == "-h") { std.sys.Stdio.write_out(HELP)?; return }
+    let bundle = package(std.sys.Process.self_path()?)?
+    if args.len == 1 && args[0] == "--version" {
+        let target = bundle.index.target.clone()
+        std.sys.Stdio.write_out("Inkmosphere $VERSION (build $BUILD, $target)\n")?
+        return
+    }
+    start(options(args)?,bundle)?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc } {
+        std.sys.Process.ignore_sigpipe()
+        let args = std.os.args()
+        try {
+            run(args.view_of())?
+            0u8
+        } catch {
+            ink.Error { message } => { std.sys.Stdio.eprintln(message); 1u8 }
+            std.sys.IoError { kind,.. } => { std.sys.Stdio.eprintln(kind.message()); 1u8 }
+        }
+    }
+}

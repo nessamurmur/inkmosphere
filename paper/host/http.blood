@@ -1,0 +1,96 @@
+/// The browser and MCP adapters have deliberately disjoint authority.
+/// One request per socket, with bounded headers, body and socket lifetime.
+namespace host
+
+pub const ADDRESS: str = "127.0.0.1:49837"
+pub const ORIGIN: str = "http://127.0.0.1:49837"
+pub const MAX_BODY: u64 = 33_554_432
+priv const JSON: str = "application/json"
+
+@derive(std.Show,Eq)
+priv enum Route { Asset(str), Page, Tool, Empty, WrongKey, Refused(u16) }
+
+priv fn asset_type(name: str) -> str {
+    match name {
+        "index.html" => "text/html; charset=utf-8"
+        "paper.css" => "text/css"
+        "paper.wasm" | "runtime.wasm" => "application/wasm"
+        "model.tar.gz" => "application/gzip"
+        "sample.json" | "words.json" | "vocab.json" => JSON
+        "english.bin" | "style.bin" => "application/octet-stream"
+        "abi.js" | "answers.js" | "engine.js" | "input.js" | "motion.js" | "narrator.js" |
+        "paper.js" | "reader.js" | "record.js" | "runtime.js" | "voice.js" | "vosk.js" => "text/javascript"
+        _ => ""
+    }
+}
+
+priv fn route(req: http.WireRequest, bytes: [u8], key: str) -> Route {
+    if (http.request_header(req,bytes,"Host") ?? "") != ADDRESS { return .Refused(404) }
+    let target = http.path(bytes,req.head)
+    if req.head.method == .Get {
+        if target == "/" { return .Asset("index.html") }
+        if target == "/favicon.ico" { return .Empty }
+        if !target.starts_with("/") { return .Refused(404) }
+        let name = target[1..target.len()].clone()
+        if asset_type(name) == "" { return .Refused(404) }
+        return .Asset(name)
+    }
+    if req.head.method != .Post || (http.request_header(req,bytes,"Content-Type") ?? "") != JSON {
+        return .Refused(404)
+    }
+    if target == "/paper" {
+        let origin = http.request_header(req,bytes,"Origin") ?? ""
+        let token = http.request_header(req,bytes,"X-Inkmosphere") ?? ""
+        if key == "" || key != token || origin != ORIGIN { return .WrongKey }
+        return .Page
+    }
+    if target == "/tool" && (try http.header(bytes,req.head,"Origin")).is_err() &&
+       (try http.header(bytes,req.head,"Sec-Fetch-Site")).is_err() { return .Tool }
+    .Refused(404)
+}
+
+priv fn status_line(code: u16) -> str {
+    match code {
+        200 => "OK", 204 => "No Content", 404 => "Not Found", 409 => "Conflict",
+        413 => "Payload Too Large", 431 => "Request Header Fields Too Large", _ => "Bad Request"
+    }
+}
+
+priv fn header(code: u16, kind: str, size: u64) -> std.bytes.Bytes {
+    let reason = status_line(code)
+    let out = std.bytes.Bytes.new()
+    out.push_bytes("HTTP/1.1 $code $reason\r\nConnection: close\r\nCache-Control: no-store\r\n")
+    out.push_bytes("Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n")
+    out.push_bytes("Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n")
+    out.push_bytes("Permissions-Policy: microphone=(self), camera=(), geolocation=()\r\n")
+    if code != 204 { out.push_bytes("Content-Type: $kind\r\nContent-Length: $size\r\n") }
+    out.push_bytes("\r\n")
+    out
+}
+
+priv fn packet(code: u16, kind: str, content: [u8]) -> std.bytes.Bytes {
+    let bytes = header(code,kind,content.len)
+    bytes.push_bytes(content)
+    bytes
+}
+
+priv fn refused(status: u16) -> std.bytes.Bytes { header(status,"text/plain",0) }
+
+priv fn error_response(message: str) -> str {
+    std.json.encode(ink.Failure { error: message.clone() })
+}
+
+priv fn post(path: str, host: str, body: str) -> std.bytes.Bytes {
+    let data = std.bytes.Bytes.new()
+    let size = body.len()
+    data.push_bytes("POST $path HTTP/1.1\r\nHost: $host\r\nContent-Type: application/json\r\n")
+    data.push_bytes("Content-Length: $size\r\nConnection: close\r\n\r\n")
+    data.push_bytes(body)
+    data
+}
+
+priv fn parse(rx: std.bytes.Bytes, mut scanned: u64) -> http.Parsed {
+    http.next_request_with_limits(rx.view_of(),mut scanned,http.ConnLimits {
+        max_head: 32768, max_headers: 96, max_body: MAX_BODY
+    })
+}

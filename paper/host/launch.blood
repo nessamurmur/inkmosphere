@@ -1,0 +1,115 @@
+namespace host
+
+priv struct Launch {
+    sample: bool = false
+    manual: bool = false
+    linked: bool = false
+    phone: bool = false
+    directory: str = ""
+    key: str = ""
+}
+
+priv fn options(args: [str]) -> Launch fails { ink.Error } {
+    let opts = Launch {}
+    let i: u64 = 0
+    while i < args.len {
+        let flag = args[i]
+        i += 1
+        match flag {
+            "--sample" | "-sample" => opts.sample = true
+            "--no-open" | "-no-open" => opts.manual = true
+            "--phone" | "-phone" => opts.phone = true
+            "--conversation" | "-conversation" => opts.linked = true
+            "--paper-key" | "-paper-key" | "--data" | "-data" => {
+                if i == args.len { fail ink.err("Missing value for $flag.") }
+                if flag.ends_with("data") { opts.directory = args[i].clone() } else { opts.key = args[i].clone() }
+                i += 1
+            }
+            _ => fail ink.err("Use --sample, --data DIR, or mcp")
+        }
+    }
+    if opts.phone && (!opts.linked || !std.os.linux()) { fail ink.err("Use /paper phone in your OpenCode chat on Linux") }
+    if opts.key != "" && (!opts.linked || opts.directory != "") {
+        fail ink.err("Only the linked launcher can choose a paper key")
+    }
+    if opts.linked && opts.directory == "" && !store.valid_key(opts.key) {
+        fail ink.err("update the project plugin and reopen paper from the original chat")
+    }
+    if opts.linked && opts.manual { fail ink.err("Open connected paper from your coding chat") }
+    opts
+}
+
+priv fn config() -> str needs { std.sys.Env } fails { ink.Error } {
+    let root = if std.os.target() is .Windows {
+        let base = store.env("APPDATA")
+        if !std.path.OsPath.from_str(base).is_absolute() { fail ink.err("Missing AppData.") }
+        base
+    } else if std.os.target() is .MacOs {
+        let home = store.env("HOME")
+        if !std.path.OsPath.from_str(home).is_absolute() { fail ink.err("Missing home directory.") }
+        std.path.join(home,"Library/Application Support")
+    } else { store.directory("XDG_CONFIG_HOME",".config")? }
+    std.path.join(root,"Inkmosphere")
+}
+
+priv fn data_file(opts: Launch) -> str needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, ink.Error } {
+    let folder = opts.directory.clone()
+    if folder.is_empty() {
+        folder = std.path.join(config()?,"sheets")
+        if opts.linked {
+            let linked = std.path.join(folder,"linked")
+            folder = std.path.join(linked,opts.key)
+            for name in [linked.clone(),folder.clone()] {
+                if std.sys.Fs.exists(name)? && std.sys.Fs.lstat(name)?.kind != .Dir {
+                    fail ink.err("Expected a private linked folder.")
+                }
+            }
+        }
+    }
+    store.ensure_dir(folder)?
+    std.path.join(folder,if opts.sample { "sample.paper" } else { "page.paper" })
+}
+
+priv fn open_browser(url: str) needs { std.sys.Process } fails { std.sys.IoError } {
+    let program = if std.os.target() is .MacOs { "open" }
+        else if std.os.target() is .Windows { "rundll32.exe" } else { "xdg-open" }
+    let cmd = std.sys.command(program)
+    if std.os.target() is .Windows { cmd.args.push("url.dll,FileProtocolHandler") }
+    cmd.args.push(url.clone())
+    let child = std.sys.spawn_io(cmd,std.sys.SpawnOptions {
+        stdin: .Null, stdout: .Null, stderr: .Null, detached: true, own_group: true, reset_sigpipe: true
+    })?
+    match std.sys.IoChild.detach(move child) {
+        .Ok(_) => {}
+        .Err { error: std.sys.IoDetachError { child: held,error } } => { held.abort(); fail error }
+    }
+}
+
+priv fn start(opts: Launch, bundle: Resources)
+    needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Fs, std.sys.Clock,
+            std.sys.Random, std.os.Libc } fails { std.sys.IoError, ink.Error } {
+    let listener = try { std.sys.Net.listen(local(),std.sys.ListenOptions {})? } catch {
+        std.sys.IoError { .. } => fail ink.err("Close the running Inkmosphere launcher before opening another sheet.")
+    }
+    defer std.sys.Net.close_quiet(move listener)
+    let key = if opts.phone { "" } else { store.uuid()? }
+    let url = "$ORIGIN/#$key"
+    let speaker: Option<Speaker> = if opts.linked && !opts.phone { read_speaker() } else { .None }
+    let mode = portal.Mode { connected: opts.linked, sample: opts.sample, speaker: speaker.is_some() }
+    let server = Server { key, speaker, window: portal.Window.new(mode), quit_on_close: !opts.manual }
+    if opts.linked { server.chat = pipe.Transport.open()? }
+    let book = store.Journal.open(data_file(opts)?)?
+    defer store.Journal.close(move book)
+    if opts.linked {
+        if opts.phone { fail ink.err("Connect the paired Android device.") }
+        if (try open_browser(url)).is_err() { fail ink.err("Cannot open a browser here") }
+    } else {
+        std.sys.Stdio.write_out("Inkmosphere  ·  Hold V to dictate. Space plays the arrows. Ctrl+Shift+Enter copies a picture. Ctrl+Enter copies an MCP request. Keep this launcher open.\n")?
+        std.sys.Stdio.write_out("For direct voice and drawing, close this page and use /paper in your configured OpenCode chat.\n")?
+        if opts.manual || (try open_browser(url)).is_err() {
+            server.quit_on_close = false
+            std.sys.Stdio.write_out("Open this private link on this computer: $url\n")?
+        }
+    }
+    serve(listener,mut server,mut book,bundle)?
+}
