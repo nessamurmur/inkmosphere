@@ -11,7 +11,7 @@ blood check paper/models
 blood lint paper/models
 ```
 
-Every graph test calls `Spec.explore` with deadlock checking. A safety
+Every graph uses exhaustive exploration with deadlock checking. A safety
 violation, a bounded or unknown result, or a different number of reachable
 states fails the test. The independent [Quint specifications](../../quint/README.md)
 give the comparison counts. Equality of counts alone cannot establish that
@@ -38,7 +38,8 @@ two implementations behave identically.
 | [Barrel](barrel.blood) | 25 | Voice button release, interruption and independent draining of the queued tablet input |
 | [Pointer](pointer.blood) | 52 | Mouse and tablet capture, out-of-range events, emulation, cancellation and focus changes |
 | [Picker](picker.blood) | 57 | Field edits, keyboard selection, Open and Save a copy with personal, listed, new or invalid names |
-| Total | 67,318 | Separate graphs |
+| [WebView](webview.blood) | 92 | Foreground and background, one permission prompt, local and linked sessions, nine callbacks including renderer loss |
+| Total | 67,410 | Separate graphs |
 
 History checks 398,406 edges. TLC's count of 454,593 includes the
 initial state and 56,186 overlapping branches of the disjunctive guard.
@@ -62,7 +63,7 @@ finite link, delivery and readback cases previously checked in Erlang.
 They sample the full 32-bit revision range with explicit overflow checks.
 
 The first twelve models have supplementary Quint specifications. The
-remaining seven were written directly in Blood. [Line tests](../portal/line_tests.blood)
+remaining eight were written directly in Blood. [Line tests](../portal/line_tests.blood)
 replay the shortest sequence that reaches each state through the real
 window. They check all 12,348 outgoing transitions, then vary the page
 revision and target in 2,500 generated conversations. [Swipe tests](../mobile/swipe_tests.blood)
@@ -79,6 +80,9 @@ in the same frame as proximity loss.
 with concrete Unicode titles, whitespace and invalid path components.
 [The field replay](../../tests/blood/titles.py) sends keystrokes and
 clipboard data to GTK and reads back the files created on disk.
+The [model oracle](../../tests/blood/oracle/main.blood) exports all 90
+distinct WebView transitions with `blood run --dev oracle.main -- --webview`.
+The two other states initialize the local and linked activities.
 
 `verify.property` uses deterministic tapes and shrinking for longer and
 larger cases. These tests add sampled evidence beyond the finite graphs.

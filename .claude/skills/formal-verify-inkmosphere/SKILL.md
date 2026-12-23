@@ -55,7 +55,7 @@ fixed reference in `proofs/compare.sh`. Leave that reference stable.
 Paths in the middle column are relative to `paper/`. A file ending in
 `_tests.blood` next to its subject usually contains the refinement check.
 The first twelve names also identify the corresponding files under
-`quint/`. The last seven models are specific to Blood.
+`quint/`. The last eight models are specific to Blood.
 
 | Model | Production boundary | Additional check |
 | --- | --- | --- |
@@ -78,6 +78,7 @@ The first twelve names also identify the corresponding files under
 | Barrel | `ink/input`, `app/gtk`, `app/main`, `app/recorder` | `tests/blood/tablet.py` |
 | Pointer | `ink/input`, `app/controls` | `tests/blood/tablet.py`, `tests/blood/wayland.py` |
 | Picker | `store/picker`, `app/controls`, `app/gtk` | `tests/blood/titles.py`, `tests/blood/session.py` |
+| WebView | `browser/recording`, Android activity callbacks | `tests/blood/oracle` and `portable/android/ProjectActivityTest.java` |
 
 `models/protocols.blood` separately checks revision overflow, link ownership,
 dispatch and answer visibility. Follow each policy through
