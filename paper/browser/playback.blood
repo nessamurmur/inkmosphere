@@ -1,0 +1,184 @@
+/// Playback authorization is local and tied to a job. A device may resolve
+/// any operation after cancellation, including after another play request.
+namespace browser
+
+@derive(Copy,Eq)
+priv enum Stage { Idle, Resuming, Fetching, Synthesizing, Decoding, Playing }
+
+pub struct Player {
+    priv latest: u64 = 0
+    priv active: u64 = 0
+    priv stage: Stage = .Idle
+    priv reply: str = ""
+    priv text: str = ""
+    priv audio: bool = false
+    priv device: bool = false
+}
+
+pub fn Player.new() -> Player { Player {} }
+
+@derive(std.Json)
+@std.Json(tag: "op", rename_all: "snake_case")
+pub enum Playback {
+    Listen { id: str }
+    Read { text: str }
+    Stop { announce: bool }
+    Resumed { job: u64, ok: bool }
+    Answer { job: u64, text: str, wav: bool }
+    Rendered { job: u64, ok: bool }
+    Finish { job: u64, warning: bool }
+    Choose { voices: Vec<VoiceInfo> }
+}
+
+@derive(std.Json)
+pub struct VoiceInfo { pub lang: str, pub local: bool, pub preferred: bool }
+
+@derive(std.Json)
+pub struct AudioInput {
+    pub hidden: bool
+    pub audio: bool
+    pub worker: bool
+    pub apple: bool
+    pub event: Playback
+}
+
+@derive(Copy,Eq,std.Json,std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum Sound { Idle, Resume, Fetch, Decode, Synthesize, Buffer, Device }
+
+@derive(std.Json, std.Show)
+pub struct AudioOutput {
+    pub op: Sound = .Idle
+    pub job: u64 = 0
+    pub stop: u64 = 0
+    pub id: str = ""
+    pub text: str = ""
+    pub device: bool = false
+    pub notice: str = ""
+    pub warning: bool = false
+    pub voice: i64 = -1
+}
+
+priv fn choose(voices: Vec<VoiceInfo>) -> i64 {
+    let first: i64 = -1
+    for i in 0..voices.len() {
+        let v = voices[i]
+        let lang = std.text.ascii_lower_str(v.lang)
+        if !v.local || !(lang == "en" || lang.starts_with("en-")) { continue }
+        if v.preferred { return i.to_i64() }
+        if first < 0 { first = i.to_i64() }
+    }
+    first
+}
+
+priv fn silence(mut p: Player, announce: bool) -> AudioOutput {
+    let stop = p.active
+    let notice = if announce && stop != 0 {
+        if p.reply == "" { "Voice note stopped" } else { "Reply stopped" }
+    } else { "" }
+    p = Player { latest: p.latest }
+    AudioOutput { stop, notice }
+}
+
+priv fn completed(mut p: Player, hidden: bool, warning: bool) -> AudioOutput {
+    let reply = p.reply != ""
+    let out = silence(mut p,false)
+    if hidden { return out }
+    out.warning = warning
+    out.notice = if reply {
+        if warning { "Read the reply in the original chat" } else { "Reply ready" }
+    } else {
+        if warning { "No offline voice available" } else { "Voice note ready" }
+    }
+    out
+}
+
+priv fn audible(mut p: Player, device: bool) -> AudioOutput {
+    p.stage = .Playing
+    p.device = device
+    AudioOutput {
+        op: if device { .Device } else { .Buffer }, job: p.active,
+        text: if device { p.text.clone() } else { "" },
+        notice: if p.reply == "" { "Reading voice note" } else { "Playing reply" }
+    }
+}
+
+priv fn render(mut p: Player, worker: bool, wav: bool) -> AudioOutput {
+    if wav {
+        if !p.audio { return completed(mut p,false,true) }
+        p.stage = .Decoding
+        return AudioOutput { op: .Decode, job: p.active }
+    }
+    if p.text == "" { return completed(mut p,false,true) }
+    if p.audio && worker {
+        p.stage = .Synthesizing
+        return AudioOutput { op: .Synthesize, job: p.active, text: p.text.clone() }
+    }
+    audible(mut p,true)
+}
+
+priv fn resumed(mut p: Player, ok: bool, worker: bool) -> AudioOutput {
+    p.audio = ok
+    if p.reply != "" {
+        p.stage = .Fetching
+        return AudioOutput { op: .Fetch, job: p.active, id: p.reply.clone(), device: !ok, notice: "Preparing reply" }
+    }
+    let output = render(mut p,worker,false)
+    if output.op == .Synthesize { output.notice = "Preparing voice note" }
+    output
+}
+
+priv fn play(mut p: Player, input: AudioInput, id: str, text: str, note: bool) -> AudioOutput {
+    if p.active != 0 && (!note || (p.audio && p.reply == "" && !p.device)) { return silence(mut p,true) }
+    let stopped = silence(mut p,false)
+    if input.hidden || (note && text == "") || (!note && id == "") {
+        if note { stopped.notice = "Record a voice note first"; stopped.warning = true }
+        return stopped
+    }
+    p.latest += 1
+    p.active = p.latest
+    p.reply = id.clone()
+    p.text = text.clone()
+    let output = if note && input.apple {
+        let out = audible(mut p,true)
+        out.notice = ""
+        out
+    } else if input.audio {
+        p.stage = .Resuming
+        p.audio = true
+        AudioOutput { op: .Resume, job: p.active }
+    } else { resumed(mut p,false,input.worker) }
+    output.stop = stopped.stop
+    output
+}
+
+pub fn Player.react(mut p: Player, input: AudioInput) -> AudioOutput {
+    let none = AudioOutput {}
+    match input.event {
+        .Listen { id } => play(mut p,input,id,"",false)
+        .Read { text } => play(mut p,input,"",text,true)
+        .Stop { announce } => silence(mut p,announce)
+        .Choose { voices } => AudioOutput { voice: choose(voices) }
+        .Resumed { job,ok } => {
+            if p.active != job || p.stage != .Resuming { return none }
+            if input.hidden { return silence(mut p,false) }
+            resumed(mut p,ok,input.worker)
+        }
+        .Answer { job,text,wav } => {
+            if p.active != job || p.stage != .Fetching { return none }
+            if input.hidden { return silence(mut p,false) }
+            p.text = text.clone()
+            render(mut p,input.worker,wav)
+        }
+        .Rendered { job,ok } => {
+            if p.active != job || (p.stage != .Synthesizing && p.stage != .Decoding) { return none }
+            if input.hidden { return silence(mut p,false) }
+            if !ok && p.stage == .Decoding { return completed(mut p,false,true) }
+            audible(mut p,!ok)
+        }
+        .Finish { job,warning } => {
+            if job == 0 || p.active != job { return none }
+            completed(mut p,input.hidden,warning)
+        }
+    }
+}

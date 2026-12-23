@@ -1,3 +1,4 @@
+import "../../portable/tests/runtime.mjs"
 import test from "node:test"
 import assert from "node:assert/strict"
 import {setImmediate as settle} from "node:timers/promises"
@@ -53,6 +54,6 @@ test(`Hegel compares on-demand answers, replay and delayed callbacks with ${fron
     await settle()
     const expected=await oracle("playback",events)
     assert.deepEqual(observed,expected)
-    listener.stop()
+    listener.close()
   }))
 })

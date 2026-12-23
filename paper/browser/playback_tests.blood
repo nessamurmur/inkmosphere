@@ -1,0 +1,74 @@
+namespace browser
+
+priv fn audio(event: Playback) -> AudioInput {
+    AudioInput { event: event.clone(), hidden: false, audio: false, apple: false, worker: false }
+}
+
+priv fn transition(m: models.Answer, before: models.Player, action: models.Playback) -> bool {
+    let p = Player { latest: before.latest, active: before.active,
+        reply: if before.active == 0 { "" } else { "current" },
+        stage: if before.audible { .Playing } else if before.active == 0 { .Idle } else { .Fetching } }
+    let op: Playback = match action.kind {
+        .Listen => .Listen { id: "current" }
+        .Stop => .Stop { announce: true }
+        .Ready => .Answer { job: action.job, text: "a reply", wav: false }
+        .Finish => .Finish { job: action.job, warning: false }
+    }
+    let output = p.react(audio(op))
+    let want = m.hear(before,action.kind,action.job)
+    let starts = before.starts + (if output.op == .Device || output.op == .Buffer { 1 } else { 0 })
+    if before.active != 0 && want.active == 0 && output.stop != before.active { return false }
+    if (output.op == .Fetch) != (want.latest > before.latest) { return false }
+    want == models.Player { latest: p.latest, active: p.active, audible: p.stage == .Playing, starts }
+}
+
+test "Each Answer transition authorizes the same fetch, audible start and cancellation" {
+    let m = models.Answer.new()
+    let graph = verify.spec<models.Answer,models.AnswerState,models.Playback>(m)
+        .explore(.{ name: "Answer", deadlock: true })
+    let choices: Vec<models.Playback> = []
+    let edges: u64 = 0
+    for i in 0..graph.states_len() {
+        let before = graph.get_cloned(i) ?? models.AnswerState {}
+        choices.clear()
+        verify.Model.actions(m,before,mut choices)
+        for a in choices { assert transition(m,before.player,a); edges += 1 }
+    }
+    assert graph.states_len() == 335 && graph.generated_edges() == edges
+}
+
+test "Only local English speech is eligible, including device fallback" {
+    let voices = [VoiceInfo { lang: "en", local: false, preferred: true },
+                  VoiceInfo { lang: "es-MX", local: true, preferred: true }]
+    assert choose(voices[0..2].to_vec()) == -1
+    let more = voices[0..2].to_vec()
+    more.push(VoiceInfo { lang: "en-CA", local: true, preferred: false })
+    assert choose(more) == 2
+    more.push(VoiceInfo { lang: "EN", local: true, preferred: true })
+    assert choose(more) == 3
+}
+
+test "Audio and model callbacks cannot release a cancelled or backgrounded answer" {
+    verify.property(seed: 1024, trials: 1500) { mut t =>
+        let p = Player.new()
+        let stages = t.pick(4)
+        let event = audio(.Listen { id: "first" })
+        event.audio = true
+        event.worker = true
+        let _ = p.react(event)
+        if stages >= 1 { event.event = .Resumed { job: 1,ok: true }; let _ = p.react(event) }
+        if stages >= 2 { event.event = .Answer { job: 1, text: "secret", wav: t.bool() }; let _ = p.react(event) }
+        if stages >= 3 { event.event = .Rendered { job: 1, ok: true }; let _ = p.react(event) }
+        let closed = p.react(audio(.Stop { announce: false }))
+        let second = p.react(audio(.Listen { id: "second" }))
+        for late in [Playback.Resumed { job: 1, ok: true },.Answer { job: 1, text: "old", wav: false },
+                     .Rendered { job: 1, ok: true },.Finish { job: 1, warning: true }] {
+            let ignored = p.react(audio(late))
+            if ignored.op != .Idle || ignored.stop != 0 || ignored.notice != "" { return false }
+        }
+        event.event = .Answer { job: 2, text: "second", wav: false }
+        event.hidden = true
+        let no = p.react(event)
+        closed.stop == 1 && second.job == 2 && no.stop == 2 && no.op == .Idle && p.active == 0
+    }
+}

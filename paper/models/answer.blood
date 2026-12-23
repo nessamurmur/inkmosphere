@@ -31,6 +31,8 @@ pub struct Answer {
     priv wait_for_start: bool = false
 }
 
+pub fn Answer.new() -> Answer { Answer {} }
+
 priv fn silence(p: Player) -> Player { Player { active: 0, audible: false, ..p } }
 
 pub fn Answer.hear(m: Answer, p: Player, kind: Audio, job: u64) -> Player {
