@@ -26,12 +26,9 @@ pub fn Flags.parse(args: [str]) -> Flags needs { std.sys.Fs } fails { ink.Error 
         else if flag == "--project" {
             i += 1
             if i == args.len || args[i] == "" || f.project != "" { fail ink.err("Give --project one existing project directory.") }
-            let project = args[i].clone()
-            if !std.path.OsPath.from_str(project).is_absolute() {
-                let cwd = try { std.sys.Fs.read_link("/proc/self/cwd")? } catch { _ => fail ink.err("Use an absolute project path.") }
-                project = join(cwd,project)
+            f.project = try { std.sys.Fs.resolve(args[i])? } catch {
+                std.sys.IoError { .. } => fail ink.err("Choose an existing project directory.")
             }
-            f.project = std.path.normalize(project)
         } else { fail ink.err("Unknown setup option $flag. See inkmosphere --help.") }
         i += 1
     }
@@ -52,7 +49,7 @@ pub struct Plan {
 pub fn plan(executable: str, version: str, args: [str]) -> Plan
     needs { std.sys.Fs, std.sys.Env } fails { ink.Error } {
     let flags = Flags.parse(args)?
-    let home = std.path.normalize(store.env("HOME"))
+    let home = store.clean(store.env("HOME"))
     if home == "/" || !std.path.OsPath.from_str(home).is_absolute() { fail ink.err("Set HOME to an absolute home directory.") }
     let source = parent(executable)
     check_path(source)?

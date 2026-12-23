@@ -1,7 +1,7 @@
 namespace setup
 
 priv fn plugin(folder: str) -> str {
-    let name = std.json.encode(std.path.file_name(folder) ?? "")
+    let name = std.json.encode(store.leaf(folder))
     let source = """
 // Managed by Inkmosphere. To remove, run the same launcher's unlink --project PATH.
 import { homedir } from "node:os"
@@ -39,7 +39,7 @@ priv fn desktop(folder: str) -> str fails { ink.Error } {
 }
 
 priv fn project_path(root: str, home: str, unlink: bool) -> str needs { std.sys.Fs } fails { ink.Error } {
-    if root == home || root == "/" || !exists(root)? {
+    if root == home || store.root_path(root) || !exists(root)? {
         fail ink.err("Choose an existing project other than your home or filesystem root.")
     }
     try {
@@ -91,7 +91,7 @@ priv fn config_home(variable: str, fallback: str) -> str needs { std.sys.Env } f
     let value = store.env(variable)
     if value.is_empty() { return fallback.clone() }
     if !std.path.OsPath.from_str(value).is_absolute() { fail ink.err("Use an absolute path for $variable.") }
-    std.path.normalize(value)
+    store.clean(value)
 }
 
 priv fn settings(p: Plan) -> Vec<Edit> needs { std.sys.Fs, std.sys.Env } fails { ink.Error } {

@@ -8,13 +8,10 @@ priv const MAGIC: str = "Inkmosphere package 1\t"
 priv struct Asset { start: u64, size: u64, sha256: str }
 
 @derive(std.Json)
-priv struct File { sha256: str, executable: bool }
-
-@derive(std.Json)
 priv struct Index {
     target: str
     exe: str
-    files: Map<str,File>
+    files: Map<str,setup.Companion>
     assets: Map<str,Asset>
 }
 
@@ -54,13 +51,13 @@ priv fn checked(move data: Vec<u8>, digest: str) -> Vec<u8> fails { ink.Error } 
 }
 
 priv fn resources_dir(bundle: Resources) -> str {
-    let folder = std.path.parent(bundle.executable) ?? "."
-    if std.os.target() is .MacOs { std.path.join(std.path.parent(folder) ?? ".","Resources") } else { folder }
+    let folder = store.parent_dir(bundle.executable) ?? "."
+    if std.os.target() is .MacOs { store.join(store.parent_dir(folder) ?? ".","Resources") } else { folder }
 }
 
 priv fn asset(bundle: Resources, name: str) -> Vec<u8> needs { std.sys.Fs } fails { ink.Error, std.sys.IoError } {
     if name == "model.tar.gz" {
-        let path = std.path.join(resources_dir(bundle),"speech/model.tar.gz")
+        let path = store.join(resources_dir(bundle),"speech/model.tar.gz")
         let key = if std.os.target() is .MacOs { "Inkmosphere.app/Contents/Resources/speech/model.tar.gz" }
             else { "speech/model.tar.gz" }
         let .Some(entry) = bundle.index.files.lookup_str(key) else { fail damaged() }

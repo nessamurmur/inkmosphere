@@ -2,13 +2,13 @@
 /// new link exists, retaining a recovery copy on a concurrent writer.
 namespace setup
 
-pub fn join(base: str, name: str) -> str { std.path.join(base,name) }
+pub fn join(base: str, name: str) -> str { store.join(base,name) }
 
-priv fn parent(path: str) -> str { std.path.parent(path) ?? "." }
+priv fn parent(path: str) -> str { store.parent_dir(path) ?? "." }
 
 priv fn check_path(path: str) needs { std.sys.Fs } fails { ink.Error } {
-    if path == "/" || path == "." { return }
-    if path.is_empty() || std.path.normalize(path) != path { fail ink.err("Review the path $path.") }
+    if store.root_path(path) || path == "." { return }
+    if path.is_empty() || store.clean(path) != path { fail ink.err("Review the path $path.") }
     let dir = parent(path)
     if dir == path { fail ink.err("Expected an ordinary path.") }
     check_path(dir)?

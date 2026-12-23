@@ -28,6 +28,11 @@ priv fn run(args: [str])
         std.sys.Stdio.write_out("Inkmosphere $VERSION (build $BUILD, $target)\n")?
         return
     }
+    if args.len != 0 && (args[0] == "install" || args[0] == "unlink") {
+        if args.len == 2 && (args[1] == "-h" || args[1] == "--help") { std.sys.Stdio.write_out(HELP)?; return }
+        install(bundle,args)?
+        return
+    }
     start(options(args)?,bundle)?
 }
 

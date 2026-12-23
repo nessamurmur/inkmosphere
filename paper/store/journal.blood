@@ -147,7 +147,7 @@ priv fn Journal.append(mut j: Journal, bytes: [u8]) needs { std.sys.Fs } fails {
     // A stable inode alone is unreachable after a crash if its name was
     // never flushed. Include the parent before the first acknowledgement.
     if !j.synced_name {
-        let parent = std.path.parent(j.path) ?? "."
+        let parent = parent_dir(j.path) ?? "."
         std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(parent))?
         j.synced_name = true
     }

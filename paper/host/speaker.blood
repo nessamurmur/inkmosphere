@@ -47,7 +47,7 @@ priv fn configured(data: [u8], addrs: [std.sys.Ipv4Addr]) -> Option<Speaker> {
 
 priv fn read_speaker() -> Option<Speaker> needs { std.sys.Env, std.sys.Fs, std.sys.Net } {
     try {
-        let bytes = std.sys.Fs.read_regular_bounded_nofollow(std.path.join(config()?,"voice.json"),65536)?
+        let bytes = std.sys.Fs.read_regular_bounded_nofollow(store.join(config()?,"voice.json"),65536)?
         let addrs = std.sys.Net.local_addrs() ?? []
         configured(bytes.view_of(),addrs.view_of())
     } catch { ink.Error { .. } | std.sys.IoError { .. } => .None }

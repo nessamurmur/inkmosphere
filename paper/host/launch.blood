@@ -47,18 +47,18 @@ priv fn config() -> str needs { std.sys.Env } fails { ink.Error } {
     } else if std.os.target() is .MacOs {
         let home = store.env("HOME")
         if !std.path.OsPath.from_str(home).is_absolute() { fail ink.err("Missing home directory.") }
-        std.path.join(home,"Library/Application Support")
+        store.join(home,"Library/Application Support")
     } else { store.directory("XDG_CONFIG_HOME",".config")? }
-    std.path.join(root,"Inkmosphere")
+    store.join(root,"Inkmosphere")
 }
 
 priv fn data_file(opts: Launch) -> str needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, ink.Error } {
     let folder = opts.directory.clone()
     if folder.is_empty() {
-        folder = std.path.join(config()?,"sheets")
+        folder = store.join(config()?,"sheets")
         if opts.linked {
-            let linked = std.path.join(folder,"linked")
-            folder = std.path.join(linked,opts.key)
+            let linked = store.join(folder,"linked")
+            folder = store.join(linked,opts.key)
             for name in [linked.clone(),folder.clone()] {
                 if std.sys.Fs.exists(name)? && std.sys.Fs.lstat(name)?.kind != .Dir {
                     fail ink.err("Expected a private linked folder.")
@@ -67,7 +67,7 @@ priv fn data_file(opts: Launch) -> str needs { std.sys.Env, std.sys.Fs } fails {
         }
     }
     store.ensure_dir(folder)?
-    std.path.join(folder,if opts.sample { "sample.paper" } else { "page.paper" })
+    store.join(folder,if opts.sample { "sample.paper" } else { "page.paper" })
 }
 
 priv fn open_browser(url: str) needs { std.sys.Process } fails { std.sys.IoError } {

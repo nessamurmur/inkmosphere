@@ -84,7 +84,7 @@ priv fn check_local() needs { std.sys.Fs, std.sys.Env, std.sys.Random } fails { 
     if result is .Err(e) { fail e }
 }
 
-priv fn run(args: [str]) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, std.sys.Clock, std.os.Libc, Gio, Gtk }
+priv fn run(args: [str]) needs { std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, std.sys.Clock, std.os.Libc, Gio, Gtk }
     fails { std.sys.IoError, ink.Error } {
     if args.len == 1 {
         if args[0] == "--version" { std.sys.Stdio.write_out("Inkmosphere $VERSION\n")?; return }

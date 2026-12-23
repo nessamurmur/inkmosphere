@@ -1,73 +1,18 @@
 namespace app
 
-priv fn probe(args: Vec<str>, input: str) -> str
-    needs { Gio, std.os.Libc, std.sys.Clock } fails { ink.Error } {
-    let p = child(args,true,true)?
-    errdefer p.stop()
-    if input != "" && (std.os.Libc.write(p.input,input) ?? -1) != input.len().to_i64() {
-        fail ink.err("Cannot check the local tools.")
-    }
-    let _ = Gio.close(Gio.input(p.handle),0,0)
-    p.input = -1
-    let start = now()
-    let out: Vec<u8> = []
-    let buf: Vec<u8> = Vec.filled(8192,0)
-    while true {
-        if now()-start >= 15_000_000_000 || out.len() > 1_048_576 { fail ink.err("Local app check timed out.") }
-        let (ready,_) = readable(p.output,-1,100)?
-        if !ready { continue }
-        let n = pipe_read(p.output,mut buf.view_of_mut())
-        if n == 0 { break }
-        if n > 0 { out.push_bytes(buf.items.slice(0,n.to_u64())) }
-    }
-    if !p.finish() { fail ink.err("Installed app failed its local check.") }
-    try { out.to_str()? } catch { _ => fail ink.err("Unexpected local output.") }
-}
-
-priv fn verify_tools(path: str, desktop: bool, version: str)
-    needs { Gio, std.os.Libc, std.sys.Clock } fails { ink.Error } {
-    let args: Vec<str> = [path.clone(),"mcp"]
-    if desktop { args.push("--desktop") }
-    let input = """
-{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2025-06-18"}}
-{"jsonrpc":"2.0","method":"notifications/initialized"}
-{"id":2,"jsonrpc":"2.0","method":"tools/list"}
-"""
-    let payload = input.trim()
-    let response = probe(args,"$payload\n")?.trim()
-    let rows = response.lines()
-    if rows.len() != 2 { fail ink.err("Unexpected response from the installed app.") }
-    let hello = std.json.Value.parse(rows[0]) ?? std.json.Value.Null
-    let info = protocol.field(protocol.field(hello,"result"),"serverInfo")
-    if protocol.string_field(info,"name") != "inkmosphere" || protocol.string_field(info,"version") != version {
-        fail ink.err("Check the installed version.")
-    }
-    let listing = std.json.Value.parse(rows[1]) ?? std.json.Value.Null
-    let entries = protocol.field(protocol.field(listing,"result"),"tools")
-    let names: Vec<str> = []
-    for i in 0..entries.len() {
-        if entries.at_view(i) is .Some(item) { names.push(protocol.string_field(item,"name")) }
-    }
-    let required: Vec<str> = ["read_sheet","read_ink","propose_ink","propose_edit","reply_on_paper"]
-    if desktop { required.push("open_paper") }
-    for name in required {
-        if !names.contains(name) { fail ink.err("Missing local tool $name.") }
-    }
-}
-
 pub fn install(source: str, version: str, args: [str])
-    needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, std.sys.Stdio, Gio, std.os.Libc }
+    needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Stdio, std.sys.Process }
     fails { std.sys.IoError,ink.Error } {
     let plan = setup.plan(source,version,args)?
     plan.deploy()?
     if !plan.flags.unlink && !plan.flags.dry_run {
         let binary = plan.binary()
-        if probe([binary.clone(),"--version"],"")?.trim() != "Inkmosphere $version" {
+        if pipe.probe(binary,["--version"],"")?.trim() != "Inkmosphere $version" {
             fail ink.err("Unexpected version in the installed package.")
         }
-        let _ = probe([binary.clone(),"--check"],"")?
-        if plan.flags.project != "" || !plan.flags.linked() { verify_tools(binary,false,version)? }
-        if plan.flags.linked() { verify_tools(binary,true,version)? }
+        let _ = pipe.probe(binary,["--check"],"")?
+        if plan.flags.project != "" || !plan.flags.linked() { pipe.verify_tools(binary,false,version)? }
+        if plan.flags.linked() { pipe.verify_tools(binary,true,version)? }
     }
     plan.publish()?
     std.sys.Stdio.write_out(plan.report())?

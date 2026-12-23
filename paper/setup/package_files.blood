@@ -97,7 +97,7 @@ priv fn earlier(folder: str, current: Release) -> bool needs { std.sys.Fs } {
         let v = prior.version.clone()
         let hash = digest(join(folder,"inkmosphere"))?
         let tag = hash[0..16].clone()
-        (std.path.file_name(folder) ?? "") == "$v-linux-amd64-$tag"
+        (store.leaf(folder)) == "$v-linux-amd64-$tag"
     } catch { ink.Error { .. } => false }
 }
 
@@ -114,7 +114,7 @@ priv fn old_versions(destination: str, current: Release) -> Vec<str> needs { std
     versions
 }
 
-priv fn Bundle.copy_files(b: Bundle, source: str, dest: str)
+priv fn copy_files(b: Bundle, source: str, dest: str, executables: Vec<str>)
     needs { std.sys.Fs, std.sys.Random } fails { ink.Error, std.sys.IoError } {
     let versions = parent(dest)
     store.ensure_dir(versions)?
@@ -126,7 +126,7 @@ priv fn Bundle.copy_files(b: Bundle, source: str, dest: str)
         let target = join(dir,file.name)
         store.ensure_dir(parent(target))?
         let bytes = std.sys.Fs.read_regular_bounded_nofollow(join(source,file.name),134_217_728)?
-        stage(target,bytes.view_of(),if file.name == "inkmosphere" { 0o700 } else { 0o600 })?
+        stage(target,bytes.view_of(),if executables.contains(file.name) { 0o700 } else { 0o600 })?
     }
     b.verify(dir)?
     if exists(dest)? { fail changed(dest) }
@@ -136,11 +136,16 @@ priv fn Bundle.copy_files(b: Bundle, source: str, dest: str)
 
 pub fn Bundle.deploy(b: Bundle, source: str, dest: str, dry_run: bool)
     needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    deploy_files(b,source,dest,dry_run,["inkmosphere"])?
+}
+
+priv fn deploy_files(b: Bundle, source: str, dest: str, dry_run: bool, executables: Vec<str>)
+    needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
     b.verify(source)?
     if exists(dest)? {
         if source != dest { b.verify(dest)? }
     } else if !dry_run {
-        try { b.copy_files(source,dest)? } catch {
+        try { copy_files(b,source,dest,executables)? } catch {
             std.sys.IoError { kind, .. } => {
                 let reason = kind.message()
                 fail ink.err("Cannot install in $dest. $reason")

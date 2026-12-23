@@ -1,0 +1,16 @@
+/// Package names and JSON inventories use "/" on every system. Resolve
+/// file operations using the target's volume, root and separator rules.
+namespace store
+
+pub fn join(base: str, name: str) -> str {
+    let joined = std.path.join_in(std.path.host_flavor(),base,name)
+    if std.os.target() is .Windows { joined.replace("/","\\") } else { joined }
+}
+
+pub fn parent_dir(path: str) -> str fails { std.NotFound } {
+    std.path.parent_in(std.path.host_flavor(),path)?
+}
+
+pub fn leaf(path: str) -> str { std.path.file_name_in(std.path.host_flavor(),path) ?? "" }
+pub fn clean(path: str) -> str { std.path.normalize_in(std.path.host_flavor(),path) }
+pub fn root_path(path: str) -> bool { std.path.is_root_in(std.path.host_flavor(),path) }
