@@ -68,6 +68,11 @@ fully accessible. The physical TalkBack, mic and pen checks are still required.
 
 ## Verify on a device
 
+If Android stops the browser process, the app closes the affected paper
+and cancels pending microphone permission and readback. Reopen the paper
+to check your last stroke. For a linked paper reconnect from the original
+chat. An unfinished stroke or a save in progress may be lost.
+
 On a test device already set up for Android development, install the supplied
 test APK. These commands neither configure the device nor open a network port.
 

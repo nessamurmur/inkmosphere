@@ -166,6 +166,14 @@ in seconds for slow devices. It checks a blank page, a visible stroke
 and a centered copy after force-stop. The debug native build also allows
 a direct journal comparison.
 
+The [Android WebView host checks](../portable/android/ProjectActivityTest.java)
+run against the compiled Activity and packaged resources in Robolectric.
+The build replays [90 Blood transitions](../paper/models/webview.blood)
+including late permission results, background actions, local and linked
+chooser behavior and renderer loss. A separate test delivers microphone
+and speech callbacks after the old WebView is detached. These host tests
+use the SDK interfaces and do not run Chromium's Android renderer.
+
 See [portable verification](../portable/VERIFY.md) for the terminal,
 spoken dialogue, upgrade and phone checks, [project exercises](opencode/CONVERSATIONS.md)
 for scripted coding tasks and [platform coverage](../PLATFORMS.md) for

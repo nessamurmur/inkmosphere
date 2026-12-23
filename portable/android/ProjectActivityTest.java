@@ -8,10 +8,14 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import android.util.Base64;
 import android.webkit.PermissionRequest;
+import android.webkit.WebViewClient;
 import java.io.FileNotFoundException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Set;
+import org.json.JSONArray;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -147,6 +151,92 @@ public class ProjectActivityTest {
         assertNull(app.pending);
     }
 
+    @Test public void replayEveryBloodWebViewTransition() throws Exception {
+        var file = Path.of(System.getProperty("inkmosphere.lifecycle"));
+        var edges = new JSONArray(Files.readString(file));
+        assertEquals(90, edges.length());
+        for (int i = 0; i < edges.length(); ++i) {
+            var edge = edges.getJSONObject(i);
+            var before = edge.getJSONObject("before");
+            var after = edge.getJSONObject("after");
+            String trace = edge.toString();
+            boolean linked = before.getBoolean("linked");
+            try (var ctl = linked ? Robolectric.buildActivity(LinkedActivity.class)
+                                  : Robolectric.buildActivity(ProjectActivity.class)) {
+                ProjectActivity page = ctl.setup().get();
+                shadowOf(page.getApplication()).denyPermissions(Manifest.permission.RECORD_AUDIO);
+                var web = page.paper;
+                WebViewClient client = web.getWebViewClient();
+                var chrome = web.getWebChromeClient();
+                var prompt = new Request(HOME, AUDIO);
+                if (before.getBoolean("pending")) {
+                    page.ask(prompt);
+                    assertSame(trace, prompt, page.pending);
+                    permissionDialog(page, trace);
+                }
+                switch (before.getString("phase")) {
+                    case "Hidden" -> page.onPause();
+                    case "Stopped" -> assertTrue(trace, client.onRenderProcessGone(web, null));
+                }
+                String observed = "Silent";
+                switch (edge.getString("input")) {
+                    case "Pause" -> page.onPause();
+                    case "Resume" -> page.onResume();
+                    case "Ask" -> {
+                        var next = new Request(HOME, AUDIO);
+                        chrome.onPermissionRequest(next);
+                        if (next.denied) observed = "Denied";
+                        if (page.pending == next) {
+                            permissionDialog(page, trace);
+                            observed = "Waiting";
+                        }
+                        assertNull(trace, next.granted);
+                    }
+                    case "Allow", "Refuse" -> {
+                        boolean grant = edge.getString("input").equals("Allow");
+                        if (grant) shadowOf(page.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO);
+                        page.onRequestPermissionsResult(21, new String[]{Manifest.permission.RECORD_AUDIO},
+                            new int[]{grant ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED});
+                        if (prompt.granted != null) observed = "Granted";
+                        if (prompt.denied) observed = "Denied";
+                    }
+                    case "Cancel" -> chrome.onPermissionRequestCanceled(prompt);
+                    case "Command" -> {
+                        if (page.surface.performAccessibilityAction(ProjectActivity.FIRST_ACTION, null)) observed = "Dispatch";
+                    }
+                    case "Offer" -> {
+                        page.new Device().offer(PNG);
+                        var chooser = shadowOf(page).getNextStartedActivity();
+                        if (chooser != null) {
+                            assertEquals(trace, Intent.ACTION_CHOOSER, chooser.getAction());
+                            observed = "Chooser";
+                        }
+                    }
+                    case "Gone" -> {
+                        boolean closed = page.isFinishing();
+                        assertTrue(trace, client.onRenderProcessGone(web, null));
+                        if (!closed && page.isFinishing()) observed = "Finish";
+                    }
+                    default -> fail(trace);
+                }
+                assertEquals(trace, edge.getString("result"), observed);
+                assertNull(trace, shadowOf(page).peekNextStartedActivity());
+                assertEquals(trace, after.getBoolean("pending"), page.pending != null);
+                boolean stopped = after.getString("phase").equals("Stopped");
+                assertEquals(trace, stopped, page.isFinishing());
+                assertEquals(trace, stopped, web.getParent() == null);
+                assertEquals(trace, after.getString("phase").equals("Visible"),
+                    page.surface.performAccessibilityAction(ProjectActivity.FIRST_ACTION, null));
+            }
+        }
+    }
+
+    private static void permissionDialog(ProjectActivity page, String trace) {
+        var intent = shadowOf(page).getNextStartedActivity();
+        assertNotNull(trace, intent);
+        assertEquals(trace, "android.content.pm.action.REQUEST_PERMISSIONS", intent.getAction());
+    }
+
     private Voice installVoice(String name, int quality) {
         var voice = new Voice(name, Locale.US, quality, Voice.LATENCY_NORMAL, false, Set.of());
         ShadowTextToSpeech.addVoice(voice);
@@ -224,6 +314,34 @@ public class ProjectActivityTest {
         app.onResume();
         ready(current);
         assertNull(shadowOf(current).getLastSpokenText());
+    }
+
+    @Test public void rendererLossClosesTheViewAndIgnoresPendingCallbacks() {
+        installVoice("local", Voice.QUALITY_HIGH);
+        var device = app.new Device();
+        device.readBack("private draft");
+        var engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        shadowOf(app.getApplication()).denyPermissions(Manifest.permission.RECORD_AUDIO);
+        var mic = new Request(HOME, AUDIO);
+        app.ask(mic);
+        permissionDialog(app, "audio requested");
+        var web = app.paper;
+        assertTrue(web.getWebViewClient().onRenderProcessGone(web, null));
+        assertTrue(app.isFinishing());
+        assertNull(app.paper);
+        assertNull(web.getParent());
+        assertTrue(mic.denied);
+        assertTrue(shadowOf(engine).isShutdown());
+        app.onPause();
+        app.onResume();
+        shadowOf(app.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO);
+        app.onRequestPermissionsResult(21, new String[]{Manifest.permission.RECORD_AUDIO},
+                                       new int[]{PackageManager.PERMISSION_GRANTED});
+        assertNull(mic.granted);
+        ready(engine);
+        assertNull(shadowOf(engine).getLastSpokenText());
+        device.offer(PNG);
+        assertNull(shadowOf(app).peekNextStartedActivity());
     }
 
     @Test public void stopReadBackCancelsStartupAndStopsPlayingSpeech() {

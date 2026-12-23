@@ -20,6 +20,8 @@ for file in "$deps"/*.aar; do
 done
 java --module jdk.compiler/com.sun.tools.javac.Main -source 17 -target 17 -Xlint:-options \
     -proc:none -d "$work/classes" -classpath "$cp" ProjectActivityTest.java
+(cd ../.. && blood run --dev oracle.main -- --webview) > "$work/lifecycle.json"
 java --add-opens=java.base/java.io=ALL-UNNAMED -Duser.home="$work/home" -Drobolectric.offline=true \
+    -Dinkmosphere.lifecycle="$work/lifecycle.json" \
     -Drobolectric.usePreinstrumentedJars=false -Drobolectric.dependency.dir="$deps" \
     -classpath "$cp" org.junit.runner.JUnitCore dev.inkmosphere.ProjectActivityTest

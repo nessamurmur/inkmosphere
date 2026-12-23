@@ -19,8 +19,10 @@ import android.view.WindowInsetsController;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -54,9 +56,10 @@ public class ProjectActivity extends Activity {
     private int speechRequest;
     private boolean sample, foreground;
     private AccessibilityManager accessibility;
-    private final AccessibilityManager.TouchExplorationStateChangeListener exploration =
-        enabled -> paper.evaluateJavascript("window.dispatchEvent(new CustomEvent('inkexplore',{detail:"
-                                            + enabled + "}))", null);
+    private final AccessibilityManager.TouchExplorationStateChangeListener exploration = enabled -> {
+        if (paper != null) paper.evaluateJavascript(
+            "window.dispatchEvent(new CustomEvent('inkexplore',{detail:" + enabled + "}))", null);
+    };
     static final int FIRST_ACTION = 0x7f0b0100;
     private static final String[][] ACTIONS = {
         {"Start recording", "start"}, {"Stop recording", "stop"}, {"Cancel recording", "cancel"},
@@ -77,8 +80,24 @@ public class ProjectActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setGeolocationEnabled(false);
         paper.setWebViewClient(new WebViewClient() {
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // A dead renderer cannot be reused. In particular, a new page
+                // must never inherit its pending grant or linked session.
+                if (paper == view) {
+                    boolean notify = foreground;
+                    closePaper();
+                    if (notify) {
+                        String text = ProjectActivity.this instanceof LinkedActivity
+                            ? "Paper stopped. Reconnect from the original chat."
+                            : "Paper stopped. Reopen it and check your last stroke.";
+                        Toast.makeText(ProjectActivity.this, text, Toast.LENGTH_LONG).show();
+                    }
+                    finish();
+                }
+                return true;
+            }
             @Override public void onPageFinished(WebView view, String url) {
-                if (ProjectActivity.this instanceof LinkedActivity linked && url.equals(ORIGIN+"/index.html")) {
+                if (view == paper && ProjectActivity.this instanceof LinkedActivity linked && url.equals(ORIGIN+"/index.html")) {
                     linked.connect();
                 }
             }
@@ -145,7 +164,7 @@ public class ProjectActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (sample != isSample(intent)) {
+        if (paper != null && sample != isSample(intent)) {
             stopSpeaking();
             showPage(!sample);
         }
@@ -248,8 +267,8 @@ public class ProjectActivity extends Activity {
                 if (!foreground) return;
                 stopSpeaking();
                 int request = speechRequest;
-                speaker = new TextToSpeech(ProjectActivity.this, result -> paper.post(() -> {
-                    if (result == TextToSpeech.SUCCESS && request == speechRequest) speak(text);
+                speaker = new TextToSpeech(ProjectActivity.this, result -> surface.post(() -> {
+                    if (foreground && result == TextToSpeech.SUCCESS && request == speechRequest) speak(text);
                 }));
             });
         }
@@ -270,6 +289,7 @@ public class ProjectActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        if (paper == null) return;
         foreground = true;
         paper.onResume();
         WindowInsetsController controller = getWindow().getInsetsController();
@@ -281,16 +301,26 @@ public class ProjectActivity extends Activity {
     @Override protected void onPause() {
         foreground = false;
         stopSpeaking();
-        paper.evaluateJavascript("window.dispatchEvent(new Event('blur'))", null);
-        paper.onPause();
+        if (paper != null) {
+            paper.evaluateJavascript("window.dispatchEvent(new Event('blur'))", null);
+            paper.onPause();
+        }
         super.onPause();
     }
-    @Override protected void onDestroy() {
-        accessibility.removeTouchExplorationStateChangeListener(exploration);
+    void closePaper() {
+        if (paper == null) return;
+        foreground = false;
+        WebView retired = paper;
+        paper = null;
         if (pending != null) pending.deny();
         pending = null;
         stopSpeaking();
-        paper.destroy();
+        surface.removeView(retired);
+        retired.destroy();
+    }
+    @Override protected void onDestroy() {
+        accessibility.removeTouchExplorationStateChangeListener(exploration);
+        closePaper();
         super.onDestroy();
     }
 }
