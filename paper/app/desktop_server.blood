@@ -25,10 +25,10 @@ priv fn open_paper(mut w: Waiting, id: str, args: std.json.Value)
     needs { std.sys.Fs, std.sys.Clock, Gio } fails { ink.Error } {
     let command: Vec<str> = [executable()?,"--receive"]
     if !args.is_null() && !(args.is_object() && args.len() == 0) {
-        if !args.is_object() || args.len() != 1 || !field(args,"name").is_str() {
+        if !args.is_object() || args.len() != 1 || !protocol.field(args,"name").is_str() {
             fail ink.err("Use only the optional paper name.")
         }
-        let title = store.local_title(string_field(args,"name"))?
+        let title = store.local_title(protocol.string_field(args,"name"))?
         command.push("--name")
         command.push(move title)
     }
@@ -40,39 +40,39 @@ priv fn open_paper(mut w: Waiting, id: str, args: std.json.Value)
 }
 
 priv fn complete(mut w: Waiting, result: str) -> str needs { Gio } {
-    let reply = success(w.id,result)
+    let reply = protocol.success(w.id,result)
     detach(mut w)
     reply
 }
 
 priv fn from_window(mut w: Waiting, packet: std.json.Value) -> str
     needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.os.Libc, Gio } {
-    let kind = string_field(packet,"kind")
-    let id = string_field(packet,"id")
+    let kind = protocol.string_field(packet,"kind")
+    let id = protocol.string_field(packet,"id")
     if kind == "ready" { return "" }
     if kind == "cancel" { w.claim = ""; return "" }
     if kind == "offer" && id != "" && id.len() <= 128 {
         if write_receipt(w.process.input,"claim",id) { w.claim = id; return "" }
     }
     if kind == "prompt" && id != "" && w.claim == id {
-        let voice = std.text.trim(string_field(packet,"voice"))
-        let png = string_field(packet,"png")
+        let voice = std.text.trim(protocol.string_field(packet,"voice"))
+        let png = protocol.string_field(packet,"png")
         let result = ""
-        if string_field(packet,"scope") == "voice" && png == "" && voice != "" {
-            let text = quoted(voice)
-            result = structured(voice,"{\"voice_note\":$text}")
+        if protocol.string_field(packet,"scope") == "voice" && png == "" && voice != "" {
+            let text = protocol.quoted(voice)
+            result = protocol.structured(voice,"{\"voice_note\":$text}")
         } else {
             result = try {
                 let (_,snap) = open_share(id)?
                 snapshot_image(snap,true,.Some(id.clone()),.Some(png))?
-            } catch { ink.Error { .. } => message(NO_PICTURE,true) }
+            } catch { ink.Error { .. } => protocol.message(NO_PICTURE,true) }
         }
-        if result != message(NO_PICTURE,true) {
+        if result != protocol.message(NO_PICTURE,true) {
             let _ = write_receipt(w.process.input,"queued",id)
         }
         return complete(mut w,result)
     }
-    complete(mut w,message(NO_PICTURE,true))
+    complete(mut w,protocol.message(NO_PICTURE,true))
 }
 
 priv fn output(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
@@ -88,7 +88,7 @@ priv fn rpc_loop(mut s: Server)
         let waiting = s.wait.process.active()
         let generation = s.wait.generation
         if waiting && now() >= s.wait.deadline {
-            output(complete(mut s.wait,message("No picture sent. The user can still paste a Ctrl+Enter request.",true)))?
+            output(complete(mut s.wait,protocol.message("No picture sent. The user can still paste a Ctrl+Enter request.",true)))?
             continue
         }
         let (parent,window) = readable(0,s.wait.process.output,if waiting { 250 } else { -1 })?
@@ -109,7 +109,7 @@ priv fn rpc_loop(mut s: Server)
                 let packet = std.json.Value.parse_bytes(row.view_of()) ?? std.json.Value.Null
                 output(from_window(mut s.wait,packet))?
             }
-            if n == 0 && s.wait.process.active() { output(complete(mut s.wait,message(NO_PICTURE,true)))? }
+            if n == 0 && s.wait.process.active() { output(complete(mut s.wait,protocol.message(NO_PICTURE,true)))? }
         }
     }
 }

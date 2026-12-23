@@ -28,7 +28,7 @@ pub fn dispatch(phase: DeliveryPhase, receipt: Receipt, current: bool) -> (Deliv
     (phase,false)
 }
 
-priv fn answer_view(current: bool, phase: DeliveryPhase, ready: bool, listen: bool) -> (bool, bool) {
+pub fn answer_view(current: bool, phase: DeliveryPhase, ready: bool, listen: bool) -> (bool, bool) {
     if current && phase == .Queued && ready { (true, listen) } else { (false, false) }
 }
 

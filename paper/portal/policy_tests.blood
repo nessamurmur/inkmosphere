@@ -1,0 +1,112 @@
+/// Compare the production window to the independent finite receipt
+/// and disclosure tables, then generate longer, interrupted schedules.
+namespace portal
+
+priv fn stage(w: Window) -> models.DeliveryPhase {
+    match w.active.delivery {
+        "sending" => .Sending, "queued" => .Queued, "uncertain" => .Uncertain,
+        "unavailable" => .Unavailable, _ => .Offered
+    }
+}
+
+priv fn stage_fixture(p: ink.Page, phase: models.DeliveryPhase) -> Window fails { ink.Error } {
+    let w = open_fixture(p,true,false)?
+    if phase != .Offered { ack(mut w,.Claim) }
+    match phase {
+        .Unavailable => ack(mut w,.Unavailable)
+        .Uncertain => ack(mut w,.Uncertain)
+        .Queued => ack(mut w,.Queued)
+        _ => {}
+    }
+    let _ = w.frames()
+    w
+}
+
+priv fn compare(mut w: Window, a: models.Receipt, live: bool) -> bool {
+    let (after,send) = models.dispatch(stage(w),a,live)
+    let kind: ink.ReceiptKind = match a {
+        .Init => {
+            let bad = "{\"kind\":\"unknown\",\"id\":\"A\"}"
+            return (try std.json.decode<ink.Receipt>(bad)).is_err() && stage(w) == after && !send
+        }
+        .Claim => .Claim
+        .Queued => .Queued
+        .Uncertain => .Uncertain
+        .Unavailable => .Unavailable
+        _ => return false
+    }
+    let ack = ink.Receipt { id: if live { "A" } else { "old" }, kind }
+    w.receipt(ack,1,21)
+    let out = w.frames()
+    let target: Vec<ink.Frame> = if send {
+        [.Prompt { id: "A", png: "pixels", voice: "private note", scope: "region" }]
+    } else { [] }
+    out == target && stage(w) == after
+}
+
+test "Every receipt and on-demand answer case agrees with the finite disclosure models" {
+    let p = page()?
+    let receipts: u64 = 0
+    let disclosures: u64 = 0
+    for phase in [models.DeliveryPhase.Offered,.Sending,.Queued,.Uncertain,.Unavailable] {
+        for live in [false,true] {
+            for r in [models.Receipt.Claim,.Queued,.Uncertain,.Unavailable,.Init] {
+                let w = stage_fixture(p,phase)?
+                assert compare(mut w,r,live)
+                receipts += 1
+            }
+            for ready in [false,true] {
+                for listen in [false,true] {
+                    let w = stage_fixture(p,phase)?
+                    if ready { w.active.answer = "not disclosed by polling" }
+                    let (exists,allowed) = models.answer_view(live,phase,ready,listen)
+                    let request = Command { op: if listen { "listen" } else { "poll" }, tab: "owner",
+                        id: if live { "A" } else { "past" }, device: true }
+                    let result = w.paper(request,p,Keys {},30) ?? Work.Done("")
+                    let .Done(message) = result else { assert false; return }
+                    assert message.contains("not disclosed") == allowed
+                    if !listen { assert message.contains("\"answer\":true") == exists }
+                    disclosures += 1
+                }
+            }
+        }
+    }
+    assert receipts == 50 && disclosures == 40
+}
+
+test "Generated delayed receipts never send the same image twice" {
+    verify.property(seed: 4301, trials: 5000) { mut t =>
+        let p = page() ?? ink.Page.new()
+        let w = stage_fixture(p,.Offered) ?? Window.new(Mode {})
+        let count = t.uint_span(2,24)
+        let kinds = [models.Receipt.Claim,.Claim,.Queued,.Uncertain,.Unavailable,.Init]
+        let prompts: u64 = 0
+        for _ in 0..count {
+            let before = stage(w)
+            if !compare(mut w,kinds[t.pick(6)],t.pick(5) > 0) { return false }
+            if before == .Offered && stage(w) == .Sending { prompts += 1 }
+            if t.pick(30) == 0 {
+                let _ = w.tick(10+LIFETIME)
+                let _ = w.frames()
+                ack(mut w,.Claim)
+                return !w.owns("A") && w.frames().is_empty() && prompts <= 1
+            }
+        }
+        prompts <= 1
+    }
+}
+
+test "An invalid tab, delayed close or repeated request never reopens a share" {
+    let p = page()?
+    let w = open_fixture(p,true,false)?
+    assert (try offer_fixture(mut w,p,"B",false,1)).is_err()
+    assert w.owns("A")
+    assert (try w.paper(Command { op: "close", tab: "other" },p,Keys {},25)).is_err()
+    assert w.owns("A")
+    let _ = w.paper(Command { op: "close", tab: "owner" },p,Keys {},25)?
+    assert !w.tick(5024)
+    let _ = w.paper(Command { op: "open" },p,Keys { id: "new" },5024)?
+    assert !w.tick(5025) && !w.owns("A")
+    let _ = w.paper(Command { op: "close", tab: "new" },p,Keys {},5026)?
+    assert w.tick(10026)
+}

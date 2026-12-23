@@ -3,41 +3,6 @@
 /// client preferring structuredContent cannot accidentally hide the image.
 namespace app
 
-pub fn field(v: std.json.Value, key: str) -> std.json.Value { v.get(key) ?? std.json.Value.Null }
-
-pub fn string_field(v: std.json.Value, key: str) -> str {
-    let .Some(item) = v.get_view(key) else { return "" }
-    item.as_str() ?? ""
-}
-
-pub fn quoted(text: str) -> str { std.json.encode(text) }
-
-pub fn success(id: str, result: str) -> str {
-    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$result}"
-}
-
-priv fn error_response(id: str, code: i32, detail: str) -> str {
-    let text = quoted(detail)
-    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":$code,\"message\":$text}}"
-}
-
-pub fn message(text: str, failed: bool) -> str {
-    let body = quoted(text)
-    "{\"content\":[{\"type\":\"text\",\"text\":$body}],\"isError\":$failed}"
-}
-
-priv fn structured(text: str, data: str) -> str {
-    let body = quoted(text)
-    "{\"content\":[{\"type\":\"text\",\"text\":$body}],\"isError\":false,\"structuredContent\":$data}"
-}
-
-priv fn image_result(info: str, png: str, desktop: bool) -> str {
-    let meta = quoted(info)
-    let data = quoted(png)
-    let extra = if desktop { "" } else { ",\"structuredContent\":$info" }
-    "{\"content\":[{\"type\":\"text\",\"text\":$meta},{\"type\":\"image\",\"mimeType\":\"image/png\",\"data\":$data}],\"isError\":false$extra}"
-}
-
 priv fn tools(local: bool, desktop: bool) -> str {
     let list = if local { LOCAL_TOOLS } else if desktop { "$SHARED_TOOLS,$DESKTOP_TOOLS" } else { SHARED_TOOLS }
     let json = "{\"tools\":[$list]}"
@@ -46,7 +11,7 @@ priv fn tools(local: bool, desktop: bool) -> str {
 }
 
 priv fn initialize(params: std.json.Value) -> str {
-    let asked = string_field(params,"protocolVersion")
+    let asked = protocol.string_field(params,"protocolVersion")
     let version = if asked == "2024-11-05" || asked == "2025-03-26" || asked == "2025-06-18" {
         asked
     } else { "2025-11-25" }
@@ -60,7 +25,7 @@ priv fn outcome(action: ink.Action) -> str {
         .Unclear => "No preview. Ask a focused question about the intended edit."
         .Unsupported => "No preview. This canvas currently supports left-to-right animation only."
     }
-    message(text,false)
+    protocol.message(text,false)
 }
 
 priv fn offer_motion(dir: str, line: Selection, args: str) -> str
@@ -78,23 +43,12 @@ priv fn offer_on_picture(dir: str, doc: ink.Document, name: str, args: str) -> s
         let a = try { std.json.decode<ink.AnswerOffer>(args)? } catch { _ => fail ink.err(ink.INVALID_TEXT) }
         let reply = ink.AnswerOffer.review(move a,doc.revision)?
         respond(dir,reply.encode())?
-        return message("Reply offered on the paper.",false)
+        return protocol.message("Reply offered on the paper.",false)
     }
     let a = try { std.json.decode<ink.DrawingOffer>(args)? } catch { _ => fail ink.err(ink.INVALID_INK) }
     let reply = ink.DrawingOffer.review(move a,doc.revision,doc.size)?
     respond(dir,reply.encode())?
-    message("Preview proposed. Only the user can keep this stroke.",false)
-}
-
-priv fn tool_args(args: std.json.Value) -> str {
-    let out = std.json.object()
-    if args is .Object { keys,values } {
-        for i in 0..keys.len() {
-            let k = keys.get(i)
-            if k != "share_id" && k != "read_id" { out.push(k,values.get(i)) }
-        }
-    }
-    std.json.ObjectBuilder.finish(move out).encode()
+    protocol.message("Preview proposed. Only the user can keep this stroke.",false)
 }
 
 @derive(std.Json)
@@ -127,7 +81,7 @@ priv fn snapshot_image(snap: Snapshot, desktop: bool, share_id: Option<str>, exp
     if expected is .Some(wanted) {
         if wanted != png { fail ink.err("The picture changed.") }
     }
-    image_result(std.json.encode(info),png,desktop)
+    protocol.image_result(std.json.encode(info),png,desktop)
 }
 
 @derive(Copy)
@@ -146,17 +100,17 @@ priv fn shared_call(name: str, args: std.json.Value, desktop: bool) -> str
         if args.len() != 1 { fail Invalid {} }
         let .Some(doc) = snap.content.drawing else { fail Invalid {} }
         let data = std.json.encode(doc)
-        return structured(data,data)
+        return protocol.structured(data,data)
     }
     if name != "propose_edit" && name != "propose_ink" && name != "reply_on_paper" { fail Invalid {} }
-    if string_field(args,"read_id") != snap.read_id { fail ink.err("Read this exact picture first.") }
+    if protocol.string_field(args,"read_id") != snap.read_id { fail ink.err("Read this exact picture first.") }
     if snap.content.line is .Some(line) {
         if name != "propose_edit" { fail ink.err("Use propose_edit on a circled line.") }
-        return offer_motion(dir,line,tool_args(args))?
+        return offer_motion(dir,line,protocol.tool_args(args))?
     }
     if name == "propose_edit" { fail ink.err("Circle a line to request motion, or use propose_ink to preview new ink.") }
     let .Some(doc) = snap.content.drawing else { fail Invalid {} }
-    offer_on_picture(dir,doc,name,tool_args(args))?
+    offer_on_picture(dir,doc,name,protocol.tool_args(args))?
 }
 
 pub struct Server {
@@ -175,7 +129,7 @@ priv fn local_call(mut s: Server, name: str, args: std.json.Value) -> str
         s.read = true
         let revision = line.revision
         let ids = std.json.encode(line.stroke_ids)
-        return image_result("{\"revision\":$revision,\"stroke_ids\":$ids}",line.png,false)
+        return protocol.image_result("{\"revision\":$revision,\"stroke_ids\":$ids}",line.png,false)
     }
     if name == "propose_edit" {
         if !s.read { fail ink.err("Read the selection first.") }
@@ -187,36 +141,36 @@ priv fn local_call(mut s: Server, name: str, args: std.json.Value) -> str
 priv fn dispatch(mut s: Server, line: [u8]) -> str
     needs { std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Env, std.os.Libc, Gio } {
     let req = try { std.json.Value.parse_bytes(line)? }
-        catch { std.json.Bad { .. } => return error_response("null",-32700,"Parse error") }
-    let method = string_field(req,"method")
+        catch { std.json.Bad { .. } => return protocol.error_response("null",-32700,"Parse error") }
+    let method = protocol.string_field(req,"method")
     if req.get_view("id").is_none() && std.text.starts_with(method,"notifications/") {
-        if method == "notifications/cancelled" && field(field(req,"params"),"requestId").encode() == s.wait.id {
+        if method == "notifications/cancelled" && protocol.field(protocol.field(req,"params"),"requestId").encode() == s.wait.id {
             detach(mut s.wait)
         }
         return ""
     }
-    let rid = field(req,"id")
+    let rid = protocol.field(req,"id")
     let id = rid.encode()
-    if string_field(req,"jsonrpc") != "2.0" || (!rid.is_str() && !rid.is_number()) {
-        return error_response(id,-32600,"Invalid request")
+    if protocol.string_field(req,"jsonrpc") != "2.0" || (!rid.is_str() && !rid.is_number()) {
+        return protocol.error_response(id,-32600,"Invalid request")
     }
-    let params = field(req,"params")
-    if method == "initialize" { s.initialized = true; return success(id,initialize(params)) }
-    if method == "ping" { return success(id,"{}") }
-    if !s.initialized { return error_response(id,-32002,"Initialize first") }
-    if method == "tools/list" { return success(id,tools(s.local.is_some(),s.desktop)) }
-    if method != "tools/call" { return error_response(id,-32601,"Method not found") }
-    let name = string_field(params,"name")
+    let params = protocol.field(req,"params")
+    if method == "initialize" { s.initialized = true; return protocol.success(id,initialize(params)) }
+    if method == "ping" { return protocol.success(id,"{}") }
+    if !s.initialized { return protocol.error_response(id,-32002,"Initialize first") }
+    if method == "tools/list" { return protocol.success(id,tools(s.local.is_some(),s.desktop)) }
+    if method != "tools/call" { return protocol.error_response(id,-32601,"Method not found") }
+    let name = protocol.string_field(params,"name")
     let args = params.get("arguments") ?? std.json.ObjectBuilder.finish(std.json.object())
     let result = try {
         if s.local.is_some() { local_call(mut s,name,args)? }
         else if s.desktop && name == "open_paper" { open_paper(mut s.wait,id,args)?; return "" }
         else { shared_call(name,args,s.desktop)? }
     } catch {
-        Invalid {} => return error_response(id,-32602,"Unknown tool or invalid arguments")
-        ink.Error { message: reason } => message(reason,true)
+        Invalid {} => return protocol.error_response(id,-32602,"Unknown tool or invalid arguments")
+        ink.Error { message: reason } => protocol.message(reason,true)
     }
-    success(id,result)
+    protocol.success(id,result)
 }
 
 pub fn serve(dir: str, desktop: bool)

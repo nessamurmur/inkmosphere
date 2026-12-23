@@ -38,15 +38,15 @@ priv fn verify_tools(path: str, desktop: bool, version: str)
     let rows = response.lines()
     if rows.len() != 2 { fail ink.err("Unexpected response from the installed app.") }
     let hello = std.json.Value.parse(rows[0]) ?? std.json.Value.Null
-    let info = field(field(hello,"result"),"serverInfo")
-    if string_field(info,"name") != "inkmosphere" || string_field(info,"version") != version {
+    let info = protocol.field(protocol.field(hello,"result"),"serverInfo")
+    if protocol.string_field(info,"name") != "inkmosphere" || protocol.string_field(info,"version") != version {
         fail ink.err("Check the installed version.")
     }
     let listing = std.json.Value.parse(rows[1]) ?? std.json.Value.Null
-    let entries = field(field(listing,"result"),"tools")
+    let entries = protocol.field(protocol.field(listing,"result"),"tools")
     let names: Vec<str> = []
     for i in 0..entries.len() {
-        if entries.at_view(i) is .Some(item) { names.push(string_field(item,"name")) }
+        if entries.at_view(i) is .Some(item) { names.push(protocol.string_field(item,"name")) }
     }
     let required: Vec<str> = ["read_sheet","read_ink","propose_ink","propose_edit","reply_on_paper"]
     if desktop { required.push("open_paper") }

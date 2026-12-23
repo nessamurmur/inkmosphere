@@ -1,0 +1,137 @@
+/// A read receipt is scoped to one immutable capture. There is no tool
+/// for committing a change. A response can become a preview or a reply.
+namespace portal
+
+@derive(std.Json)
+pub struct Call { pub name: str, pub arguments: std.json.Value }
+
+@derive(std.Json)
+priv struct Meta {
+    scope: str
+    revision: u32
+    @std.Json(omit_empty: true) size: Option<ink.Point> = .None
+    @std.Json(omit_empty: true) paths: Option<u64> = .None
+    @std.Json(omit_empty: true) stroke_id: Option<u32> = .None
+    @std.Json(omit_empty: true) read_id: str = ""
+    @std.Json(omit_empty: true) voice_note: str = ""
+}
+
+priv fn rejected(reason: str) -> str { protocol.message(reason,true) }
+
+priv fn image(mut a: Active) -> str {
+    let info = Meta { scope: a.snap.ink.scope.clone(), revision: a.snap.ink.revision,
+        size: a.snap.ink.size, stroke_id: a.snap.ink.stroke_id, voice_note: a.snap.voice.clone() }
+    if a.snap.ink.scope == "line" || a.delivery != "" {
+        a.read = true
+        info.read_id = a.read_id.clone()
+    }
+    if a.snap.ink.strokes is .Some(strokes) { info.paths = .Some(strokes.len()) }
+    protocol.image_result(std.json.encode(info),a.snap.png,false)
+}
+
+priv fn read(a: Active, args: std.json.Value) -> bool {
+    if !a.read || protocol.string_field(args,"read_id") != a.read_id { return false }
+    let rev = protocol.field(args,"revision")
+    (rev.as_u64() ?? 0) == a.snap.ink.revision.to_u64()
+}
+
+/// A displayed answer must be a single printable line. In particular,
+/// format controls can reverse part of a visible sentence or hide a word.
+pub fn plain(text: str) -> bool {
+    if !ink.valid_reply(text) { return false }
+    for c in text.chars() {
+        if c < 127 { continue }
+        if std.text.is_whitespace(c) || c == 0x00ad || (c >= 0x0600 && c <= 0x0605) || c == 0x061c ||
+           c == 0x06dd || c == 0x070f || (c >= 0x0890 && c <= 0x0891) || c == 0x08e2 || c == 0x180e ||
+           (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2060 && c <= 0x206f) ||
+           (c >= 0xe000 && c <= 0xf8ff) || c == 0xfeff || (c >= 0xfff9 && c <= 0xfffb) || c == 0xfffd ||
+           c == 0x110bd || c == 0x110cd || (c >= 0x13430 && c <= 0x1343f) ||
+           (c >= 0x1bca0 && c <= 0x1bca3) || (c >= 0x1d173 && c <= 0x1d17a) ||
+           (c >= 0xe0000 && c <= 0xe007f) || c >= 0xf0000 || c%65536 >= 65534 { return false }
+    }
+    true
+}
+
+priv fn reply(mut a: Active, args: std.json.Value) -> str {
+    if a.delivery == "" || args.len() != 4 || !read(a,args) {
+        return rejected("Read the current linked picture first.")
+    }
+    let text = protocol.string_field(args,"text")
+    if !plain(text) { return rejected("Use one short line of plain text, up to 240 characters.") }
+    if a.proposal != "" || (a.answer != "" && a.answer != text) {
+        return rejected("This turn already has a response.")
+    }
+    a.answer = move text
+    protocol.message("Reply offered for listening. No ink changed.",false)
+}
+
+priv fn keep_one(mut a: Active, edit: str, text: str) -> str {
+    if a.proposal != "" && a.proposal != edit { return rejected("An edit is already pending.") }
+    a.proposal = edit.clone()
+    protocol.message(text,false)
+}
+
+priv fn motion(mut a: Active, args: std.json.Value) -> str {
+    if a.snap.ink.scope != "line" {
+        return rejected("Existing strokes are read-only. Circle one line to request a motion preview.")
+    }
+    let target = protocol.field(args,"stroke_id").as_u64() ?? 0
+    if args.len() != 5 || !read(a,args) || target != (a.snap.ink.stroke_id ?? 0).to_u64() ||
+        !protocol.field(args,"action").is_str() {
+        return rejected("Read this exact line first. A stale or extended proposal cannot be accepted.")
+    }
+    let proposal = try { std.json.decode<ink.Proposal>(protocol.tool_args(args))? }
+        catch { std.json.Bad { .. } => return rejected("Unsupported proposal.") }
+    keep_one(mut a,std.json.encode(proposal),"Proposal received for review. Nothing was saved.")
+}
+
+priv const DRAW: str = "Offer a single visible stroke inside this snapshot's size."
+priv const ARROW: str = "Give just the tail and tip, at least 18 units apart. Leave room for both wings inside the picture."
+
+priv fn draw(mut a: Active, args: std.json.Value) -> str {
+    if a.delivery == "" || a.snap.ink.scope == "line" { return rejected("Adding ink needs a linked sheet or region.") }
+    let count: u64 = 4
+    if args.get_view("arrow") is .Some(flag) {
+        if !flag.is_bool() { return rejected("Use true or false for arrow.") }
+        count = 5
+    }
+    if args.len() != count || !read(a,args) {
+        return rejected("Read this exact image first. Use only the specified proposal fields.")
+    }
+    let .Some(size) = a.snap.ink.size else { return rejected(DRAW) }
+    let input = try { std.json.decode<ink.DrawingOffer>(protocol.tool_args(args))? }
+        catch { std.json.Bad { .. } => return rejected(DRAW) }
+    let result = try { ink.DrawingOffer.review(move input,a.snap.ink.revision,size)? } catch {
+        ink.Error { message } => return rejected(if message == ink.INVALID_INK { DRAW } else { ARROW })
+    }
+    let .Ink { revision,points } = result else { return rejected(DRAW) }
+    let path = std.json.encode(points)
+    let edit = "{\"action\":\"draw\",\"revision\":$revision,\"points\":$path}"
+    keep_one(mut a,edit,"Ink proposed for review on the paper. Nothing was saved.")
+}
+
+priv fn use_tool(mut a: Active, name: str, args: std.json.Value, revision: u32) -> str {
+    if a.delivery != "" && a.delivery != "sending" && a.delivery != "queued" {
+        return rejected("No submitted turn for this share.")
+    }
+    if a.snap.ink.revision != revision { return rejected("The paper changed. Ask for a fresh share.") }
+    if name == "reply_on_paper" { return reply(mut a,args) }
+    if a.answer != "" { return rejected("This turn already has an answer. Ask for a fresh share.") }
+    if name == "propose_ink" { return draw(mut a,args) }
+    if name == "propose_edit" { return motion(mut a,args) }
+    if args.len() != 1 { return rejected("Expected only the share ID.") }
+    if name == "read_sheet" { return image(mut a) }
+    if name == "read_ink" {
+        if a.snap.ink.scope == "line" { return rejected("Only the circled image is available.") }
+        let data = std.json.encode(a.snap.ink)
+        return protocol.structured(data,data)
+    }
+    rejected("Unknown tool")
+}
+
+pub fn Window.tool(mut w: Window, call: Call, revision: u32, now: u64) -> str {
+    let _ = w.tick(now)
+    let key = protocol.string_field(call.arguments,"share_id")
+    if !w.owns(key) { return rejected("Share unavailable or expired. Ask for a fresh share.") }
+    use_tool(mut w.active,call.name,call.arguments,revision)
+}

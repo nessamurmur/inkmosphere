@@ -105,7 +105,7 @@ pub fn pipe_read(fd: i32, mut data: [u8]) -> i64 needs { std.os.Libc } {
 }
 
 pub fn write_receipt(fd: i32, kind: str, id: str) -> bool needs { std.os.Libc } {
-    let key = quoted(id)
+    let key = protocol.quoted(id)
     let line = "{\"kind\":\"$kind\",\"id\":$key}\n"
     (std.os.Libc.write(fd,line) ?? -1) == line.len().to_i64()
 }

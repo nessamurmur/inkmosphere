@@ -1,0 +1,137 @@
+namespace portal
+
+priv fn page() -> ink.Page fails { ink.Rejection } {
+    ink.replay([ink.Event { id: "one", base: 0, change: .Draw { points: [ink.pt(1,2),ink.pt(40,2)] } }])?
+}
+
+priv fn picture(line: bool) -> browser.Picture {
+    let meta = if line { browser.PictureData { scope: "line", stroke_id: .Some(1), revision: 1 } }
+    else {
+        let stroke = ink.Stroke { id: 1, points: [ink.pt(1,2),ink.pt(40,2)] }
+        browser.PictureData { scope: "region", revision: 1, strokes: .Some([stroke]), size: .Some(ink.pt(150,90)) }
+    }
+    browser.Picture { png: "pixels", voice: "private note", ink: meta }
+}
+
+priv fn offer_fixture(mut w: Window, p: ink.Page, key: str, line: bool, ticket: u64) fails { ink.Error } {
+    let cmd = Command { op: if w.mode.connected { "ask" } else { "share" }, tab: "owner",
+        ticket, picture: .Some(picture(line)) }
+    let _ = w.paper(move cmd,p,Keys { id: key.clone(), read: "receipt" },10)?
+}
+
+priv fn open_fixture(p: ink.Page, linked: bool, line: bool) -> Window fails { ink.Error } {
+    let w = Window.new(Mode { connected: linked, speaker: true })
+    let _ = w.paper(Command { op: "open" },p,Keys { id: "owner" },5)?
+    offer_fixture(mut w,p,"A",line,1)?
+    w
+}
+
+priv fn invoke(mut w: Window, name: str, args: str) -> bool {
+    let payload = std.json.Value.parse(args) ?? std.json.Value.Null
+    let result = w.tool(Call { name: name.clone(), arguments: move payload },1,20)
+    let response = std.json.Value.parse(result) ?? std.json.Value.Null
+    protocol.field(response,"isError").as_bool() == .Some(false)
+}
+
+priv fn ack(mut w: Window, kind: ink.ReceiptKind) {
+    w.receipt(ink.Receipt { id: "A", kind },1,20)
+}
+
+priv const ONLY: str = "{\"share_id\":\"A\"}"
+priv const RECEIPT: str = "\"share_id\":\"A\",\"read_id\":\"receipt\",\"revision\":1"
+
+test "Tool discovery needs no window. Calls and notifications have distinct wire behavior" {
+    assert rpc("{\"method\":\"ping\"}","1") is .Ignore
+    assert rpc("{\"id\":\"a\",\"method\":\"ping\"}","1") is .Answer(result) &&
+        result == protocol.success("\"a\"","{}")
+    let tools = rpc("{\"id\":1,\"method\":\"tools/list\"}","1")
+    assert tools is .Answer(list) && protocol.field(protocol.field(std.json.Value.parse(list)?,"result"),"tools").len() == 5
+    assert rpc("{\"id\":\"1\",\"method\":\"tools/call\",\"params\":{}}","1") is .Forward { id,params } &&
+        id == "\"1\"" && params == "{}"
+}
+
+test "A line is a picture only. Reading grants one exact revision and target for review" {
+    let p = page()?
+    let w = open_fixture(p,false,true)?
+    let ask = "{$RECEIPT,\"action\":\"animate_arrow_right\",\"stroke_id\":1}"
+    assert !invoke(mut w,"read_ink",ONLY)
+    assert !invoke(mut w,"propose_edit",ask)
+    assert !invoke(mut w,"read_sheet","{\"share_id\":\"A\",\"scope\":\"sheet\"}")
+    assert !invoke(mut w,"journal",ONLY)
+    assert invoke(mut w,"read_sheet",ONLY)
+    assert !invoke(mut w,"propose_edit",ask.replace("receipt","old"))
+    assert !invoke(mut w,"propose_edit",ask.replace("stroke_id\":1","stroke_id\":2"))
+    assert !invoke(mut w,"propose_edit",ask.replace("revision\":1","revision\":0"))
+    assert !invoke(mut w,"propose_edit",ask.replace("}",",\"more\":false}"))
+    assert invoke(mut w,"propose_edit",ask)
+    assert invoke(mut w,"propose_edit",ask)
+    assert !invoke(mut w,"propose_edit",ask.replace("arrow_right","left_to_right"))
+    assert w.paper(Command { op: "poll", id: "A", tab: "owner" },p,Keys {},22)? is .Done(reply) &&
+        reply.contains("animate_arrow_right")
+    assert !invoke(mut w,"read_sheet",ONLY) && p.revision() == 1 && p.animation().is_none()
+}
+
+test "A single visible arrow may be previewed once. No tool can commit it, widen the region or add a second response" {
+    let p = page()?
+    let w = open_fixture(p,true,false)?
+    let ask = "{$RECEIPT,\"points\":[[75,80],[75,20]],\"arrow\":true}"
+    assert !invoke(mut w,"read_sheet",ONLY)
+    ack(mut w,.Claim)
+    assert invoke(mut w,"read_ink",ONLY)
+    assert !invoke(mut w,"propose_ink",ask)
+    assert invoke(mut w,"read_sheet",ONLY)
+    for bad in ["[[75,80],[75,79]]","[[0,80],[0,20]]","[[75,80],[75,20],[5,2]]","[[75,80],[75,91]]",
+                "null","[[0,2],[2,3,4]]","[[3.9,7],[2,2]]","[[4,null],[1,7]]"] {
+        assert !invoke(mut w,"propose_ink",ask.replace("[[75,80],[75,20]]",bad))
+    }
+    for flag in ["null","1","\"true\""] { assert !invoke(mut w,"propose_ink",ask.replace("true",flag)) }
+    assert invoke(mut w,"propose_ink",ask)
+    assert invoke(mut w,"propose_ink",ask)
+    assert !invoke(mut w,"propose_ink",ask.replace("true","false"))
+    assert !invoke(mut w,"reply_on_paper","{$RECEIPT,\"text\":\"other\"}")
+    assert w.paper(Command { op: "poll", id: "A", tab: "owner" },p,Keys {},22)? is .Done(reply) &&
+        reply.contains("[[75,80],[75,20],[66,33],[75,20],[84,33]]")
+    assert !invoke(mut w,"read_sheet",ONLY) && p.revision() == 1
+}
+
+test "A local voice result cannot outlive its tab, edit, picture, deadline, close or withdrawal" {
+    let p = page()?
+    for cancel in 0..8 {
+        let w = open_fixture(p,true,false)?
+        ack(mut w,.Claim)
+        let answer = "{$RECEIPT,\"text\":\"Are you sure?\"}"
+        assert !invoke(mut w,"reply_on_paper",answer)
+        assert invoke(mut w,"read_sheet",ONLY)
+        for invalid in ["","…"," ", "<tag>", "caption\u{202e}secret", "a\nb", "word\u{fffd}"] {
+            let quoted = protocol.quoted(invalid)
+            assert !invoke(mut w,"reply_on_paper","{$RECEIPT,\"text\":$quoted}")
+        }
+        assert invoke(mut w,"reply_on_paper",answer)
+        assert invoke(mut w,"reply_on_paper",answer)
+        assert !invoke(mut w,"reply_on_paper",answer.replace("sure","ready"))
+        assert !invoke(mut w,"read_sheet",ONLY)
+        let request = Command { op: "listen", tab: "owner", id: "A" }
+        assert (try w.paper(request.clone(),p,Keys {},22)).is_err()
+        ack(mut w,.Queued)
+        let report = w.paper(Command { op: "poll", tab: "owner", id: "A" },p,Keys {},25)?
+        assert report is .Done(flag) && flag == "{\"answer\":true}"
+        let work = w.paper(request.clone(),p,Keys {},26)?
+        let .Listen(job) = work else { assert false; return }
+        assert (try w.paper(request.clone(),p,Keys {},26)).is_err()
+        let time: u64 = 32
+        match cancel {
+            0 => time = 10+LIFETIME
+            1 => { let _ = w.paper(Command { op: "open" },p,Keys { id: "other" },30)? }
+            2 => { let _ = w.paper(Command { op: "save", tab: "owner", event: .Some(p.history()[0].clone()) },p,Keys {},30)? }
+            3 => { let _ = w.paper(Command { op: "close", tab: "owner" },p,Keys {},30)? }
+            4 => { let _ = w.paper(Command { op: "withdraw", tab: "owner", id: "A" },p,Keys {},30)? }
+            5 => offer_fixture(mut w,p,"B",false,2)?
+            _ => {}
+        }
+        let output = w.rendered(job,if cancel == 7 { "" } else { "audio" },1,time) ?? ""
+        if cancel < 6 { assert output.is_empty() }
+        else if cancel == 6 { assert output == "{\"wav\":\"audio\"}" }
+        else { assert output == "{\"text\":\"Are you sure?\"}" }
+        assert p.revision() == 1
+    }
+}
