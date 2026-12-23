@@ -1,0 +1,30 @@
+namespace models
+
+// An invariant has a stable name both in counterexample traces and mutation checks.
+priv fn law(mut broken: Vec<verify.FailureId>, name: str, holds: bool) {
+    if !holds {
+        broken.push(verify.FailureId.invariant(name, .Custom("safety")))
+    }
+}
+
+priv fn caught<A>(proof: verify.Proof<A>, name: str) -> bool {
+    match proof {
+        .Violated { id, .. } => id.op == name && id.kind == .Custom("safety"),
+        _ => false,
+    }
+}
+
+priv fn stalled<A>(proof: verify.Proof<A>) -> bool {
+    match proof {
+        .Violated { id, witness: .Lasso { .. }, .. } => id.kind == .Liveness,
+        _ => false,
+    }
+}
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct XY { pub x: i64, pub y: i64 }
+
+pub fn xy(x: i64, y: i64) -> XY { XY { x, y } }
+
+@derive(Copy, Eq)
+priv enum Progress { Pending, Settled }

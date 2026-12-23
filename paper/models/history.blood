@@ -1,0 +1,288 @@
+/// History.qnt. Revision zero denotes absence. A draw shape is an empty
+/// path (0), dot (1) or horizontal segment (2). All other arguments are
+/// edit revisions. The finite walk uses canonical IDs and five accepted
+/// requests. The same rules also work for longer generated histories.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum Kind { None, Draw, Erase, Animate, AnimateArrowRight, Undo, UndoInk, Redo }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Request {
+    pub id: u64 = 0
+    pub base: u64 = 0
+    pub kind: Kind = .None
+    pub arg: u64 = 0
+}
+
+@derive(Eq, Hash, std.Show)
+pub struct Page {
+    pub events: Vec<Request> = []
+    pub revision: u64 = 0
+    pub visible: Vec<u64> = []
+    pub past: Vec<u64> = []
+    pub future: Vec<u64> = []
+}
+
+@derive(Eq, Hash)
+pub struct HistoryState {
+    pub before: Page = Page {}
+    pub page: Page = Page {}
+    pub last: Request = Request {}
+    pub reply: i64 = 0
+}
+
+@derive(Copy, Eq)
+priv enum HistoryBug { None, Retry, Stale, KeepRedo }
+
+@derive(Copy)
+pub struct History { priv bug: HistoryBug = .None }
+
+pub const CONFLICT: i64 = -1
+pub const STALE: i64 = -2
+pub const INVALID: i64 = -3
+
+priv fn top(stack: Vec<u64>) -> u64 { if stack.is_empty() { 0 } else { stack[stack.len()-1] } }
+
+pub fn Page.fresh(p: Page, kind: Kind, arg: u64) -> Request {
+    Request { id: p.revision + 1, base: p.revision, kind, arg }
+}
+
+pub fn Page.edit(p: Page, r: u64) -> Request {
+    if r == 0 || r > p.events.len() { Request {} } else { p.events[r-1] }
+}
+
+pub fn Kind.motion(k: Kind) -> bool { k == .Animate || k == .AnimateArrowRight }
+priv fn Kind.original(k: Kind) -> bool { k == .Draw || k == .Erase || k.motion() }
+priv fn Kind.undo(k: Kind) -> bool { k == .Undo || k == .UndoInk }
+
+pub fn Page.live(p: Page) -> Vec<u64> {
+    let result: Vec<u64> = []
+    for r in p.past {
+        let e = p.edit(r)
+        if e.kind.motion() && p.visible.contains(e.arg) { result.push(r) }
+    }
+    result
+}
+
+pub fn Page.animation(p: Page) -> u64 { top(p.live()) }
+
+pub fn Page.undo_kind(p: Page) -> Kind {
+    if p.past.is_empty() { return .None }
+    if p.edit(top(p.past)).kind.motion() { .Undo } else { .UndoInk }
+}
+
+pub fn Page.valid(p: Page, e: Request) -> bool {
+    let r = e.arg
+    if e.kind == .Draw { return r == 1 || r == 2 }
+    if e.kind == .Erase { return p.visible.contains(r) }
+    if e.kind.motion() { return p.visible.contains(r) && p.edit(r).arg == 2 && p.live().is_empty() }
+    if r == 0 { return false }
+    if e.kind == .Undo { return r == p.animation() }
+    if e.kind == .UndoInk { return r == top(p.past) && !p.edit(r).kind.motion() }
+    e.kind == .Redo && r == top(p.future)
+}
+
+priv fn Page.project(mut p: Page, r: u64, forward: bool) {
+    let e = p.edit(r)
+    if e.kind.motion() { return }
+    let stroke = if e.kind == .Draw { r } else { e.arg }
+    if (e.kind == .Draw) == forward {
+        if !p.visible.contains(stroke) {
+            p.visible.push(stroke)
+            p.visible.sort()
+        }
+    } else { p.visible.retain { id => id != stroke } }
+}
+
+priv fn Page.accept(mut p: Page, e: Request) {
+    p.revision += 1
+    p.events.push(e)
+    if e.kind.undo() {
+        p.project(e.arg, false)
+        p.past.retain { r => r != e.arg }
+        p.future.push(e.arg)
+    } else if e.kind == .Redo {
+        p.project(e.arg, true)
+        p.past.push(e.arg)
+        let _ = p.future.pop() ?? 0
+    } else {
+        let r = p.revision
+        p.project(r,true)
+        p.past.push(r)
+        p.future.clear()
+    }
+}
+
+pub fn Page.submit(mut p: Page, e: Request) -> i64 {
+    for old in p.events {
+        if old.id == e.id { return if old == e { (old.base+1).to_i64() } else { CONFLICT } }
+    }
+    if e.base != p.revision { return STALE }
+    if e.id == 0 || !p.valid(e) { return INVALID }
+    p.accept(e)
+    p.revision.to_i64()
+}
+
+// The action set includes the first draw with its shape changed, and
+// every previous ID with its base changed. A retry must win over staleness.
+pub fn Page.requests(p: Page, mut out: Vec<Request>, bounded: bool) {
+    let draw = p.fresh(.Draw,2)
+    if !bounded || p.revision < 5 {
+        out.push(draw)
+        out.push(p.fresh(.Draw,1))
+        out.push(p.fresh(.Draw,0))
+        out.push(Request { base: if p.revision == 0 { 1 } else { p.revision-1 }, ..draw })
+        out.push(p.fresh(.Undo,p.animation()))
+        out.push(p.fresh(.UndoInk,top(p.past)))
+        out.push(p.fresh(.Redo,top(p.future)))
+        let targets: Vec<u64> = if p.visible.is_empty() { [1] } else { p.visible.clone() }
+        for id in targets {
+            out.push(p.fresh(.Erase,id))
+            out.push(p.fresh(.Animate,id))
+            out.push(p.fresh(.AnimateArrowRight,id))
+        }
+    }
+    out.push(Request { id: 0, ..draw })
+    if p.revision > 0 {
+        let first = p.edit(1)
+        out.push(Request { arg: if first.arg == 1 { 2 } else { 1 }, ..first })
+    }
+    for old in p.events {
+        out.push(old)
+        out.push(Request { base: p.revision, ..old })
+    }
+}
+
+priv fn restore_law(p: Page, id: u64, kind: Kind) -> bool {
+    let kept = p.clone()
+    let r = p.revision + 1
+    let motion = p.fresh(kind,id)
+    // Exercise projection even for a dot that the public guard refuses.
+    kept.accept(motion)
+    if kept.revision != r || kept.animation() != r || kept.edit(r) != motion || kept.visible != p.visible { return false }
+    let undo = kept.fresh(.Undo,r)
+    kept.submit(undo) == (r+1).to_i64() && kept.revision == r+1 && kept.live().is_empty() && kept.visible == p.visible
+}
+
+priv fn history_laws(s: HistoryState, mut broken: Vec<verify.FailureId>) {
+    let e = s.last
+    let accepted = s.page.revision > s.before.revision
+    let known = false
+    for old in s.before.events {
+        if old.id == e.id {
+            known = true
+            if old == e {
+                law(mut broken, "retryUnchanged", s.page == s.before && s.reply == (old.base+1).to_i64())
+            } else { law(mut broken, "rejectedUnchanged", s.reply == CONFLICT) }
+        }
+    }
+    if !known && e.kind != .None {
+        if e.base != s.before.revision { law(mut broken, "rejectedUnchanged", s.reply == STALE) }
+        else if e.id == 0 || !s.before.valid(e) { law(mut broken, "rejectedUnchanged", s.reply == INVALID) }
+        else { law(mut broken, "rejectedUnchanged", accepted) }
+    }
+    law(mut broken, "rejectedUnchanged", s.reply >= 0 || s.before == s.page)
+    law(mut broken, "revisionMatches", s.page.revision == s.page.events.len())
+    if accepted {
+        let events = s.before.events.clone()
+        events.push(e)
+        law(mut broken, "revisionMatches", s.page.revision == s.before.revision+1 &&
+            events == s.page.events && s.reply == s.page.revision.to_i64())
+        if e.kind.original() { law(mut broken, "editClearsRedo", s.page.future.is_empty()) }
+        if e.kind.undo() {
+            let redo = s.page.clone()
+            let req = redo.fresh(.Redo,e.arg)
+            law(mut broken, "undoRedoRestoresInk", top(s.page.future) == e.arg &&
+                redo.submit(req) == (s.page.revision+1).to_i64() && redo.visible == s.before.visible)
+        }
+        if e.kind.motion() {
+            let undone = s.page.clone()
+            let req = undone.fresh(.Undo,s.page.animation())
+            law(mut broken, "keepAndUndo", s.before.live().is_empty() && s.before.visible.contains(e.arg) &&
+                s.before.visible == s.page.visible && s.page.animation() == s.before.revision+1 &&
+                s.page.edit(s.page.animation()) == e && undone.submit(req) == (s.before.revision+2).to_i64() &&
+                undone.visible == s.before.visible && undone.live() == s.before.live())
+        }
+        if e.kind == .Undo {
+            let past = s.before.past.clone()
+            past.retain { id => id != e.arg }
+            law(mut broken, "keepAndUndo", e.arg != 0 && e.arg == s.before.animation() &&
+                s.before.visible == s.page.visible && s.page.animation() == 0 && s.page.past == past &&
+                s.page.revision == s.before.revision + 1)
+        }
+    }
+    let replay = Page {}
+    for item in s.page.events { let _ = replay.submit(item) }
+    law(mut broken, "replayMatches", replay == s.page)
+    let live = s.page.live()
+    law(mut broken, "oneAnimation", live.len() <= 1)
+    if live.is_empty() {
+        for id in s.page.visible {
+            law(mut broken, "undoRestoresInk", restore_law(s.page,id,.Animate) && restore_law(s.page,id,.AnimateArrowRight))
+        }
+    }
+}
+
+impl verify.Model<HistoryState, Request> for History {
+    fn init(_m: Self, mut out: Vec<HistoryState>) { out.push(HistoryState {}) }
+    fn actions(_m: Self, s: HistoryState, mut out: Vec<Request>) { s.page.requests(mut out,true) }
+    fn step(m: Self, s: HistoryState, e: Request) -> Option<HistoryState> {
+        let page = s.page.clone()
+        let reply = page.submit(e)
+        if m.bug == .Retry && reply > 0 && page.revision == s.page.revision { page.revision += 1 }
+        if m.bug == .Stale && reply == STALE {
+            page.accept(e)
+            reply = page.revision.to_i64()
+        }
+        if m.bug == .KeepRedo && e.kind.original() { page.future = s.page.future.clone() }
+        .Some(HistoryState { page, before: s.page.clone(), last: e, reply })
+    }
+    fn check(_m: Self, s: HistoryState, mut broken: Vec<verify.FailureId>) { history_laws(s,mut broken) }
+}
+
+test "History exhausts five accepted events plus all subsequent retries and conflicts" {
+    let spec = verify.spec<History, HistoryState, Request>(History {})
+    let graph = spec.explore(.{ name: "History", deadlock: true })
+    assert graph.states_len() == 28196
+    // TLC enumerates the OR in History.step as two branches. A request
+    // satisfying both is counted twice. Blood uses the set union once.
+    assert graph.generated_edges() == 398406
+    let overlap: u64 = 0
+    for i in 0..graph.states_len() {
+        let s = graph.get_cloned(i) ?? HistoryState {}
+        if s.page.revision < 5 {
+            let requests: Vec<Request> = []
+            s.page.requests(mut requests,true)
+            for e in requests { if e.id <= s.page.revision { overlap += 1 } }
+        }
+    }
+    assert graph.generated_edges() + overlap + 1 == 454593
+}
+
+test "History detects bumped retries, stale accepts and redo surviving a branch" {
+    let retry = verify.spec<History, HistoryState, Request>(History { bug: .Retry })
+    let stale = verify.spec<History, HistoryState, Request>(History { bug: .Stale })
+    let branch = verify.spec<History, HistoryState, Request>(History { bug: .KeepRedo })
+    assert caught(retry.try_explore(.{}).verdict, "retryUnchanged")
+    assert caught(stale.try_explore(.{}).verdict, "rejectedUnchanged")
+    assert caught(branch.try_explore(.{}).verdict, "editClearsRedo")
+}
+
+test "History generated longer walks check every prefix, including rejected requests" {
+    verify.property(seed: 1601, trials: 500) { mut t =>
+        let s = HistoryState {}
+        let violations: Vec<verify.FailureId> = []
+        let choices: Vec<Request> = []
+        for i: u64 in 0..50 {
+            choices.clear()
+            s.page.requests(mut choices,false)
+            let e = choices[t.pick(choices.len())]
+            let .Some(next) = verify.Model.step(History {},s,e) else { return false }
+            history_laws(next,mut violations)
+            if !violations.is_empty() { return false }
+            s = next
+        }
+        true
+    }
+}

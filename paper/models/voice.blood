@@ -1,0 +1,180 @@
+/// Voice.qnt. Results are ticketed. An ordinary stop never authorizes a
+/// send. The environment may still complete a previous capture at any time.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum Mic { Idle, Recording, Decoding, ForChat }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum VoiceInput {
+    Start, Stop, ReleaseToChat, Cancel, Blur, ChangeScope, Share,
+    Complete { job: u64, success: bool }
+}
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Capture {
+    pub phase: Mic = .Idle
+    pub ticket: u64 = 0
+    pub note: u64 = 0
+    pub sends: u64 = 0
+}
+
+@derive(Eq, Hash)
+pub struct VoiceState {
+    pub state: Capture = Capture {}
+    pub before: Capture = Capture {}
+    pub last: VoiceInput = .Stop
+    pub owed: Option<bool> = .None
+}
+
+@derive(Copy)
+pub struct VoiceStep {
+    pub input: VoiceInput
+    pub outcome: bool = false
+    priv delivery: bool = false
+}
+
+@derive(Copy, Eq)
+priv enum VoiceFault { None, ArmStop, LoseNote, WrongJob, IgnoreDictation, IgnoreFailure }
+@derive(Copy)
+pub struct Voice { priv fault: VoiceFault = .None }
+
+priv fn waiting(s: Capture) -> bool { s.phase == .Decoding || s.phase == .ForChat }
+
+pub fn Voice.listen(m: Voice, s: Capture, input: VoiceInput) -> Capture {
+    let off = Capture { phase: .Idle, ticket: s.ticket + 1, ..s }
+    match input {
+        .Start => if s.phase == .Idle { Capture { phase: .Recording, note: 0, ..off } } else { s },
+        .Stop => if s.phase == .Recording {
+            Capture { phase: if m.fault == .ArmStop { .ForChat } else { .Decoding }, ..s }
+        } else { s },
+        .ReleaseToChat => if s.phase == .Recording { Capture { phase: .ForChat, ..s } } else { s },
+        .Cancel => off,
+        .Blur => off,
+        .ChangeScope => Capture { note: 0, ..off },
+        .Share => if s.phase == .Idle { Capture { sends: s.sends + 1, ..s } } else { s },
+        .Complete { job, success } => {
+            if !waiting(s) || (job != s.ticket && m.fault != .WrongJob) { return s }
+            if s.phase == .Decoding && (m.fault == .IgnoreDictation || (m.fault == .IgnoreFailure && !success)) {
+                return s
+            }
+            Capture {
+                phase: .Idle,
+                note: if success && m.fault != .LoseNote { job } else { 0 },
+                sends: s.sends + (if s.phase == .ForChat && success { 1 } else { 0 }),
+                ..s
+            }
+        }
+    }
+}
+
+impl verify.Model<VoiceState, VoiceStep> for Voice {
+    fn init(_m: Self, mut out: Vec<VoiceState>) { out.push(VoiceState {}) }
+    fn actions(_m: Self, s: VoiceState, mut out: Vec<VoiceStep>) {
+        let c = s.state
+        for input in [VoiceInput.Stop, .ReleaseToChat] {
+            out.push(VoiceStep { input })
+            if c.phase == .Recording { out.push(VoiceStep { input, outcome: true }) }
+        }
+        if c.ticket < 4 {
+            for input in [VoiceInput.Start, .Cancel, .Blur, .ChangeScope] { out.push(VoiceStep { input }) }
+        }
+        if c.sends < 3 { out.push(VoiceStep { input: .Share }) }
+        for job in 0..=c.ticket {
+            for success in [false, true] {
+                out.push(VoiceStep {
+                    input: .Complete { job, success },
+                    delivery: waiting(c) && job == c.ticket && s.owed == .Some(success)
+                })
+            }
+        }
+    }
+    fn step(m: Self, s: VoiceState, a: VoiceStep) -> Option<VoiceState> {
+        let c = s.state
+        let owed = s.owed
+        if c.phase == .Recording && (a.input == .Stop || a.input == .ReleaseToChat) {
+            owed = .Some(a.outcome)
+        }
+        if a.input is .Complete { job, .. } && job == c.ticket { owed = .None }
+        .Some(VoiceState { state: m.listen(c, a.input), before: c, last: a.input, owed })
+    }
+    fn check(m: Self, s: VoiceState, mut broken: Vec<verify.FailureId>) {
+        let c = s.state
+        let b = s.before
+        let a = s.last
+        let authorized = (a == .Share && b.phase == .Idle) ||
+            (b.phase == .ForChat && a == VoiceInput.Complete { job: b.ticket, success: true })
+        if a is .Complete { job, .. } {
+            law(mut broken, "oldResultIgnored", job >= b.ticket || c == b)
+            law(mut broken, "completedTalkIsSingleUse", m.listen(c, a) == c &&
+                (c.sends <= b.sends || (authorized && c.sends == b.sends + 1 && c.note == job)))
+        }
+        law(mut broken, "onlyDeliberateReleaseCanArm",
+            (b.phase == .ForChat || c.phase != .ForChat || (b.phase == .Recording && a == .ReleaseToChat)) &&
+            (a != .Stop || c.sends == b.sends) && (c.phase != .Recording || m.listen(c, .Stop).phase != .ForChat))
+        law(mut broken, "preservesVoice", c.note <= c.ticket &&
+            (c.phase == .Idle || (c.note == 0 && c.ticket > 0)) && c.ticket >= b.ticket &&
+            c.sends == b.sends + (if authorized { 1 } else { 0 }) &&
+            (b.phase == .Idle || a != .Share || c == b) && (a != .ChangeScope || c.note == 0))
+        if b.phase != .ForChat && a != .Share && a != .ReleaseToChat {
+            law(mut broken, "noImplicitSharing", c.phase != .ForChat && c.sends == b.sends)
+        }
+        if b.phase != .Idle && (a == .Cancel || a == .Blur || a == .ChangeScope) {
+            law(mut broken, "cancellationInvalidatesCapture", c.phase == .Idle && c.note == 0 && c.ticket > b.ticket)
+        }
+    }
+}
+
+// Only the outcome chosen when recording stopped is weakly fair. A callback
+// with a different ticket cannot discharge that obligation.
+impl verify.Temporal<VoiceState, VoiceStep, Progress, bool> for Voice {
+    fn law(_m: Self, a: VoiceStep) -> Option<bool> { if a.delivery { .Some(true) } else { .None } }
+    fn holds(_m: Self, p: Progress, s: VoiceState) -> bool {
+        if p == .Pending { waiting(s.state) } else { s.state.phase == .Idle }
+    }
+    fn properties(_m: Self, mut props: Vec<verify.Property<Progress>>, mut fair: Vec<verify.Fairness<bool>>) {
+        props.push(.LeadsTo { trigger: .Pending, response: .Settled })
+        fair.push(.Weak { law: true })
+    }
+}
+
+test "Voice private dictation, single-use send and weakly fair completion" {
+    let spec = verify.spec<Voice, VoiceState, VoiceStep>(Voice {})
+    let graph = spec.explore(.{ name: "Voice", deadlock: true })
+    assert graph.states_len() == 2957
+    spec.liveness(graph, .{})
+}
+
+test "Voice catches both ignored dictation and ignored failed callbacks" {
+    for fault in [VoiceFault.IgnoreDictation, .IgnoreFailure] {
+        let bad = verify.spec<Voice, VoiceState, VoiceStep>(Voice { fault })
+        assert stalled(bad.try_liveness(bad.explore(.{}), .{}))
+    }
+}
+
+test "Voice safety controls reject implicit sends, missing notes and stale recordings" {
+    let arm = verify.spec<Voice, VoiceState, VoiceStep>(Voice { fault: .ArmStop })
+    assert caught(arm.try_explore(.{}).verdict, "onlyDeliberateReleaseCanArm")
+    let lost = verify.spec<Voice, VoiceState, VoiceStep>(Voice { fault: .LoseNote })
+    assert caught(lost.try_explore(.{}).verdict, "completedTalkIsSingleUse")
+    let late = verify.spec<Voice, VoiceState, VoiceStep>(Voice { fault: .WrongJob })
+    assert caught(late.try_explore(.{}).verdict, "oldResultIgnored")
+}
+
+test "Voice repeated interruptions isolate even very late callbacks" {
+    verify.property(seed: 862, trials: 500) { mut t =>
+        let m = Voice {}
+        let s = Capture {}
+        let n = 1 + t.pick(80)
+        for i in 0..n {
+            s = m.listen(s, .Start)
+            s = m.listen(s, .ReleaseToChat)
+            s = m.listen(s, if t.bool() { .Cancel } else { .Blur })
+        }
+        let armed = m.listen(m.listen(s, .Start), .ReleaseToChat)
+        let late = m.listen(armed, .Complete { job: t.pick(armed.ticket), success: true })
+        let result = m.listen(late, .Complete { job: armed.ticket, success: true })
+        late == armed && result.sends == 1 && result.note == armed.ticket &&
+            m.listen(result, .Complete { job: armed.ticket, success: true }) == result
+    }
+}

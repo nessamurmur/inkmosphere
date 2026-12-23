@@ -1,0 +1,117 @@
+/// Mark.qnt. The candidate endpoint is kept separate from the prefix, so
+/// every sampled point can be tested as a release.
+namespace models
+
+@derive(Copy, Eq, Hash)
+pub struct CheckTrace {
+    pub right: i64 = 0
+    pub bottom: i64 = 0
+    pub turned: bool = false
+    pub valid: bool = true
+    pub left: bool = true
+}
+
+@derive(Copy, Eq, Hash)
+pub struct MarkState {
+    pub prefix: CheckTrace = CheckTrace {}
+    pub point: XY = XY { x: 0, y: 0 }
+}
+
+@derive(Copy)
+pub struct Mark { priv finish: i64 = 152 }
+
+priv fn bends(p: XY) -> bool {
+    p.x >= 36 && p.x <= 96 && p.y >= 40 && p.y <= 96 && (p.x - p.y).abs() <= 28
+}
+
+pub fn CheckTrace.trace(t: CheckTrace, p: XY) -> CheckTrace {
+    CheckTrace {
+        right: std.num.max(t.right, p.x), bottom: std.num.max(t.bottom, p.y),
+        turned: t.turned || bends(p),
+        valid: t.valid && t.right <= p.x + 16 && p.y <= 104 &&
+            (t.turned || (p.x <= 96 && t.bottom <= p.y + 16)),
+        left: t.left && p.x <= 12 && p.y >= -32 && p.y <= 32
+    }
+}
+
+pub fn Mark.end(m: Mark, t: CheckTrace, p: XY) -> u64 {
+    let after = t.trace(p)
+    if after.valid && after.turned && p.x >= m.finish && p.y <= -48 { return 1 }
+    if after.left && p.x <= -96 { 2 } else { 0 }
+}
+
+pub fn review_mark(start: u64, current: u64, live: bool, elapsed: u64, first: Vec<u64>, last: Vec<u64>) -> u64 {
+    if start == 0 || start != current || !live || elapsed >= 1800 || first != last ||
+        (first.len() != 1 && first.len() != 3) { return 0 }
+    for decision in first { if decision != first[0] { return 0 } }
+    first[0]
+}
+
+priv fn groups_safe(d: u64) -> bool {
+    let groups: Vec<Vec<u64>> = [[d], [d, d], [d, d, d], [1, d, 1]]
+    for first in groups {
+        let ends: Vec<Vec<u64>> = [first.clone(), [0], [1, 0, 1]]
+        for last in ends {
+            for ids in [xy(7, 7), xy(7, 8), xy(0, 0)] {
+                for live in [false, true] {
+                    for t: u64 in 1799..=1800 {
+                        if review_mark(ids.x.to_u64(), ids.y.to_u64(), live, t, first, last) == 1 &&
+                            !(ids.x > 0 && ids.x == ids.y && t < 1800 && live && first == last &&
+                                (first == [1] || first == [1, 1, 1])) { return false }
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
+impl verify.Model<MarkState, Option<XY>> for Mark {
+    fn init(_m: Self, mut out: Vec<MarkState>) { out.push(MarkState {}) }
+    fn actions(_m: Self, _s: MarkState, mut out: Vec<Option<XY>>) {
+        out.push(.None)
+        for p in [xy(50, 60), xy(99, 0), xy(0, 105), xy(-96, 32), xy(151, -48), xy(152, -47), xy(152, -48)] {
+            out.push(.Some(p))
+        }
+    }
+    fn step(_m: Self, s: MarkState, a: Option<XY>) -> Option<MarkState> {
+        match a {
+            .None => .Some(MarkState {}),
+            .Some(point) => .Some(MarkState { prefix: s.prefix.trace(s.point), point })
+        }
+    }
+    fn check(m: Self, s: MarkState, mut broken: Vec<verify.FailureId>) {
+        let t = s.prefix
+        let p = s.point
+        let after = t.trace(p)
+        let d = m.end(t, p)
+        law(mut broken, "onlyABendArmsTheCheck", !CheckTrace {}.turned &&
+            (t.turned || !after.turned || bends(p)) && (t.valid || !after.valid) &&
+            (d != 1 || (t.turned && t.valid && p.x >= 152 && p.y <= -48)) &&
+            (d != 2 || (p.x <= -96 && p.y >= -32 && p.y <= 32)) && m.end(CheckTrace {}, p) != 1)
+        law(mut broken, "noAccidentalApproval", groups_safe(d))
+    }
+}
+
+test "Mark requires distinct bend and finish on one unchanged preview" {
+    let spec = verify.spec<Mark, MarkState, Option<XY>>(Mark {})
+    assert spec.explore(.{ name: "Mark", deadlock: true }).states_len() == 169
+    let bad = verify.spec<Mark, MarkState, Option<XY>>(Mark { finish: 110 })
+    assert caught(bad.try_explore(.{}).verdict, "onlyABendArmsTheCheck")
+    let bent = CheckTrace {}.trace(xy(50, 60))
+    let m = Mark {}
+    assert m.end(bent, xy(166, -62)) == 1
+    assert m.end(CheckTrace {}.trace(xy(0, 105)).trace(xy(50, 60)), xy(166, -62)) == 0
+    assert review_mark(7, 7, true, 1100, [2], [2]) == 2
+    assert review_mark(7, 8, true, 1100, [1], [1]) == 0
+}
+
+test "Mark approval requires identical unanimous votes before timeout" {
+    verify.property(seed: 654, trials: 2000) { mut t =>
+        let first = t.vec<u64>(5) { mut g => g.pick(3) }
+        let last = if t.bool() { first.clone() } else { t.vec<u64>(5) { mut g => g.pick(3) } }
+        let ms = t.pick(1850)
+        let valid = first == last && (first == [1] || first == [1,1,1]) && ms < 1800
+        (review_mark(1, 1, true, ms, first, last) == 1) == valid
+    }
+}

@@ -1,0 +1,289 @@
+/// Journal.qnt. Symbols are entire byte ranges. A newline is the commit
+/// point on disk. A failed sync makes the writer unusable until reopen, even
+/// when the whole frame made it to disk.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum Symbol { Name, Version, Sum(u64), Tab, Data(u64), Newline, Damage }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum Damage { Intact, Header, Checksum, Data, Event, MissingTab }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum Seen { Start, Opened, Busy, Refused, Appended, Torn, Closed, Damaged }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum Reader { Rust, Sheet }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum DiskOp {
+    Init, Open { owner: u64, reader: Reader }, Commit { owner: u64, event: u64 },
+    Tear { owner: u64, event: u64, kept: u64 }, Close(u64), Corrupt { fault: Damage, index: u64 }
+}
+
+@derive(Eq, Hash)
+pub struct Writer { pub open: bool = false, pub failed: bool = false, pub events: Vec<u64> = [] }
+
+@derive(Eq, Hash)
+pub struct Disk {
+    pub file: Vec<Symbol> = []
+    pub holder: u64 = 0
+    pub writers: Vec<Writer> = [Writer {}, Writer {}]
+    pub committed: Vec<u64> = []
+    pub paper: Vec<u64> = []
+    pub settled: bool = false
+    pub fault: Damage = .Intact
+}
+
+@derive(Eq, Hash)
+pub struct JournalState {
+    pub before: Disk = Disk {}
+    pub disk: Disk = Disk {}
+    pub seen: Seen = .Start
+    pub last: DiskOp = .Init
+}
+
+@derive(Eq)
+pub struct Recovery { pub ok: bool, pub kept: Vec<Symbol>, pub events: Vec<u64> = [] }
+
+@derive(Copy, Eq)
+priv enum DiskBug { None, PastFrame, ShortCut, CutRefusal, IgnoreSum, IgnoreLock, DoubleHeader, Resume, Hang }
+@derive(Copy)
+pub struct Journal { priv bug: DiskBug = .None }
+
+priv fn header() -> Vec<Symbol> { [.Name,.Version] }
+
+priv fn append_frame(mut file: Vec<Symbol>, e: u64) {
+    file.push(.Sum(e))
+    file.push(.Tab)
+    file.push(.Data(e))
+    file.push(.Newline)
+}
+
+priv fn encode(es: Vec<u64>) -> Vec<Symbol> {
+    let file = header()
+    for e in es { append_frame(mut file,e) }
+    file
+}
+
+priv fn refused(file: Vec<Symbol>) -> Recovery { Recovery { ok: false, kept: file.clone() } }
+
+// The old sheet worker cuts a tail after checking framing but before
+// decoding events. The native reader decodes before permitting truncation.
+pub fn Journal.recover(m: Journal, f: Vec<Symbol>, reader: Reader) -> Recovery {
+    if f.is_empty() { return Recovery { ok: true, kept: [] } }
+    if f.len() < 2 || f[0] != .Name || f[1] != .Version { return refused(f) }
+    let start: u64 = 2
+    let events: Vec<u64> = []
+    for i in 2..f.len() {
+        if f[i] != .Newline { continue }
+        if i != start + 3 || f[start+1] != .Tab { return refused(f) }
+        let value = match f[start+2] { .Data(n) => n, _ => 0 }
+        if m.bug != .IgnoreSum && f[start] != .Sum(value) { return refused(f) }
+        events.push(value)
+        start = i+1
+    }
+    if events.contains(0) {
+        if reader == .Sheet { return Recovery { ok: false, kept: f.slice(0,start) } }
+        return refused(f)
+    }
+    Recovery { ok: true, kept: f.slice(0,start), events }
+}
+
+priv fn Journal.open(m: Journal, mut disk: Disk, p: u64, reader: Reader) -> Seen {
+    if disk.holder != 0 && m.bug != .IgnoreLock { return .Busy }
+    let r = m.recover(disk.file,reader)
+    if !r.ok {
+        if m.bug == .CutRefusal && r.kept.len() > 2 {
+            let _ = r.kept.pop() ?? Symbol.Damage
+        }
+        disk.file = r.kept
+        return if m.bug == .Hang { .Damaged } else { .Refused }
+    }
+    if r.kept != disk.file {
+        if m.bug == .PastFrame && !r.events.is_empty() {
+            let _ = r.events.pop() ?? 0
+            let n = r.kept.len()
+            r.kept.truncate(n-4)
+        }
+        if m.bug == .ShortCut { r.kept = disk.file.slice(0,disk.file.len()-1) }
+    }
+    disk.file = r.kept
+    disk.holder = p
+    disk.paper = r.events.clone()
+    disk.writers[p-1] = Writer { open: true, events: r.events }
+    disk.settled = true
+    .Opened
+}
+
+priv fn write_frame(mut disk: Disk, p: u64, event: u64, cut: Option<u64>, double_header: bool) -> Seen {
+    let first = if double_header { disk.writers[p-1].events.is_empty() } else { disk.file.is_empty() }
+    let bytes: Vec<Symbol> = if first { header() } else { [] }
+    append_frame(mut bytes,event)
+    let kept = cut ?? bytes.len()
+    for i in 0..kept { disk.file.push(bytes[i]) }
+    if kept == bytes.len() { disk.committed.push(event) }
+    disk.settled = false
+    if cut.is_some() {
+        disk.writers[p-1].failed = true
+        return .Torn
+    }
+    disk.writers[p-1].events.push(event)
+    .Appended
+}
+
+priv fn corrupt(mut disk: Disk, f: Damage, i: u64) {
+    let row = 2 + 4*i
+    match f {
+        .Header => { disk.file[i] = .Damage }
+        .Checksum => { disk.file[row] = .Sum(3-disk.committed[i]) }
+        .Data => { disk.file[row+2] = .Data(3-disk.committed[i]) }
+        .Event => {
+            disk.file[row] = .Sum(0)
+            disk.file[row+2] = .Data(0)
+        }
+        .MissingTab => { disk.file[row+1] = .Damage }
+        .Intact => ()
+    }
+    disk.fault = f
+    disk.settled = false
+}
+
+pub fn Journal.apply(m: Journal, mut disk: Disk, a: DiskOp) -> Seen {
+    match a {
+        .Init => .Start,
+        .Open { owner, reader } => m.open(mut disk,owner,reader),
+        .Commit { owner, event } => write_frame(mut disk,owner,event,.None,m.bug == .DoubleHeader),
+        .Tear { owner, event, kept } => write_frame(mut disk,owner,event,.Some(kept),false),
+        .Close(p) => {
+            disk.writers[p-1] = Writer {}
+            if disk.holder == p { disk.holder = 0 }
+            .Closed
+        }
+        .Corrupt { fault, index } => {
+            corrupt(mut disk,fault,index)
+            .Damaged
+        }
+    }
+}
+
+pub fn Journal.actions(m: Journal, d: Disk, mut out: Vec<DiskOp>) {
+    for owner: u64 in 1..=2 {
+        if !d.writers[owner-1].open {
+            out.push(.Open { owner, reader: .Rust })
+            out.push(.Open { owner, reader: .Sheet })
+            continue
+        }
+        out.push(.Close(owner))
+        if d.committed.len() == 3 { continue }
+        let limit: u64 = if d.file.is_empty() { 6 } else { 4 }
+        for event: u64 in 1..=2 {
+            if !d.writers[owner-1].failed || m.bug == .Resume { out.push(.Commit { owner, event }) }
+            if !d.writers[owner-1].failed {
+                for kept in 0..=limit { out.push(.Tear { owner, event, kept }) }
+            }
+        }
+    }
+    if d.holder == 0 && d.fault == .Intact && d.file.len() >= 2 {
+        for index: u64 in 0..2 { out.push(.Corrupt { fault: .Header, index }) }
+        for index in 0..d.committed.len() {
+            for fault in [Damage.Checksum,.Data,.Event,.MissingTab] { out.push(.Corrupt { fault,index }) }
+        }
+    }
+}
+
+priv fn prefix_safe(old: Vec<Symbol>, kept: Vec<Symbol>) -> bool {
+    if kept.len() > old.len() { return false }
+    for i in 0..kept.len() { if kept[i] != old[i] { return false } }
+    for i in kept.len()..old.len() { if old[i] == .Newline { return false } }
+    true
+}
+
+impl verify.Model<JournalState, DiskOp> for Journal {
+    fn init(_m: Self, mut out: Vec<JournalState>) { out.push(JournalState {}) }
+    fn actions(m: Self, s: JournalState, mut out: Vec<DiskOp>) { m.actions(s.disk,mut out) }
+    fn step(m: Self, s: JournalState, a: DiskOp) -> Option<JournalState> {
+        let disk = s.disk.clone()
+        let seen = m.apply(mut disk,a)
+        .Some(JournalState { before: s.disk.clone(), disk, seen, last: a })
+    }
+    fn check(_m: Self, s: JournalState, mut broken: Vec<verify.FailureId>) {
+        if s.seen == .Refused {
+            law(mut broken, "damageNeverDropped", prefix_safe(s.before.file,s.disk.file))
+            law(mut broken, "failsOnlyOnDamage", s.disk.fault != .Intact || s.disk.file == [Symbol.Name])
+        }
+        if s.seen == .Opened {
+            law(mut broken, "damageNeverDropped", s.disk.fault == .Intact)
+            law(mut broken, "recoveredIsCommitted", s.disk.paper == s.disk.committed &&
+                (s.disk.file == encode(s.disk.committed) || (s.disk.file.is_empty() && s.disk.committed.is_empty())))
+            if s.before.settled {
+                law(mut broken, "reopenSame", s.before.file == s.disk.file && s.before.paper == s.disk.paper)
+            }
+        }
+        for reader in [Reader.Rust,.Sheet] {
+            let read = Journal {}.recover(s.disk.file,reader)
+            law(mut broken, "reopenSame", Journal {}.recover(read.kept,reader) == read)
+        }
+        for i: u64 in 0..2 {
+            if s.disk.writers[i].open && !s.disk.writers[i].failed {
+                law(mut broken, "writerSeesCommitted", s.disk.holder == i+1 && s.disk.writers[i].events == s.disk.committed)
+            }
+        }
+    }
+}
+
+impl verify.Temporal<JournalState, DiskOp, Progress, bool> for Journal {
+    fn holds(_m: Self, p: Progress, s: JournalState) -> bool {
+        (p == .Settled) == (s.seen == .Opened || s.seen == .Busy || s.seen == .Refused)
+    }
+    fn law(_m: Self, a: DiskOp) -> Option<bool> { if a is .Open { .. } { .Some(true) } else { .None } }
+    fn properties(_m: Self, mut props: Vec<verify.Property<Progress>>, mut fair: Vec<verify.Fairness<bool>>) {
+        props.push(.LeadsTo { trigger: .Pending, response: .Settled })
+        fair.push(.Weak { law: true })
+    }
+}
+
+test "Journal exhaustive two-writer recovery, torn tails, locks and eventual open result" {
+    let spec = verify.spec<Journal, JournalState, DiskOp>(Journal {})
+    let graph = spec.explore(.{ name: "Journal", deadlock: true })
+    assert graph.states_len() == 9719
+    spec.liveness(graph, .{})
+}
+
+priv fn detects_disk_bug(bug: DiskBug, name: str) -> bool {
+    let spec = verify.spec<Journal, JournalState, DiskOp>(Journal { bug })
+    let result = spec.try_explore(.{ max_states: .Some(20000) })
+    caught(result.verdict,name)
+}
+
+test "Journal refuses to discard or fabricate a complete record" {
+    assert detects_disk_bug(.PastFrame,"recoveredIsCommitted")
+    assert detects_disk_bug(.ShortCut,"recoveredIsCommitted")
+    assert detects_disk_bug(.CutRefusal,"damageNeverDropped")
+    assert detects_disk_bug(.IgnoreSum,"damageNeverDropped")
+}
+
+test "Journal detects lost exclusion, duplicate headers, unsafe retries and stalled recovery" {
+    assert detects_disk_bug(.IgnoreLock,"writerSeesCommitted")
+    assert detects_disk_bug(.DoubleHeader,"failsOnlyOnDamage")
+    assert detects_disk_bug(.Resume,"failsOnlyOnDamage")
+    let spec = verify.spec<Journal, JournalState, DiskOp>(Journal { bug: .Hang })
+    assert stalled(spec.try_liveness(spec.explore(.{}), .{}))
+}
+
+test "Journal random cuts preserve every committed prefix, including lost acknowledgements" {
+    verify.property(seed: 814, trials: 1000) { mut t =>
+        let disk = Disk {}
+        let m = Journal {}
+        let _ = m.apply(mut disk,.Open { owner: 1, reader: .Rust })
+        let n = 1 + t.pick(50)
+        for i in 0..n { let _ = m.apply(mut disk,.Commit { owner: 1, event: 1 + t.pick(2) }) }
+        let cut = t.pick(5)
+        let _ = m.apply(mut disk,.Tear { owner: 1, event: 2, kept: cut })
+        let busy = m.apply(mut disk,.Open { owner: 2, reader: .Sheet })
+        let _ = m.apply(mut disk,.Close(1))
+        let status = m.apply(mut disk,.Open { owner: 2, reader: .Sheet })
+        busy == .Busy && status == .Opened && disk.paper == disk.committed &&
+            disk.paper.len() == n + (if cut == 4 { 1 } else { 0 })
+    }
+}

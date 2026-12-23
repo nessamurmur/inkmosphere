@@ -1,0 +1,229 @@
+/// Tablet.qnt. One contact ID per finger (0, 1), one for the stylus or
+/// eraser (2). A path remembers the source of its first three samples.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum Tool { Finger, Stylus, Eraser }
+@derive(Copy, Eq, Hash, std.Show)
+pub enum Drag { Idle, Dot, Line, Erasing }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Pen {
+    pub near: bool = false
+    pub positioned: bool = false
+    pub tool: Tool = .Stylus
+    pub drag: Drag = .Idle
+}
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Trail { pub sources: u64 = 0, pub length: u64 = 0 }
+
+pub fn Trail.source(p: Trail, i: u64) -> u64 { (p.sources >> (2*i)) & 3 }
+
+priv fn Trail.add(p: Trail, id: u64) -> Trail {
+    if p.length == 3 { return p }
+    Trail { sources: p.sources | (id << (2*p.length)), length: p.length + 1 }
+}
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Fingers {
+    pub down: u64 = 0
+    pub pen: Tool = .Finger
+    pub path: Trail = Trail {}
+    pub navigating: bool = false
+}
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum TabletInput {
+    Start, ProximityIn(Tool), Hover, TipDown(Tool), TipMove, TipUp,
+    ProximityOut, SurfaceLeave, CancelDrag, FocusLost, Begin(u64), Move(u64),
+    End(u64), BeginPen(Tool), CancelContacts
+}
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum Intent { Nothing, Stroke, Erase, TouchStroke(Trail), Pinch }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Surface { pub pen: Pen = Pen {}, pub touch: Fingers = Fingers {} }
+
+@derive(Eq, Hash)
+pub struct TabletState {
+    pub before: Surface = Surface {}
+    pub current: Surface = Surface {}
+    pub out: Intent = .Nothing
+    pub last: TabletInput = .Start
+    pub commits: u64 = 0
+}
+
+@derive(Copy)
+pub struct Tablet { priv commit_cancel: bool = false, priv eraser_inks: bool = false }
+
+priv fn inking(d: Drag) -> bool { d == .Dot || d == .Line }
+
+priv fn Fingers.active(c: Fingers, id: u64) -> bool { c.down & (1 << id) != 0 }
+
+priv fn Fingers.begin(c: Fingers, id: u64, tool: Tool) -> Fingers {
+    if c.active(id) { return c }
+    let n = Fingers { down: c.down | (1 << id), ..c }
+    if c.pen != .Finger { return n }
+    if tool != .Finger {
+        n.pen = tool
+        n.path = if tool == .Eraser { Trail {} } else { Trail {}.add(id) }
+    } else if c.down > 0 {
+        n.path = Trail {}
+        n.navigating = true
+    } else { n.path = Trail {}.add(id) }
+    n
+}
+
+priv fn Fingers.draws(c: Fingers, id: u64) -> bool {
+    (c.pen == .Stylus && id == 2) || (c.pen == .Finger && !c.navigating)
+}
+
+priv fn finish(mut n: Fingers, id: u64) -> Intent {
+    if !n.active(id) { return .Nothing }
+    let draws = n.draws(id)
+    n.down -= 1 << id
+    n.navigating = n.down != 0
+    if n.pen == .Eraser && id == 2 {
+        n.pen = .Finger
+        return .Erase
+    }
+    if !draws { return .Nothing }
+    n.pen = .Finger
+    let path = n.path.add(id)
+    n.path = Trail {}
+    .TouchStroke(path)
+}
+
+pub fn Tablet.send(m: Tablet, s: TabletState, a: TabletInput) -> TabletState {
+    let b = s.current
+    let p = b.pen
+    let c = b.touch
+    let n = b
+    let out: Intent = .Nothing
+    let commits = s.commits
+    match a {
+        .Start => (),
+        .ProximityIn(t) => { n.pen = Pen { near: true, tool: t, ..p } },
+        .Hover => { n.pen.positioned = true },
+        .TipDown(t) => {
+            let drag = p.drag
+            if drag == .Idle {
+                commits = 0
+                drag = if t == .Eraser { .Erasing } else { .Dot }
+            }
+            n.pen = Pen { near: true, positioned: true, tool: t, drag }
+        }
+        .TipMove => {
+            n.pen.positioned = true
+            if inking(p.drag) { n.pen.drag = .Line }
+        }
+        .TipUp => {
+            n.pen = Pen { drag: .Idle, positioned: true, ..p }
+            if inking(p.drag) { out = .Stroke }
+            if p.drag == .Erasing { out = if m.eraser_inks { .Stroke } else { .Erase } }
+        }
+        .ProximityOut => {
+            n.pen = Pen { tool: p.tool }
+            if inking(p.drag) { out = .Stroke }
+        }
+        .SurfaceLeave => {
+            n.pen = Pen { tool: p.tool }
+            if inking(p.drag) { out = .Stroke }
+            if p.drag == .Erasing { out = .Erase }
+        }
+        .CancelDrag => {
+            n.pen.drag = .Idle
+            if m.commit_cancel && inking(p.drag) { out = .Stroke }
+        }
+        .FocusLost => { n = Surface { pen: Pen { tool: p.tool } } }
+        .Begin(id) => { n.touch = c.begin(id,.Finger) }
+        .BeginPen(t) => { n.touch = c.begin(2,t) }
+        .Move(id) => {
+            if c.active(id) {
+                if c.pen == .Finger && c.navigating && c.down == 3 { out = .Pinch }
+                else if c.draws(id) { n.touch.path = c.path.add(id) }
+            }
+        }
+        .End(id) => { out = finish(mut n.touch,id) }
+        .CancelContacts => { n.touch = Fingers {} }
+    }
+    if out == .Stroke { commits += 1 }
+    TabletState { before: b, current: n, out, last: a, commits }
+}
+
+impl verify.Model<TabletState, TabletInput> for Tablet {
+    fn init(_m: Self, mut out: Vec<TabletState>) { out.push(TabletState {}) }
+    fn actions(_m: Self, _s: TabletState, mut out: Vec<TabletInput>) {
+        out = [.ProximityIn(.Stylus), .ProximityIn(.Eraser), .Hover, .TipDown(.Stylus), .TipDown(.Eraser),
+               .TipMove, .TipUp, .ProximityOut, .SurfaceLeave, .CancelDrag, .FocusLost,
+               .Begin(0), .Begin(1), .BeginPen(.Stylus), .BeginPen(.Eraser), .Move(0), .Move(1), .Move(2),
+               .End(0), .End(1), .End(2), .CancelContacts]
+    }
+    fn step(m: Self, s: TabletState, a: TabletInput) -> Option<TabletState> { .Some(m.send(s,a)) }
+    fn check(_m: Self, s: TabletState, mut broken: Vec<verify.FailureId>) {
+        let p = s.current.pen
+        let c = s.current.touch
+        let d = s.before.pen.drag
+        let prev = s.before.touch
+        let a = s.last
+        let stroke = s.out == .Stroke
+        let contact = s.out is .TouchStroke(_)
+        law(mut broken, "oneStroke", s.commits <= 1)
+        if a == .CancelDrag || a == .FocusLost {
+            law(mut broken, "cancelCommitsNothing", s.out == .Nothing && p.drag == .Idle && (d == .Idle || s.commits == 0))
+        }
+        if a == .CancelContacts || a == .FocusLost {
+            law(mut broken, "cancelCommitsNothing", s.out == .Nothing && c == Fingers {})
+        }
+        law(mut broken, "eraserNeverInks",
+            (a != .TipDown(.Eraser) || d != .Idle || (p.drag == .Erasing && !stroke)) &&
+            (d != .Erasing || (!inking(p.drag) && !stroke)) &&
+            (a != .BeginPen(.Eraser) || prev.pen != .Finger || c.pen == .Eraser) &&
+            (c.pen != .Eraser || c.path.length == 0) &&
+            ((prev.pen != .Eraser && c.pen != .Eraser) || !contact))
+        let first = prev.path.source(0)
+        law(mut broken, "onlyOnRelease",
+            (!stroke || (inking(d) && (a == .TipUp || a == .ProximityOut || a == .SurfaceLeave))) &&
+            (!contact || (prev.path.length > 0 && prev.active(first) && a == .End(first))))
+        if c.pen == .Stylus {
+            law(mut broken, "stylusOwnsPath", c.path.length > 0)
+            for i in 0..c.path.length { law(mut broken, "stylusOwnsPath", c.path.source(i) == 2) }
+        }
+        if a == .ProximityOut || a == .SurfaceLeave || a == .FocusLost {
+            law(mut broken, "leaveClearsPending", p.drag == .Idle && !p.near && !p.positioned)
+        }
+        if prev.pen == .Finger && ((prev.down == 1 && a == .Begin(1)) || (prev.down == 2 && a == .Begin(0))) {
+            law(mut broken, "secondFingerNavigates", c.down == 3 && c.pen == .Finger && c.navigating && s.out == .Nothing)
+        }
+        if c.pen == .Finger && c.navigating { law(mut broken, "secondFingerNavigates", c.path.length == 0) }
+        if prev.pen == .Finger && prev.navigating {
+            law(mut broken, "secondFingerNavigates", !contact && (c.pen != .Finger || c.down == 0 || c.navigating))
+        }
+    }
+}
+
+test "Tablet drag, palm rejection, cancellation and eraser safety" {
+    let spec = verify.spec<Tablet, TabletState, TabletInput>(Tablet {})
+    let graph = spec.explore(.{ name: "Tablet", deadlock: true })
+    assert graph.states_len() == 19657
+    assert graph.generated_edges() == 432454
+    let cancel = verify.spec<Tablet, TabletState, TabletInput>(Tablet { commit_cancel: true })
+    let eraser = verify.spec<Tablet, TabletState, TabletInput>(Tablet { eraser_inks: true })
+    assert caught(cancel.try_explore(.{}).verdict, "cancelCommitsNothing")
+    assert caught(eraser.try_explore(.{}).verdict, "eraserNeverInks")
+}
+
+test "Tablet duplicate downs keep the original path and repeated lifts commit once" {
+    verify.property(seed: 867, trials: 500) { mut t =>
+        let m = Tablet {}
+        let s = m.send(TabletState {}, .TipDown(.Stylus))
+        let n = t.pick(50)
+        for i in 0..n { s = m.send(s, if t.bool() { .TipMove } else { .TipDown(.Eraser) }) }
+        s = m.send(s,.SurfaceLeave)
+        let first = s.out
+        s = m.send(m.send(s,.TipUp),.ProximityOut)
+        first == .Stroke && s.out == .Nothing && s.commits == 1
+    }
+}

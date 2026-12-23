@@ -25,6 +25,7 @@ For a focused run, use the same command as the corresponding CI job.
 | --- | --- |
 | `bash quint/check.sh history` | History and Tablet |
 | `bash quint/check.sh journal` | Journal |
+| `bash quint/check.sh delivery` | Delivery |
 | `bash quint/check.sh frontend` | Review, Ink, Mark, Voice, Answer, Binding, Crop, and Motion |
 
 The script typechecks each model and its tests, runs the scenarios, then
@@ -216,3 +217,15 @@ path ownership, navigation, emitted effects, and commit counts against the model
 It skips locally if Quint is absent and fails in CI if Quint is missing. When
 either handler changes, update the model and scenarios and rerun `bash quint/check.sh`
 and `cargo test --locked --workspace`.
+
+## Delivery and the Blood models
+
+[Delivery](Delivery.qnt) tracks three fresh offers, a fourth foreign ID,
+repeated claims, receipt order and revocation. Each prompt carries a frozen
+picture or voice note. The model records its ID only. Neither the offer
+nor a revocation contains any picture or words. A timeout is an observed
+event. Scheduler latency, pipe backpressure and OS access controls require
+implementation tests.
+
+[The independent Blood models](../paper/models/README.md) cover the same
+finite domains. Run them with `blood test --engine native paper/models`.

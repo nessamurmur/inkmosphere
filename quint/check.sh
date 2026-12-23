@@ -120,6 +120,12 @@ journal() {
     mutate_temporal Journal recoveryAlwaysEnds 's/else if (not(r.ok)) { seen: Refused,/else if (not(r.ok)) { seen: Damaged,/'
 }
 
+delivery() {
+    check_model Delivery 773 1000 30
+    mutate Delivery claimBeforeDisclosure 's/s.id == 0 or s.id != e.id/s.id == 0/'
+    mutate Delivery neverTwice 's/e.kind == "claim" and s.phase == "offered"/e.kind == "claim" and Set("offered", "sending").contains(s.phase)/'
+}
+
 frontend() {
     local target_dir
     check_model Review 159 1000 20
@@ -175,7 +181,8 @@ totals() {
 case "$*" in
     history) history; totals 2 16 0 18 35 5 0 ;;
     journal) journal; totals 1 5 1 12 16 8 0 ;;
+    delivery) delivery; totals 1 6 0 3 6 2 0 ;;
     frontend) frontend; totals 8 31 3 26 53 12 6 ;;
-    "") history; journal; frontend; totals 11 52 4 56 104 25 6 ;;
-    *) echo "Usage: bash quint/check.sh [history|journal|frontend]" >&2; exit 2 ;;
+    "") history; journal; delivery; frontend; totals 12 58 4 59 110 27 6 ;;
+    *) echo "Usage: bash quint/check.sh [history|journal|delivery|frontend]" >&2; exit 2 ;;
 esac
