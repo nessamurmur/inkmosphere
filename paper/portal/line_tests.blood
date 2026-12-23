@@ -1,0 +1,141 @@
+/// Drive the actual window and JSON tool interface. No path in this test
+/// manufactures a grant by writing the window's private fields.
+namespace portal
+
+priv fn line_page(n: u32) -> ink.Page fails { ink.Error } {
+    let p = ink.Page.new()
+    for base in 0..n {
+        let id = std.json.encode(base)
+        let draw = ink.Change.Draw { points: [ink.pt(base.to_i64(),2),ink.pt(80,2)] }
+        if (p.apply(ink.Event { id, base, change: draw }) ?? 0) != base+1 { fail ink.err("test page") }
+    }
+    p
+}
+
+priv fn line_window(p: ink.Page, target: u32) -> Window fails { ink.Error } {
+    let w = Window.new(Mode {})
+    let _ = w.paper(Command { op: "open" },p,Keys { id: "owner" },5)?
+    let pic = picture(true)
+    pic.ink.revision = p.revision()
+    pic.ink.stroke_id = .Some(target)
+    let share = Command { op: "share", tab: "owner", picture: .Some(move pic) }
+    let _ = w.paper(move share,p,Keys { id: "A", read: "receipt" },10)?
+    w
+}
+
+priv fn action_name(action: u64) -> str {
+    match action {
+        1 => "animate_arrow_right", 2 => "animate_left_to_right"
+        3 => "unclear", 4 => "unsupported", _ => "keep"
+    }
+}
+
+priv fn suggest(action: u64, rev: u32, target: u32, fault: models.Fault) -> str {
+    let id = if fault == .Share { "old" } else { "A" }
+    let read = if fault == .Read { "foreign" } else { "receipt" }
+    let revision = if fault == .Revision { rev-1 } else { rev }
+    let stroke = if fault == .Target { target+1 } else { target }
+    let name = action_name(action)
+    let suffix = if fault == .Extra { ",\"keep\":true" } else { "" }
+    "{\"share_id\":\"$id\",\"read_id\":\"$read\",\"revision\":$revision,\"action\":\"$name\",\"stroke_id\":$stroke$suffix}"
+}
+
+priv fn tool_success(mut w: Window, name: str, args: str, revision: u32) -> bool {
+    let arguments = std.json.Value.parse(args) ?? std.json.Value.Null
+    let result = w.tool(Call { name: name.clone(), arguments },revision,20)
+    let obj = std.json.Value.parse(result) ?? std.json.Value.Null
+    protocol.field(obj,"isError").as_bool() == .Some(false)
+}
+
+priv fn conform(mut w: Window, p: ink.Page, target: u32, d: models.Decision) -> bool fails { ink.Error } {
+    let r = p.revision()
+    let ok = match d.query {
+        .Read => tool_success(mut w,"read_sheet",ONLY,r)
+        .WrongId => tool_success(mut w,"read_sheet","{\"share_id\":\"other\"}",r)
+        .Structured => tool_success(mut w,"read_ink",ONLY,r)
+        .Suggest(a,f) => {
+            let rev = if f == .NewerPage { r+1 } else { r }
+            tool_success(mut w,"propose_edit",suggest(a,r,target,f),rev)
+        }
+        .Expire => { let _ = w.tick(10+LIFETIME); false }
+        .Withdraw => {
+            let _ = w.paper(Command { op: "withdraw", tab: "owner", id: "A" },p,Keys {},20)?
+            false
+        }
+        .Save => {
+            let e = ink.Event { base: r, id: "new", change: .Erase { stroke_id: target } }
+            let cmd = Command { op: "save", tab: "owner", event: .Some(e.clone()) }
+            if !(w.paper(move cmd,p,Keys {},20)? is .Save(saved) && saved == e) { return false }
+            false
+        }
+        .Poll => {
+            let cmd = Command { op: "poll", tab: "owner", id: "A" }
+            let .Done(body) = w.paper(move cmd,p,Keys {},20)? else { return false }
+            if body.contains("\"proposal\"") != (d.released != 0) { return false }
+            if d.released != 0 && !body.contains(action_name(d.released)) { return false }
+            false
+        }
+    }
+    let g = d.after
+    if ok != d.allowed || w.owns("A") != g.active || w.active.read != g.read { return false }
+    if g.active && (w.active.snap.png != "pixels" || w.active.snap.ink.revision != r ||
+        w.active.snap.ink.stroke_id != .Some(target)) { return false }
+    if g.pending == 0 { return w.active.proposal == "" }
+    let proposal = std.json.Value.parse(w.active.proposal) ?? std.json.Value.Null
+    protocol.string_field(proposal,"action") == action_name(g.pending) &&
+        protocol.field(proposal,"revision").as_u64() == .Some(r.to_u64()) &&
+        protocol.field(proposal,"stroke_id").as_u64() == .Some(target.to_u64())
+}
+
+test "Line tools refine all reachable grants, including every rejection after a poll" {
+    let m = models.Line.new()
+    let graph = verify.spec<models.Line,models.Decision,models.Query>(m).explore(.{ name: "Line", deadlock: true })
+    let choices: Vec<models.Query> = []
+    let edges: u64 = 0
+    let p = line_page(4)?
+    for i in 0..graph.states_len() {
+        let state = graph.get_cloned(i) ?? models.Decision {}
+        let prefix = graph.trace(std.arena.Ordinal.of(i))
+        let start = line_window(p,3)?
+        let g = models.Grant {}
+        for prior in prefix {
+            let step = m.decide(g,prior)
+            assert conform(mut start,p,3,step)?
+            g = step.after
+        }
+        assert g == state.after
+        choices.clear()
+        verify.Model.actions(m,state,mut choices)
+        for q in choices {
+            let w = start.clone()
+            assert conform(mut w,p,3,m.decide(g,q))?
+            edges += 1
+        }
+    }
+    assert edges == 12348
+}
+
+priv fn sequence(mut t: std.Tape) -> bool fails { ink.Error } {
+    let m = models.Line.new()
+    let r = t.uint_span(1,18)
+    let target = t.uint_span(1,r).to_u32()
+    let p = line_page(r.to_u32())?
+    let w = line_window(p,target)?
+    let g = models.Grant {}
+    let faults = [models.Fault.Exact,.Read,.Share,.Revision,.Target,.Extra,.NewerPage]
+    for _ in 0..t.uint_span(5,25) {
+        let q: models.Query = match t.pick(24) {
+            0 => .Expire, 1 => .Withdraw, 2 => .Save, 3 => .Structured, 4 => .WrongId, 5 => .Poll
+            6 | 7 | 8 | 9 => .Read
+            _ => .Suggest(t.uint_span(1,5),if t.pick(2) == 0 { .Exact } else { faults[t.pick(7)] })
+        }
+        let d = m.decide(g,q)
+        if !conform(mut w,p,target,d)? { return false }
+        g = d.after
+    }
+    p.revision().to_u64() == r && p.animation().is_none()
+}
+
+test "A proposal stays bound to the read line as target, revision and call order vary" {
+    verify.property(seed: 30986, trials: 2500) { mut t => sequence(mut t) ?? false }
+}
