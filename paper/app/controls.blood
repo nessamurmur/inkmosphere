@@ -63,7 +63,7 @@ priv fn type_name(mut a: Desk, key: u32, character: u32, mods: u32)
 
 priv fn Desk.idle(a: Desk) -> bool { a.pen.drag == .Idle && !a.contacts.active() }
 
-priv fn Desk.cancel(mut a: Desk) needs { Gio } {
+priv fn Desk.cancel(mut a: Desk) needs { Gio, std.sys.Stdio } {
     if !a.idle() {
         let _ = a.pen.send(.Cancel,a.surface.camera,a.surface.size)
         a.contacts.cancel()
@@ -73,7 +73,11 @@ priv fn Desk.cancel(mut a: Desk) needs { Gio } {
         a.tell("Voice note cleared")
     } else if a.connection.active && a.launch.mode == .Receive && a.surface.stage is .Drawing && a.surface.crop.is_none() {
         a.closed = true
-    } else { a.surface.cancel() }
+    } else {
+        if a.surface.stage is .Published { std.sys.Stdio.eprintln("Request withdrawn. The selection is unchanged. Esc clears it.") }
+        if a.surface.stage is .Waiting(_) { std.sys.Stdio.eprintln("Request stopped. Ctrl+Enter retries. Esc discards the note.") }
+        a.surface.cancel()
+    }
 }
 
 priv fn key_input(mut a: Desk, pressed: bool, key: u32, character: u32, mask: u32)

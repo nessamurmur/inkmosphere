@@ -23,7 +23,7 @@ pub fn Desk.copy_ink(mut a: Desk) needs { Gtk, Gio, std.sys.Fs } fails { ink.Err
 }
 
 priv fn Desk.publish(mut a: Desk, move content: Content, move png: str)
-    needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, Gtk, Gio } fails { ink.Error } {
+    needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, std.sys.Stdio, Gtk, Gio } fails { ink.Error } {
     let scope = a.surface.scope()
     let share = publish(move content,a.mic.gate.words)?
     if a.connection.active {
@@ -34,6 +34,7 @@ priv fn Desk.publish(mut a: Desk, move content: Content, move png: str)
         if a.mic.gate.words != "" { text.push("\n"); text.push(a.mic.gate.words) }
         try { copy_text(text)? } catch { e => { Share.withdraw(move share); fail e } }
         a.revoke()
+        std.sys.Stdio.eprintln("Copied MCP request for $scope. Paste it in your chat within five minutes.")
         a.tell("Copied $scope request. Paste in chat within 5 minutes.")
     }
     let previous = std.mem.replace(mut a.share,.Some(move share))
@@ -74,10 +75,11 @@ pub fn Desk.send(mut a: Desk)
     a.dirty = true
 }
 
-priv fn receive_response(mut a: Desk, data: str) fails { ink.Error } {
+priv fn receive_response(mut a: Desk, data: str) needs { std.sys.Stdio } fails { ink.Error } {
     let hint = if a.surface.stage is .Waiting(_) {
         let motion = try { std.json.decode<ink.Proposal>(data)? } catch { _ => fail ink.err("Invalid proposal.") }
         let feedback = a.surface.proposal(a.sheet.page,motion)?
+        if a.surface.stage is .Preview(_,_) { std.sys.Stdio.eprintln("Preview only. Ctrl+K keeps it. Esc discards it.") }
         a.started = a.time
         feedback
     } else {
@@ -87,7 +89,7 @@ priv fn receive_response(mut a: Desk, data: str) fails { ink.Error } {
     a.tell(hint)
 }
 
-priv fn poll_snapshot(mut a: Desk) needs { std.sys.Fs, std.sys.Clock, Gio } fails { ink.Error } {
+priv fn poll_snapshot(mut a: Desk) needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, Gio } fails { ink.Error } {
     let dir = if a.share is .Some(s) {
         if s.expired() { fail ink.err("Request expired. Ctrl+Enter retries with the same selection.") }
         s.dir.clone()
@@ -129,7 +131,7 @@ priv fn poll_link(mut a: Desk) needs { std.os.Libc, std.sys.Fs, Gio } {
     if once { a.connection = Connection {} }
 }
 
-pub fn Desk.poll(mut a: Desk) needs { std.os.Libc, std.sys.Fs, std.sys.Clock, Gio } {
+pub fn Desk.poll(mut a: Desk) needs { std.os.Libc, std.sys.Fs, std.sys.Clock, std.sys.Stdio, Gio } {
     if !a.surface.pending() { a.revoke() }
     // A very fast answer may arrive together with its delivery receipt.
     // Consume the receipt before retiring the snapshot.

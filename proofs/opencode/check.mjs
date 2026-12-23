@@ -195,7 +195,7 @@ async function check(label, to, other, expected) {
   }
   const [sheet, ink, edit] = await run(to, text, calls, true)
   assert.deepEqual(await host.session.context({ sessionID: other }), otherBefore)
-  const native = existsSync(join(pkg, "runtime/sheet.sh"))
+  const native = existsSync(join(pkg, "native.json")) || existsSync(join(pkg, "runtime/sheet.sh"))
   if (native) {
     assert.match(sheet.result.read_id, /^[0-9a-f-]{36}$/)
     assert.match(edit.result.error.message, /Read this exact picture first/)
