@@ -40,7 +40,7 @@ pub linear struct Desk {
 }
 
 pub fn Desk.open(move launch: Launch) -> Desk
-    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.os.Libc, Gtk, Gio } fails { ink.Error } {
+    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.os.Libc, pipe.WinPipe, Gtk, Gio } fails { ink.Error } {
     let root = store.root()?
     let path = if launch.path == "" { store.local(root,launch.title,launch.link)? } else { launch.path.clone() }
     let connection = Connection.open(launch.mode)?

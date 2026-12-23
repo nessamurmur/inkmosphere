@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import select
+import shutil
 import socket
 import subprocess
 import sys
@@ -112,8 +113,18 @@ def renderer():
 
 
 def frame(proc):
-    assert select.select([proc.stdout], [], [], 4)[0], "launcher pipe timed out"
-    line = proc.stdout.readline()
+    if os.name == "nt":
+        # Windows select() only accepts sockets. Ensure the test fails if
+        # the conversation blocks on its anonymous pipe.
+        timer = threading.Timer(8, proc.kill)
+        timer.start()
+        try:
+            line = proc.stdout.readline()
+        finally:
+            timer.cancel()
+    else:
+        assert select.select([proc.stdout], [], [], 4)[0], "launcher pipe timed out"
+        line = proc.stdout.readline()
     assert line, (proc.poll(), proc.stderr.read())
     return json.loads(line)
 
@@ -135,7 +146,20 @@ def launch(binary, root, settings):
     link.unlink(missing_ok=True)
     env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"], HOME=str(root),
                XDG_CONFIG_HOME=str(root), HTTP_PROXY="http://127.0.0.1:1", NO_PROXY="")
-    with subprocess.Popen([binary, "--conversation", "--data", root / "book"], env=env,
+    if os.name == "nt":
+        # Run under embeddable Windows Python (including under Wine). Use
+        # a private URL handler to capture the link without a real browser.
+        runtime = Path(sys.executable).parent
+        if not list(runtime.glob("python*._pth")):
+            raise ValueError("Run with embeddable Windows Python.")
+        for pattern in ("python*.zip", "python*.dll", "python*._pth", "vcruntime*.dll"):
+            for file in runtime.glob(pattern):
+                shutil.copyfile(file, root / file.name)
+        shutil.copyfile(sys.executable, root / "rundll32.exe")
+        (root / "url.dll,FileProtocolHandler").write_text(
+            "from pathlib import Path\nimport sys\nPath('link').write_text(sys.argv[1])\n")
+        env["APPDATA"] = str(root)
+    with subprocess.Popen([binary, "--conversation", "--data", root / "book"], cwd=root, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           bufsize=0) as proc:
         try:

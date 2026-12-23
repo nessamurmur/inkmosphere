@@ -1,4 +1,8 @@
 Package {
     name: "pipe"
+    ffi: Ffi { symbols: [
+        "read","write","fstat","fcntl","GetStdHandle","GetFileType",
+        "SetNamedPipeHandleState","GetLastError","ReadFile","WriteFile"
+    ] }
     deps: [Dep { name: "ink" }, Dep { name: "protocol" }]
 }

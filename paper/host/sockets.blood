@@ -129,7 +129,7 @@ priv fn render(i: u64, mut c: Channel, mut fds: Vec<Option<std.os.Fd>>, mut poll
 }
 
 priv fn serve(listener: std.os.Fd, phone: Option<std.os.Fd>, mut s: Server, mut book: store.Journal, bundle: Resources)
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Random, std.os.Libc } fails { std.sys.IoError } {
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Random, std.os.Libc, pipe.WinPipe } fails { std.sys.IoError } {
     std.sys.Net.set_nonblocking(listener,true)?
     let poller = std.sys.Poll.open()?
     defer { let _ = try std.sys.Poll.close(mut poller) }

@@ -106,7 +106,7 @@ priv fn poll_snapshot(mut a: Desk) needs { std.sys.Fs, std.sys.Clock, std.sys.St
     receive_response(mut a,response)?
 }
 
-priv fn poll_link(mut a: Desk) needs { std.os.Libc, std.sys.Fs, Gio } {
+priv fn poll_link(mut a: Desk) needs { std.os.Libc, pipe.WinPipe, std.sys.Fs, Gio } {
     let result = a.connection.poll()
     if result == .None { return }
     let once = a.launch.mode == .Receive
@@ -131,7 +131,7 @@ priv fn poll_link(mut a: Desk) needs { std.os.Libc, std.sys.Fs, Gio } {
     if once { a.connection = Connection {} }
 }
 
-pub fn Desk.poll(mut a: Desk) needs { std.os.Libc, std.sys.Fs, std.sys.Clock, std.sys.Stdio, Gio } {
+pub fn Desk.poll(mut a: Desk) needs { std.os.Libc, pipe.WinPipe, std.sys.Fs, std.sys.Clock, std.sys.Stdio, Gio } {
     if !a.surface.pending() { a.revoke() }
     // A very fast answer may arrive together with its delivery receipt.
     // Consume the receipt before retiring the snapshot.

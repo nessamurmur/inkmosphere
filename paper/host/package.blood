@@ -5,7 +5,7 @@ Package {
     deps: [
         Dep { name: "portal" }
         Dep { name: "protocol" }
-        Dep { name: "pipe" }
+        Dep { name: "pipe", allow_ffi: true }
         Dep { name: "ink" }
         Dep { name: "store", caps: [.Fs, .Env, .Random] }
         Dep { name: "setup", caps: [.Fs, .Env, .Random] }

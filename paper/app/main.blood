@@ -84,7 +84,7 @@ priv fn check_local() needs { std.sys.Fs, std.sys.Env, std.sys.Random } fails { 
     if result is .Err(e) { fail e }
 }
 
-priv fn run(args: [str]) needs { std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, std.sys.Clock, std.os.Libc, Gio, Gtk }
+priv fn run(args: [str]) needs { std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, std.sys.Clock, std.os.Libc, pipe.WinPipe, Gio, Gtk }
     fails { std.sys.IoError, ink.Error } {
     if args.len == 1 {
         if args[0] == "--version" { std.sys.Stdio.write_out("Inkmosphere $VERSION\n")?; return }
@@ -115,7 +115,7 @@ priv fn run(args: [str]) needs { std.sys.Process, std.sys.Fs, std.sys.Env, std.s
 }
 
 priv fn desktop(mut a: Desk)
-    needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, std.sys.Clock, std.os.Libc, Gio, Gtk } {
+    needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random, std.sys.Clock, std.os.Libc, pipe.WinPipe, Gio, Gtk } {
     while !a.closed {
         let animated = a.surface.animation(a.sheet.page).is_some()
         let active = animated || a.mic.busy() || a.connection.active || a.surface.pending() || a.notice != ""
@@ -142,7 +142,7 @@ priv fn desktop(mut a: Desk)
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.os.Libc, Gio, Gtk } {
+    provide { std.sys.Host, std.os.Libc, pipe.WinPipe, Gio, Gtk } {
         std.sys.Process.ignore_sigpipe()
         let args = std.os.args()
         try {
