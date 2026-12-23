@@ -40,13 +40,15 @@ def events(path):
     data = path.read_bytes()
     assert data.startswith(HEADER)
     records = []
+    known = set()
     for row in data[len(HEADER):].split(b"\n")[:-1]:
         crc, body = row.split(b"\t", 1)
         assert crc == str(zlib.crc32(body)).encode()
         event = json.loads(body)
         assert event["base"] == len(records)
         assert 0 < len(event["id"].encode()) <= 64
-        assert event["id"] not in {e["id"] for e in records}
+        assert event["id"] not in known
+        known.add(event["id"])
         records.append(event)
     return records
 

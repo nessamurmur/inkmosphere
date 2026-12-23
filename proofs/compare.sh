@@ -51,6 +51,7 @@ for exe in "$reference" "$native"; do
 done
 python3 -B tests/blood/mcp.py "$native" --reference "$reference"
 python3 -B tests/blood/journal.py "$native" --reference "$reference"
+python3 -B tests/blood/volume.py "$native" --reference "$reference"
 python3 -B tests/blood/android.py "$native" --reference "$reference"
 
 for dir in old-release release; do

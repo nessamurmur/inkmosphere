@@ -30,7 +30,7 @@ jobs:
           bash scripts/build.sh target/blood/inkmosphere --dev
           target/blood/inkmosphere --check
           python3 -IB scripts/package-speech.py target/blood/speech
-          for suite in desktop journal mcp session titles standalone voice tablet android; do
+          for suite in desktop journal volume mcp session titles standalone voice tablet android; do
             /usr/bin/python3 -B "tests/blood/$suite.py" "$PWD/target/blood/inkmosphere"
           done
       - name: Check guides and example project

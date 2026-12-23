@@ -44,7 +44,7 @@ bash scripts/package-linux.sh "$work/native"
 native=$work/native/inkmosphere
 "$native" --check
 python3 -B tests/blood/installation.py "$work/native"
-for suite in mcp desktop journal session titles standalone voice tablet android; do
+for suite in mcp desktop journal volume session titles standalone voice tablet android; do
     python3 -B "tests/blood/$suite.py" "$native"
 done
 

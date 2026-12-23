@@ -102,6 +102,14 @@ large empty margin cannot improve it. Three reference images had no
 visible ink. Those cases require a continuous nonwhite line in the
 replacement and are counted separately.
 
+The [long paper replay](../tests/blood/volume.py) opens a 2,049-stroke
+journal with 81,920 points, including one 16,384-point stroke that
+spans several decoder buffers. It exports the whole sheet on X11,
+undoes and redoes the last stroke, then repeats after restart. Each run
+checks the original byte prefix, checksums, revision numbers and edit IDs.
+Two Blood runs must produce identical ink. The previous desktop and the
+Blood build must agree on dimensions and have at least 98% ink overlap.
+
 ## Failures that changed the implementation
 
 - Simulated loss of power dropped a newly created file even after its
