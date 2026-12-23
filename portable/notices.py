@@ -24,6 +24,7 @@ def terms(file):
 
 
 add("Blood standard library, runtime and packages", terms("Blood.txt"))
+add("Hairline rendering", terms("tiny-skia.txt"))
 add("Zig compiler runtime", terms("Zig.txt"))
 add("Windows builds · mingw-w64", terms("mingw-w64.txt"))
 with tarfile.open(uuid) as package:

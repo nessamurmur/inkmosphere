@@ -30,12 +30,20 @@ def compare(ref, new):
 
 if __name__ == "__main__":
     samples = []
+    restored = 0
     for i, row in enumerate(sys.stdin):
         operation, reference, candidate = json.loads(row)
+        if operation == "lost-horizontal":
+            a, b = load_image(reference), load_image(candidate)
+            assert a.size == b.size == (1600, 1) and mass(a) == 0
+            assert b.getchannel("R").crop((1, 0, 1599, 1)).getextrema()[0] > 64
+            restored += 1
+            continue
         samples.append((compare(reference, candidate), i, operation))
-    assert len(samples) >= 400
+    assert len(samples) >= 560 and restored == 3
     mean = sum(score for score, *_ in samples) / len(samples)
     worst, index, op = min(samples)
     print(f"{len(samples)} PNG pairs, color-weighted overlap {mean:.4%} mean, "
           f"{worst:.4%} minimum at {op} #{index}")
-    assert mean >= 0.99 and worst >= 0.93
+    print(f"{restored} formerly blank exports contain a continuous line")
+    assert mean >= 0.995 and worst >= 0.98

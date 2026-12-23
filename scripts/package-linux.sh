@@ -14,7 +14,7 @@ stage=$(mktemp -d "$(dirname "$dest")/.inkmosphere.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 scripts/build.sh "$stage/inkmosphere" "${BLOOD_PROFILE:---release}"
 cp LICENSE CONNECT.md scripts/mcporter.json portable/host/version.json site/assets/planet.svg "$stage/"
-cp notices/Blood.txt "$stage/THIRD-PARTY.txt"
+cat notices/Blood.txt notices/tiny-skia.txt > "$stage/THIRD-PARTY.txt"
 printf '%s\n' '{"edition":"native"}' > "$stage/native.json"
 sed 's/(NATIVE.md)/(README.md)/g' START-HERE.md > "$stage/START-HERE.md"
 awk '/^## Build from source$/ {exit} {print}' NATIVE.md > "$stage/README.md"

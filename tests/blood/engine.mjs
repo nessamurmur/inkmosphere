@@ -25,7 +25,7 @@ function invoke(call,request){
   }
 }
 
-async function compare(request, wire=false) {
+async function compare(request, wire=false, pictureCase=request.op) {
   const a=invoke(old,request), b=invoke(run,request)
   count++
   if (wire) {
@@ -35,7 +35,7 @@ async function compare(request, wire=false) {
   }
   if (a?.png && b?.png) {
     assert.deepEqual(b.ink,a.ink)
-    const pair = JSON.stringify([request.op,a.png,b.png])+"\n"
+    const pair = JSON.stringify([pictureCase,a.png,b.png])+"\n"
     if (!process.stdout.write(pair)) await once(process.stdout,"drain")
     pictures++
     return
@@ -122,6 +122,17 @@ for (const op of ["undo","redo"]) {
   assert.throws(()=>run({op,unexpected:true}),/Invalid paper request/)
   await compare({op})
 }
-assert(pictures>400 && errors>800)
+// Sample widths on both sides of the one-pixel floor. On the two widest
+// sheets the previous engine loses some almost-horizontal paths entirely.
+for (const width of [8000000,85000,24000,12500,7355,5600,5200,4400,2000,900,760,15]) {
+  const x = Math.round(width/2)
+  const offsets = new Set([-1,0,0.00001,.13,.15,.25,.3,.5,.75,.9,1].map(slope=>Math.round(slope*x)))
+  for (const y of offsets) {
+    await compare({op:"load",events:[draw([[-x,-y],[x,y]])]})
+    const blank = width >= 85000 && Math.abs(y) <= 40
+    await compare({op:"capture"},false,blank ? "lost-horizontal" : "thin")
+  }
+}
+assert(pictures>560 && errors>1300)
 console.error("PASS",count,"comparisons including",pictures,"pictures and",errors,"rejected requests")
 run.close()

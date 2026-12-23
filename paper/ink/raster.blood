@@ -57,21 +57,71 @@ priv fn Line.cover(l: Line, x: f64, y: f64, radius: f64) -> u16 {
     bits
 }
 
-// At the one-pixel width floor, weight the two nearest pixel centers
-// on the minor axis. A round brush at this scale would put 41% more
-// pigment on a diagonal than on a horizontal line of the same run.
-priv fn hairline(distance: f64, extent: f64) -> u16 {
-    let coverage = (1.0-distance.abs()).max(0.0)*(1.0-extent).clamp(0.0,1.0)
-    let n = (coverage*16.0).round().to_u32()
-    ((1u32 << n)-1).to_u16()
+// One-pixel strokes need much finer coverage than a 4 by 4 mask. Split
+// pigment between the two nearest rows, keeping the larger coverage at
+// self-intersections. Store alpha in the same array used for wider brushes.
+priv fn Raster.tint(mut r: Raster, vertical: bool, x: i64, y: i64, alpha: i64) {
+    if alpha <= 0 || x < 0 || y < 0 { return }
+    let w = r.bitmap.w.to_i64()
+    let h = r.bitmap.h.to_i64()
+    let u = if vertical { y } else { x }
+    let v = if vertical { x } else { y }
+    if u >= w || v >= h { return }
+    let i = (v*w+u).to_u64()
+    if r.mask[i] == 0 { r.dirty.push(i.to_u32()) }
+    if r.mask[i] < alpha.to_u16() { r.mask[i] = alpha.to_u16() }
+}
+
+// Match tiny-skia's endpoint and slope precision (notices/tiny-skia.txt).
+// Use a 1/64 pixel endpoint grid and a 16-bit fractional slope. Subdivide
+// long lines so the error in that slope cannot accumulate across the page.
+priv fn Raster.span(mut r: Raster, vertical: bool, x: i64, y: i64, end: i64, bottom: i64) {
+    let length = end-x
+    if length > 511*64 {
+        let mid = (x >> 1)+(end >> 1)
+        let row = (y >> 1)+(bottom >> 1)
+        r.span(vertical,x,y,mid,row)
+        r.span(vertical,mid,row,end,bottom)
+        return
+    }
+    if length <= 0 { return }
+    let slope = (bottom-y)*65536/length
+    let first = std.num.max(0i64,x >> 6)
+    let last = (end+63) >> 6
+    for i in first..last {
+        let offset = i*64-x
+        let run = std.num.min(64i64,end-i*64)+std.num.min(0i64,offset)
+        let center = y*1024+((slope*(offset+32)+32) >> 6)+32768
+        let row = center >> 16
+        let lower = (center >> 8) & 255
+        r.tint(vertical,i,row,lower*run/64)
+        r.tint(vertical,i,row-1,(255-lower)*run/64)
+    }
+}
+
+priv fn Raster.hairline(mut r: Raster, vertical: bool, a: Screen, b: Screen, start: bool, end: bool) {
+    // A round cap has the area of a half disk of radius 0.5.
+    let factor = 0.39269908169872414/a.distance(b)
+    let d = b.minus(a)
+    let left = if start { -factor } else { 0.0 }
+    let right = if end { factor } else { 0.0 }
+    let x = ((a.x+d.x*left)*64.0).to_i64()
+    let y = ((a.y+d.y*left)*64.0).to_i64()
+    let u = ((b.x+d.x*right)*64.0).to_i64()
+    let v = ((b.y+d.y*right)*64.0).to_i64()
+    if x <= u { r.span(vertical,x,y,u,v) } else { r.span(vertical,u,v,x,y) }
 }
 
 // Walk the longer axis to bound the work to a narrow band around the ink.
-priv fn Raster.segment(mut r: Raster, p: Screen, q: Screen, radius: f64) {
+priv fn Raster.segment(mut r: Raster, p: Screen, q: Screen, radius: f64, start: bool, end: bool) {
     let vertical = (p.x-q.x).abs() < (p.y-q.y).abs()
     let a = if vertical { xy(p.y,p.x) } else { p }
     let b = if vertical { xy(q.y,q.x) } else { q }
     let delta = b.minus(a)
+    if radius == 0.5 && delta.x.abs() > 1.0 {
+        r.hairline(vertical,a,b,start,end)
+        return
+    }
     let len2 = delta.x*delta.x+delta.y*delta.y
     let line = Line { a, d: delta, inv: if len2 > 0.0 { 1.0/len2 } else { 0.0 } }
     let w = r.bitmap.w.to_u64()
@@ -91,13 +141,14 @@ priv fn Raster.segment(mut r: Raster, p: Screen, q: Screen, radius: f64) {
             let pixel = if vertical { x*w+y } else { y*w+x }
             let old = r.mask[pixel]
             if old == 65535 { continue }
-            let bits = if radius == 0.5 && delta.x.abs() > 1.0 {
-                let extent = (center-a.x.min(b.x)).min(a.x.max(b.x)-center)
-                hairline(y.to_f64()+0.5-row,(-extent).max(0.0))
-            } else if vertical {
+            let bits = if vertical {
                 let real = Line { a: p, d: q.minus(p), inv: line.inv }
                 real.cover(y.to_f64()+0.5,center,radius)
             } else { line.cover(center,y.to_f64()+0.5,radius) }
+            if radius == 0.5 {
+                r.tint(vertical,x.to_i64(),y.to_i64(),(bits.popcount().to_i64()*255+8)/16)
+                continue
+            }
             if bits == 0 { continue }
             if old == 0 { r.dirty.push(pixel.to_u32()) }
             r.mask[pixel] = old | bits
@@ -109,19 +160,20 @@ priv fn Raster.paint(mut r: Raster, points: [Point], rgb: [u8; 3], weight: f32) 
     if points.len == 0 { return }
     let radius = (weight*r.scale).max(1.0).to_f64()*0.5
     let p = r.map(points[0])
-    if points.len == 1 { r.segment(p,xy(p.x+0.1,p.y),radius) }
+    if points.len == 1 { r.segment(p,xy(p.x+0.1,p.y),radius,true,true) }
     for i: u64 in 1..points.len {
         let q = r.map(points[i])
-        r.segment(p,q,radius)
+        r.segment(p,q,radius,i == 1,i+1 == points.len)
         p = q
     }
     for pixel in r.dirty {
         let i = pixel.to_u64()
-        let n = r.mask[i].popcount()
+        let span: u32 = if radius == 0.5 { 255 } else { 16 }
+        let n = if radius == 0.5 { r.mask[i].to_u32() } else { r.mask[i].popcount().to_u32() }
         for k: u64 in 0..3 {
             let j = i*4+k
-            let blended = r.bitmap.pixels[j].to_u16()*(16-n)+rgb[k].to_u16()*n
-            r.bitmap.pixels[j] = ((blended+8)/16).to_u8()
+            let blended = r.bitmap.pixels[j].to_u32()*(span-n)+rgb[k].to_u32()*n
+            r.bitmap.pixels[j] = ((blended+span/2)/span).to_u8()
         }
         r.mask[i] = 0
     }

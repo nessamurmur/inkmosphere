@@ -1,0 +1,24 @@
+namespace ink
+
+priv fn fine_image(a: Point, b: Point) -> image.Image fails { Error, Rejection } {
+    let p = Page {}
+    let _ = p.apply(Event { id: "line", base: 0, change: .Draw { points: [a,b] } })?
+    p.capture(.None)?.render()?
+}
+
+test "A stroke remains visible on a one-pixel high or wide export" {
+    for wide in [true,false] {
+        for length in [100000i64,1000000,LIMIT] {
+            let a = if wide { pt(-length,0) } else { pt(0,-length) }
+            let b = if wide { pt(length,0) } else { pt(0,length) }
+            let .Some(pic) = (try fine_image(a,b)).ok() else { assert false; return }
+            let .Some(back) = (try fine_image(b,a)).ok() else { assert false; return }
+            assert pic.pixels == back.pixels
+            if wide { assert pic.w >= 1599 && pic.h == 1 } else { assert pic.h >= 1599 && pic.w == 1 }
+            let count = pic.pixels.len()/4
+            for i in 1..count-1 {
+                assert pic.pixels[i*4] < 190 && pic.pixels[i*4+3] == 255
+            }
+        }
+    }
+}
