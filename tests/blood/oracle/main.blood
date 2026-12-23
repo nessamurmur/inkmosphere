@@ -1,0 +1,156 @@
+/// Hegel's executable reference. The history path only uses ink's wire
+/// types. All decisions and projections come from the finite model. The
+/// recovery path instead opens, truncates and reopens real journal files.
+namespace oracle
+
+@derive(std.Json)
+priv struct Query {
+    events: Vec<ink.Event>
+    cut: Option<u64> = .None
+}
+
+@derive(std.Json)
+priv struct Observation {
+    result: str
+    revision: u64
+    visible: Vec<u64>
+    undo: Option<u64>
+    redo: Option<u64>
+}
+
+priv fn shape(points: Vec<ink.Point>) -> u64 {
+    if points.is_empty() || points.len() > 16_384 { return 0 }
+    let arg: u64 = 1
+    for pt in points {
+        if pt.x < -4_000_000 || pt.x > 4_000_000 || pt.y < -4_000_000 || pt.y > 4_000_000 { return 0 }
+        if pt.x != points[0].x { arg = 2 }
+    }
+    arg
+}
+
+priv fn submit(mut page: models.Page, accepted: Vec<ink.Event>, e: ink.Event) -> i64 {
+    // Intern string IDs. Two paths with the same abstract shape still
+    // conflict when they have different coordinates under a repeated ID.
+    for i in 0..accepted.len() {
+        if accepted[i].id == e.id {
+            if accepted[i] != e { return models.CONFLICT }
+            let retry = page.edit(i+1)
+            return page.submit(retry)
+        }
+    }
+    let id: u64 = if e.id.len() > 0 && e.id.len() <= 64 { page.revision+1 } else { 0 }
+    let r = models.Request { id, base: e.base.to_u64() }
+    let next = match e.change {
+        .Draw { points } => models.Request { kind: .Draw, arg: shape(points), ..r }
+        .AnimateLeftToRight { stroke_id } => models.Request { kind: .Animate, arg: stroke_id.to_u64(), ..r }
+        .AnimateArrowRight { stroke_id } => models.Request { kind: .AnimateArrowRight, arg: stroke_id.to_u64(), ..r }
+        .Erase { stroke_id } => models.Request { kind: .Erase, arg: stroke_id.to_u64(), ..r }
+        .Undo { animation } => models.Request { kind: .Undo, arg: animation.to_u64(), ..r }
+        .UndoInk { edit } => models.Request { kind: .UndoInk, arg: edit.to_u64(), ..r }
+        .Redo { edit } => models.Request { kind: .Redo, arg: edit.to_u64(), ..r }
+    }
+    page.submit(next)
+}
+
+priv fn top(ids: Vec<u64>) -> Option<u64> {
+    if ids.is_empty() { .None } else { .Some(ids[ids.len()-1]) }
+}
+
+priv fn observe(events: Vec<ink.Event>) -> str {
+    let page = models.Page {}
+    let accepted: Vec<ink.Event> = []
+    let output: Vec<Observation> = []
+    for e in events {
+        let before = page.revision
+        let reply = submit(mut page,accepted,e)
+        let result = if reply < 0 { "rejected" } else if page.revision > before {
+            accepted.push(e.clone())
+            "append"
+        } else { std.json.encode(reply) }
+        output.push(Observation {
+            result, revision: page.revision, visible: page.visible.clone(), undo: top(page.past), redo: top(page.future)
+        })
+    }
+    std.json.encode(output)
+}
+
+priv fn replay(path: str, events: Vec<ink.Event>, count: u64) needs { std.sys.Fs } fails { ink.Error } {
+    let j = store.Journal.open(path)?
+    defer store.Journal.close(move j)
+    if j.page.revision().to_u64() != count { fail ink.err("Wrong revision after cut") }
+    for i in 0..count {
+        if j.page.history()[i] != events[i] { fail ink.err("Wrong prefix") }
+    }
+    for e in events {
+        if j.commit(e.clone())? != e.base+1 { fail ink.err("Wrong receipt") }
+    }
+    for i in 0..events.len() {
+        let e = events[events.len()-1-i]
+        if j.commit(e.clone())? != e.base+1 { fail ink.err("Wrong retry receipt") }
+    }
+    if j.page.revision().to_u64() != events.len() { fail ink.err("Retry added a row") }
+    for i in 0..events.len() {
+        if j.page.history()[i] != events[i] { fail ink.err("Wrong event") }
+    }
+}
+
+priv fn recover(path: str, events: Vec<ink.Event>, cut: u64) -> str needs { std.sys.Fs }
+    fails { ink.Error, std.sys.IoError } {
+    if cut > 1000 { fail ink.err("Bad cut") }
+    replay(path,events,0)?
+    let whole = std.sys.Fs.read(path)?
+    let header = store.HEADER.len()
+    let n = header+(whole.len()-header)*cut/1000
+    let prefix: Vec<u8> = []
+    prefix.push_bytes(whole.items.slice(0,n))
+    std.sys.Fs.write(path,prefix)?
+    let count: u64 = 0
+    for b in prefix {
+        if b == '\n' { count += 1 }
+    }
+    replay(path,events,count)?
+    if std.sys.Fs.read(path)? != whole { fail ink.err("Retry changed journal bytes") }
+    std.json.encode(count)
+}
+
+priv fn answer(q: Query) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Random }
+    fails { ink.Error, std.sys.IoError } {
+    let .Some(cut) = q.cut else { return observe(q.events) }
+    let dir = std.r#test.TempDir.with_prefix("inkmosphere-recovery")?
+    let result = try run_cut(std.path.join(dir.path(),"recovery.paper"),q.events,cut)
+    std.r#test.TempDir.close(move dir)?
+    match result { .Ok(value) => value, .Err(e) => fail e }
+}
+
+priv fn run_cut(path: str, events: Vec<ink.Event>, cut: u64) -> str needs { std.sys.Fs } fails { ink.Error } {
+    try { recover(path,events,cut)? } catch {
+        std.sys.IoError { kind, .. } => fail ink.err(kind.message())
+        e => fail e
+    }
+}
+
+priv fn serve() needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Random }
+    fails { ink.Error, std.sys.IoError } {
+    let rows = protocol.Lines {}
+    let data = std.bytes.Bytes.new()
+    loop {
+        data.clear()
+        let n = std.sys.Stdio.read_in_max(mut data,65536)?
+        for line in rows.push(data.view_of(),n == 0)? {
+            let requests = std.json.decode_bytes<Vec<Query>>(line.view_of()) ?? []
+            if requests.len() != 1 { fail ink.err("Bad query") }
+            let response = answer(requests[0])?
+            std.sys.Stdio.write_out("$response\n")?
+        }
+        if n == 0 { return }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try { serve()?; 0u8 } catch {
+            ink.Error { message } => { std.sys.Stdio.eprintln(message); 1u8 }
+            std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln(kind.message()); 1u8 }
+        }
+    }
+}

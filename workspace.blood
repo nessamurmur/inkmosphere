@@ -1,5 +1,5 @@
 Workspace {
-    members: ["paper/*", "tests/blood/setupfixture"]
+    members: ["paper/*", "tests/blood/setupfixture", "tests/blood/oracle"]
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }
         Grant { via: ["http", "tls"], caps: [.Fs] }

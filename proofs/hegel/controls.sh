@@ -8,7 +8,7 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/.blood" "$work/tests/blood"
 cp workspace.blood package.lock "$work"
 cp -R paper "$work/"
-cp -R tests/blood/setupfixture "$work/tests/blood/"
+cp -R tests/blood/{setupfixture,oracle} "$work/tests/blood/"
 cp -R .blood/pkgs "$work/.blood/"
 export INK_WASM="$work/paper.wasm"
 mutant() {
