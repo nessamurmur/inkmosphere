@@ -1,0 +1,93 @@
+/// Some compositors send a mouse stream in parallel with tablet-v2.
+/// One input can capture a drag. Losing focus cancels capture, and
+/// proximity changes are observed even while a panel is open.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum PointerOwner { Free, Mouse, Tablet }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum PointerInput {
+    Start, Enter, Out, Blur, Cancel,
+    Down(PointerOwner), Motion(PointerOwner), Up(PointerOwner)
+}
+
+@derive(Copy, Eq, Hash)
+pub struct PointerState {
+    pub capture: PointerOwner = .Free
+    pub before: PointerOwner = .Free
+    pub last: PointerInput = .Start
+    pub near: bool = false
+    pub accepted: bool = false
+}
+
+@derive(Copy)
+pub struct Pointer {
+    priv cross_release: bool = false
+    priv duplicate: bool = false
+    priv stuck: bool = false
+}
+
+pub fn Pointer.new() -> Pointer { Pointer {} }
+
+pub fn Pointer.route(m: Pointer, s: PointerState, a: PointerInput) -> PointerState {
+    let n = PointerState { before: s.capture, capture: s.capture, near: s.near, last: a }
+    match a {
+        .Enter => n.near = true
+        .Out => {
+            n.near = m.stuck
+            if s.capture == .Tablet { n.capture = .Free }
+        }
+        .Blur => { n.near = false; n.capture = .Free }
+        .Cancel => n.capture = .Free
+        .Down(source) | .Motion(source) | .Up(source) => {
+            n.accepted = match s.capture {
+                .Free => source == .Tablet || !s.near || m.duplicate
+                _ => source == s.capture || (m.cross_release && a is .Up(_))
+            }
+            if n.accepted {
+                if a is .Down(_) { n.capture = source }
+                if a is .Up(_) { n.capture = .Free }
+            }
+        }
+        .Start => {}
+    }
+    n
+}
+
+impl verify.Model<PointerState,PointerInput> for Pointer {
+    fn init(_m: Self, mut out: Vec<PointerState>) { out.push(PointerState {}) }
+    fn actions(_m: Self, _s: PointerState, mut out: Vec<PointerInput>) {
+        out = [.Enter, .Out, .Blur, .Cancel, .Down(.Mouse), .Motion(.Mouse), .Up(.Mouse),
+               .Down(.Tablet), .Motion(.Tablet), .Up(.Tablet)]
+    }
+    fn step(m: Self, s: PointerState, a: PointerInput) -> Option<PointerState> {
+        .Some(m.route(s,a))
+    }
+    fn check(_m: Self, s: PointerState, mut broken: Vec<verify.FailureId>) {
+        match s.last {
+            .Down(src) | .Motion(src) | .Up(src) => {
+                law(mut broken,"onlyOwner",s.before == .Free || s.accepted == (src == s.before))
+                law(mut broken,"noEmulation",s.before != .Free || src != .Mouse || s.accepted != s.near)
+                law(mut broken,"ignoreOther",s.accepted || s.before == s.capture)
+            }
+            _ => {}
+        }
+        law(mut broken,"unlockPointer",!(s.last == .Out || s.last == .Blur) || (!s.near && s.capture != .Tablet))
+    }
+}
+
+test "Pointer covers capture, proximity, mouse emulation and recovery on loss" {
+    let graph = verify.spec<Pointer,PointerState,PointerInput>(Pointer.new())
+        .explore(.{ name: "Pointer", deadlock: true })
+    assert graph.states_len() == 52
+}
+
+test "Pointer rejects a stolen release, emulated mouse drag or persistent proximity" {
+    let bad = [Pointer { cross_release: true }, Pointer { duplicate: true }, Pointer { stuck: true }]
+    let laws = ["onlyOwner","noEmulation","unlockPointer"]
+    for i in 0..bad.len() {
+        let spec = verify.spec<Pointer,PointerState,PointerInput>(bad[i])
+        assert caught(spec.try_explore(.{}).verdict,laws[i])
+    }
+}
