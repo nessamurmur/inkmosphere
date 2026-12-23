@@ -31,7 +31,8 @@ two implementations behave identically.
 | [Crop](crop.blood) | 1,250 | Every ordered pair of grid points from −1 to 3 against two boxes |
 | [Motion](motion.blood) | 216 | Eight signed directions, three lengths, nine times |
 | [Delivery](delivery.blood) | 773 | Three offers, four possible receipt IDs and explicit revocation |
-| Total | 63,622 | Separate graphs |
+| [Pairing](pairing.blood) | 46 | Two device transports, failed and late handshakes, disconnect and removal of the tunnel |
+| Total | 63,668 | Separate graphs |
 
 History checks 398,406 edges. TLC's count of 454,593 includes the
 initial state and 56,186 overlapping branches of the disjunctive guard.

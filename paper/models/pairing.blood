@@ -1,0 +1,87 @@
+/// Linux-to-Android pairing. Device IDs name transports, not reusable
+/// serial numbers. An attempt to create a tunnel may have side effects
+/// even if adb times out. Cleanup here means a removal was requested.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+priv enum PairStep { Select, Reverse, Start, Accept, Prove, Connected, Closed }
+
+@derive(Copy, Eq, Hash, std.Show)
+priv enum PairInput { Succeed, Fail, Reconnect, Timeout, Disconnect, Frame }
+
+@derive(Copy, Eq, Hash, std.Show)
+priv struct PairState {
+    stage: PairStep = .Select
+    device: u64 = 1
+    pinned: u64 = 0
+    command: u64 = 0
+    attempted: bool = false
+    cleanup: u64 = 0
+    matched: bool = false
+    delivered: bool = false
+    revoked: bool = false
+}
+
+@derive(Copy)
+priv struct Pairing { skip_proof: bool = false, retarget: bool = false, leak: bool = false }
+
+impl verify.Model<PairState, PairInput> for Pairing {
+    fn init(_m: Self, mut out: Vec<PairState>) { out.push(PairState {}) }
+    fn actions(_m: Self, s: PairState, mut out: Vec<PairInput>) {
+        out.push(.Frame)
+        if s.stage == .Closed { return }
+        out.push(.Disconnect)
+        out.push(.Reconnect)
+        if s.stage != .Connected {
+            out.push(.Succeed)
+            out.push(.Fail)
+            out.push(.Timeout)
+        }
+    }
+    fn step(m: Self, s: PairState, a: PairInput) -> Option<PairState> {
+        let n = s
+        n.delivered = false
+        if a == .Reconnect { n.device = 3-s.device; return .Some(n) }
+        if a == .Frame { n.delivered = s.stage == .Connected; return .Some(n) }
+        if a == .Disconnect { n.revoked = true }
+        let id = if m.retarget { s.device } else { s.pinned }
+        if s.stage == .Reverse && a != .Disconnect { n.attempted = true; n.command = id }
+        if s.stage == .Start { n.command = id }
+        let ok = a == .Succeed
+        if s.stage == .Select && ok { n.pinned = s.device }
+        if s.stage == .Prove { n.matched = ok }
+        n.stage = if !ok && !(m.skip_proof && s.stage == .Prove && a == .Fail) { .Closed }
+        else {
+            match s.stage {
+                .Select => .Reverse, .Reverse => .Start, .Start => .Accept, .Accept => .Prove
+                .Prove => .Connected, .Connected | .Closed => .Closed
+            }
+        }
+        if n.attempted && n.cleanup == 0 && (n.stage == .Closed || n.stage == .Connected) {
+            if !m.leak || ok { n.cleanup = id }
+        }
+        .Some(n)
+    }
+    fn check(_m: Self, s: PairState, mut broken: Vec<verify.FailureId>) {
+        let live = s.stage == .Connected
+        law(mut broken,"pinnedTransport", (s.command == 0 || s.command == s.pinned) && (s.cleanup == 0 || s.cleanup == s.pinned))
+        law(mut broken,"proofBeforePaper", !live || (s.matched && s.pinned != 0))
+        law(mut broken,"reverseCleanup", !s.attempted || (!live && s.stage != .Closed) || s.cleanup != 0)
+        law(mut broken,"noPostCloseFrame", !s.delivered || (live && !s.revoked))
+    }
+}
+
+test "Pairing exhausts transport reuse, failed attempts, timeout, wrong proofs and late frames" {
+    let spec = verify.spec<Pairing,PairState,PairInput>(Pairing {})
+    let graph = spec.explore(.{ name: "Pairing", deadlock: true })
+    assert graph.states_len() == 46
+}
+
+test "Pairing catches retargeting a reconnected device, accepting a bad proof and forgetting cleanup" {
+    let bad = [Pairing { retarget: true }, Pairing { skip_proof: true }, Pairing { leak: true }]
+    let laws = ["pinnedTransport","proofBeforePaper","reverseCleanup"]
+    for i in 0..bad.len() {
+        let spec = verify.spec<Pairing,PairState,PairInput>(bad[i])
+        assert caught(spec.try_explore(.{}).verdict,laws[i])
+    }
+}
