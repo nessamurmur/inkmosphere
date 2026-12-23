@@ -17,7 +17,7 @@ Use /paper inside your OpenCode conversation to open a linked sheet.
 """
 
 priv fn run(args: [str])
-    needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Net, std.sys.Poll,
+    needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Net, std.sys.Unix, std.sys.Poll,
             std.sys.Fs, std.sys.Clock, std.sys.Random, std.os.Libc }
     fails { std.sys.IoError, ink.Error } {
     if args.len == 1 && args[0] == "mcp" { stdio(VERSION)?; return }

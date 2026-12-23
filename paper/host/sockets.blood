@@ -128,12 +128,16 @@ priv fn render(i: u64, mut c: Channel, mut fds: Vec<Option<std.os.Fd>>, mut poll
     }
 }
 
-priv fn serve(listener: std.os.Fd, mut s: Server, mut book: store.Journal, bundle: Resources)
+priv fn serve(listener: std.os.Fd, phone: Option<std.os.Fd>, mut s: Server, mut book: store.Journal, bundle: Resources)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Random, std.os.Libc } fails { std.sys.IoError } {
     std.sys.Net.set_nonblocking(listener,true)?
     let poller = std.sys.Poll.open()?
     defer { let _ = try std.sys.Poll.close(mut poller) }
     std.sys.Poll.register_fd(mut poller,listener.borrow(),std.sys.Token { raw: LISTENER },std.sys.Interest.of(.Readable))?
+    let stream = Mobile {}
+    if phone is .Some(fd) {
+        std.sys.Poll.register_fd(mut poller,fd.borrow(),std.sys.Token { raw: PHONE },std.sys.Interest.of(.Readable))?
+    }
     let fds = Vec.new_linear<Option<std.os.Fd>>()
     defer close_all(move fds)
     let peers: Vec<Channel> = []
@@ -145,10 +149,15 @@ priv fn serve(listener: std.os.Fd, mut s: Server, mut book: store.Journal, bundl
         let _ = std.sys.Poll.wait(mut poller,mut events,.Some(interval))?
         let now = millis()
         if s.window.tick(now) && s.quit_on_close { return }
-        if s.chat.active {
-            let acks = try { s.chat.receive()? } catch { ink.Error { .. } => return }
-            for msg in acks { s.window.receipt(msg,book.page.revision(),now) }
-            if !s.chat.flush(s.window.frames()) { return }
+        if phone is .Some(fd) {
+            for e in events {
+                if e.token.raw != PHONE { continue }
+                let open = try { phone_io(mut stream,fd,mut poller,mut s,mut book,now)? } catch {
+                    std.sys.IoError { kind,.. } => kind == .WouldBlock
+                    ink.Error { .. } => false
+                }
+                if !open { s.window.revoke(); return }
+            }
         }
         let listening = false
         for event in events {
@@ -159,6 +168,11 @@ priv fn serve(listener: std.os.Fd, mut s: Server, mut book: store.Journal, bundl
             let keep = try { advance(mut peers[i],fd,i,mut poller,now,mut s,mut book,bundle)? }
                 catch { std.sys.IoError { kind,.. } => kind == .WouldBlock }
             if !keep { disconnect(i,mut fds,mut peers,mut poller,mut s.window) }
+        }
+        if s.chat.active {
+            let acks = try { s.chat.receive()? } catch { ink.Error { .. } => return }
+            for msg in acks { s.window.receipt(msg,book.page.revision(),now) }
+            if !s.chat.flush(s.window.frames()) { return }
         }
         let after = millis()
         for i in 0..PEERS {

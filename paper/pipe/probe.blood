@@ -3,9 +3,14 @@
 namespace pipe
 
 pub fn probe(path: str, args: Vec<str>, input: str) -> str needs { std.sys.Process } fails { ink.Error } {
+    execute(path,args,input,10_000_000_000)?
+}
+
+pub fn execute(path: str, args: Vec<str>, input: str, timeout: u64) -> str
+    needs { std.sys.Process } fails { ink.Error } {
     let cmd = std.sys.command(path)
     cmd.args = args.clone()
-    std.sys.timeout(mut cmd,10_000_000_000)
+    std.sys.timeout(mut cmd,timeout)
     try {
         let child = std.sys.spawn_stdin(cmd)?
         try { if input != "" { child.write_all(input)? } } catch {

@@ -86,7 +86,7 @@ priv fn open_browser(url: str) needs { std.sys.Process } fails { std.sys.IoError
 }
 
 priv fn start(opts: Launch, bundle: Resources)
-    needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Fs, std.sys.Clock,
+    needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Net, std.sys.Unix, std.sys.Poll, std.sys.Fs, std.sys.Clock,
             std.sys.Random, std.os.Libc } fails { std.sys.IoError, ink.Error } {
     let listener = try { std.sys.Net.listen(local(),std.sys.ListenOptions {})? } catch {
         std.sys.IoError { .. } => fail ink.err("Close the running Inkmosphere launcher before opening another sheet.")
@@ -100,9 +100,13 @@ priv fn start(opts: Launch, bundle: Resources)
     if opts.linked { server.chat = pipe.Transport.open()? }
     let book = store.Journal.open_portable(data_file(opts)?)?
     defer store.Journal.close(move book)
+    let phone: Option<std.os.Fd> = if opts.phone {
+        let fd = pair()?
+        .Some(move fd)
+    } else { .None }
+    defer { if move phone is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
     if opts.linked {
-        if opts.phone { fail ink.err("Connect the paired Android device.") }
-        if (try open_browser(url)).is_err() { fail ink.err("Cannot open a browser here") }
+        if !opts.phone && (try open_browser(url)).is_err() { fail ink.err("Cannot open a browser here") }
     } else {
         std.sys.Stdio.write_out("Inkmosphere  ·  Hold V to dictate. Space plays the arrows. Ctrl+Shift+Enter copies a picture. Ctrl+Enter copies an MCP request. Keep this launcher open.\n")?
         std.sys.Stdio.write_out("For direct voice and drawing, close this page and use /paper in your configured OpenCode chat.\n")?
@@ -111,5 +115,5 @@ priv fn start(opts: Launch, bundle: Resources)
             std.sys.Stdio.write_out("Open this private link on this computer: $url\n")?
         }
     }
-    serve(listener,mut server,mut book,bundle)?
+    serve(listener,phone,mut server,mut book,bundle)?
 }
