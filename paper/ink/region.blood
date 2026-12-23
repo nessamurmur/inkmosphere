@@ -1,0 +1,89 @@
+namespace ink
+
+@derive(Copy, Eq, std.Show)
+pub struct Region { pub min: Point, pub max: Point }
+
+pub fn Region.span(a: Point, b: Point) -> Region {
+    Region {
+        min: pt(std.num.min(a.x,b.x),std.num.min(a.y,b.y))
+        max: pt(std.num.max(a.x,b.x),std.num.max(a.y,b.y))
+    }
+}
+
+pub fn Region.new(a: Point, b: Point) -> Option<Region> {
+    if !a.valid() || !b.valid() { return .None }
+    let r = Region.span(a,b)
+    if r.width() < 4 || r.height() < 4 { .None } else { .Some(r) }
+}
+
+pub fn Region.width(r: Region) -> i64 { r.max.x-r.min.x }
+pub fn Region.height(r: Region) -> i64 { r.max.y-r.min.y }
+pub fn Region.contains(r: Region, p: Point) -> bool {
+    p.x >= r.min.x && p.x <= r.max.x && p.y >= r.min.y && p.y <= r.max.y
+}
+
+pub fn Region.include(mut r: Region, points: [Point]) {
+    for p in points {
+        r.min.x = std.num.min(r.min.x,p.x)
+        r.min.y = std.num.min(r.min.y,p.y)
+        r.max.x = std.num.max(r.max.x,p.x)
+        r.max.y = std.num.max(r.max.y,p.y)
+    }
+}
+
+pub fn Page.bounds(p: Page) -> Option<Region> {
+    if p.visible.is_empty() { return .None }
+    let first = p.points(p.visible[0])[0]
+    let r = Region { min: first, max: first }
+    for id in p.visible { r.include(p.points(id)) }
+    .Some(r)
+}
+
+// A boundary may lie between samples. Keep intersections as exact ratios
+// until translating to the local frame. Validated input differences are
+// bounded by 8,000,000 plus the arrow wings, well within i64 products.
+@derive(Copy)
+priv struct Ratio { n: i64, d: i64 }
+
+@derive(Copy)
+priv struct Interval {
+    start: Ratio = Ratio { n: 0, d: 1 }
+    end: Ratio = Ratio { n: 1, d: 1 }
+}
+
+priv fn Ratio.before(t: Ratio, u: Ratio) -> bool { t.n*u.d < u.n*t.d }
+
+priv fn Interval.restrict(mut i: Interval, a: i64, b: i64, lo: i64, hi: i64) -> bool {
+    if a == b { return lo <= a && a <= hi }
+    let entering = if a < b { Ratio { n: lo-a, d: b-a } } else { Ratio { n: a-hi, d: a-b } }
+    let leaving = if a < b { Ratio { n: hi-a, d: b-a } } else { Ratio { n: a-lo, d: a-b } }
+    if i.start.before(entering) { i.start = entering }
+    if leaving.before(i.end) { i.end = leaving }
+    !i.end.before(i.start)
+}
+
+priv fn Ratio.local(t: Ratio, a: i64, b: i64, origin: i64) -> i64 {
+    ((a-origin)*t.d + (b-a)*t.n + t.d/2) / t.d
+}
+
+priv fn Ratio.at(t: Ratio, a: Point, b: Point, origin: Point) -> Point {
+    pt(t.local(a.x,b.x,origin.x), t.local(a.y,b.y,origin.y))
+}
+
+@derive(Copy, Eq, std.Show)
+pub struct Segment { pub a: Point, pub b: Point }
+
+pub fn Region.clip(r: Region, a: Point, b: Point) -> Option<Segment> {
+    let t = Interval {}
+    if !t.restrict(a.x,b.x,r.min.x,r.max.x) || !t.restrict(a.y,b.y,r.min.y,r.max.y) { return .None }
+    .Some(Segment { a: t.start.at(a,b,r.min), b: t.end.at(a,b,r.min) })
+}
+
+pub fn Region.intersects(r: Region, points: [Point]) -> bool {
+    if points.len == 0 { return false }
+    if r.contains(points[0]) { return true }
+    for i: u64 in 1..points.len {
+        if r.clip(points[i-1],points[i]) is .Some(_) { return true }
+    }
+    false
+}

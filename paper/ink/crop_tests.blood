@@ -1,0 +1,79 @@
+namespace ink
+
+priv fn local_point(p: models.XY) -> Point { pt(p.x,p.y) }
+
+priv fn crop_matches(s: models.Segment, b: models.Box2) -> bool {
+    let r = Region { min: local_point(b.lo), max: local_point(b.hi) }
+    let result = r.clip(local_point(s.a),local_point(s.b))
+    match models.Crop.new().clip(s,b) {
+        .None => result.is_none()
+        .Some(path) => result == .Some(Segment { a: local_point(path.a), b: local_point(path.b) })
+    }
+}
+
+test "Exact intersections agree with the independent tick-grid Crop specification" {
+    let cases: Vec<models.ClipCase> = []
+    verify.Model.init(models.Crop.new(), mut cases)
+    assert cases.len() == 1250
+    for c in cases { assert crop_matches(c.line,c.bounds) }
+    verify.property(seed: 1212, trials: 20000) { mut t =>
+        let a = models.xy(t.int_span(-LIMIT,LIMIT),t.int_span(-LIMIT,LIMIT))
+        let b = models.xy(t.int_span(-LIMIT,LIMIT),t.int_span(-LIMIT,LIMIT))
+        let x = t.int_span(-LIMIT,LIMIT-4)
+        let y = t.int_span(-LIMIT,LIMIT-4)
+        let bounds = models.Box2 { lo: models.xy(x,y), hi: models.xy(t.int_span(x+4,LIMIT),t.int_span(y+4,LIMIT)) }
+        crop_matches(models.Segment { a,b },bounds)
+    }
+}
+
+priv fn draw(mut p: Page, move points: Vec<Point>) -> u32 {
+    let base = p.revision()
+    p.apply(Event { id: std.json.encode(base), base, change: .Draw { points } }) ?? 0
+}
+
+test "Leaving and returning makes two paths. No origin or outside dot is shared" {
+    let p = Page {}
+    assert draw(mut p,[pt(-30,73),pt(30,73),pt(30,85),pt(-30,85)]) == 1
+    assert draw(mut p,[pt(-6,78)]) == 2
+    assert draw(mut p,[pt(9000,8000)]) == 3
+    let crop = Region.new(pt(4,90),pt(-6,70))
+    let picture = try { std.json.encode(p.capture(crop)?) } catch { e => e.message }
+    assert picture == "{\"scope\":\"region\",\"revision\":3,\"size\":[10,20],\"strokes\":[{\"id\":1,\"points\":[[0,3],[10,3]]},{\"id\":1,\"points\":[[10,15],[0,15]]},{\"id\":2,\"points\":[[0,8]]}]}"
+    let proposal = p.preview_ink(crop,3,[pt(0,0),pt(10,20)]) ?? Change.Redo { edit: 0 }
+    assert proposal == .Draw { points: [pt(-6,70),pt(4,90)] }
+    assert p.revision() == 3
+    let failures: Vec<Vec<Point>> = [[],[pt(1,1)],[pt(2,2),pt(2,2)],[pt(0,0),pt(11,3)],[pt(-1,2),pt(1,2)]]
+    for bad in failures {
+        let failed = try { let _ = p.preview_ink(crop,3,bad.clone())?; false } catch { Error { .. } => true }
+        assert failed
+    }
+}
+
+test "Preview coordinates refine Ink across random origins, revisions and boundaries" {
+    verify.property(seed: 1984, trials: 5000) { mut t =>
+        let p = Page {}
+        let origin = pt(t.int_span(-LIMIT,LIMIT-400),t.int_span(-LIMIT,LIMIT-400))
+        let size = pt(t.int_span(4,400),t.int_span(4,400))
+        let pic = models.Picture { origin: models.xy(origin.x,origin.y), width: size.x, height: size.y, revision: 1 }
+        let crop = Region.new(origin,pt(origin.x+size.x,origin.y+size.y))
+        if draw(mut p,[origin]) != 1 { return false }
+        let proposed = models.Suggestion { revision: t.pick(3), points: [] }
+        let points: Vec<Point> = []
+        let n = t.pick(12)
+        for i in 0..n {
+            let next = models.xy(t.int_span(-1,size.x+1),t.int_span(-1,size.y+1))
+            proposed.points.push(next)
+            points.push(local_point(next))
+        }
+        let got = try {
+            let change = p.preview_ink(crop,proposed.revision.to_u32(),move points)?
+            let .Draw { points: placed } = change else { return false }
+            if !pic.show_ink(proposed) || placed.len() != n { return false }
+            for i in 0..n {
+                if placed[i] != local_point(pic.world(proposed.points[i])) { return false }
+            }
+            true
+        } catch { Error { .. } => !pic.show_ink(proposed) }
+        got && p.revision() == 1
+    }
+}

@@ -16,6 +16,7 @@ priv struct Interval { priv lo: i64, priv hi: i64 }
 
 @derive(Copy)
 pub struct Crop { priv truncate: bool = false }
+pub fn Crop.new() -> Crop { Crop {} }
 
 pub fn Segment.reverse(s: Segment) -> Segment { Segment { a: s.b, b: s.a } }
 

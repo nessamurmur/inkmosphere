@@ -1,0 +1,136 @@
+namespace ink
+
+priv fn tool(t: models.Tool) -> Tool {
+    match t { .Stylus => .Stylus, .Eraser => .Eraser, .Finger => .Finger }
+}
+
+priv fn matches_trail(points: [Point], expected: models.Trail) -> bool {
+    if std.num.min(points.len,3) != expected.length { return false }
+    for i in 0..expected.length {
+        if points[i].x != expected.source(i).to_i64() { return false }
+    }
+    true
+}
+
+priv fn surface_agrees(p: Pen, c: Contacts, s: models.Surface) -> bool {
+    let drag: models.Drag = match p.drag {
+        .Idle => .Idle
+        .Ink => if p.path.len() > 1 { .Line } else { .Dot }
+        .Erase => .Erasing
+        _ => return false
+    }
+    let mask: u64 = 0
+    for contact in c.down { mask = mask | (1u64 << contact.id) }
+    p.near == s.pen.near && p.tool == tool(s.pen.tool) && drag == s.pen.drag &&
+        p.position.is_some() == s.pen.positioned && mask == s.touch.down &&
+        c.pen == tool(s.touch.pen) && c.navigating == s.touch.navigating &&
+        matches_trail(c.ink(),s.touch.path)
+}
+
+priv fn touch_point(id: u64) -> Screen { xy(id.to_f64(),200.0) }
+
+priv fn input_agrees(s: models.TabletState, a: models.TabletInput) -> bool {
+    let before = s.current
+    let pen = Pen {
+        near: before.pen.near, tool: tool(before.pen.tool)
+        position: if before.pen.positioned { .Some(xy(10.0,10.0)) } else { .None }
+    }
+    match before.pen.drag {
+        .Idle => {}
+        .Dot => { pen.drag = .Ink; pen.path = [pt(10,10)] }
+        .Line => { pen.drag = .Ink; pen.path = [pt(10,10),pt(20,10)] }
+        .Erasing => { pen.drag = .Erase; pen.anchor = xy(10.0,10.0) }
+    }
+    let c = Contacts { pen: tool(before.touch.pen), pen_id: 2, navigating: before.touch.navigating }
+    for i: u64 in 0..3 {
+        if before.touch.down & (1u64 << i) != 0 { c.down.push(Contact { id: i, at: touch_point(i) }) }
+    }
+    for i in 0..before.touch.path.length {
+        c.path.push(pt(before.touch.path.source(i).to_i64(),i.to_i64()))
+    }
+    let camera = Camera {}
+    let size = xy(800.0,600.0)
+    let at = xy(30.0,20.0)
+    let out: Intent = .Nothing
+    match a {
+        .Start => {}
+        .ProximityIn(t) => out = pen.send(.Proximity(tool(t)),camera,size)
+        .Hover => out = pen.send(.Hover(at),camera,size)
+        .TipDown(t) => out = pen.send(.Down(tool(t),at),camera,size)
+        .TipMove => out = pen.send(.Move(at),camera,size)
+        .TipUp => out = pen.send(.Up(at),camera,size)
+        .ProximityOut => out = pen.send(.Out,camera,size)
+        .SurfaceLeave => out = pen.send(.Leave,camera,size)
+        .CancelDrag => out = pen.send(.Cancel,camera,size)
+        .FocusLost => { c.cancel(); out = pen.send(.Lost,camera,size) }
+        .Begin(id) => c.begin(id,.Finger,touch_point(id),camera)
+        .BeginPen(t) => c.begin(2,tool(t),touch_point(2),camera)
+        .Move(id) => out = c.moved(id,touch_point(id),camera)
+        .End(id) => out = c.end(id,touch_point(id),camera)
+        .CancelContacts => c.cancel()
+    }
+    let next = models.Tablet.new().send(s,a)
+    if !surface_agrees(pen,c,next.current) { return false }
+    match next.out {
+        .Nothing => out is .Nothing
+        .Stroke => out is .Stroke(_)
+        .Erase => out is .Erase(_)
+        .Pinch => out is .Pinch { .. }
+        .TouchStroke(trail) => {
+            let .Stroke(points) = out else { return false }
+            matches_trail(points.view_of(),trail)
+        }
+    }
+}
+
+test "Actual pen and contact handlers refine every Tablet edge" {
+    let m = models.Tablet.new()
+    let graph = verify.spec<models.Tablet,models.TabletState,models.TabletInput>(m)
+        .explore(.{ name: "Tablet", deadlock: true })
+    let choices: Vec<models.TabletInput> = []
+    let count: u64 = 0
+    for i in 0..graph.states_len() {
+        let s = graph.get_cloned(i) ?? models.TabletState {}
+        choices.clear()
+        verify.Model.actions(m,s,mut choices)
+        for a in choices {
+            assert input_agrees(s,a)
+            count += 1
+        }
+    }
+    assert count == 432454
+}
+
+test "Eraser chooses the top tie at initial contact, pan interrupts no ink and hold is cancellable" {
+    let p = Page {}
+    assert draw(mut p,[pt(20,10),pt(100,10)]) == 1
+    assert draw(mut p,[pt(50,10)]) == 2
+    let pen = Pen {}
+    let size = xy(700.0,500.0)
+    let camera = Camera {}
+    let a = xy(50.0,10.0)
+    let b = xy(80.0,10.0)
+    let _ = pen.send(.Down(.Eraser,a),camera,size)
+    let _ = pen.send(.Move(b),camera,size)
+    let result = pen.send(.Up(b),camera,size)
+    if result is .Erase(at) { assert camera.erase(p,at) == .Some(.Erase { stroke_id: 2 }) }
+    else { assert false }
+    assert pen.send(.Button { pan: true, pressed: true },camera,size) is .Nothing
+    assert pen.send(.Hover(a),camera,size) is .Pan(_)
+    assert pen.send(.Button { pan: true, pressed: false },camera,size) is .Nothing
+    assert pen.send(.Button { pan: false, pressed: true },camera,size) is .Hold
+    assert pen.send(.Lost,camera,size) is .Interrupt
+    assert pen.send(.Button { pan: false, pressed: false },camera,size) is .Nothing
+}
+
+test "Pinch anchors and world coordinates survive wide camera scales" {
+    verify.property(seed: 9127,trials: 2000) { mut t =>
+        let c = Camera {}
+        let q = pt(t.int_span(-LIMIT,LIMIT),t.int_span(-LIMIT,LIMIT))
+        c.zoom(xy(20.0,10.0),t.int_span(1,1000000).to_f64()/100000.0)
+        let at = c.screen(q)
+        let end = xy(400.0,240.0)
+        c.pinch(at,end,t.int_span(1,5000).to_f64()/1000.0)
+        c.world(end) == q && c.screen(q).distance(end) < 0.001
+    }
+}

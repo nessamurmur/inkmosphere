@@ -1,0 +1,111 @@
+/// Digital Paper 1 wire format. Coordinates are pairs in both the journal
+/// and the protocol. Compute in i64 to keep differences and products exact.
+namespace ink
+
+pub const LIMIT: i64 = 4_000_000
+pub const MAX_POINTS: u64 = 16_384
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Point {
+    pub x: i64 = 0
+    pub y: i64 = 0
+}
+
+pub fn pt(x: i64, y: i64) -> Point { Point { x, y } }
+
+priv fn expect(bytes: [u8], mut at: u64, ch: u8) fails { std.json.Bad } {
+    let i = std.json.skip_ws(bytes, at)
+    if i >= bytes.len || bytes[i] != ch {
+        fail std.json.Bad { at: i, field: .None, expected: "[x,y]", found: .Other }
+    }
+    at = i+1
+}
+
+impl std.Json for Point {
+    fn to_json(p: Self, mut out: [u8], mut at: u64) {
+        std.json.put(mut out, mut at, "[")
+        std.Json.to_json(p.x, mut out, mut at)
+        std.json.put(mut out, mut at, ",")
+        std.Json.to_json(p.y, mut out, mut at)
+        std.json.put(mut out, mut at, "]")
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Point fails { std.json.Bad } {
+        expect(bytes, mut at, '[')?
+        let x: i32 = std.Json.from_json(bytes, mut at)?
+        expect(bytes, mut at, ',')?
+        let y: i32 = std.Json.from_json(bytes, mut at)?
+        expect(bytes, mut at, ']')?
+        pt(x.to_i64(), y.to_i64())
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, _depth: u64) -> Point fails { std.json.Bad } {
+        std.Json.from_json(bytes,mut at)?
+    }
+    fn absent() -> Point fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, field: .None, expected: "[x,y]", found: .Missing }
+    }
+}
+
+@derive(std.Json, Eq, std.Show)
+@std.Json(tag: "kind", rename_all: "snake_case", deny_unknown_fields)
+pub enum Change {
+    Draw { points: Vec<Point> }
+    Erase { stroke_id: u32 }
+    AnimateLeftToRight { stroke_id: u32 }
+    AnimateArrowRight { stroke_id: u32 }
+    Undo { animation: u32 }
+    UndoInk { edit: u32 }
+    Redo { edit: u32 }
+}
+
+@derive(std.Json, Eq, std.Show)
+@std.Json(deny_unknown_fields)
+pub struct Event {
+    pub id: str
+    pub base: u32
+    pub change: Change
+}
+
+@derive(Copy, std.Json, Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum Action { AnimateLeftToRight, AnimateArrowRight, Unclear, Unsupported }
+
+@derive(Copy, std.Json, Eq, std.Show)
+@std.Json(deny_unknown_fields)
+pub struct Proposal {
+    pub revision: u32
+    pub stroke_id: u32
+    pub action: Action
+}
+
+@derive(Eq, std.Show)
+pub struct Error { pub message: str }
+
+pub fn err(message: str) -> Error { Error { message: message.clone() } }
+
+pub fn Proposal.check(p: Proposal, revision: u32, target: u32) fails { Error } {
+    if p.revision != revision { fail err("This selection is out of date. Send a fresh one.") }
+    if p.stroke_id != target { fail err("The proposed line is outside the selection.") }
+}
+
+pub fn Proposal.change(p: Proposal) -> Change fails { Error } {
+    match p.action {
+        .AnimateLeftToRight => .AnimateLeftToRight { stroke_id: p.stroke_id }
+        .AnimateArrowRight => .AnimateArrowRight { stroke_id: p.stroke_id }
+        .Unclear | .Unsupported => fail err("There is no motion to keep")
+    }
+}
+
+pub fn Point.valid(p: Point) -> bool {
+    p.x >= -LIMIT && p.x <= LIMIT && p.y >= -LIMIT && p.y <= LIMIT
+}
+
+pub fn valid_stroke(points: [Point]) -> bool {
+    if points.len == 0 || points.len > MAX_POINTS { return false }
+    for p in points { if !p.valid() { return false } }
+    true
+}
+
+pub fn has_width(points: [Point]) -> bool {
+    for p in points { if p.x != points[0].x { return true } }
+    false
+}

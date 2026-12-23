@@ -1,0 +1,197 @@
+/// Device-independent input. Only a release yields a stroke or an erase.
+/// The eraser remembers its initial contact even if it sweeps across ink.
+namespace ink
+
+@derive(Copy, Eq, std.Show)
+pub enum Tool { Finger, Stylus, Eraser }
+
+@derive(std.Show)
+pub enum Intent {
+    Nothing
+    Stroke(Vec<Point>)
+    Erase(Screen)
+    Pinch { start: Screen, end: Screen, factor: f64 }
+    Pan(Screen)
+    Hold
+    Release
+    Interrupt
+}
+
+pub fn sample(mut path: Vec<Point>, p: Point) {
+    let n = path.len()
+    if n < MAX_POINTS && (n == 0 || path[n-1] != p) { path.push(p) }
+}
+
+@derive(Copy)
+priv struct Contact { id: u64, at: Screen }
+
+pub struct Contacts {
+    priv down: Vec<Contact> = []
+    priv pen: Tool = .Finger
+    priv pen_id: u64 = 0
+    priv navigating: bool = false
+    priv path: Vec<Point> = []
+}
+
+pub fn Contacts.new() -> Contacts { Contacts {} }
+pub fn Contacts.active(c: Contacts) -> bool { !c.down.is_empty() }
+pub fn Contacts.ink(c: Contacts) -> [Point] from { c } { c.path.view_of() }
+pub fn Contacts.cancel(mut c: Contacts) { c = Contacts {} }
+
+priv fn Contacts.index(c: Contacts, id: u64) -> Option<u64> {
+    for i in 0..c.down.len() { if c.down[i].id == id { return .Some(i) } }
+    .None
+}
+
+pub fn Contacts.begin(mut c: Contacts, id: u64, tool: Tool, at: Screen, camera: Camera) {
+    if c.index(id) is .Some(_) { return }
+    c.down.push(Contact { id, at })
+    if c.pen != .Finger { return }
+    c.path.clear()
+    if tool != .Finger {
+        c.pen_id = id
+        c.pen = tool
+        if tool == .Eraser { return }
+    } else if c.down.len() > 1 {
+        c.navigating = true
+        return
+    }
+    c.path.push(camera.world(at))
+}
+
+priv fn middle(p: Screen, q: Screen) -> Screen { xy((p.x+q.x)*0.5,(p.y+q.y)*0.5) }
+
+priv fn Contacts.draws(c: Contacts, id: u64) -> bool {
+    (c.pen == .Stylus && c.pen_id == id) || (c.pen == .Finger && !c.navigating)
+}
+
+pub fn Contacts.moved(mut c: Contacts, id: u64, at: Screen, camera: Camera) -> Intent {
+    let .Some(i) = c.index(id) else { return .Nothing }
+    if c.pen == .Eraser && c.pen_id == id { return .Nothing }
+    let was = c.down[i].at
+    c.down[i].at = at
+    if c.draws(id) {
+        sample(mut c.path,camera.world(at))
+    } else if c.pen == .Finger && c.down.len() == 2 {
+        let q = c.down[1-i].at
+        return .Pinch {
+            start: middle(was,q), end: middle(at,q)
+            factor: at.distance(q).max(8.0)/was.distance(q).max(8.0)
+        }
+    }
+    .Nothing
+}
+
+pub fn Contacts.end(mut c: Contacts, id: u64, at: Screen, camera: Camera) -> Intent {
+    let .Some(i) = c.index(id) else { return .Nothing }
+    let out: Intent = .Nothing
+    if c.pen == .Eraser && c.pen_id == id {
+        c.pen = .Finger
+        out = .Erase(c.down[i].at)
+    } else if c.draws(id) {
+        sample(mut c.path,camera.world(at))
+        c.pen = .Finger
+        out = .Stroke(std.mem.take(mut c.path))
+    }
+    let _ = c.down.swap_remove(i) ?? Contact { id, at }
+    c.navigating = c.active()
+    out
+}
+
+@derive(Copy, Eq, std.Show)
+pub enum Drag { Idle, Ink, Erase, Pan, Hold }
+
+@derive(Copy)
+pub enum PenInput {
+    Proximity(Tool)
+    Hover(Screen)
+    Down(Tool,Screen)
+    Move(Screen)
+    Up(Screen)
+    Button { pan: bool, pressed: bool }
+    Out
+    Leave
+    Cancel
+    Lost
+}
+
+pub struct Pen {
+    pub near: bool = false
+    pub tool: Tool = .Stylus
+    pub position: Option<Screen> = .None
+    pub shift: bool = false
+    pub drag: Drag = .Idle
+    priv anchor: Screen = Screen {}
+    priv path: Vec<Point> = []
+}
+
+pub fn Pen.new() -> Pen { Pen {} }
+pub fn Pen.active(p: Pen) -> bool { p.near || p.drag != .Idle }
+pub fn Pen.ink(p: Pen) -> [Point] from { p } { p.path.view_of() }
+
+priv fn in_bounds(at: Screen, size: Screen) -> bool {
+    at.x >= 0.0 && at.y >= 0.0 && at.x <= size.x && at.y <= size.y
+}
+
+priv fn Pen.finish(mut p: Pen, commit: bool, erase: bool) -> Intent {
+    let drag = p.drag
+    p.drag = .Idle
+    if commit && drag == .Ink && !p.path.is_empty() { return .Stroke(std.mem.take(mut p.path)) }
+    p.path.clear()
+    if erase && drag == .Erase { return .Erase(p.anchor) }
+    if drag == .Hold { return .Interrupt }
+    .Nothing
+}
+
+pub fn Pen.send(mut p: Pen, event: PenInput, camera: Camera, size: Screen) -> Intent {
+    match event {
+        .Proximity(tool) => { p.near = true; p.tool = tool }
+        .Hover(at) | .Move(at) => {
+            p.position = .Some(at)
+            if p.drag == .Pan {
+                let delta = at.minus(p.anchor)
+                p.anchor = at
+                return .Pan(delta)
+            }
+            if p.drag == .Ink && event is .Move(_) { sample(mut p.path,camera.world(at)) }
+        }
+        .Down(tool,at) => {
+            p.near = true
+            p.tool = tool
+            p.position = .Some(at)
+            if p.drag == .Hold { return p.finish(false,false) }
+            if p.drag == .Idle && in_bounds(at,size) {
+                p.anchor = at
+                if tool == .Eraser || p.shift { p.drag = .Erase }
+                else { p.drag = .Ink; sample(mut p.path,camera.world(at)) }
+            }
+        }
+        .Up(at) => {
+            p.position = .Some(at)
+            if p.drag == .Ink { sample(mut p.path,camera.world(at)) }
+            if p.drag == .Ink || p.drag == .Erase { return p.finish(true,true) }
+        }
+        .Button { pan,pressed } => {
+            if pressed {
+                if p.drag == .Hold { return p.finish(false,false) }
+                let .Some(at) = p.position else { return .Nothing }
+                if p.drag != .Idle || !in_bounds(at,size) { return .Nothing }
+                if pan { p.anchor = at; p.drag = .Pan }
+                else if !p.shift { p.drag = .Hold; return .Hold }
+            } else if p.drag == .Pan && pan {
+                p.drag = .Idle
+            } else if p.drag == .Hold && !pan {
+                p.drag = .Idle
+                return .Release
+            }
+        }
+        .Cancel => return p.finish(false,false)
+        .Out | .Leave | .Lost => {
+            p.near = false
+            p.position = .None
+            if event is .Lost { p.shift = false; return p.finish(false,false) }
+            return p.finish(true,event is .Leave)
+        }
+    }
+    .Nothing
+}

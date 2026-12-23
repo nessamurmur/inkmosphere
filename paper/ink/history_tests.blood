@@ -1,0 +1,109 @@
+/// Executable refinement. The model knows only dots and lines. The app
+/// receives real points and string IDs through its normal journal API.
+namespace ink
+
+priv fn concrete(e: models.Request) -> Event {
+    let edit = e.arg.to_u32()
+    let change: Change = match e.kind {
+        .Draw => {
+            let points: Vec<Point> = []
+            if edit > 0 { points.push(pt(-10,7)) }
+            if edit > 1 { points.push(pt(12,7)) }
+            .Draw { points }
+        }
+        .Erase => .Erase { stroke_id: edit }
+        .Animate => .AnimateLeftToRight { stroke_id: edit }
+        .AnimateArrowRight => .AnimateArrowRight { stroke_id: edit }
+        .Undo => .Undo { animation: edit }
+        .UndoInk => .UndoInk { edit }
+        .Redo => .Redo { edit }
+        .None => .Draw { points: [] }
+    }
+    Event { base: e.base.to_u32(), id: if e.id == 0 { "" } else { std.json.encode(e.id) }, change }
+}
+
+priv fn agrees(p: Page, m: models.Page) -> bool {
+    if p.revision().to_u64() != m.revision || p.strokes().len != m.visible.len() { return false }
+    for i in 0..m.events.len() {
+        if p.history()[i] != concrete(m.events[i]) { return false }
+    }
+    for i in 0..m.visible.len() {
+        let id = m.visible[i]
+        if p.strokes()[i].to_u64() != id || p.points(id.to_u32()).len != m.edit(id).arg { return false }
+    }
+    if p.animation() is .Some(a) {
+        let req = m.edit(m.animation())
+        if a.revision.to_u64() != m.animation() || a.stroke_id.to_u64() != req.arg ||
+           (a.action == .AnimateArrowRight) != (req.kind == .AnimateArrowRight) { return false }
+    } else if m.animation() != 0 { return false }
+    if p.undo() is .Some(c) {
+        if m.past.is_empty() || c != concrete(m.fresh(m.undo_kind(),m.past[m.past.len()-1])).change { return false }
+    } else if !m.past.is_empty() { return false }
+    if p.redo() is .Some(c) {
+        if m.future.is_empty() || c != concrete(m.fresh(.Redo,m.future[m.future.len()-1])).change { return false }
+    } else if !m.future.is_empty() { return false }
+    true
+}
+
+priv fn refine(mut p: Page, mut m: models.Page, e: models.Request) -> bool {
+    let actual = try { p.apply(concrete(e))?.to_i64() } catch {
+        Rejection.Invalid => models.INVALID
+        Rejection.Stale => models.STALE
+        Rejection.IdConflict => models.CONFLICT
+    }
+    actual == m.submit(e) && agrees(p,m)
+}
+
+test "Page refines every edge of History, including rejected calls" {
+    let graph = verify.spec<models.History,models.HistoryState,models.Request>(models.History.new())
+        .explore(.{ name: "History", deadlock: true })
+    let edges: u64 = 0
+    let choices: Vec<models.Request> = []
+    for i in 0..graph.states_len() {
+        let state = graph.get_cloned(i) ?? models.HistoryState {}
+        let base = Page {}
+        for e in state.page.events { assert (base.apply(concrete(e)) ?? 0) == e.base.to_u32()+1 }
+        choices.clear()
+        state.page.requests(mut choices,true)
+        for e in choices {
+            let m = state.page.clone()
+            let p = base.clone()
+            assert refine(mut p,mut m,e)
+            edges += 1
+        }
+    }
+    assert edges == 398406
+}
+
+test "Longer histories keep stable stroke IDs and match every reply" {
+    verify.property(seed: 789, trials: 500) { mut t =>
+        let p = Page {}
+        let m = models.Page {}
+        let choices: Vec<models.Request> = []
+        for i: u64 in 0..60 {
+            choices.clear()
+            m.requests(mut choices,false)
+            let e = choices[t.pick(choices.len())]
+            if !refine(mut p,mut m,e) { return false }
+        }
+        true
+    }
+}
+
+priv fn invalid_event(text: str) -> bool {
+    try { let _ = std.json.decode<Event>(text)?; false } catch { std.json.Bad { .. } => true }
+}
+
+test "Digital Paper 1 decodes exact pairs and rejects extra or duplicate fields" {
+    let text = "{\"id\":\"event\",\"base\":0,\"change\":{\"kind\":\"draw\",\"points\":[[-10,2],[8,7]]}}"
+    let e = std.json.decode<Event>(text) ?? concrete(models.Request {})
+    assert e.id == "event"
+    assert std.json.encode(e) == text
+    assert invalid_event("{\"id\":\"e\",\"base\":0,\"change\":{\"kind\":\"draw\",\"points\":[[0,1,2]]}}")
+    assert invalid_event("{\"id\":\"e\",\"base\":0,\"change\":{\"kind\":\"draw\",\"points\":[[2147483648,1]]}}")
+    assert invalid_event("{\"id\":\"e\",\"base\":0,\"change\":{\"kind\":\"draw\",\"points\":[],\"more\":1}}")
+    assert invalid_event("{\"id\":\"e\",\"base\":0,\"change\":{\"kind\":\"erase\",\"stroke_id\":1,\"stroke_id\":2}}")
+    assert invalid_event("{\"id\":\"e\",\"base\":0,\"base\":1,\"change\":{\"kind\":\"erase\",\"stroke_id\":1}}")
+    assert invalid_event("{\"id\":\"e\",\"base\":0,\"change\":{\"kind\":\"erase\",\"kind\":\"erase\",\"stroke_id\":1}}")
+    assert invalid_event("{\"id\":\"e\",\"base\":0,\"change\":{\"kind\":\"erase\",\"stroke_id\":1},\"keep\":true}")
+}

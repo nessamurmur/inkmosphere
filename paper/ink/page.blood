@@ -1,0 +1,162 @@
+/// The journal is the authority. An ID is a one-based draw revision, so
+/// erasing or undoing never changes the identity of any surviving stroke.
+namespace ink
+
+@derive(Copy, Eq, std.Show)
+pub enum Rejection { IdConflict, Stale, Invalid }
+
+pub struct Page {
+    priv events: Vec<Event> = []
+    priv empty: Vec<Point> = []
+    priv by_id: Map<str,u32> = Map.new()
+    priv visible: Vec<u32> = []
+    priv past: Vec<u32> = []
+    priv future: Vec<u32> = []
+}
+
+pub fn Page.new() -> Page { Page {} }
+pub fn Page.revision(p: Page) -> u32 { p.events.len().to_u32() }
+pub fn Page.history(p: Page) -> [Event] from { p } { p.events.view_of() }
+pub fn Page.strokes(p: Page) -> [u32] from { p } { p.visible.view_of() }
+pub fn Page.shows(p: Page, id: u32) -> bool {
+    (p.visible.binary_search(id) ?? p.visible.len()) < p.visible.len()
+}
+
+priv fn Page.change(p: Page, r: u32) -> view Change from { p } {
+    p.events[r.to_u64()-1].change
+}
+
+/// Callers with untrusted IDs use stroke() to check visibility first.
+pub fn Page.points(p: Page, id: u32) -> [Point] from { p } {
+    if id == 0 || id > p.revision() { return p.empty.view_of() }
+    let .Draw { points } = p.change(id) else { return p.empty.view_of() }
+    points.view_of()
+}
+
+pub fn Page.stroke(p: Page, id: u32) -> Option<[Point]> from { p } {
+    if p.shows(id) { .Some(p.points(id)) } else { .None }
+}
+
+pub fn Page.animation(p: Page) -> Option<Proposal> {
+    let i = p.past.len()
+    while i > 0 {
+        i -= 1
+        let revision = p.past[i]
+        match p.change(revision) {
+            .AnimateLeftToRight { stroke_id } => if p.shows(stroke_id) {
+                return .Some(Proposal { revision, stroke_id, action: .AnimateLeftToRight })
+            }
+            .AnimateArrowRight { stroke_id } => if p.shows(stroke_id) {
+                return .Some(Proposal { revision, stroke_id, action: .AnimateArrowRight })
+            }
+            _ => {}
+        }
+    }
+    .None
+}
+
+priv fn last(ids: Vec<u32>) -> u32 {
+    if ids.is_empty() { 0 } else { ids[ids.len()-1] }
+}
+
+pub fn Page.undo(p: Page) -> Option<Change> {
+    let edit = last(p.past)
+    if edit == 0 { return .None }
+    match p.change(edit) {
+        .Draw { .. } | .Erase { .. } => .Some(.UndoInk { edit })
+        _ => .Some(.Undo { animation: edit })
+    }
+}
+
+pub fn Page.redo(p: Page) -> Option<Change> {
+    let edit = last(p.future)
+    if edit == 0 { .None } else { .Some(.Redo { edit }) }
+}
+
+priv fn Page.valid(p: Page, change: Change) -> bool {
+    match change {
+        .Draw { points } => valid_stroke(points.view_of())
+        .Erase { stroke_id } => p.shows(stroke_id)
+        .AnimateLeftToRight { stroke_id } | .AnimateArrowRight { stroke_id } =>
+            p.shows(stroke_id) && has_width(p.points(stroke_id)) && p.animation() is .None
+        .UndoInk { edit } => edit != 0 && p.undo() == .Some(.UndoInk { edit })
+        .Undo { animation } => {
+            let .Some(a) = p.animation() else { return false }
+            a.revision == animation
+        }
+        .Redo { edit } => edit != 0 && edit == last(p.future)
+    }
+}
+
+/// Validate before touching the file. An exact retry gets the old receipt,
+/// even if the original edit has since been undone.
+pub fn Page.validate(p: Page, e: Event) -> u32 fails { Rejection } {
+    if p.by_id.lookup_str(e.id) is .Some(r) {
+        if p.events[r.to_u64()-1] == e { return r }
+        fail Rejection.IdConflict
+    }
+    if e.base != p.revision() { fail Rejection.Stale }
+    if e.base == std.u32.MAX || e.id.len() == 0 || e.id.len() > 64 || !p.valid(e.change) {
+        fail Rejection.Invalid
+    }
+    e.base + 1
+}
+
+priv fn Page.project(mut p: Page, edit: u32, forward: bool) {
+    let id: u32 = 0
+    let show = forward
+    match p.change(edit) {
+        .Draw { .. } => { id = edit }
+        .Erase { stroke_id } => { id = stroke_id; show = !forward }
+        _ => return
+    }
+    if show {
+        p.visible.push(id)
+        let i = p.visible.len()-1
+        while i > 0 && p.visible[i-1] > id {
+            p.visible.swap(i-1,i)
+            i -= 1
+        }
+    } else {
+        let at = p.visible.binary_search(id) ?? p.visible.len()
+        let _ = p.visible.remove(at) ?? 0
+    }
+}
+
+pub fn Page.apply(mut p: Page, move e: Event) -> u32 fails { Rejection } {
+    let r = p.validate(e)?
+    if r <= p.revision() { return r }
+    p.by_id.insert(e.id.clone(),r)
+    match e.change {
+        .UndoInk { edit } => {
+            p.project(edit,false)
+            let _ = p.past.pop() ?? 0
+            p.future.push(edit)
+        }
+        .Undo { animation } => {
+            // Early journals allowed a kept motion to be undone below newer ink.
+            p.past.retain { v => v != animation }
+            p.future.push(animation)
+        }
+        .Redo { edit } => {
+            p.project(edit,true)
+            let _ = p.future.pop() ?? 0
+            p.past.push(edit)
+        }
+        _ => {
+            p.past.push(r)
+            p.future.clear()
+        }
+    }
+    p.events.push(move e)
+    if last(p.past) == r { p.project(r,true) }
+    r
+}
+
+pub fn replay(move events: Vec<Event>) -> Page fails { Rejection } {
+    let p = Page {}
+    for e in move events {
+        let _ = p.apply(move e)?
+    }
+    p
+}

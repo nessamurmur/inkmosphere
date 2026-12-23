@@ -1,0 +1,120 @@
+/// The web and mobile engine contract. Load is transactional, all reads
+/// and previews are pure, and only Apply advances a live page.
+namespace ink
+
+@derive(std.Json)
+@std.Json(tag: "op", rename_all: "snake_case", deny_unknown_fields)
+pub enum Request {
+    Load { events: Vec<Event> }
+    Apply { event: Event }
+    Undo
+    Redo
+    Erase { at: Vec<f32>, offset: Vec<f32>, scale: f32 }
+    Keep { proposal: Proposal, target: u32 }
+    Capture { @std.Json(rename: "region") crop: Option<Vec<Point>> }
+    PreviewInk { @std.Json(rename: "region") crop: Option<Vec<Point>>, revision: u32, points: Vec<Point> }
+    Circle { circle: Vec<Point> }
+    Line { circle: Vec<Point>, note: Vec<Vec<Point>>, voice: Option<str> }
+}
+
+@derive(Copy, std.Json)
+pub struct Motion { pub stroke_id: u32, pub action: Action }
+
+@derive(std.Json)
+pub struct View {
+    pub revision: u32
+    pub strokes: Vec<Stroke>
+    pub animation: Option<Motion>
+}
+
+@derive(std.Json)
+pub struct Snapshot { pub png: str, pub ink: Document }
+
+@derive(std.Json)
+pub struct LineInfo { pub scope: str, pub revision: u32, pub stroke_id: u32 }
+
+@derive(std.Json)
+pub struct LineSnapshot { pub png: str, pub ink: LineInfo }
+
+@derive(std.Json)
+pub struct Failure { pub error: str }
+
+priv fn region_of(input: Option<Vec<Point>>) -> Option<Region> fails { Error } {
+    let .Some(v) = input else { return .None }
+    if v.len() != 2 { fail err("Select a larger area") }
+    let .Some(r) = Region.new(v[0],v[1]) else { fail err("Select a larger area") }
+    .Some(r)
+}
+
+pub fn Page.snapshot(p: Page, crop: Option<Region>) -> Snapshot fails { Error } {
+    let ink = p.capture(crop)?
+    let png = encoded(ink.render()?)?
+    Snapshot { png, ink }
+}
+
+pub fn Page.snapshot_line(p: Page, d: Draft, voice: str) -> LineSnapshot fails { Error } {
+    if !d.requested(voice) { fail err("Write or dictate a request for this line") }
+    let png = encoded(d.render(p,voice)?)?
+    let ink = LineInfo { scope: "line", revision: d.revision, stroke_id: d.target }
+    LineSnapshot { png, ink }
+}
+
+pub fn Page.projection(p: Page) -> View {
+    let strokes: Vec<Stroke> = []
+    for id in p.strokes() { strokes.push(Stroke { id, points: p.points(id).to_vec() }) }
+    let animation: Option<Motion> = .None
+    if p.animation() is .Some(a) { animation = .Some(Motion { stroke_id: a.stroke_id, action: a.action }) }
+    View { revision: p.revision(), strokes, animation }
+}
+
+priv fn position(v: Vec<f32>) -> Screen fails { Error } {
+    if v.len() != 2 || !v[0].is_finite() || !v[1].is_finite() { fail err("Invalid position") }
+    xy(v[0].to_f64(),v[1].to_f64())
+}
+
+priv fn Page.selected(p: Page, circle: Vec<Point>) -> Draft fails { Error } {
+    let .Selected(d) = p.interpret(circle.view_of()) else { fail err("Circle just one complete line") }
+    d
+}
+
+pub fn Page.call(mut p: Page, move req: Request) -> str fails { Error } {
+    match move req {
+        .Load { events } => {
+            let loaded = try { replay(move events)? } catch { _ => fail err("Invalid history") }
+            p = move loaded
+        }
+        .Apply { event } => {
+            let _ = try { p.apply(move event)? } catch { _ => fail err("Stale or invalid edit") }
+        }
+        .Undo => return std.json.encode(p.undo())
+        .Redo => return std.json.encode(p.redo())
+        .Erase { at,offset,scale } => {
+            let c = Camera {}
+            c.zoom(Screen {},scale.to_f64())
+            c.pan(position(offset)?)
+            return std.json.encode(c.erase(p,position(at)?))
+        }
+        .Keep { proposal,target } => {
+            proposal.check(p.revision(),target)?
+            return std.json.encode(proposal.change()?)
+        }
+        .Capture { crop } => return std.json.encode(p.snapshot(region_of(crop)?)?)
+        .PreviewInk { crop,revision,points } =>
+            return std.json.encode(p.preview_ink(region_of(crop)?,revision,move points)?)
+        .Circle { circle } => return std.json.encode(p.selected(circle)?.target)
+        .Line { circle,note,voice } => {
+            let d = p.selected(circle)?
+            d.note = move note
+            let text = if voice is .Some(v) { v.clone() } else { "" }
+            return std.json.encode(p.snapshot_line(d,text)?)
+        }
+    }
+    std.json.encode(p.projection())
+}
+
+pub fn Page.request(mut p: Page, input: [u8]) -> str {
+    let req = try { std.json.decode_bytes<Request>(input)? } catch {
+        std.json.Bad { .. } => return std.json.encode(Failure { error: "Invalid paper request" })
+    }
+    try { p.call(move req)? } catch { e => std.json.encode(Failure { error: e.message }) }
+}

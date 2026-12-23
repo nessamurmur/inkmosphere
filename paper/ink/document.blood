@@ -1,0 +1,105 @@
+/// Shared pictures contain local coordinates only. The world origin never
+/// belongs to a serializable document or to a remote drawing proposal.
+namespace ink
+
+@derive(Eq, std.Json, std.Show)
+@std.Json(deny_unknown_fields)
+pub struct Stroke { pub id: u32, pub points: Vec<Point> }
+
+@derive(Copy, Eq, std.Json, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum Scope { Sheet, Region }
+
+@derive(Eq, std.Json, std.Show)
+@std.Json(deny_unknown_fields)
+pub struct Document {
+    pub scope: Scope
+    pub revision: u32
+    pub size: Point
+    pub strokes: Vec<Stroke>
+}
+
+priv fn Region.collect(r: Region, id: u32, points: [Point], mut out: Vec<Stroke>) {
+    let path: Vec<Point> = []
+    for i in 0..points.len {
+        let b = points[std.num.min(i+1,points.len-1)]
+        if r.clip(points[i],b) is .Some(piece) {
+            if path.is_empty() { path.push(piece.a) }
+            if path[path.len()-1] != piece.b { path.push(piece.b) }
+        }
+        // Split at every exit, even if the next segment immediately
+        // re-enters. Connecting those endpoints would invent shared ink.
+        if !r.contains(b) && !path.is_empty() {
+            out.push(Stroke { id, points: std.mem.take(mut path) })
+        }
+    }
+    if !path.is_empty() { out.push(Stroke { id, points: path }) }
+}
+
+priv fn Page.wings(p: Page) -> Option<Stroke> {
+    let .Some(a) = p.animation() else { return .None }
+    if a.action != .AnimateArrowRight { return .None }
+    let path = p.points(a.stroke_id)
+    if drawn_arrow(path) is .Some(_) { return .None }
+    let .Some(head) = arrow(path,1.0) else { return .None }
+    .Some(Stroke { id: a.stroke_id, points: [head.upper.point(),head.tip.point(),head.lower.point()] })
+}
+
+priv fn translated(id: u32, points: [Point], origin: Point) -> Stroke {
+    let path: Vec<Point> = Vec.with_capacity(points.len)
+    for q in points { path.push(pt(q.x-origin.x,q.y-origin.y)) }
+    Stroke { id, points: path }
+}
+
+priv struct Picture { doc: Document, origin: Point }
+
+priv fn Page.picture(p: Page, crop: Option<Region>) -> Picture fails { Error } {
+    let head = p.wings()
+    let strokes: Vec<Stroke> = []
+    let origin = Point {}
+    let size = Point {}
+    let scope = Scope.Sheet
+    if crop is .Some(r) {
+        scope = .Region
+        origin = r.min
+        size = pt(r.width(),r.height())
+        for id in p.strokes() { r.collect(id,p.points(id),mut strokes) }
+        if head is .Some(h) { r.collect(h.id,h.points.view_of(),mut strokes) }
+    } else {
+        let .Some(r) = p.bounds() else { fail err("Draw something first.") }
+        if head is .Some(h) { r.include(h.points.view_of()) }
+        origin = pt(r.min.x-18,r.min.y-18)
+        size = pt(r.width()+36,r.height()+36)
+        for id in p.strokes() { strokes.push(translated(id,p.points(id),origin)) }
+        if head is .Some(h) { strokes.push(translated(h.id,h.points.view_of(),origin)) }
+    }
+    if strokes.is_empty() { fail err("No ink in this area.") }
+    Picture { origin, doc: Document { scope, revision: p.revision(), size, strokes } }
+}
+
+pub fn Page.capture(p: Page, crop: Option<Region>) -> Document fails { Error } {
+    p.picture(crop)?.doc
+}
+
+priv fn translate_proposal(origin: Point, size: Point, move points: Vec<Point>) -> Change fails { Error } {
+    for i in 0..points.len() {
+        let q = points[i]
+        if q.x < 0 || q.y < 0 || q.x > size.x || q.y > size.y {
+            fail err("Proposed ink leaves this picture")
+        }
+        points[i] = pt(origin.x+q.x,origin.y+q.y)
+    }
+    if !valid_stroke(points.view_of()) { fail err("Proposed ink leaves the paper") }
+    .Draw { points }
+}
+
+/// Returns a proposed change only. Keeping must pass through the ordinary
+/// append path, including another revision check after review.
+pub fn Page.preview_ink(p: Page, crop: Option<Region>, revision: u32, move points: Vec<Point>) -> Change fails { Error } {
+    let distinct = for q in points { if q != points[0] { break true } } else { false }
+    if p.revision() != revision || points.len() < 2 || points.len() > 512 || !distinct {
+        fail err("Stale or empty drawing proposal")
+    }
+    let picture = p.picture(crop)?
+    translate_proposal(picture.origin,picture.doc.size,move points)?
+}

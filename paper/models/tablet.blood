@@ -57,6 +57,7 @@ pub struct TabletState {
 
 @derive(Copy)
 pub struct Tablet { priv commit_cancel: bool = false, priv eraser_inks: bool = false }
+pub fn Tablet.new() -> Tablet { Tablet {} }
 
 priv fn inking(d: Drag) -> bool { d == .Dot || d == .Line }
 

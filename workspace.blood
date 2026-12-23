@@ -1,4 +1,4 @@
 Workspace {
-    members: ["paper/models"]
+    members: ["paper/*"]
     toolchain: "0.0.20"
 }

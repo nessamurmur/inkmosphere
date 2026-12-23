@@ -1,0 +1,94 @@
+namespace ink
+
+@derive(Eq, std.Show)
+pub struct Draft {
+    pub revision: u32
+    pub target: u32
+    pub circle: Vec<Point>
+    pub note: Vec<Vec<Point>> = []
+}
+
+@derive(Eq, std.Show)
+pub enum Gesture { Ink, Unclear(str), Selected(Draft) }
+
+priv fn closed(points: [Point]) -> bool {
+    if points.len < 5 || !valid_stroke(points) { return false }
+    let dx = points[0].x-points[points.len-1].x
+    let dy = points[0].y-points[points.len-1].y
+    if dx*dx+dy*dy > 24*24 { return false }
+    let area: i64 = 0
+    let a = points[points.len-1]
+    for b in points { area += a.x*b.y-b.x*a.y; a = b }
+    magnitude(area) >= 1600
+}
+
+priv fn orientation(a: Point, b: Point, p: Point) -> i64 {
+    (b.x-a.x)*(p.y-a.y) - (b.y-a.y)*(p.x-a.x)
+}
+
+priv fn opposite(a: i64, b: i64) -> bool {
+    a == 0 || b == 0 || (a < 0) != (b < 0)
+}
+
+priv fn intersects(a: Point, b: Point, c: Point, d: Point) -> bool {
+    let f = Region.span(a,b)
+    let g = Region.span(c,d)
+    f.min.x <= g.max.x && f.max.x >= g.min.x && f.min.y <= g.max.y && f.max.y >= g.min.y &&
+        opposite(orientation(a,b,c),orientation(a,b,d)) && opposite(orientation(c,d,a),orientation(c,d,b))
+}
+
+priv fn inside(polygon: [Point], p: Point) -> bool {
+    let odd = false
+    let a = polygon[polygon.len-1]
+    for b in polygon {
+        if (a.y > p.y) != (b.y > p.y) && (orientation(a,b,p) > 0) == (b.y > a.y) { odd = !odd }
+        a = b
+    }
+    odd
+}
+
+/// A lasso must contain exactly one whole line. Crossing another line
+/// is ambiguous even when all of its sampled points are outside the loop.
+pub fn Page.interpret(p: Page, polygon: [Point]) -> Gesture {
+    if p.revision() == 0 || !closed(polygon) { return .Ink }
+    let target: u32 = 0
+    for id in p.strokes() {
+        let line = p.points(id)
+        for i: u64 in 1..line.len {
+            let a = polygon[polygon.len-1]
+            for b in polygon {
+                if intersects(a,b,line[i-1],line[i]) {
+                    return .Unclear("The circle crosses ink. Circle one whole line.")
+                }
+                a = b
+            }
+        }
+        if inside(polygon,line[0]) {
+            if target != 0 { return .Unclear("Which line? Circle just one.") }
+            if !has_width(line) { return .Unclear("Circle a line that spans left to right.") }
+            target = id
+        }
+    }
+    if target == 0 { return .Ink }
+    .Selected(Draft { revision: p.revision(), target, circle: polygon.to_vec() })
+}
+
+pub fn Draft.requested(d: Draft, voice: str) -> bool {
+    !d.note.is_empty() || std.text.trim_view(voice).len() > 0
+}
+
+priv fn draft_bounds(d: Draft, p: Page, voice: str) -> Region fails { Error } {
+    if d.revision != p.revision() || !d.requested(voice) {
+        fail err("Circle a line and write a fresh request.")
+    }
+    let .Some(target) = p.stroke(d.target) else { fail err("Line missing") }
+    let r = Region.span(target[0],target[0])
+    r.include(target)
+    if !valid_stroke(d.circle.view_of()) { fail err("Invalid selection coordinates") }
+    r.include(d.circle.view_of())
+    for path in d.note {
+        if !valid_stroke(path.view_of()) { fail err("Invalid selection coordinates") }
+        r.include(path.view_of())
+    }
+    r
+}

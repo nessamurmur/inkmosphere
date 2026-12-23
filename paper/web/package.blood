@@ -1,0 +1,6 @@
+Package {
+    name: "web"
+    deps: [Dep { name: "ink" }]
+    caps: []
+    ffi: Ffi { symbols: ["paper_*"] }
+}
