@@ -1,6 +1,6 @@
 # Inkmosphere on Android
 
-This prototype opens one app-private sheet. It draws, navigates, saves and offers a PNG to the Android share sheet. The Activity has run under Robolectric on Linux. The APK build, install, real input and delivery to another app still need verification on an Android host.
+This native edition opens one app-private sheet. Blood handles drawing, gestures, navigation, storage and PNG output. Android provides Activity, MotionEvent, Canvas and chooser bindings. For linked chat and dictation use the [portable Android app](../portable/android/README.md).
 
 ## Try the paper
 
@@ -17,14 +17,15 @@ The app keeps `drawing.paper` in its no-backup directory. The system chooser get
 
 ## Replay the Activity on Linux
 
-From the checkout root, use Linux x86-64, Bash, Python 3, unzip, Rust 1.100.1, a JDK with the Java compiler (tested with 21) and Maven 3.9. The first run retrieves the test dependencies in `verification/pom.xml`. It needs no Android SDK, device, model account or running desktop.
+From the checkout root, use Linux x86-64, Bash, Python 3, unzip, Blood 0.0.20 and Clang 19, a JDK with the Java compiler (tested with 21) and Maven 3.9. The first run retrieves the test dependencies in `verification/pom.xml`. It needs no Android SDK, device, model account or running desktop.
 
 ```sh
-HEGEL_TEST_CASES=500 cargo test --locked -p inkmosphere-mobile
+blood pkg fetch
+blood test --engine native paper/mobile --timeout 300
 bash android/verify-linux.sh
 ```
 
-The script links the manifest with [AAPT2](https://developer.android.com/tools/aapt2), compiles app bytecode with D8 and runs the Activity under Android 15 Robolectric with native graphics and the host JNI library. It dispatches synthetic [MotionEvents](https://developer.android.com/develop/ui/views/touch-and-input/gestures/multi) through the Activity. It checks the window pixels, saved file, chooser request and provider bytes. The system chooser UI and receiving apps are outside this simulation.
+The script checks JNI under the host JVM with strict array and reference checks, Unicode paths and repeated open/close. It links the manifest with [AAPT2](https://developer.android.com/tools/aapt2), compiles app bytecode with D8 and runs the Activity under Android 15 Robolectric with native graphics and the host JNI library. It dispatches synthetic [MotionEvents](https://developer.android.com/develop/ui/views/touch-and-input/gestures/multi) through the Activity. It checks the window pixels, saved file, chooser request and provider bytes. The system chooser UI and receiving apps are outside this simulation.
 
 The first suite tests a simulated inverted pen after pan and zoom. It compares Undo and Redo pixels and checks the corrected PNG against a drawing that never had the erased line. It also removes the chooser from the simulated profile, retries the gesture and checks that later ink cannot change a previously offered picture. A second JVM starts with a copy of the first suite’s saved page. It verifies that an incomplete final append recovers the exact same window and a damaged complete record leaves the file untouched.
 
@@ -32,18 +33,22 @@ While a stroke is in progress, the view replays saved paths from an Android [Pic
 
 The last line gives the output directory. Set `PAPER_RECORD=true` to capture intermediate frames too. The architecture replay draws 47 strokes beyond the original viewport, pans to blank paper and requests a share. Compare `android-share.png` with `reopened.png`. The former is the attachment and the latter is a window capture. The test checks both shares against the digest of the Linux MCP image of the same ink.
 
+Run `python3 tests/blood/android.py target/blood/inkmosphere EVIDENCE` with Pillow and the printed evidence directory. This verifies all 47 checksummed paths, compares the JNI result with a fresh Linux MCP request byte for byte and requires at least 99.8% overlap of the ink with `verification/reference.png`. The reference came from the same replay at commit `119eba2`. White background contributes nothing to the score.
+
 ## Build for a disposable Android device
 
-Use Linux or macOS with Bash, Rust 1.100.1, JDK 17, Gradle 8.9, Android SDK platform 35, Build Tools 35.0.0, platform tools and NDK 28.2.13676358. Set `ANDROID_HOME` to the SDK and put `adb` on PATH. See [Android Gradle plugin 8.7](https://developer.android.com/build/releases/agp-8-7-0-release-notes) and [NDK Clang target names](https://developer.android.com/ndk/guides/other_build_systems). Gradle calls `build-native.sh` before packaging. For one attached ARM64 test device running Android 11 or newer, run from the checkout root
+On Linux you can also set `ANDROID_NDK_HOME` to NDK r28c and run `bash android/verify-linux.sh --apk`. This produces `target/android-check/Inkmosphere-Native-Test.apk`, a debuggable build signed with a local test identity. Keep it for disposable profiles only. It includes both ARM64 and x86-64. The latter uses `ndk-x64.py` to target Bionic with Blood's Linux x64 data layout and portable instructions for software emulators.
+
+
+Use Linux or macOS with Bash, Blood 0.0.20 and Clang 19, JDK 17, Gradle 8.9, Android SDK platform 35, Build Tools 35.0.0, platform tools and NDK 28.2.13676358. Set `ANDROID_HOME` to the SDK and put `adb` on PATH. See [Android Gradle plugin 8.7](https://developer.android.com/build/releases/agp-8-7-0-release-notes) and [NDK Clang target names](https://developer.android.com/ndk/guides/other_build_systems). Gradle calls `build-native.sh` before packaging. For one attached ARM64 test device running Android 11 or newer, run from the checkout root
 
 ```sh
-rustup target add aarch64-linux-android
 gradle -p android --no-daemon assembleDebug
 adb install -r android/build/outputs/apk/debug/*-debug.apk
 adb shell am start -n dev.inkmosphere/.PaperActivity
 ```
 
-For an already configured x86-64 emulator, use `rustup target add x86_64-linux-android` and add `-Pabi=x86_64` to the Gradle command. Use a fresh test profile. Uninstalling or clearing app data loses the sheet.
+For an already configured x86-64 emulator, add `-Pabi=x86_64` to the Gradle command. Use a fresh test profile. Uninstalling or clearing app data loses the sheet.
 
 1. Give an existing authorized coding conversation the constraint “Keep the worker queue in memory. No new datastore.” Use a disposable project.
 2. On the blank sheet, pan right twice with two fingers. Draw Client → API → Worker and handwrite a retry note. Pause, pinch and pan back to the blank area. Expect no stray lines or chooser.

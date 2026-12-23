@@ -1,0 +1,134 @@
+/// MotionEvent supplies a simultaneous frame, including the departing
+/// contact. Consume it atomically so a pure pan cannot become a pinch.
+namespace mobile
+
+@derive(Copy, Eq)
+pub enum Phase { Down(u64), Move, Up(u64), Cancel }
+
+@derive(Copy)
+pub struct Pointer { pub id: u64, pub tool: ink.Tool, pub at: ink.Screen }
+
+pub enum Action { None, Draw(Vec<ink.Point>), Erase(ink.Screen), Undo, Redo, Share }
+
+pub struct Touch {
+    priv contacts: ink.Contacts = ink.Contacts.new()
+    priv previous: Vec<Pointer> = []
+    priv time: u64 = 0
+    priv swipe: Swipe = Swipe {}
+}
+
+priv struct Swipe {
+    origins: Vec<Pointer> = []
+    start: u64 = 0
+    up: bool = true
+    left: bool = true
+    right: bool = true
+}
+
+priv fn find(frame: [Pointer], id: u64) -> Option<Pointer> {
+    for p in frame { if p.id == id { return .Some(p) } }
+    .None
+}
+
+priv fn valid(prev: [Pointer], phase: Phase, frame: [Pointer]) -> bool {
+    if frame.len == 0 || frame.len > 32 { return false }
+    match phase {
+        .Cancel => return false
+        .Down(id) | .Up(id) => if find(frame,id).is_none() { return false }
+        .Move => {}
+    }
+    if frame.len != prev.len + (if phase is .Down(_) { 1 } else { 0 }) { return false }
+    for i in 0..frame.len {
+        let p = frame[i]
+        if !p.at.x.is_finite() || !p.at.y.is_finite() || find(frame[0..i],p.id).is_some() { return false }
+        if find(prev,p.id) is .Some(old) {
+            if p.tool != old.tool || phase == .Down(p.id) { return false }
+        } else if phase != .Down(p.id) { return false }
+    }
+    true
+}
+
+priv fn Swipe.stop(mut s: Swipe) { s.up = false; s.left = false; s.right = false }
+
+/// Disqualify a direction permanently at the first mismatched sample.
+/// A fourth arrival or any pen disables the entire three-finger command.
+priv fn Swipe.observe(mut s: Swipe, phase: Phase, now: u64, frame: [Pointer]) {
+    if !(s.up || s.left || s.right) { return }
+    let elapsed = now-s.start
+    if phase is .Down(id) {
+        if elapsed > 220 || s.origins.len() >= 3 { s.stop(); return }
+        let .Some(p) = find(frame,id) else { s.stop(); return }
+        s.origins.push(p)
+    }
+    let armed = s.origins.len() == 3
+    let lifting = phase is .Up(_)
+    if elapsed > 1200 || (lifting && !armed) { s.stop(); return }
+    for p in frame {
+        let .Some(first) = find(s.origins.view_of(),p.id) else { s.stop(); return }
+        if p.tool != .Finger { s.stop(); return }
+        if !armed || phase is .Down(_) {
+            if p.at.distance(first.at) > 10.0 { s.stop(); return }
+        } else {
+            let d = p.at.minus(first.at)
+            let required: f64 = if lifting { 80.0 } else { -10.0 }
+            s.up = s.up && d.x.abs() <= 44.0 && -d.y >= required
+            s.left = s.left && d.y.abs() <= 44.0 && -d.x >= required
+            s.right = s.right && d.y.abs() <= 44.0 && d.x >= required
+        }
+    }
+}
+
+priv fn pair(frame: [Pointer]) -> (ink.Screen,f64) {
+    let a = frame[0].at
+    let b = frame[1].at
+    (ink.xy((a.x+b.x)*0.5,(a.y+b.y)*0.5),a.distance(b).max(8.0))
+}
+
+pub fn Touch.new() -> Touch { Touch {} }
+pub fn Touch.active(t: Touch) -> bool { t.contacts.active() }
+pub fn Touch.ink(t: Touch) -> [ink.Point] from { t } { t.contacts.ink() }
+
+pub fn Touch.update(mut t: Touch, phase: Phase, now: u64, frame: [Pointer], mut view: ink.Camera) -> Action {
+    if now < t.time || !valid(t.previous.view_of(),phase,frame) {
+        t = Touch {}
+        return .None
+    }
+    if !t.active() { t.swipe = Swipe { start: now } }
+    t.time = now
+    t.swipe.observe(phase,now,frame)
+    let result: Action = .None
+    match phase {
+        .Down(id) => {
+            if find(frame,id) is .Some(p) { t.contacts.begin(id,p.tool,p.at,view) }
+        }
+        .Move => {
+            if frame.len == 2 && frame[0].tool == .Finger && frame[1].tool == .Finger {
+                if t.swipe.origins.len() < 3 {
+                    let (start,old) = pair(t.previous.view_of())
+                    let (end,size) = pair(frame)
+                    view.pinch(start,end,size/old)
+                }
+            } else {
+                for p in frame { let _ = t.contacts.moved(p.id,p.at,view) }
+            }
+        }
+        .Up(id) => {
+            if find(frame,id) is .Some(p) {
+                result = match t.contacts.end(id,p.at,view) {
+                    .Stroke(path) => .Draw(path)
+                    .Erase(at) => .Erase(at)
+                    _ => .None
+                }
+            }
+            if !t.active() {
+                if t.swipe.up { result = .Share }
+                else if t.swipe.left { result = .Undo }
+                else if t.swipe.right { result = .Redo }
+            }
+        }
+        .Cancel => {}
+    }
+    t.previous.clear()
+    for p in frame { if phase != .Up(p.id) { t.previous.push(p) } }
+    result
+}

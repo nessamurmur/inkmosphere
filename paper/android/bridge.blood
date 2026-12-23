@@ -1,0 +1,106 @@
+/// The only permanent reference crossing the boundary is an opaque
+/// generation-tagged Blood handle owned by the Activity's UI thread.
+namespace android
+
+pub fn root() {}
+
+priv fn acquire(handle: u64) -> mobile.Sheet fails { JniFailure } {
+    let .Some(s) = std.hot.try_box_take<mobile.Sheet>(handle) else { fail JniFailure {} }
+    s
+}
+
+priv fn opening(env: u64, raw: u64) -> u64 needs { std.Unsafe, Arrays, std.sys.Fs }
+    fails { ink.Error, JniFailure } {
+    let s = mobile.Sheet.open(path(env,raw)?)?
+    match std.hot.try_box_new(move s) {
+        .Ok(handle) => handle
+        .Err(unused) => { mobile.Sheet.close(move unused); fail JniFailure {} }
+    }
+}
+
+@export("Java_dev_inkmosphere_Paper_begin")
+pub fn begin(env: u64, _cls: u64, raw: u64) -> u64 {
+    provide { std.Unsafe } { provide { Arrays, std.os.Libc, std.sys.SystemFs } {
+        try { opening(env,raw)? } catch { JniFailure {} | ink.Error { .. } => { signal(env); 0 } }
+    } }
+}
+
+@export("Java_dev_inkmosphere_Paper_end")
+pub fn end(env: u64, _cls: u64, handle: u64) {
+    provide { std.Unsafe } { provide { Arrays, std.os.Libc, std.sys.SystemFs } {
+        let .Some(s) = std.hot.try_box_into_inner<mobile.Sheet>(handle) else { signal(env); return }
+        mobile.Sheet.close(move s)
+    } }
+}
+
+@export("Java_dev_inkmosphere_Paper_resize")
+pub fn resize(env: u64, _cls: u64, handle: u64, w: f32, h: f32) {
+    provide { std.Unsafe } { provide { Arrays } {
+        if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 { signal(env); return }
+        let .Some(s) = std.hot.try_box_take<mobile.Sheet>(handle) else { signal(env); return }
+        s.fit(ink.xy(w.to_f64(),h.to_f64()))
+        std.hot.box_put(handle,move s)
+    } }
+}
+
+priv fn draw(env: u64, handle: u64, saved: bool) -> u64 needs { std.Unsafe, Arrays } fails { JniFailure } {
+    let s = acquire(handle)?
+    let data = s.frame(saved)
+    std.hot.box_put(handle,move s)
+    floats(env,data.view_of())?
+}
+
+@export("Java_dev_inkmosphere_Paper_project")
+pub fn project(env: u64, _cls: u64, handle: u64, saved: u8) -> u64 {
+    provide { std.Unsafe } { provide { Arrays } {
+        try { draw(env,handle,saved != 0)? } catch { JniFailure {} => { signal(env); 0 } }
+    } }
+}
+
+priv fn snapshot(env: u64, handle: u64) -> u64 needs { std.Unsafe, Arrays } fails { JniFailure, ink.Error } {
+    let s = acquire(handle)?
+    defer std.hot.box_put(handle,move s)
+    let data = s.share()?
+    picture(env,data.view_of())?
+}
+
+@export("Java_dev_inkmosphere_Paper_capture")
+pub fn capture(env: u64, _cls: u64, handle: u64) -> u64 {
+    provide { std.Unsafe } { provide { Arrays } {
+        try { snapshot(env,handle)? } catch { JniFailure {} | ink.Error { .. } => { signal(env); 0 } }
+    } }
+}
+
+priv fn pointers(input: [f32]) -> Vec<mobile.Pointer> fails { JniFailure } {
+    let frame: Vec<mobile.Pointer> = []
+    for i in 0..(input.len/4) {
+        let p = i*4
+        let id = input[p]
+        if !id.is_finite() || id < 0.0 || id > 31.0 || id != id.round() { fail JniFailure {} }
+        let tool = input[p+1]
+        let kind: ink.Tool = if tool == 1.0 { .Finger } else if tool == 2.0 { .Stylus }
+            else if tool == 4.0 { .Eraser } else { fail JniFailure {} }
+        frame.push(mobile.Pointer { id: id.to_u64(), tool: kind, at: ink.xy(input[p+2].to_f64(),input[p+3].to_f64()) })
+    }
+    frame
+}
+
+priv fn touch(env: u64, handle: u64, action: i32, id: i32, now: i64, data: u64) -> u64
+    needs { std.Unsafe, Arrays, std.sys.Fs, std.sys.Random } fails { JniFailure, ink.Error } {
+    let raw = samples(env,data)?
+    let frame = pointers(raw.view_of())?
+    let phase: mobile.Phase = if id < 0 || now < 0 { .Cancel } else {
+        match action { 0 => .Down(id.to_u64()), 1 => .Up(id.to_u64()), 2 => .Move, _ => .Cancel }
+    }
+    let s = acquire(handle)?
+    defer std.hot.box_put(handle,move s)
+    let png = s.update(phase,std.num.max(now,0).to_u64(),frame.view_of())?
+    picture(env,png.view_of())?
+}
+
+@export("Java_dev_inkmosphere_Paper_input")
+pub fn input(env: u64, _cls: u64, handle: u64, action: i32, id: i32, time: i64, data: u64) -> u64 {
+    provide { std.Unsafe } { provide { Arrays, std.os.Libc, std.sys.SystemFs, std.sys.Random.Live } {
+        try { touch(env,handle,action,id,time,data)? } catch { JniFailure {} | ink.Error { .. } => { signal(env); 0 } }
+    } }
+}

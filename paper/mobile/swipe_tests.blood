@@ -1,0 +1,99 @@
+namespace mobile
+
+priv fn finger(id: u64, x: f64, y: f64) -> Pointer { Pointer { id, tool: .Finger, at: ink.xy(x,y) } }
+
+priv fn direction(action: Action) -> models.Direction {
+    match action { .Share => .Up, .Undo => .Left, .Redo => .Right, _ => .None }
+}
+
+priv struct Trial {
+    active: u64 = 0
+    time: u64 = 0
+    touch: Touch = Touch.new()
+    camera: ink.Camera = ink.Camera {}
+}
+
+priv fn Trial.send(mut trial: Trial, a: models.SwipeInput) -> models.Direction {
+    let n = trial.active
+    let phase: Phase = match a {
+        .Down | .Late => { n += 1; .Down(n) }
+        .Lift(_) | .Short => .Up(n)
+        .Cancel => .Cancel
+        _ => .Move
+    }
+    trial.time += if a == .Late { 221 } else { 1 }
+    let frame: Vec<Pointer> = []
+    let d: models.Direction = match a { .Travel(axis) | .Lift(axis) => axis, _ => .None }
+    let (dx,dy): (f64,f64) = match d {
+        .Up => (0.0,-80.0)
+        .Left => (-80.0,0.0)
+        .Right => (80.0,0.0)
+        .None => if a == .Drift { (60.0,60.0) } else { (0.0,0.0) }
+    }
+    for i in 0..n { frame.push(finger(i+1,20.0*i.to_f64()+200.0+dx,300.0+dy)) }
+    trial.active = match phase { .Up(_) => n-1, .Cancel => 0, _ => n }
+    direction(trial.touch.update(phase,trial.time,frame.view_of(),mut trial.camera))
+}
+
+test "Swipe replays the shortest witness for every state before testing all outgoing frames" {
+    let m = models.Swipe {}
+    let graph = verify.spec<models.Swipe,models.SwipeState,models.SwipeInput>(m).explore(.{ name: "Swipe", deadlock: true })
+    let choices: Vec<models.SwipeInput> = []
+    let edges: u64 = 0
+    for i in 0..graph.states_len() {
+        let s = graph.get_cloned(i) ?? models.SwipeState {}
+        let prefix = graph.trace(std.arena.Ordinal.of(i))
+        choices.clear()
+        verify.Model.actions(m,s,mut choices)
+        for a in choices {
+            let trial = Trial {}
+            for prior in prefix { let _ = trial.send(prior) }
+            let expected = m.send(s,a)
+            assert trial.send(a) == expected.out
+            assert trial.touch.active() == (expected.held > 0)
+            edges += 1
+        }
+    }
+    assert edges == 1355
+}
+
+priv fn swipe(join: u64, duration: u64, rise: i64, drift: i64, first: u64) -> bool {
+    let t = Touch.new()
+    let c = ink.Camera {}
+    let start: Vec<Pointer> = [finger(13,70.0,350.0),finger(7,130.0,350.0),finger(25,190.0,350.0)]
+    let begin = start.view_of()
+    let _ = t.update(.Down(13),0,begin[0..1],mut c)
+    let _ = t.update(.Down(7),10,begin[0..2],mut c)
+    let _ = t.update(.Down(25),join,begin,mut c)
+    let moved: Vec<Pointer> = []
+    for i: u64 in 0..3 {
+        let p = start[(i+first)%3]
+        if p.id == 7 { moved.push(finger(p.id,p.at.x+drift.to_f64(),p.at.y-rise.to_f64())) }
+        else { moved.push(finger(p.id,p.at.x,210.0)) }
+    }
+    let end = moved.view_of()
+    let _ = t.update(.Move,join+5,end,mut c)
+    let a = direction(t.update(.Up(end[2].id),duration-20,end,mut c))
+    let b = direction(t.update(.Up(end[1].id),duration-10,end[0..2],mut c))
+    let d = direction(t.update(.Up(end[0].id),duration,end[0..1],mut c))
+    let expected = join <= 220 && duration <= 1200 && rise >= 80 && drift.abs() <= 44
+    a == .None && b == .None && (d == .Up) == expected && !t.active()
+}
+
+test "Swipe time, range and lateral boundaries apply to every departing finger" {
+    verify.property(seed: 9638,trials: 6000) { mut t =>
+        swipe(20+t.pick(281),360+t.pick(1141),t.int_span(0,144),t.int_span(-65,65),t.pick(3))
+    }
+    for first: u64 in 0..3 {
+        for join: u64 in 219..222 {
+            for duration: u64 in 1199..1202 {
+                for y: i64 in 79..82 {
+                    for drift: i64 in 43..46 {
+                        assert swipe(join,duration,y,drift,first)
+                        assert swipe(join,duration,y,-drift,first)
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,88 @@
+namespace mobile
+
+priv fn one(mut s: Sheet, phase: Phase, time: u64, p: Pointer) -> bool
+    needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    let frame: Vec<Pointer> = [p]
+    s.update(phase,time,frame.view_of())?.is_empty()
+}
+
+priv fn example(path: str) -> Vec<u8> needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    let s = Sheet.open(path)?
+    defer Sheet.close(move s)
+    let a = finger(3,50.0,75.0)
+    let b = finger(3,130.0,74.0)
+    if !s.share()?.is_empty() || !one(mut s,.Down(3),1,a)? { return [] }
+    if !s.share()?.is_empty() || !one(mut s,.Up(3),2,b)? { return [] }
+    if s.frame(false).len() != 1 || s.frame(true).len() != 6 { return [] }
+    let picture = s.share()?
+    if !one(mut s,.Down(3),3,b)? || !s.share()?.is_empty() { return [] }
+    if s.frame(false).len() != 4 { return [] }
+    s.fit(ink.xy(620.0,460.0))
+    if s.frame(false).len() != 1 || s.share()? != picture { return [] }
+    picture
+}
+
+test "A pending stroke suppresses Share and resize discards only the pending ink" {
+    provide { std.sys.Host } {
+        provide { std.sys.MemFs, std.sys.Random.Fixed } {
+            let path = "/mobile.paper"
+            let picture = example(path)?
+            assert !picture.is_empty()
+            let bytes = std.sys.Fs.read(path)?
+            let s = Sheet.open(path)?
+            defer Sheet.close(move s)
+            assert s.share()? == picture
+            assert std.sys.Fs.read(path)? == bytes
+        }
+    }
+}
+
+test "Palm takeover, reordered fingers, duplicate IDs, backward times and extra contacts" {
+    let pen = Pointer { id: 9, tool: .Stylus, at: ink.xy(14.0,19.0) }
+    let q = Pointer { id: 9, tool: .Stylus, at: ink.xy(94.0,49.0) }
+    let palm = finger(8,60.0,100.0)
+    let t = Touch.new()
+    let camera = ink.Camera {}
+    let a: Vec<Pointer> = [palm]
+    let b: Vec<Pointer> = [pen,palm]
+    let c: Vec<Pointer> = [palm,q]
+    let d: Vec<Pointer> = [q]
+    assert t.update(.Down(8),1,a.view_of(),mut camera) is .None
+    assert t.update(.Down(9),2,b.view_of(),mut camera) is .None
+    assert t.update(.Up(8),3,c.view_of(),mut camera) is .None
+    let stroke = t.update(.Up(9),4,d.view_of(),mut camera)
+    if stroke is .Draw(path) { assert path == [ink.pt(14,19),ink.pt(94,49)] }
+    else { assert false }
+    let duplicate: Vec<Pointer> = [palm,palm]
+    let phantom: Vec<Pointer> = [palm,pen]
+    let too_many = Vec.filled(33,palm)
+    let wrong: Vec<Pointer> = [Pointer { id: 8, tool: .Eraser, at: palm.at }]
+    let invalid = [duplicate,phantom,too_many,wrong]
+    for frame in invalid {
+        let _ = t.update(.Down(8),100,a.view_of(),mut camera)
+        assert t.update(.Move,101,frame.view_of(),mut camera) is .None
+        assert !t.active() && t.ink().len == 0
+    }
+    let _ = t.update(.Down(8),100,a.view_of(),mut camera)
+    assert t.update(.Up(8),99,a.view_of(),mut camera) is .None
+    assert !t.active() && t.ink().len == 0
+}
+
+test "A simultaneous pinch keeps its world anchor even when Android reorders the pair" {
+    verify.property(seed: 5829,trials: 2500) { mut tape =>
+        let t = Touch.new()
+        let c = ink.Camera {}
+        let a = tape.int_span(-1000,1000)
+        let b = tape.int_span(-1000,1000)
+        let r = tape.int_span(4,500).to_f64()
+        let s = tape.int_span(4,500).to_f64()
+        let from: Vec<Pointer> = [finger(1,a.to_f64()-r,10.0),finger(2,a.to_f64()+r,10.0)]
+        let to: Vec<Pointer> = [finger(2,b.to_f64()+s,20.0),finger(1,b.to_f64()-s,20.0)]
+        let _ = t.update(.Down(1),0,from.view_of()[0..1],mut c)
+        let _ = t.update(.Down(2),1,from.view_of(),mut c)
+        let _ = t.update(.Move,2,to.view_of(),mut c)
+        let _ = t.update(.Up(1),3,to.view_of(),mut c)
+        let end = t.update(.Up(2),4,to.view_of()[0..1],mut c)
+        end is .None && c.world(ink.xy(b.to_f64(),20.0)) == ink.pt(a,10) && !t.active()
+    }
+}

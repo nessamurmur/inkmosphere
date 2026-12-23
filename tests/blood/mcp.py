@@ -11,8 +11,6 @@ import tempfile
 import time
 import uuid
 
-from desktop import png
-
 
 class Client:
     def __init__(self, proc):
@@ -111,6 +109,7 @@ def standalone(c, root):
 
 
 def shared(exe, root, desktop):
+    from desktop import png
     extension = ["--desktop"] if desktop else []
     with client(exe, root, *extension) as c:
         schemas = c.init()

@@ -1,0 +1,63 @@
+/// Android's native view owns exactly one linear journal per open sheet.
+/// The camera and unfinished contacts never enter the event stream.
+namespace mobile
+
+pub linear struct Sheet {
+    priv book: store.Journal
+    priv touch: Touch = Touch.new()
+    priv camera: ink.Camera = ink.Camera {}
+}
+
+pub fn Sheet.open(path: str) -> Sheet needs { std.sys.Fs } fails { ink.Error } {
+    Sheet { book: store.Journal.open(path)? }
+}
+
+pub fn Sheet.close(move s: Sheet) needs { std.sys.Fs } {
+    let Sheet { book, .. } = s
+    store.Journal.close(move book)
+}
+
+pub fn Sheet.fit(mut s: Sheet, size: ink.Screen) {
+    s.touch = Touch.new()
+    s.camera.fit(s.book.page,size)
+}
+
+pub fn Sheet.share(s: Sheet) -> Vec<u8> fails { ink.Error } {
+    if s.touch.active() || s.book.page.strokes().is_empty() { return [] }
+    let doc = s.book.page.capture(.None)?
+    ink.png(doc.render()?)?
+}
+
+pub fn Sheet.update(mut s: Sheet, phase: Phase, time: u64, frame: [Pointer]) -> Vec<u8>
+    needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    let action = s.touch.update(phase,time,frame,mut s.camera)
+    let change: Option<ink.Change> = match move action {
+        .Draw(points) => .Some(.Draw { points })
+        .Erase(at) => s.camera.erase(s.book.page,at)
+        .Undo => s.book.page.undo()
+        .Redo => s.book.page.redo()
+        .Share => return s.share()?
+        .None => .None
+    }
+    if move change is .Some(edit) { let _ = s.book.edit(move edit)? }
+    []
+}
+
+priv fn project(c: ink.Camera, path: [ink.Point], mut out: Vec<f32>) {
+    out.push(path.len.to_f32())
+    for p in path {
+        let screen = c.screen(p)
+        out.push(screen.x.to_f32())
+        out.push(screen.y.to_f32())
+    }
+}
+
+/// Frame starts with zoom, then (count, x0, y0, ...) for each path.
+/// The native host caches the saved projection between contact frames.
+pub fn Sheet.frame(s: Sheet, saved: bool) -> Vec<f32> {
+    let out: Vec<f32> = [s.camera.scale.to_f32()]
+    if saved {
+        for id in s.book.page.strokes() { project(s.camera,s.book.page.points(id),mut out) }
+    } else if s.touch.ink().len > 0 { project(s.camera,s.touch.ink(),mut out) }
+    out
+}
