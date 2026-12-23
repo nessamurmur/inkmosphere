@@ -286,9 +286,16 @@ def discovery(binary):
                             capture_output=True, check=True, timeout=8)
     replies = list(map(json.loads, result.stdout.splitlines()))
     assert [r["id"] for r in replies] == list(range(len(calls)))
+    # Check release identity against each package before comparing protocol
+    # behavior. The same transcript spans the 0.5.1 to 0.6.0 upgrade.
+    version = json.loads(binary.with_name("version.json").read_bytes())["version"]
+    for row in replies[:5]:
+        server = row["result"]["serverInfo"]
+        assert server == {"name": "inkmosphere", "version": version}, server
+        del server["version"]
     assert len(replies[5]["result"]["tools"]) == 5
     assert all(r["result"]["isError"] for r in replies[8:])
-    print("PASS 13 stdio calls, five tools, offline errors and notification suppression.")
+    print(f"PASS v{version} identity, 13 stdio calls, five tools, offline errors and notification suppression.")
     return replies
 
 
@@ -298,6 +305,7 @@ if __name__ == "__main__":
         binary = Path(exe).resolve()
         responses = discovery(binary)
         if reference is not None:
-            assert responses == reference
+            for want, got in zip(reference, responses, strict=True):
+                assert want == got, (want, got)
         reference = responses
         check(binary)
