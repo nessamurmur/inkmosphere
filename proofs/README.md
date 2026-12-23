@@ -1,8 +1,8 @@
 # Verifying the Blood implementation
 
 Start with [the executable specifications](../paper/models/README.md).
-Their package imports no app code. The 17 bounded graphs cover 67,209
-distinct states in total, with 81 safety checks and four fair-progress
+Their package imports no app code. The 18 bounded graphs cover 67,261
+distinct states in total, with 85 safety checks and four fair-progress
 properties. The counts add separate graphs. They do not describe every
 possible combined state of an operating system, device and application.
 
@@ -16,7 +16,7 @@ earlier checks.
 | Command | What runs |
 | --- | --- |
 | `blood pkg fetch` then `BLOOD_NO_VERDICT_CACHE=1 blood test --engine native paper/models --timeout 300` | Model exploration, progress, generated cases and named negative controls |
-| `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, eight faulty implementations in scratch copies |
+| `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, ten faulty implementations in scratch copies |
 | `bash proofs/verify.sh --logic` | Adds Node, Hegel, two more Wasm controls, example exercises, installer, offline delivery and site build tests |
 | `bash proofs/verify.sh` | Adds the standalone site, extracted Linux desktop and portable apps, subprocesses, forced restarts, GUI, local speech, Chromium and Bombadil |
 
@@ -25,7 +25,7 @@ The logic tests use Node 24 or newer and npm. They install locked test
 dependencies in `quint` and `proofs/hegel` with lifecycle scripts disabled.
 Avoid concurrent installers in the same checkout. The full run also needs
 the [native](../NATIVE.md#build-from-source) and [portable](../portable/VERIFY.md)
-build tools, GTK 3, Xvfb, xauth, xclip, unzip, FFmpeg with flite and a
+build tools, GTK 3, Xvfb, xauth, xkbcomp, xclip, unzip, FFmpeg with flite and a
 sandbox-capable Chromium as an ordinary user. The build downloads speech
 assets and verifies their hashes. Use a virtual environment for the drivers.
 
@@ -52,7 +52,7 @@ OpenCode and Codex command-line checks below are separate.
 | User-visible contract | Evidence |
 | --- | --- |
 | Retries return the original revision. A rejected edit leaves the sheet unchanged. Undo restores the drawing and an edit clears Redo. | [All 398,406 History edges](../paper/ink/history_tests.blood), longer generated histories, a native model oracle and [7,200 Quint transitions through Wasm](../quint/replay.sh) |
-| A pen owns its stroke. A second finger navigates. Cancellation and erasing cannot add ink. | [All 432,454 Tablet edges](../paper/ink/input_tests.blood), [Android swipes](../paper/mobile/swipe_tests.blood), X11, Wayland and JNI tests |
+| A pen owns its stroke. A second finger navigates. Cancellation and erasing cannot add ink. | [All 432,454 Tablet and 520 Pointer edges](../paper/ink/input_tests.blood), [Android swipes](../paper/mobile/swipe_tests.blood), X11, Wayland and JNI tests |
 | Acknowledged edits survive loss of the writer. A failed write stops accepting new edits. A corrupt record cannot silently disappear. | [9,719 Journal states](../paper/store/journal_tests.blood), every final byte cut and single-bit corruption in a test frame, generated power loss, [real process kills and file locks](../tests/blood/journal.py) |
 | A crop shares only in-bounds ink. The world origin stays private. An offer needs the right picture, target, revision and a deliberate Keep. | [Exact crop comparisons](../paper/ink/crop_tests.blood), [review gate](../paper/ink/review_tests.blood), [12,348 line transitions through MCP](../paper/portal/line_tests.blood), [desktop clipboard and chat](../tests/blood/session.py) |
 | Expiry, disconnect, cancellation and a newer request invalidate old work. A private claim delivers once. | [Delivery frames](../paper/ink/delivery_tests.blood), [chat binding](../paper/client/binding_tests.blood), [receipt and readback policy](../paper/portal/policy_tests.blood), [ADB transport and tunnel checks](../tests/blood/phone.py) |
@@ -109,6 +109,12 @@ replacement and are counted separately.
 - Generated gestures exposed pen takeover and modifier errors. The
   integration checks also caught a missing preview notice and an
   OpenCode switch that raced the previous window's exit.
+- A synthetic barrel release in the same Wayland frame as proximity
+  loss offered a recording to chat. The pen now waits for queued events
+  to drain. [All 200 Barrel transitions](../paper/ink/input_tests.blood)
+  and a [tablet-v2 replay](../tests/blood/tablet.py) cover the fix.
+- A parallel mouse stream ended a pen stroke early. Input now stays
+  with the device that started the gesture until it finishes or cancels.
 - The first renderer treated a one-pixel diagonal like a wide brush.
   The worst overlap in the original image corpus rose from 67.18% to
   94.21% with a hairline path and to 98.12% with finer alpha coverage.
@@ -131,8 +137,10 @@ python3 -B proofs/opencode/replay.py PACKAGE ../tools ../distant --distant
 ```
 
 Set `INK_MCPORTER` to the absolute path of the installed mcporter binary
-to add the independent stdio client to `proofs/verify.sh`. For Wayland,
-install Weston with its X11 backend and kiosk shell, plus wl-clipboard.
+to add the independent stdio client to `proofs/verify.sh`. The default
+suite sends tablet-v2, pointer, touch and keyboard events through GTK
+over a private Wayland socket. To also check rendered output and clipboard
+integration, install Weston with its X11 backend and kiosk shell, plus wl-clipboard.
 Run `python3 -B tests/blood/wayland.py PACKAGE/inkmosphere` on Linux.
 The compositor and clipboard are private to the test.
 

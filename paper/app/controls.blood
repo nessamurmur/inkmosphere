@@ -156,7 +156,6 @@ priv fn intent(mut a: Desk, move action: ink.Intent)
     a.dirty = true
     let change: Option<ink.Change> = match move action {
         .Hold => { a.press_voice(.Pen)?; .None }
-        .Release => { a.release_voice(.Pen); .None }
         .Interrupt => { a.stop_voice(false); .None }
         .Stroke(points) => {
             a.notice = ""
@@ -172,7 +171,13 @@ priv fn intent(mut a: Desk, move action: ink.Intent)
 
 priv fn pointer(mut a: Desk, kind: i32, at: ink.Screen, button: u32, device: i32, mask: u32)
     needs { std.sys.Fs, std.sys.Random, std.sys.Env, Gtk, Gio } fails { ink.Error } {
-    if kind == 4 && a.mic.busy() && a.pen.drag != .Hold { a.stop_voice(false) }
+    // Track proximity even under an overlay. Otherwise leaving range
+    // while Help is visible could disable mouse input after it closes.
+    let source: ink.Pointer = if kind == 20 { .In }
+        else if kind == 21 || (kind == 11 && (device == 1 || device == 2)) { .Out }
+        else if device == 1 || device == 2 { .Tablet } else { .Mouse }
+    if !a.pointers.accept(source,a.pen.drag != .Idle) { return }
+    if kind == 4 && a.mic.busy() && !a.pen.holding() { a.stop_voice(false) }
     if kind == 4 && button == 1 && a.idle() {
         let hit = a.hit_test(at)
         if hit != .Empty { a.hit(hit)?; return }
@@ -192,7 +197,7 @@ priv fn pointer(mut a: Desk, kind: i32, at: ink.Screen, button: u32, device: i32
         21 => .Out
         11 => {
             if device == 1 || device == 2 { .Leave }
-            else if a.pen.drag == .Hold || a.pen.drag == .Erase { .Cancel }
+            else if a.pen.holding() || a.pen.drag == .Erase { .Cancel }
             else { return }
         }
         4 | 7 => {
@@ -218,6 +223,7 @@ pub fn Desk.handle(mut a: Desk, input: Raw)
         .Close => a.closed = true
         .Blur => {
             a.stop_voice(false)
+            a.pointers = ink.Pointers.new()
             a.control = false
             a.pressed.clear()
             a.contacts.cancel()

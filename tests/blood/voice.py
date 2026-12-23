@@ -25,17 +25,22 @@ if not (here/"interrupt").exists():
 """
 
 
-def test(exe, env, root, ui):
-    assert (exe.parent/"speech/model").is_dir(), "Install pinned offline speech next to the executable"
-    mic = root.parent/"pw-record"
+def microphone(directory):
+    mic = directory/"pw-record"
     mic.write_text(RECORDER)
     mic.chmod(0o700)
-    flag = mic.parent/"recording"
     audio = subprocess.check_output(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
                                      "flite=text=" + PHRASE + ":voice=slt", "-ac", "1", "-ar", "16000",
                                      "-f", "s16le", "pipe:1"])
     sample = mic.parent/"fixture"
     sample.write_bytes(audio)
+    return mic, sample, audio
+
+
+def test(exe, env, root, ui):
+    assert (exe.parent/"speech/model").is_dir(), "Install pinned offline speech next to the executable"
+    mic, sample, audio = microphone(root.parent)
+    flag = mic.parent/"recording"
     private = {**env, "PATH": str(mic.parent) + os.pathsep + env["PATH"]}
 
     def record(shift=True, pen=False):

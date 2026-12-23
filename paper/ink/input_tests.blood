@@ -134,3 +134,85 @@ test "Pinch anchors and world coordinates survive wide camera scales" {
         c.world(end) == q && c.screen(q).distance(end) < 0.001
     }
 }
+
+priv fn barrel_drag(phase: models.BarrelPhase) -> Drag {
+    match phase { .Idle => .Idle, .Held => .Hold, .Pending => .Releasing }
+}
+
+test "Pen release and interruption refine every Barrel transition" {
+    let m = models.Barrel.new()
+    let graph = verify.spec<models.Barrel,models.BarrelState,models.BarrelInput>(m)
+        .explore(.{ name: "Barrel", deadlock: true })
+    let choices: Vec<models.BarrelInput> = []
+    let count: u64 = 0
+    for i in 0..graph.states_len() {
+        let s = graph.get_cloned(i) ?? models.BarrelState {}
+        choices.clear()
+        verify.Model.actions(m,s,mut choices)
+        for a in choices {
+            let pen = Pen { drag: barrel_drag(s.phase), position: .Some(xy(10.0,10.0)) }
+            let input: PenInput = match a {
+                .Press => .Button { pan: false, pressed: true }
+                .Release => .Button { pan: false, pressed: false }
+                .Motion => .Move(xy(12.0,12.0))
+                .Escape => .Cancel
+                .Leave => .Leave
+                .Out => .Out
+                .Blur => .Lost
+                .Drain => .Drain
+                .Start => .Hover(xy(10.0,10.0))
+            }
+            let out = pen.send(input,Camera {},xy(500.0,400.0))
+            let result = m.send(s,a)
+            assert pen.drag == barrel_drag(result.phase)
+            assert match result.effect {
+                .Arm => out is .Hold
+                .Interrupt => out is .Interrupt
+                .Submit => out is .Release
+                .Quiet => out is .Nothing
+            }
+            count += 1
+        }
+    }
+    assert count == 200
+}
+
+test "Pointer routing honors the captured device on every model transition" {
+    let m = models.Pointer.new()
+    let graph = verify.spec<models.Pointer,models.PointerState,models.PointerInput>(m)
+        .explore(.{ name: "Pointer", deadlock: true })
+    let choices: Vec<models.PointerInput> = []
+    let count: u64 = 0
+    for i in 0..graph.states_len() {
+        let s = graph.get_cloned(i) ?? models.PointerState {}
+        choices.clear()
+        verify.Model.actions(m,s,mut choices)
+        for a in choices {
+            let pointers = Pointers { near: s.near, tablet: s.capture == .Tablet }
+            let busy = s.capture != .Free
+            let captured = s.capture
+            let accepted = false
+            match a {
+                .Start => {}
+                .Enter => { let _ = pointers.accept(.In,busy) }
+                .Out => { if pointers.accept(.Out,busy) { captured = .Free } }
+                .Blur => { pointers = Pointers.new(); captured = .Free }
+                .Cancel => captured = .Free
+                .Down(source) | .Motion(source) | .Up(source) => {
+                    accepted = pointers.accept(if source == .Tablet { .Tablet } else { .Mouse },busy)
+                    if accepted && a is .Down(_) {
+                        captured = if pointers.tablet { .Tablet } else { .Mouse }
+                    }
+                    if accepted && a is .Up(_) { captured = .Free }
+                }
+            }
+            let result = m.route(s,a)
+            assert pointers.near == result.near
+            assert accepted == result.accepted
+            assert captured == result.capture
+            if captured != .Free { assert pointers.tablet == (captured == .Tablet) }
+            count += 1
+        }
+    }
+    assert count == 520
+}

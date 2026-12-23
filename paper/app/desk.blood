@@ -18,6 +18,7 @@ pub linear struct Desk {
     sheet: store.Journal
     surface: ink.Surface
     pen: ink.Pen = ink.Pen.new()
+    pointers: ink.Pointers = ink.Pointers.new()
     contacts: ink.Contacts = ink.Contacts.new()
     connection: Connection
     agent: Agent = Agent {}

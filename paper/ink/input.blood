@@ -5,6 +5,30 @@ namespace ink
 @derive(Copy, Eq, std.Show)
 pub enum Tool { Finger, Stylus, Eraser }
 
+/// The same physical pen may also generate mouse events. Keep the
+/// current drag's owner until it finishes. A hover blocks a new mouse
+/// gesture only while a compositor is reporting tablet proximity.
+@derive(Copy, Eq)
+pub enum Pointer { Mouse, Tablet, In, Out }
+
+@derive(Copy)
+pub struct Pointers {
+    priv near: bool = false
+    priv tablet: bool = false
+}
+
+pub fn Pointers.new() -> Pointers { Pointers {} }
+
+pub fn Pointers.accept(mut p: Pointers, event: Pointer, dragging: bool) -> bool {
+    if event == .In { p.near = true }
+    if event == .Out { p.near = false }
+    let tablet = event != .Mouse
+    if dragging { return tablet == p.tablet }
+    if p.near && !tablet { return false }
+    p.tablet = tablet
+    true
+}
+
 @derive(std.Show)
 pub enum Intent {
     Nothing
@@ -99,7 +123,7 @@ pub fn Contacts.end(mut c: Contacts, id: u64, at: Screen, camera: Camera) -> Int
 }
 
 @derive(Copy, Eq, std.Show)
-pub enum Drag { Idle, Ink, Erase, Pan, Hold }
+pub enum Drag { Idle, Ink, Erase, Pan, Hold, Releasing }
 
 @derive(Copy)
 pub enum PenInput {
@@ -109,6 +133,7 @@ pub enum PenInput {
     Move(Screen)
     Up(Screen)
     Button { pan: bool, pressed: bool }
+    Drain
     Out
     Leave
     Cancel
@@ -127,6 +152,7 @@ pub struct Pen {
 
 pub fn Pen.new() -> Pen { Pen {} }
 pub fn Pen.active(p: Pen) -> bool { p.near || p.drag != .Idle }
+pub fn Pen.holding(p: Pen) -> bool { p.drag == .Hold || p.drag == .Releasing }
 pub fn Pen.ink(p: Pen) -> [Point] from { p } { p.path.view_of() }
 
 priv fn in_bounds(at: Screen, size: Screen) -> bool {
@@ -139,7 +165,7 @@ priv fn Pen.finish(mut p: Pen, commit: bool, erase: bool) -> Intent {
     if commit && drag == .Ink && !p.path.is_empty() { return .Stroke(std.mem.take(mut p.path)) }
     p.path.clear()
     if erase && drag == .Erase { return .Erase(p.anchor) }
-    if drag == .Hold { return .Interrupt }
+    if drag == .Hold || drag == .Releasing { return .Interrupt }
     .Nothing
 }
 
@@ -159,7 +185,7 @@ pub fn Pen.send(mut p: Pen, event: PenInput, camera: Camera, size: Screen) -> In
             p.near = true
             p.tool = tool
             p.position = .Some(at)
-            if p.drag == .Hold { return p.finish(false,false) }
+            if p.holding() { return p.finish(false,false) }
             if p.drag == .Idle && in_bounds(at,size) {
                 p.anchor = at
                 if tool == .Eraser || p.shift { p.drag = .Erase }
@@ -173,7 +199,7 @@ pub fn Pen.send(mut p: Pen, event: PenInput, camera: Camera, size: Screen) -> In
         }
         .Button { pan,pressed } => {
             if pressed {
-                if p.drag == .Hold { return p.finish(false,false) }
+                if p.holding() { return p.finish(false,false) }
                 let .Some(at) = p.position else { return .Nothing }
                 if p.drag != .Idle || !in_bounds(at,size) { return .Nothing }
                 if pan { p.anchor = at; p.drag = .Pan }
@@ -181,6 +207,13 @@ pub fn Pen.send(mut p: Pen, event: PenInput, camera: Camera, size: Screen) -> In
             } else if p.drag == .Pan && pan {
                 p.drag = .Idle
             } else if p.drag == .Hold && !pan {
+                // A Wayland compositor may synthesize this release immediately
+                // before proximity loss. Leave it cancellable until the queue drains.
+                p.drag = .Releasing
+            }
+        }
+        .Drain => {
+            if p.drag == .Releasing {
                 p.drag = .Idle
                 return .Release
             }

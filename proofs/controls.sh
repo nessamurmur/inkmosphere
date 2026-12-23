@@ -35,6 +35,10 @@ mutant ink/page "$history" \
     's/if p.by_id.lookup_str(e.id)/if e.base != p.revision() \&\& p.by_id.lookup_str(e.id)/' 'a rebased event ID'
 mutant ink/delivery "Delivery receipts and full outgoing frames" \
     's/ || r.id != l.id//' 'a disclosure on a foreign claim'
+mutant ink/input "Pen release and interruption" \
+    's/p.drag = .Releasing$/p.drag = .Idle; return .Release/' 'a synthetic barrel release treated as consent'
+mutant ink/input "Pointer routing honors" \
+    's/if dragging { return tablet == p.tablet }/if dragging { return true }/' 'another device stealing a stroke'
 mutant portal/window 'Every receipt and on-demand answer' \
     's/a.delivery == "queued"/a.delivery != "unavailable"/' 'an answer released before confirmation'
 mutant setup/portable 'Project ownership agrees' \

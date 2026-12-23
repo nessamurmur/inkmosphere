@@ -70,6 +70,10 @@ check all eight ownership decisions against real link planning and file
 operations on a memory filesystem. [Practice tests](../practice/practice_tests.blood)
 replay 45,900 control transitions, check the full hundred-entry history and
 try 2,000 combinations of interruption, pointer identity and time.
+[Pen tests](../ink/input_tests.blood) check all 200 Barrel and 520 Pointer
+transitions. The [Wayland replay](../../tests/blood/tablet.py) exercises
+the corresponding GTK input paths, including a synthetic button release
+in the same frame as proximity loss.
 
 `verify.property` uses deterministic tapes and shrinking for longer and
 larger cases. These tests add sampled evidence beyond the finite graphs.

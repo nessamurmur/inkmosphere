@@ -211,13 +211,14 @@ pub fn Window.open(title: Option<str>) -> Window needs { Gtk, Gio } fails { ink.
     move window
 }
 
-pub fn Window.events(w: Window, block: bool) -> Vec<Raw> needs { Gtk } {
+pub fn Window.events(w: Window, block: bool) -> (Vec<Raw>,bool) needs { Gtk } {
     if block { let _ = Gtk.iteration(0,1) }
-    for _ in 0..128 { if Gtk.iteration(0,0) == 0 { break } }
+    // Reaching the work limit can split a single tablet frame across batches.
+    let drained = for _ in 0..128 { if Gtk.iteration(0,0) == 0 { break true } } else { false }
     let box = std.hot.box_take<Mailbox>(w.id)
     let events = std.mem.take(mut box.queue)
     std.hot.box_put(w.id,move box)
-    events
+    (move events,drained)
 }
 
 pub fn Window.resize(mut w: Window) -> bool needs { Gtk } {
