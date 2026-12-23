@@ -64,7 +64,8 @@ final class PaperController: UIViewController, WKNavigationDelegate {
     fileprivate let entry = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "generated")!
     fileprivate var web: WKWebView!
     private let voice = OfflineSpeech()
-    private var events = [[String: Any]]()
+    private var openedFile: Data?
+    private var opened = false
     var sample = false
 
     override var prefersStatusBarHidden: Bool { true }
@@ -169,19 +170,26 @@ final class PaperController: UIViewController, WKNavigationDelegate {
         options.isExcludedFromBackup = true
         try dir.setResourceValues(options)
         let file = dir.appendingPathComponent(sample ? "sample.json" : "page.json")
-        if op == "open" {
-            if FileManager.default.fileExists(atPath: file.path) {
-                guard let rows = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]]
-                    else { throw CocoaError(.fileReadCorruptFile) }
-                events = rows
-            } else { events = [] }
-            return events
+        // The Blood editor validates and serializes the journal. Keep the
+        // previous bytes here to refuse a stale write after a file change.
+        let current: Data?
+        if FileManager.default.fileExists(atPath: file.path) {
+            current = try Data(contentsOf: file)
+        } else {
+            current = nil
         }
-        guard op == "save", let event = args["event"] as? [String: Any],
-              event["base"] as? Int == events.count else { throw CocoaError(.fileWriteUnknown) }
-        let next = events + [event]
-        try JSONSerialization.data(withJSONObject: next).write(to: file, options: [.atomic, .completeFileProtection])
-        events = next
+        if op == "open" {
+            guard let text = String(data: current ?? Data("[]".utf8), encoding: .utf8)
+                else { throw CocoaError(.fileReadCorruptFile) }
+            openedFile = current
+            opened = true
+            return text
+        }
+        guard op == "replace", opened, current == openedFile, let text = args["contents"] as? String
+            else { throw CocoaError(.fileWriteUnknown) }
+        let next = Data(text.utf8)
+        try next.write(to: file, options: [.atomic, .completeFileProtection])
+        openedFile = next
         return true
     }
 }

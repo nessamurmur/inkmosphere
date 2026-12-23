@@ -4,6 +4,15 @@ priv fn durable(b: Board) -> bool { b.saved == b.page.revision() }
 
 priv fn save_next(b: Board, mut out: Update) {
     if !durable(b) && !b.failed {
+        // The original iOS format is a JSON array in a protected file.
+        // Freeze exactly the next prefix. Later edits can already be
+        // visible while this write is waiting for its acknowledgement.
+        if b.host.apple {
+            let revision = b.saved+1
+            let pending = b.page.history()[0..revision.to_u64()].to_vec()
+            out.effects.push(.Replace { revision, contents: std.json.encode(pending) })
+            return
+        }
         let event = b.page.history()[b.saved.to_u64()].clone()
         out.effects.push(.Save { event })
     }

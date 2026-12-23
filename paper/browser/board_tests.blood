@@ -137,3 +137,41 @@ test "Only a released, still visible linked recording can initiate delivery" {
         assert late.effects.is_empty() && b.voice.words != "old"
     }
 }
+
+priv fn replacement(out: Update, history: [ink.Event], revision: u32) -> bool {
+    let count: u64 = 0
+    for effect in out.effects {
+        if effect is .Save { .. } { return false }
+        if effect is .Replace { revision: r, contents } {
+            count += 1
+            let rows = std.json.decode<Vec<ink.Event>>(contents) ?? []
+            if r != revision || rows.len() != r.to_u64() { return false }
+            for i in 0..rows.len() { if rows[i] != history[i] { return false } }
+        }
+    }
+    count == (if revision == 0 { 0 } else { 1 })
+}
+
+priv fn protected_writes(n: u32, refused: u32) -> bool fails { ink.Error } {
+    let b = Board { opened: true, host: Host { mobile: true, apple: true, touch: true } }
+    for i: u32 in 0..n {
+        let initial = draw(mut b,std.json.encode(i))?
+        if !replacement(initial,b.page.history(),if i == 0 { 1 } else { 0 }) { return false }
+    }
+    for i: u32 in 1..=n {
+        let advanced = dispatch(mut b,.Saved { revision: i, ok: i != refused, lost: true })?
+        let duplicate = dispatch(mut b,.Saved { revision: i, ok: true, lost: false })?
+        if !replacement(duplicate,b.page.history(),0) { return false }
+        let done = i == refused || i == n
+        if !replacement(advanced,b.page.history(),if done { 0 } else { i+1 }) { return false }
+        if i == refused { return b.failed && b.saved == i-1 }
+    }
+    !b.failed && b.saved == n
+}
+
+test "Protected file storage replaces only the next acknowledged prefix, never outstanding edits" {
+    verify.property(seed: 223581,trials: 1000) { mut t =>
+        let n = 1+t.pick(24)
+        (try { protected_writes(n.to_u32(),t.pick(n+1).to_u32())? } catch { _ => false })
+    }
+}

@@ -77,8 +77,8 @@ async function phoneOpen() {
   const events=await request(store("readonly").objectStore(name).getAll())
   return events
 }
-export async function save(event) {
-  if(apple) return window.webkit.messageHandlers.journal.postMessage({op:"save",sample,event})
+export async function save({event,contents}) {
+  if(apple) return window.webkit.messageHandlers.journal.postMessage({op:"replace",sample,contents})
   if(linkedPhone || !mobile) return api("save",{event})
   const tx=store("readwrite")
   return new Promise((resolve,reject)=>{
@@ -92,7 +92,7 @@ export async function open() {
   let events
   if (apple) {
     sample=Boolean(window.inkExample)
-    events=await window.webkit.messageHandlers.journal.postMessage({op:"open",sample})
+    events=JSON.parse(await window.webkit.messageHandlers.journal.postMessage({op:"open",sample}))
   } else if (mobile && !linkedPhone) {
     sample=new URLSearchParams(location.search).has("sample")
     events=await phoneOpen()

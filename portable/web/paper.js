@@ -1,4 +1,4 @@
-import {engine,newID,open,save,api,offer,mobile,touchHost,connected,linkedPhone} from "./engine.js"
+import {engine,newID,open,save,api,offer,mobile,apple,touchHost,connected,linkedPhone} from "./engine.js"
 import {drawPath} from "./motion.js"
 import {bind} from "./input.js"
 import * as voice from "./voice.js"
@@ -78,10 +78,11 @@ async function perform(task) {
     case "withdraw": return api(op,{id}).catch(()=>notify("Could not confirm withdrawal",true))
     case "close": return api(op).catch(()=>{})
     case "later": return setTimeout(()=>send({op:"wake",epoch:key}),task.ms)
+    case "replace":
     case "save": {
-      const revision = task.event.base+1
+      const revision = task.revision ?? task.event.base+1
       let ok = false, lost = false
-      try { await save(task.event); ok = true }
+      try { await save(task); ok = true }
       catch (err) { lost = err instanceof TypeError }
       return send({op:"saved",revision,ok,lost})
     }
@@ -104,7 +105,7 @@ async function perform(task) {
 async function start() {
   board = await engine("paper_board")
   const {events,seed} = await open()
-  const host = {mobile,connected,phone:linkedPhone,touch:touchHost}
+  const host = {mobile,connected,phone:linkedPhone,touch:touchHost,apple:Boolean(apple)}
   send({op:"open",events,seed,host,size:size()})
   resize()
   bind(canvas,input,connected,()=>painted===epoch?painted:0)

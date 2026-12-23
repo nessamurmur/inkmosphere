@@ -1,6 +1,7 @@
 """Run the iOS resources in Chromium with fake native calls, without UIKit or an Apple SDK."""
 import argparse
 import base64
+import json
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -30,9 +31,11 @@ def main():
     def storage(m):
         assert m["sample"]
         if m["op"] == "open":
-            return rows
-        assert m["op"] == "save" and m["event"]["base"] == len(rows)
-        rows.append(m["event"])
+            return json.dumps(rows)
+        assert m["op"] == "replace" and set(m) == {"op", "sample", "contents"}
+        fresh = json.loads(m["contents"])
+        assert fresh[:-1] == rows and fresh[-1]["base"] == len(rows)
+        rows[:] = fresh
         return True
 
     def speech(m):

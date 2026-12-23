@@ -9,6 +9,7 @@ pub struct Host {
     pub connected: bool = false
     pub phone: bool = false
     pub touch: bool = false
+    pub apple: bool = false
 }
 
 @derive(std.Json)
@@ -63,6 +64,7 @@ pub enum Effect {
     Notify { text: str, warning: bool }
     Tone { hz: u32 }
     Save { event: ink.Event }
+    Replace { revision: u32, contents: str }
     Close
     StopAudio { announce: bool }
     Listen { id: str }
