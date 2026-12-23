@@ -98,7 +98,7 @@ priv fn start(opts: Launch, bundle: Resources)
     let mode = portal.Mode { connected: opts.linked, sample: opts.sample, speaker: speaker.is_some() }
     let server = Server { key, speaker, window: portal.Window.new(mode), quit_on_close: !opts.manual }
     if opts.linked { server.chat = pipe.Transport.open()? }
-    let book = store.Journal.open(data_file(opts)?)?
+    let book = store.Journal.open_portable(data_file(opts)?)?
     defer store.Journal.close(move book)
     if opts.linked {
         if opts.phone { fail ink.err("Connect the paired Android device.") }

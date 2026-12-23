@@ -65,8 +65,12 @@ priv fn feed_decoder(mut d: Decoder, data: [u8]) fails { ink.Error } {
     }
 }
 
-priv fn finish_decoder(d: Decoder) fails { ink.Error } {
-    if d.kept == 0 && !d.partial.is_empty() { fail ink.err("Unrecognized sheet format") }
+priv fn finish_decoder(d: Decoder, portable: bool) fails { ink.Error } {
+    if d.kept == 0 && !d.partial.is_empty() {
+        let size = d.partial.len()
+        if portable && size < HEADER.len() && std.bytes.eq(d.partial.view_of(),HEADER[0..size]) { return }
+        fail ink.err("Unrecognized sheet format")
+    }
 }
 
 pub fn frame(e: ink.Event, header: bool) -> Vec<u8> fails { ink.Error } {
@@ -83,7 +87,7 @@ pub fn frame(e: ink.Event, header: bool) -> Vec<u8> fails { ink.Error } {
     bytes
 }
 
-priv fn recover(fd: std.os.Fd) -> Decoder needs { std.sys.Fs } fails { std.sys.IoError, ink.Error } {
+priv fn recover(fd: std.os.Fd, portable: bool) -> Decoder needs { std.sys.Fs } fails { std.sys.IoError, ink.Error } {
     let stat = std.sys.Fs.stat_fd(fd)?
     if stat.kind != .File { fail ink.err("Expected a regular paper file.") }
     try { std.sys.Fs.lock(fd,.ExclusiveNonBlocking)? } catch {
@@ -98,7 +102,7 @@ priv fn recover(fd: std.os.Fd) -> Decoder needs { std.sys.Fs } fails { std.sys.I
         feed_decoder(mut d,data.view_of())?
         read += n
     }
-    finish_decoder(d)?
+    finish_decoder(d,portable)?
     if d.kept < size {
         std.sys.Fs.truncate(fd,d.kept)?
         std.sys.Fs.sync(fd,.Stable)?
@@ -106,11 +110,15 @@ priv fn recover(fd: std.os.Fd) -> Decoder needs { std.sys.Fs } fails { std.sys.I
     d
 }
 
-pub fn Journal.open(path: str) -> Journal needs { std.sys.Fs } fails { ink.Error } {
+pub fn Journal.open(path: str) -> Journal needs { std.sys.Fs } fails { ink.Error } { open_file(path,false)? }
+
+pub fn Journal.open_portable(path: str) -> Journal needs { std.sys.Fs } fails { ink.Error } { open_file(path,true)? }
+
+priv fn open_file(path: str, portable: bool) -> Journal needs { std.sys.Fs } fails { ink.Error } {
     let fd = try {
         std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path),.ReadWriteCreateNoFollow,0o600)?
     } catch { _ => fail ink.err("Cannot open sheet.") }
-    let d = try { recover(fd)? } catch {
+    let d = try { recover(fd,portable)? } catch {
         std.sys.IoError { .. } => { std.sys.Fs.close_quiet(move fd); fail ink.err("Cannot read sheet.") }
         e => { std.sys.Fs.close_quiet(move fd); fail e }
     }

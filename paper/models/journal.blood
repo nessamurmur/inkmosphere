@@ -91,6 +91,14 @@ pub fn Journal.recover(m: Journal, f: Vec<Symbol>, reader: Reader) -> Recovery {
     Recovery { ok: true, kept: f.slice(0,start), events }
 }
 
+/// The portable launcher permits a crash before the first header has
+/// finished. A proper prefix can contain no acknowledged record. All
+/// completed headers and invalid bytes use the strict native rules.
+pub fn Journal.portable(m: Journal, f: Vec<Symbol>) -> Recovery {
+    if f.len() == 1 && f[0] == .Name { return Recovery { ok: true, kept: [] } }
+    m.recover(f,.Rust)
+}
+
 priv fn Journal.open(m: Journal, mut disk: Disk, p: u64, reader: Reader) -> Seen {
     if disk.holder != 0 && m.bug != .IgnoreLock { return .Busy }
     let r = m.recover(disk.file,reader)
