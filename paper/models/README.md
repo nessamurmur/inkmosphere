@@ -32,7 +32,8 @@ two implementations behave identically.
 | [Motion](motion.blood) | 216 | Eight signed directions, three lengths, nine times |
 | [Delivery](delivery.blood) | 773 | Three offers, four possible receipt IDs and explicit revocation |
 | [Pairing](pairing.blood) | 46 | Two device transports, failed and late handshakes, disconnect and removal of the tunnel |
-| Total | 63,668 | Separate graphs |
+| [Swipe](swipe.blood) | 162 | At most four simultaneous contacts, time windows, partial lifts, axis changes and cancellation |
+| Total | 63,830 | Separate graphs |
 
 History checks 398,406 edges. TLC's count of 454,593 includes the
 initial state and 56,186 overlapping branches of the disjunctive guard.
