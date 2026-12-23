@@ -1,0 +1,35 @@
+namespace browser
+
+test "Technical speech preserves signs, code digits, fractions and time units" {
+    assert spoken("Retry 3×, wait 2s.") == "Retry three times, wait two seconds."
+    assert spoken("X −1.05ms") == "X minus one point zero five milliseconds"
+    assert spoken("Code 010.2.0, 1x in 1s.") == "Code zero one zero point two point zero, one time in one second."
+    assert spoken("2x3×4 = 24") == "two times three times four = twenty four"
+    assert spoken("192051") == "one hundred ninety two thousand fifty one"
+    assert spoken("999999") == "nine hundred ninety nine thousand nine hundred ninety nine"
+    assert spoken("1000000") == "one zero zero zero zero zero zero"
+    verify.property(seed: 157, trials: 5000) { mut t =>
+        let part = t.pick(100000)
+        let sign = if t.bool() { "-" } else { "−" }
+        let suffix = if t.bool() { "ms" } else { " ms" }
+        let digits = std.json.encode(part)
+        let want = "minus zero point zero"
+        for d: u32 in digits.chars() { want.push(" "); want.push(cardinal((d-48).to_u64())) }
+        want.push(" milliseconds")
+        spoken("${sign}0.0$digits$suffix") == want
+    }
+}
+
+test "Pronunciation distinguishes unknown letters from unsupported languages and keeps punctuation" {
+    let e = English.new()
+    e.words.insert("retry","R")
+    e.words.insert("work","W")
+    e.words.insert("plus","P")
+    assert e.pronounce("Retries+work?!")? == "Rz P W?!"
+    assert e.pronounce("aWork")? == "ˈA W"
+    assert e.pronounce("XZ")? == "ˈɛks zˈi"
+    assert (try e.pronounce("你好")).is_err()
+    e.vocab.insert("R",98)
+    let tokens = e.read(.Pronounce { clean: "retry" })?
+    assert tokens.ids == [0,98,10,0] && tokens.style == 768
+}

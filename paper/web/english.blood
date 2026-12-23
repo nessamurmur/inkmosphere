@@ -1,0 +1,25 @@
+namespace web
+
+@export("paper_english_new")
+pub fn new_english() -> u64 { abi.create(browser.English.new()) }
+
+@export("paper_english_run")
+pub fn english(handle: u64, input: [u8]) -> u32 {
+    let session = std.hot.box_take<abi.Session<browser.English>>(handle)
+    session.output = try {
+        let value = std.json.decode_bytes<browser.Speech>(input)?
+        std.json.encode(session.state.read(move value)?)
+    } catch {
+        ink.Error { message } => std.json.encode(ink.Failure { error: message.clone() })
+        std.json.Bad { .. } => std.json.encode(ink.Failure { error: "Invalid speech request" })
+    }
+    let n = session.output.len().to_u32()
+    std.hot.box_put(handle,move session)
+    n
+}
+
+@export("paper_english_copy")
+pub fn english_copy(handle: u64, mut dest: [u8]) -> u32 { abi.copy<browser.English>(handle,mut dest) }
+
+@export("paper_english_drop")
+pub fn drop_english(handle: u64) { abi.release<browser.English>(handle) }

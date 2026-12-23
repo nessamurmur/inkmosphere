@@ -72,7 +72,7 @@ with tarfile.open(runtime) as package, TemporaryDirectory() as work:
     (assets / "runtime.wasm").write_bytes(wasm.read())
     js = "ort.wasm.bundle.min.mjs"
     (Path(work) / js).write_bytes(package.extractfile("package/dist/" + js).read())
-    shutil.copyfile(here / "english.js", Path(work) / "english.js")
+    shutil.copyfile(root / "scripts/opencode/abi.mjs", Path(work) / "abi.mjs")
     worker = subprocess.check_output([
         "esbuild", "--bundle", "--format=esm", "--platform=browser", "--target=chrome120",
         "--minify", "--legal-comments=inline",
@@ -83,6 +83,8 @@ with tarfile.open(runtime) as package, TemporaryDirectory() as work:
 for script in (here/"web").iterdir():
     if script.suffix in {".html",".js",".css"}:
         shutil.copyfile(script,assets/script.name)
-target = Path(json.loads(subprocess.check_output(
-    ["cargo","metadata","--format-version=1","--locked","--no-deps"], cwd=root))["target_directory"])
-shutil.copyfile(target/"wasm32-unknown-unknown/release/inkmosphere_web.wasm",assets/"paper.wasm")
+# Modules in the local WebView resolve paths relative to its asset root.
+shutil.copyfile(root/"scripts/opencode/abi.mjs", assets/"abi.js")
+runtime = assets/"runtime.js"
+runtime.write_text(runtime.read_text().replace("../../scripts/opencode/abi.mjs", "./abi.js"))
+shutil.copyfile(root/"target/blood/paper.wasm", assets/"paper.wasm")
