@@ -1,34 +1,22 @@
 /// One independent session per surface. No host imports or shared page.
 namespace web
 
-priv struct Session { page: ink.Page, output: str = "" }
-
 pub fn root() {}
 
 @export("paper_new")
-pub fn new_page() -> u64 { std.hot.box_new(Session { page: ink.Page.new() }) }
+pub fn new_page() -> u64 { abi.create(ink.Page.new()) }
 
 @export("paper_run")
 pub fn run(handle: u64, input: [u8]) -> u32 {
-    let session = std.hot.box_take<Session>(handle)
-    session.output = session.page.request(input)
+    let session = std.hot.box_take<abi.Session<ink.Page>>(handle)
+    session.output = session.state.request(input)
     let n = session.output.len().to_u32()
     std.hot.box_put(handle,move session)
     n
 }
 
 @export("paper_copy")
-pub fn copy(handle: u64, mut dest: [u8]) -> u32 {
-    let session = std.hot.box_take<Session>(handle)
-    let n = session.output.len()
-    if dest.len >= n {
-        let bytes: [u8] = session.output
-        for i in 0..n { dest[i] = bytes[i] }
-        session.output = ""
-    }
-    std.hot.box_put(handle,move session)
-    n.to_u32()
-}
+pub fn copy(handle: u64, mut dest: [u8]) -> u32 { abi.copy<ink.Page>(handle,mut dest) }
 
 @export("paper_drop")
-pub fn drop_page(handle: u64) { let _ = std.hot.box_into_inner<Session>(handle) }
+pub fn drop_page(handle: u64) { abi.release<ink.Page>(handle) }

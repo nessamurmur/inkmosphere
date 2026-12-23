@@ -15,7 +15,7 @@ pub enum Frame {
 @std.Json(rename_all: "lowercase")
 pub enum ReceiptKind { Claim, Queued, Unavailable, Uncertain }
 
-@derive(std.Json)
+@derive(std.Json, Eq, std.Show)
 pub struct Receipt { pub id: str, pub kind: ReceiptKind }
 
 @derive(Copy, Eq, std.Show)

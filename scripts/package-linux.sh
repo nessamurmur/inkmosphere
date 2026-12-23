@@ -19,9 +19,10 @@ printf '%s\n' '{"edition":"native"}' > "$stage/native.json"
 sed 's/(NATIVE.md)/(README.md)/g' START-HERE.md > "$stage/START-HERE.md"
 awk '/^## Build from source$/ {exit} {print}' NATIVE.md > "$stage/README.md"
 awk '/^## Paper and voice$/ {exit} {print}' PLATFORMS.md > "$stage/PLATFORMS.md"
-for name in opencode/index.js opencode/connected.mjs paper/SKILL.md paper/agents/openai.yaml; do
+for name in opencode/index.js opencode/connected.mjs opencode/abi.mjs paper/SKILL.md paper/agents/openai.yaml; do
   install -Dm600 "scripts/$name" "$stage/$name"
 done
+blood build client.root --emit cdylib --target wasm32-unknown-unknown -o "$stage/opencode/client.wasm"
 "$python" -IB scripts/package-speech.py "$stage/speech"
 "$python" -IB scripts/inventory.py "$stage"
 mv -T "$stage" "$dest"

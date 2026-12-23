@@ -1,3 +1,5 @@
+import {session} from "../../scripts/opencode/abi.mjs"
+
 // All accepted edits and outgoing pixels come from the shared Blood engine.
 export async function engine() {
   const bytes = window.inkResources
@@ -18,33 +20,14 @@ export async function engine() {
   }
 }
 
-// A call may grow memory. Build each view after allocation and copy the
-// reply before releasing scratch space, including when parsing throws.
-function bloodEngine(e) {
-  e.__wasm_call_ctors?.()
-  const session = e.paper_new()
-  const encoder = new TextEncoder(), decoder = new TextDecoder("utf-8", {fatal:true})
-  function scratch(n, use) {
-    const ptr = e.blood_alloc(n,16) >>> 0
-    if (!ptr) throw Error("Cannot allocate paper buffer")
-    try { return use(ptr) }
-    finally { e.blood_free(ptr,n) }
+function bloodEngine(exports) {
+  const call = session(exports, "paper")
+  const run = request => {
+    const response = call(request)
+    if (response?.error) throw Error(response.error)
+    return response
   }
-  function run(command) {
-    const bytes = encoder.encode(JSON.stringify(command))
-    const n = scratch(bytes.length, ptr => {
-      new Uint8Array(e.memory.buffer, ptr, bytes.length).set(bytes)
-      return e.paper_run(session,ptr,bytes.length) >>> 0
-    })
-    if (!n) throw Error("No response from paper")
-    const answer = scratch(n, ptr => {
-      if ((e.paper_copy(session,ptr,n) >>> 0) !== n) throw Error("Incomplete paper response")
-      return JSON.parse(decoder.decode(new Uint8Array(e.memory.buffer,ptr,n)))
-    })
-    if (answer?.error) throw Error(answer.error)
-    return answer
-  }
-  run.close = () => e.paper_drop(session)
+  run.close = call.close
   return run
 }
 

@@ -1,0 +1,90 @@
+namespace client
+
+priv fn offer(mut c: Client, window: u64, id: str, now: u64) -> Effect {
+    if !c.enabled || !c.link.launched || c.link.window != window || !uuid(id) ||
+       c.link.id == id || find(c,id).is_some() { return .Idle }
+    revoke(mut c)
+    c.sequence += 1
+    c.link.ticket = c.sequence
+    c.link.id = id.clone()
+    c.link.phase = .Checking
+    c.link.expires = now+300_000
+    .Check { ticket: c.sequence, session: c.link.session.clone() }
+}
+
+priv fn claim(mut c: Client, ticket: u64, chat: str, online: bool) -> Effect {
+    if c.link.ticket != ticket || c.link.phase != .Checking { return .Idle }
+    let ready = c.enabled && online && chat == c.link.session
+    c.link.phase = if ready { .Claimed } else { .Complete }
+    receipt(c.link.id,if ready { .Claim } else { .Unavailable })
+}
+
+priv fn short_voice(s: str) -> bool {
+    // Match JavaScript's UTF-16 code-unit limit, including non-BMP text.
+    let n: u64 = 0
+    for c: u32 in s.chars() {
+        n += if c > 0xffff { 2 } else { 1 }
+        if n > 8192 { return false }
+    }
+    true
+}
+
+priv fn prompt(mut c: Client, window: u64, id: str, scope: str, voice: Option<str>, turn: str,
+               image: Option<Header>) -> Effect {
+    if window != c.link.window || c.link.phase != .Claimed || c.link.id != id { return .Idle }
+    // Consume the claim before validating the attachment. A malformed
+    // prompt cannot be followed with a second message under this claim.
+    c.link.phase = .Complete
+    if !c.enabled || find(c,id).is_some() { return receipt(id,.Unavailable) }
+    let .Some(raw) = voice else { return receipt(id,.Unavailable) }
+    let .Some(file) = image else { return receipt(id,.Unavailable) }
+    if !short_voice(raw) { return receipt(id,.Unavailable) }
+    let text = raw.trim()
+    let ticket = c.link.ticket
+    let session = c.link.session.clone()
+    if c.native && scope == "voice" && file.length == 0 && text != "" {
+        c.link.phase = .Submitting
+        return .Post { ticket, session, text, filename: "", turn: "" }
+    }
+    if (scope != "sheet" && scope != "region" && scope != "line") ||
+       !file.prefix.starts_with("iVBORw0KGgo") || file.length > 24*1024*1024 || !uuid(turn) {
+        return receipt(id,.Unavailable)
+    }
+    if text == "" { text = "Discuss this drawing with me before making changes." }
+    c.grants.push(Grant { id: id.clone(), session: session.clone(), ticket, expires: c.link.expires,
+                          attempt: 1, active: true, turn: turn.clone(), scope: scope.clone() })
+    c.link.phase = .Submitting
+    .Post { ticket, session, text, filename: "Inkmosphere-$scope.png", turn: turn.clone() }
+}
+
+priv fn sent(mut c: Client, ticket: u64, success: bool) -> Effect {
+    if c.link.ticket != ticket || c.link.phase != .Submitting { return .Idle }
+    c.link.phase = .Complete
+    if !success { c.grants.retain() { g => g.ticket != ticket } }
+    receipt(c.link.id,if success { .Queued } else { .Uncertain })
+}
+
+pub fn Client.step(mut c: Client, command: Command, now: u64) -> Effect {
+    // Rendering a tool description is a query at the given instant.
+    // It never retires a grant or changes later callback processing.
+    if !(command is .Context { .. }) {
+        c.grants.retain() { g => g.expires > now }
+        if c.link.ticket != 0 && c.link.expires <= now { revoke(mut c) }
+    }
+    match command {
+        .Configure { enabled,native } => configure(mut c,enabled,native)
+        .Guard { session,tool,id } => guard(c,session,tool,id,now)
+        .Paste { session,text } => paste(mut c,session,text,now)
+        .Submit { id,ticket,online } => submit(mut c,id,ticket,online)
+        .Settled { id,ticket,attempt,success } => settled(mut c,id,ticket,attempt,success)
+        .Open { session,text,attached } => open(mut c,session,text,attached)
+        .Launch { window,chat,online } => launch(mut c,window,chat,online)
+        .Exit { window } => { if c.link.window == window { close(mut c) }; .Idle }
+        .Offer { window,id } => offer(mut c,window,id,now)
+        .Cancel { window,id } => { if c.link.window == window && c.link.id == id { revoke(mut c) }; .Idle }
+        .Claim { ticket,chat,online } => claim(mut c,ticket,chat,online)
+        .Prompt { window,id,scope,voice,turn,image } => prompt(mut c,window,id,scope,voice,turn,image)
+        .Sent { ticket,success } => sent(mut c,ticket,success)
+        .Context { session,turn,read } => context(c,session,turn,read,now)
+    }
+}

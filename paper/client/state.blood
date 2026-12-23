@@ -1,0 +1,109 @@
+namespace client
+
+priv struct Window {
+    window: u64 = 0
+    session: str = ""
+    mode: str = ""
+    launched: bool = false
+    ticket: u64 = 0
+    id: str = ""
+    phase: Phase = .Idle
+    expires: u64 = 0
+}
+
+@derive(Copy, Eq)
+priv enum Phase { Idle, Checking, Claimed, Submitting, Complete }
+
+pub struct Client {
+    priv native: bool = false
+    priv enabled: bool = false
+    priv sequence: u64 = 0
+    priv link: Window = Window {}
+    priv grants: Vec<Grant> = []
+}
+
+pub fn Client.new() -> Client { Client {} }
+
+priv fn revoke(mut c: Client) {
+    let ticket = c.link.ticket
+    if ticket != 0 { c.grants.retain() { g => g.ticket != ticket } }
+    c.link.id = ""
+    c.link.ticket = 0
+    c.link.phase = .Idle
+    c.link.expires = 0
+}
+
+priv fn close(mut c: Client) {
+    revoke(mut c)
+    c.link = Window {}
+}
+
+priv fn configure(mut c: Client, enabled: bool, native: bool) -> Effect {
+    if !enabled || native != c.native {
+        close(mut c)
+        c.grants.clear()
+    }
+    c.enabled = enabled
+    c.native = native
+    .Configure { description: if native {
+        "Open this chat’s paper. Add a name to open a separate paper. /paper stop disconnects."
+    } else {
+        "Open this chat’s paper. /paper phone opens paired Android. /paper stop disconnects."
+    } }
+}
+
+priv fn phone(mode: str) -> bool { mode == "phone" || mode == "phone sample" }
+
+priv fn valid_mode(mode: str, native: bool) -> bool {
+    if !native { return phone(mode) || mode == "" || mode == "sample" || mode == "stop" }
+    if std.text.char_count(mode) > 80 { return false }
+    for c: u32 in mode.chars() {
+        if c < 32 || (c >= 127 && c < 160) || c == 0x2028 || c == 0x2029 { return false }
+    }
+    true
+}
+
+priv fn open(mut c: Client, session: str, text: str, attached: bool) -> Effect {
+    let mode = text.trim()
+    if c.native && phone(mode) { return denied("Phone pairing requires the portable edition. Use /paper to open the desktop app.") }
+    if c.native && mode == "sample" { return denied("The desktop app opens your paper directly. Use /paper or /paper My sketch.") }
+    if session == "" || attached || !valid_mode(mode,c.native) {
+        return denied(if c.native {
+            "Use /paper, /paper followed by a name of up to 80 characters, or /paper stop in the intended chat."
+        } else { "Use /paper, /paper phone or /paper stop in the intended chat." })
+    }
+    if c.link.window != 0 && c.link.session != session { return denied("Close the paper in its original chat first.") }
+    if mode == "stop" {
+        let window = c.link.window
+        close(mut c)
+        return .Close { window, wait: c.native }
+    }
+    if !c.enabled { return denied("Check this chat and /mcps before opening paper.") }
+    if c.link.window != 0 { return denied("A paper is open here. Close it or run /paper stop before reopening.") }
+    c.sequence += 1
+    c.link = Window { window: c.sequence, session: session.clone(), mode }
+    .Lookup { window: c.sequence, session: session.clone() }
+}
+
+priv fn launch(mut c: Client, window: u64, chat: str, online: bool) -> Effect {
+    let current = c.link.window == window && window != 0 && !c.link.launched
+    if !current || !c.enabled || c.link.session != chat || !online {
+        if current { close(mut c) }
+        return denied("Check this chat and /mcps before opening paper.")
+    }
+    c.link.launched = true
+    let mode = std.mem.take(mut c.link.mode)
+    let name = c.native && mode != ""
+    let material = "inkmosphere/opencode/paper/v1\u{0}"
+    material.push(chat)
+    if name { material.push("\u{0}"); material.push(mode) }
+    let hash = std.crypto.sha256(material)
+    let args: Vec<str> = ["--conversation","--paper-key",std.enc.hex_str(hash[0..32])]
+    if name { args.push("--name"); args.push(mode.clone()) }
+    if phone(mode) { args.push("--phone") }
+    if !c.native && mode.ends_with("sample") { args.push("--sample") }
+    let error = if phone(mode) {
+        "Close other paper. On Linux, check adb devices for one authorized phone with the matching APK, then retry here."
+    } else { "Could not open the paper here. Close any other paper and try /paper in this chat." }
+    .Launch { args, error }
+}

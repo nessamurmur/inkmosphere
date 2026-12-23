@@ -60,7 +60,9 @@ def contents(out, system):
     if plugin.count('"../inkmosphere"') != 1:
         raise ValueError("Check the OpenCode command path")
     add("opencode/index.js", plugin.replace('"../inkmosphere"', json.dumps("../"+exe)))
-    add("opencode/connected.mjs", (root/"scripts/opencode/connected.mjs").read_bytes())
+    for name in ["connected.mjs", "abi.mjs"]:
+        add("opencode/" + name, (root/"scripts/opencode"/name).read_bytes())
+    add("opencode/client.wasm", (root/"target/blood/client.wasm").read_bytes())
     for item in sorted((root/"examples/worker").iterdir()):
         if item.suffix in (".md",".py",".txt") and item.is_file():
             add("example/"+item.name, item.read_bytes())

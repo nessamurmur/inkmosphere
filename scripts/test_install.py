@@ -253,6 +253,8 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
             "opencode/connected.mjs": "export function connection() {}",
             "planet.svg": "<svg/>",
             "opencode/index.js": "export default {}",
+            "opencode/abi.mjs": "export function session() {}",
+            "opencode/client.wasm": "module",
             "paper/SKILL.md": f"---\nname: paper\ndescription: Open Inkmosphere {version}\n---\nUse open_paper.",
             "paper/agents/openai.yaml": 'interface:\n  display_name: "Paper"\n',
         }

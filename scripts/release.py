@@ -52,7 +52,7 @@ def checksums(folder):
 
 def verify_desktop(archive):
     for entry in ("inkmosphere", "files.json", "paper/SKILL.md", "paper/agents/openai.yaml", "paper.zip",
-                  "native.json", "speech/libvosk.so",
+                  "native.json", "opencode/client.wasm", "opencode/abi.mjs", "speech/libvosk.so",
                   "THIRD-PARTY.txt", "speech/NOTICE.txt", "speech/model/am/final.mdl"):
         check(archive.getinfo("Inkmosphere/" + entry).file_size, "Incomplete native Linux app")
     check(not any(name.endswith(".paper") for name in archive.namelist()), "Unexpected paper in package")

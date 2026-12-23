@@ -59,6 +59,7 @@ priv fn load_bundle(dir: str, version: str) -> Bundle needs { std.sys.Fs } fails
         seen.push(f.name.clone())
     }
     for name in ["native.json","version.json","inkmosphere","planet.svg","opencode/index.js","opencode/connected.mjs",
+                 "opencode/client.wasm","opencode/abi.mjs",
                  "paper/SKILL.md","paper/agents/openai.yaml"] {
         if !seen.contains(name) { fail ink.err("Use the complete package. Missing $name.") }
     }

@@ -32,6 +32,8 @@ pub struct Binding {
     priv drop_current: bool = false
 }
 
+pub fn Binding.new() -> Binding { Binding {} }
+
 pub fn Reservation.permits(b: Reservation, chat: u64, now: u64) -> bool {
     b.active && b.owner == chat && now < b.expires
 }
