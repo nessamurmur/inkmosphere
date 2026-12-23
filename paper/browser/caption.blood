@@ -1,0 +1,78 @@
+/// Clipboard and system-chooser images can include a spoken note. The
+/// host supplies exact font measurements. Blood chooses all line breaks,
+/// margins and positions without changing the underlying page.
+namespace browser
+
+@derive(std.Json)
+@std.Json(tag: "op", rename_all: "snake_case")
+pub enum CaptionInput {
+    Begin { text: str, width: u32, height: u32 }
+    Width { pixels: f64 }
+}
+
+@derive(std.Json)
+pub struct Label {
+    pub text: str
+    pub x: u32 = 36
+    pub y: u32
+    pub font: str = "30px sans-serif"
+    pub color: str = "#202d3b"
+}
+
+@derive(std.Json)
+@std.Json(tag: "op", rename_all: "snake_case")
+pub enum CaptionResult {
+    Measure { text: str, font: str }
+    Paint { width: u32, height: u32, offset: f64, limit: u32, labels: Vec<Label> }
+}
+
+pub struct Caption {
+    priv width: u32 = 0
+    priv height: u32 = 0
+    priv offset: f64 = 0.0
+    priv words: Vec<str> = []
+    priv lines: Vec<str> = []
+    priv at: u64 = 0
+    priv candidate: str = ""
+}
+
+pub fn Caption.new() -> Caption { Caption {} }
+
+pub fn Caption.update(mut c: Caption, move input: CaptionInput) -> CaptionResult fails { ink.Error } {
+    match move input {
+        .Begin { text,width,height } => {
+            if width == 0 || height == 0 || width > 8192 || height > 8192 || text.len() > 65536 {
+                fail ink.err("Invalid picture size")
+            }
+            let words = std.text.split_whitespace(text)
+            if words.is_empty() { fail ink.err("Empty note") }
+            let canvas = std.num.max(width,740)
+            c = Caption { width: canvas, height, offset: (canvas-width).to_f64()*0.5, words, at: 1 }
+            c.lines.push(c.words[0].clone())
+        }
+        .Width { pixels } => {
+            if c.at == 0 || c.at >= c.words.len() || !pixels.is_finite() || pixels < 0.0 {
+                fail ink.err("Unexpected text measurement")
+            }
+            if pixels > (c.width-72).to_f64() { c.lines.push(c.words[c.at].clone()) }
+            else { c.lines[c.lines.len()-1] = std.mem.take(mut c.candidate) }
+            c.at += 1
+        }
+    }
+    if c.at < c.words.len() {
+        let trial = c.lines[c.lines.len()-1].clone()
+        trial.push(" ")
+        trial.push(c.words[c.at])
+        c.candidate = trial.clone()
+        return .Measure { text: trial, font: "30px sans-serif" }
+    }
+    let height = c.height+108+42*c.lines.len().to_u32()
+    if height > 16384 { fail ink.err("Voice note is too long for one image") }
+    let labels: Vec<Label> = [
+        Label { text: "VOICE NOTE", y: c.height+48, font: "bold 22px sans-serif", color: "#0d756c" }
+    ]
+    for i in 0..c.lines.len() {
+        labels.push(Label { text: c.lines[i].clone(), y: c.height+92+i.to_u32()*42 })
+    }
+    .Paint { width: c.width, height, offset: c.offset, limit: c.width-72, labels }
+}

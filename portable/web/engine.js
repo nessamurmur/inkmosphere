@@ -113,24 +113,28 @@ export async function imageWithNote(picture) {
   if (!picture.voice) return png
   const image=await createImageBitmap(png)
   const canvas=document.createElement("canvas")
-  canvas.width=Math.max(image.width,740)
   const c=canvas.getContext("2d")
-  c.font="30px sans-serif"
-  const lines=[]
-  for(const word of picture.voice.split(/\s+/)) {
-    if(!lines.length || c.measureText(lines.at(-1)+" "+word).width>canvas.width-72) lines.push(word)
-    else lines[lines.length-1]+=" "+word
+  const layout=service("paper_caption")
+  try {
+    let frame=layout({op:"begin",text:picture.voice,width:image.width,height:image.height})
+    while(frame.op==="measure"){
+      c.font=frame.font
+      frame=layout({op:"width",pixels:c.measureText(frame.text).width})
+    }
+    canvas.width=frame.width
+    canvas.height=frame.height
+    c.fillStyle="white"
+    c.fillRect(0,0,canvas.width,canvas.height)
+    c.drawImage(image,frame.offset,0)
+    for(const label of frame.labels){
+      c.font=label.font
+      c.fillStyle=label.color
+      c.fillText(label.text,label.x,label.y,frame.limit)
+    }
+  } finally {
+    layout.close()
+    image.close()
   }
-  canvas.height=image.height+108+42*lines.length
-  c.fillStyle="white"
-  c.fillRect(0,0,canvas.width,canvas.height)
-  c.drawImage(image,(canvas.width-image.width)/2,0)
-  image.close()
-  const y=canvas.height-108-lines.length*42
-  c.fillStyle="#0d756c";c.font="bold 22px sans-serif"
-  c.fillText("VOICE NOTE",36,y+48)
-  c.font="30px sans-serif";c.fillStyle="#202d3b"
-  lines.forEach((line,i)=>c.fillText(line,36,y+92+i*42))
   return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("No image")),"image/png"))
 }
 
