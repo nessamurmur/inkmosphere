@@ -66,7 +66,7 @@ The first twelve names also identify the corresponding files under
 | Ink | `ink/region`, `ink/surface` | `ink/crop_tests`, `proofs/hegel/ink.test.mjs` |
 | Mark | `browser/mark`, `browser/contacts` | `proofs/hegel/mark.test.mjs` |
 | Voice | `ink/voice`, `app/recorder`, `browser/recording` | `tests/blood/voice.py`, `portable/tests/interruptions.py` |
-| Answer | `browser/playback`, `host/speaker` | `proofs/hegel/answers.test.mjs` |
+| Answer | `browser/playback`, `host/speaker` and device callbacks | `proofs/hegel/answers.test.mjs`, `portable/tests/device_playback.test.mjs` |
 | Binding | `client/binding`, `client/delivery` | `client/retry_tests`, `proofs/opencode/replay.py` |
 | Crop | `ink/region`, `ink/camera` | `proofs/hegel/crop.test.mjs`, `tests/blood/mcp.py` |
 | Motion | `browser/motion`, `ink/arrow` | `proofs/hegel/motion.test.mjs` |
@@ -115,6 +115,7 @@ domain. Preserve both accepted and refused examples.
 | `bash proofs/verify.sh --blood` | Native Blood tests, oracle, Wasm, and named implementation mutations |
 | `bash proofs/verify.sh --logic` | Also Node, Hegel, generated examples, installer and offline package checks |
 | `bash proofs/verify.sh` | Also Linux packages, X11, a private Wayland tablet, journals, offline speech, browser and link tests |
+| `bash proofs/verify.sh --recorder-clock` | Same full checks with the microphone fixture timed on the recorder clock for busy CI machines |
 | `bash proofs/compare.sh --all` | Build the pinned original in scratch space and compare both products on the same scenarios |
 
 Use the tool and data prerequisites in `proofs/README.md`. Run the full

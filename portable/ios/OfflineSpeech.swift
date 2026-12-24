@@ -3,10 +3,11 @@ import Speech
 
 /// The only native audio path. Audio buffers go directly to an on-device
 /// recognizer and are never written to disk or forwarded to a coding client.
-final class OfflineSpeech {
+final class OfflineSpeech: NSObject, AVSpeechSynthesizerDelegate {
     typealias Reply = (Any?, String?) -> Void
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     private let synth = AVSpeechSynthesizer()
+    private var reading: (line: AVSpeechUtterance, reply: Reply)?
     private let audio = AVAudioSession.sharedInstance()
     private var engine: AVAudioEngine?
     private var input: SFSpeechAudioBufferRecognitionRequest?
@@ -28,17 +29,42 @@ final class OfflineSpeech {
         }.max { rank($0) < rank($1) }
     }
 
+    private func stopReading() {
+        let previous = reading
+        reading = nil
+        synth.stopSpeaking(at: .immediate)
+        previous?.reply(nil, "Readback cancelled")
+    }
+
+    // WebKit's reply is the completion of this particular utterance. An
+    // earlier line may finish while its replacement is already speaking.
+    private func endReading(_ line: AVSpeechUtterance, ok: Bool) {
+        guard let pending = reading, pending.line === line else { return }
+        reading = nil
+        if ok { pending.reply(true, nil) }
+        else { pending.reply(nil, "Readback cancelled") }
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async { [weak self] in self?.endReading(utterance, ok: true) }
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async { [weak self] in self?.endReading(utterance, ok: false) }
+    }
+
     func receive(_ body: Any, _ reply: @escaping Reply) {
-        if let data = body as? [String: String], let text = data["read"], text.count <= 4000 {
-            synth.stopSpeaking(at: .immediate)
+        if let data = body as? [String: String], let text = data["read"], !text.isEmpty, text.count <= 4000 {
+            stopReading()
             guard let voice = readbackVoice() else {
                 reply(nil, "No offline English voice")
                 return
             }
             let line = AVSpeechUtterance(string: text)
             line.voice = voice
+            synth.delegate = self
+            reading = (line, reply)
             synth.speak(line)
-            reply(true, nil)
             return
         }
         switch body as? String {
@@ -149,7 +175,7 @@ final class OfflineSpeech {
     func cancel() {
         generation += 1
         stopMicrophone()
-        synth.stopSpeaking(at: .immediate)
+        stopReading()
         task?.cancel()
         task = nil
         input = nil

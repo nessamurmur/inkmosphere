@@ -16,9 +16,11 @@ implementation. Preserved the independent Quint suites and added delivery
 receipts. The new checks cover interrupted recording, stale approvals,
 duplicate submissions, file locking, first-save durability, upgrades and
 undo after restart. Esc now withdraws an in-flight portable share even
-before the browser receives the share ID. If the Android WebView renderer stops, the binding
-closes the affected paper, cancels pending permission and speech callbacks
-and releases the link. See the [verification guide](proofs/README.md).
+before the browser receives the share ID. If the Android WebView renderer
+stops, the binding closes the affected paper, cancels pending permission
+and speech callbacks and releases the link. Android and iOS readback now
+end when the voice finishes or fails. A late callback cannot stop the next
+utterance. See the [verification guide](proofs/README.md).
 
 This build uses a new native renderer. Exported PNGs can differ at
 antialiased edges. Physical tablet input, Apple device builds, real

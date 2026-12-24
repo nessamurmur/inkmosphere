@@ -252,7 +252,7 @@ public class ProjectActivityTest {
         var basic = installVoice("basic", Voice.QUALITY_NORMAL);
         var clear = installVoice("clear", Voice.QUALITY_HIGH);
         var device = app.new Device();
-        device.readBack("first note");
+        device.readBack("first note", 1);
         var engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
         engine.setVoice(basic);
         ready(engine);
@@ -260,7 +260,7 @@ public class ProjectActivityTest {
         assertEquals("first note", shadowOf(engine).getLastSpokenText());
 
         var preferred = installVoice("preferred", Voice.QUALITY_HIGH);
-        device.readBack("second note");
+        device.readBack("second note", 2);
         engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
         engine.setVoice(preferred);
         ready(engine);
@@ -277,10 +277,67 @@ public class ProjectActivityTest {
                 Voice.LATENCY_NORMAL, false, null));
         ShadowTextToSpeech.addVoice(new Voice("french", Locale.FRANCE, Voice.QUALITY_HIGH,
                 Voice.LATENCY_NORMAL, false, Set.of()));
-        app.new Device().readBack("private draft");
+        app.new Device().readBack("private draft", 1);
         var engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
         ready(engine);
         assertNull(shadowOf(engine).getLastSpokenText());
+        assertTrue(shadowOf(engine).isShutdown());
+        assertTrue(shadowOf(app.paper).getLastEvaluatedJavascript().contains("job:1,warning:true"));
+    }
+
+    @Test public void readbackReportsCompletionWithoutTheTextAndReleasesTheVoice() {
+        installVoice("local", Voice.QUALITY_HIGH);
+        var device = app.new Device();
+        assertFalse(device.readBack("", 1));
+        assertFalse(device.readBack("private", 0));
+        assertTrue(device.readBack("private", 12));
+        var first = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        ready(first);
+        var done = shadowOf(app.paper).getLastEvaluatedJavascript();
+        assertEquals("window.dispatchEvent(new CustomEvent('inkreadend',{detail:{job:12,warning:false}}))", done);
+        assertTrue(shadowOf(first).isShutdown());
+        assertTrue(device.readBack("second", 13));
+        var second = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        shadowOf(second).getOnInitListener().onInit(TextToSpeech.ERROR);
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        var failed = shadowOf(app.paper).getLastEvaluatedJavascript();
+        assertEquals("window.dispatchEvent(new CustomEvent('inkreadend',{detail:{job:13,warning:true}}))", failed);
+        assertTrue(shadowOf(second).isShutdown());
+        shadowOf(first).getUtteranceProgressListener().onError("12");
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals(failed, shadowOf(app.paper).getLastEvaluatedJavascript());
+    }
+
+    @Implements(TextToSpeech.class)
+    public static class DelayedSpeech extends ShadowTextToSpeech {
+        @Implementation @Override protected int speak(CharSequence text, int mode, android.os.Bundle params, String id) {
+            return TextToSpeech.SUCCESS;
+        }
+    }
+
+    @Test @Config(shadows = DelayedSpeech.class)
+    public void delayedSpeechCannotEndAnotherJobEvenIfTheWebViewReusesItsNumber() {
+        installVoice("local", Voice.QUALITY_HIGH);
+        var device = app.new Device();
+        device.readBack("previous page", 1);
+        var old = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        ready(old);
+        var late = shadowOf(old).getUtteranceProgressListener();
+        device.readBack("new page", 1);
+        var current = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        ready(current);
+        var active = shadowOf(current).getUtteranceProgressListener();
+        var initial = shadowOf(app.paper).getLastEvaluatedJavascript();
+        late.onDone("1");
+        active.onDone("2");
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals(initial, shadowOf(app.paper).getLastEvaluatedJavascript());
+        assertFalse(shadowOf(current).isShutdown());
+        active.onError("1");
+        active.onDone("1");
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertTrue(shadowOf(app.paper).getLastEvaluatedJavascript().contains("job:1,warning:true"));
+        assertTrue(shadowOf(current).isShutdown());
     }
 
     @Implements(TextToSpeech.class)
@@ -294,7 +351,7 @@ public class ProjectActivityTest {
     public void readbackFallsBackWhenTheEngineRejectsItsBestVoice() {
         installVoice("unavailable", Voice.QUALITY_VERY_HIGH);
         var local = installVoice("local", Voice.QUALITY_NORMAL);
-        app.new Device().readBack("try again");
+        app.new Device().readBack("try again", 1);
         var engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
         ready(engine);
         assertEquals(local, engine.getVoice());
@@ -304,9 +361,9 @@ public class ProjectActivityTest {
     @Test public void lateVoiceStartupCannotPlayAReplacedOrBackgroundedNote() {
         installVoice("local", Voice.QUALITY_HIGH);
         var device = app.new Device();
-        device.readBack("old");
+        device.readBack("old", 1);
         var old = ShadowTextToSpeech.getLastTextToSpeechInstance();
-        device.readBack("new");
+        device.readBack("new", 2);
         var current = ShadowTextToSpeech.getLastTextToSpeechInstance();
         ready(old);
         assertNull(shadowOf(current).getLastSpokenText());
@@ -319,7 +376,7 @@ public class ProjectActivityTest {
     @Test public void rendererLossClosesTheViewAndIgnoresPendingCallbacks() {
         installVoice("local", Voice.QUALITY_HIGH);
         var device = app.new Device();
-        device.readBack("private draft");
+        device.readBack("private draft", 1);
         var engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
         shadowOf(app.getApplication()).denyPermissions(Manifest.permission.RECORD_AUDIO);
         var mic = new Request(HOME, AUDIO);
@@ -347,12 +404,12 @@ public class ProjectActivityTest {
     @Test public void stopReadBackCancelsStartupAndStopsPlayingSpeech() {
         installVoice("local", Voice.QUALITY_HIGH);
         var device = app.new Device();
-        device.readBack("cancel");
+        device.readBack("cancel", 1);
         var pending = ShadowTextToSpeech.getLastTextToSpeechInstance();
         device.stopReadBack();
         ready(pending);
         assertNull(shadowOf(pending).getLastSpokenText());
-        device.readBack("play");
+        device.readBack("play", 2);
         var playing = ShadowTextToSpeech.getLastTextToSpeechInstance();
         ready(playing);
         assertEquals("play", shadowOf(playing).getLastSpokenText());

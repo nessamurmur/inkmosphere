@@ -20,16 +20,26 @@ export function player(api, notify) {
     run.cancel?.()
     run.audio?.close().catch(()=>{})
   }
-  function device(text, run, finish) {
+  function device(text, job, run, finish) {
+    function ended(warning) {
+      if (run.abort.signal.aborted) return
+      // The device already stopped. A second cancel can interrupt a
+      // recording that started while its completion was in flight.
+      run.cancel = null
+      finish(warning)
+    }
     const local = apple()
     if (local) {
       run.cancel = () => local.postMessage("cancel").catch(()=>{})
-      local.postMessage({read:text}).catch(()=>finish(true))
+      local.postMessage({read:text}).then(ok=>ended(ok!==true),()=>ended(true))
       return
     }
     if (window.InkAndroid?.readBack) {
+      window.addEventListener("inkreadend",event=>{
+        if (event.detail?.job === job) ended(event.detail.warning !== false)
+      },{signal:run.abort.signal})
       run.cancel = () => window.InkAndroid.stopReadBack?.()
-      window.InkAndroid.readBack(text)
+      if (window.InkAndroid.readBack(text,job) === false) ended(true)
       return
     }
     const synth = window.speechSynthesis
@@ -79,7 +89,7 @@ export function player(api, notify) {
         } catch { buffer = null }
         return dispatch({op:"rendered", job, ok:Boolean(buffer)}, buffer)
       }
-      if (op === "device") device(text,run,finish)
+      if (op === "device") device(text,job,run,finish)
       if (op === "buffer") {
         const src = run.audio.createBufferSource()
         src.buffer = data

@@ -11,6 +11,7 @@ import android.content.pm.ShortcutManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.util.Base64;
 import android.view.View;
@@ -221,9 +222,18 @@ public class ProjectActivity extends Activity {
         speaker = null;
     }
 
-    private void speak(String text) {
+    private void readEnded(int request, long job, boolean warning) {
+        if (request != speechRequest) return;
+        stopSpeaking();
+        if (paper != null && foreground) {
+            paper.evaluateJavascript("window.dispatchEvent(new CustomEvent('inkreadend',{detail:{job:"
+                + job + ",warning:" + warning + "}}))", null);
+        }
+    }
+
+    private boolean speak(String text, int request, long job) {
         var available = speaker.getVoices();
-        if (available == null) return;
+        if (available == null) return false;
         var voices = new ArrayList<>(available);
         voices.removeIf(v -> v.isNetworkConnectionRequired() || !"en".equals(v.getLocale().getLanguage())
                 || v.getFeatures() == null || v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED));
@@ -232,11 +242,24 @@ public class ProjectActivity extends Activity {
                 .thenComparing(v -> !v.equals(preferred))
                 .thenComparing(v -> !v.getLocale().equals(Locale.getDefault()))
                 .thenComparing(Voice::getName));
+        // The engine may report an old job after stop() or deliver more
+        // than one terminal callback. Match both its instance and the ID.
+        String token = Long.toString(job);
+        var listener = new UtteranceProgressListener() {
+            private void ended(String id, boolean warning) {
+                if (token.equals(id)) surface.post(() -> readEnded(request, job, warning));
+            }
+            @Override public void onStart(String id) { }
+            @Override public void onDone(String id) { ended(id, false); }
+            @Override public void onError(String id) { ended(id, true); }
+            @Override public void onStop(String id, boolean interrupted) { ended(id, true); }
+        };
+        if (speaker.setOnUtteranceProgressListener(listener) != TextToSpeech.SUCCESS) return false;
         for (Voice voice : voices) {
             if (speaker.setVoice(voice) != TextToSpeech.SUCCESS) continue;
-            speaker.speak(text, TextToSpeech.QUEUE_FLUSH, null, "request");
-            return;
+            return speaker.speak(text, TextToSpeech.QUEUE_FLUSH, null, token) == TextToSpeech.SUCCESS;
         }
+        return false;
     }
 
     final class Device {
@@ -261,16 +284,19 @@ public class ProjectActivity extends Activity {
             return true;
         }
 
-        @JavascriptInterface public void readBack(String text) {
-            if (text == null || text.isEmpty() || text.length() > 4000) return;
+        @JavascriptInterface public boolean readBack(String text, long job) {
+            if (job <= 0 || text == null || text.isEmpty() || text.length() > 4000) return false;
             runOnUiThread(() -> {
                 if (!foreground) return;
                 stopSpeaking();
                 int request = speechRequest;
                 speaker = new TextToSpeech(ProjectActivity.this, result -> surface.post(() -> {
-                    if (foreground && result == TextToSpeech.SUCCESS && request == speechRequest) speak(text);
+                    if (!foreground || request != speechRequest) return;
+                    if (result != TextToSpeech.SUCCESS || !speak(text, request, job))
+                        readEnded(request, job, true);
                 }));
             });
+            return true;
         }
 
         @JavascriptInterface public void stopReadBack() {

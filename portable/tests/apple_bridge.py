@@ -10,11 +10,14 @@ from phone import Fingers, title
 BRIDGE = """
 window.inkScreenReader=true
 window.inkExample=true
+window.readJobs=[]
 window.webkit={messageHandlers:{
     journal:{postMessage:m=>window.storage(m)},
     announce:{postMessage:()=>Promise.resolve()},
     ink:{postMessage:data=>window.offer(data)},
-    offlineSpeech:{postMessage:m=>window.speech(m)}
+    offlineSpeech:{postMessage:m=>m?.read
+        ? new Promise((resolve,reject)=>window.readJobs.push({resolve,reject,text:m.read}))
+        : window.speech(m)}
 }}
 """
 
@@ -83,7 +86,21 @@ def main():
             command("start")
             command("stop")
             title(page, "Voice note ready")
-            assert not offers
+            command("read")
+            assert page.evaluate("readJobs[0].text") == "a simulated voice note"
+            command("cancel")
+            title(page, "Voice note stopped")
+            assert calls[-1] == "cancel"
+            count = len(calls)
+            command("read")
+            page.evaluate("readJobs[0].reject(new Error('late cancellation'))")
+            page.evaluate("readJobs[1].resolve(true)")
+            title(page, "Voice note ready")
+            command("read")
+            page.evaluate("readJobs[2].reject(new Error('unavailable'))")
+            title(page, "No offline voice available")
+            assert len(calls) == count and not offers
+            print("PASS readback cancellation, late rejection, natural completion and unavailable voice")
             command("share")
             title(page, "Choose where")
             assert len(offers) == 1 and offers[0].startswith(b"\x89PNG")

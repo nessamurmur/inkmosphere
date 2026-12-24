@@ -84,6 +84,10 @@ clipboard data to GTK and reads back the files created on disk.
 The [model oracle](../../tests/blood/oracle/main.blood) exports all 90
 distinct WebView transitions with `blood run --dev oracle.main -- --webview`.
 The two other states initialize the local and linked activities.
+Use `blood run --dev oracle.main -- --playback` for the shortest paths to
+all 335 Answer states and their 3,361 choices. [Device playback](../../portable/tests/device_playback.test.mjs)
+replays those paths through the compiled Wasm and JavaScript player with
+simulated Android and Apple callbacks, including late completions.
 [Transit tests](../portal/transit_tests.blood) replay 819 edges each in
 linked and clipboard mode. [Chromium](../../tests/blood/transit.py)
 holds requests and responses across Esc to check the real launcher.

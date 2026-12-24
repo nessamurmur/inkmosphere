@@ -148,6 +148,11 @@ Blood build must agree on dimensions and have at least 98% ink overlap.
   The expanded run compares 582 visible pairs and three recovered lines.
 - A disabled practice Undo or Reset stopped playback. The implementation
   now ignores those actions with no change to the animation clock.
+- A device could finish speaking while the player still thought it was
+  active. The first finish in the [Answer replay](../portable/tests/device_playback.test.mjs)
+  reproduced this on both mobile bridges. Android now reports a matching
+  utterance ID and iOS settles the pending WebKit reply when that utterance
+  ends. Each simulated device exercises 3,361 transitions through real Wasm.
 
 ## Additional end-to-end runs
 
@@ -185,8 +190,11 @@ run against the compiled Activity and packaged resources in Robolectric.
 The build replays [90 Blood transitions](../paper/models/webview.blood)
 including late permission results, background actions, local and linked
 chooser behavior and renderer loss. A separate test delivers microphone
-and speech callbacks after the old WebView is detached. These host tests
-use the SDK interfaces and do not run Chromium's Android renderer.
+and speech callbacks after the old WebView is detached. Other tests cover
+speech failure, completion and a late callback with a reused job number.
+These host tests use the SDK interfaces and do not run Chromium's Android
+renderer. The [Apple bridge test](../portable/tests/apple_bridge.py)
+checks the bundled editor with simulated WebKit messages in Chromium.
 
 See [portable verification](../portable/VERIFY.md) for the terminal,
 spoken dialogue, upgrade and phone checks, [project exercises](opencode/CONVERSATIONS.md)
