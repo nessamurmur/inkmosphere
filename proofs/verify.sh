@@ -4,8 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
 case "$*" in
-  ""|--blood|--logic) ;;
-  *) echo 'Usage: bash proofs/verify.sh [--blood|--logic]' >&2; exit 2 ;;
+  ""|--blood|--logic|--recorder-clock) ;;
+  *) echo 'Usage: bash proofs/verify.sh [--blood|--logic|--recorder-clock]' >&2; exit 2 ;;
 esac
 export BLOOD_NO_VERDICT_CACHE=1 DO_NOT_TRACK=1 PYTHONDONTWRITEBYTECODE=1
 export HEGEL_STATISTICS=true HEGEL_TEST_CASES=500
@@ -61,6 +61,7 @@ python3 -B tests/blood/transit.py "$portable" --chromium "$browser"
 opts=(--chromium "$browser" --wav "$work/audio/voice.wav")
 python3 -B portable/tests/interruptions.py "$portable" "$work/interruptions" "${opts[@]}"
 if [[ -n ${INK_MCPORTER:-} ]]; then opts+=(--mcporter "$INK_MCPORTER"); fi
+if [[ $* == --recorder-clock ]]; then opts+=(--recorder-clock); fi
 python3 -B portable/tests/desktop.py "$portable" "$work/web" "${opts[@]}" --line-wav "$work/audio/line.wav"
 
 opts=(--chromium "$browser" --seconds "${INK_SECONDS:-45}")

@@ -19,6 +19,7 @@ earlier checks.
 | `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, twelve faulty implementations in scratch copies |
 | `bash proofs/verify.sh --logic` | Adds Node, Hegel, two more Wasm controls, example exercises, installer, offline delivery and site build tests |
 | `bash proofs/verify.sh` | Adds the standalone site, extracted Linux desktop and portable apps, subprocesses, forced restarts, GUI, local speech, Chromium and Bombadil |
+| `bash proofs/verify.sh --recorder-clock` | Same full suite with clocked WAV playback for busy CI machines |
 
 The first fetch verifies the seven pinned packages in [package.lock](../package.lock).
 The logic tests use Node 24 or newer and npm. They install locked test
@@ -93,6 +94,8 @@ recorder's Web Audio clock. Both builds still open a Chromium microphone
 and run the worklet and offline recognizer. This keeps a busy test host
 from dropping intervals of the fixture between two audio clocks. The
 desktop run in `proofs/verify.sh` uses Chromium's file microphone directly.
+The [Blood CI job](../.github/workflows/blood.yml) uses `--recorder-clock`
+to match the comparison. Both require the full expected transcript.
 Run one at a time. Use disposable data. For separate native package
 upgrades, pass a trusted earlier package to
 `python3 -B tests/blood/installation.py NEW --previous OLD`.

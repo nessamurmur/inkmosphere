@@ -84,6 +84,9 @@ clipboard data to GTK and reads back the files created on disk.
 The [model oracle](../../tests/blood/oracle/main.blood) exports all 90
 distinct WebView transitions with `blood run --dev oracle.main -- --webview`.
 The two other states initialize the local and linked activities.
+[Transit tests](../portal/transit_tests.blood) replay 819 edges each in
+linked and clipboard mode. [Chromium](../../tests/blood/transit.py)
+holds requests and responses across Esc to check the real launcher.
 
 `verify.property` uses deterministic tapes and shrinking for longer and
 larger cases. These tests add sampled evidence beyond the finite graphs.

@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,7 +28,10 @@ def launch(args):
         # Restrict discovery to this fixture so the intended profile, app
         # window and startup flags are actually used.
         env.update(XDG_DATA_DIRS=env["XDG_DATA_HOME"], XDG_CONFIG_DIRS=env["XDG_CONFIG_HOME"])
-        env["BROWSER"] = ("/usr/bin/chromium --no-first-run --no-default-browser-check "
+        browser = shutil.which(os.environ.get("INK_CHROMIUM") or "chromium")
+        if not browser:
+            raise SystemExit("Set INK_CHROMIUM to the browser executable")
+        env["BROWSER"] = (browser + " --no-first-run --no-default-browser-check "
                           "--disable-background-networking --disable-sync --window-position=0,0 "
                           "--window-size=1024,720 --user-data-dir="+str(home/"browser")+" --app=%s")
         subprocess.run(["xvfb-run","-a","-s","-screen 0 1024x720x24 -nolisten tcp -noreset",
