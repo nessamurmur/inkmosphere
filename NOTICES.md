@@ -26,12 +26,13 @@ for one-pixel lines. Keep that notice with the drawing engine.
 - **Website** includes the Blood notice with its local practice module.
   It uses unmodified Latin WOFF2 files from Fontsource under the
   SIL Open Font License 1.1. The notices accompany
-  [Fraunces](site/assets/fraunces-LICENSE.txt),
-  [DM Sans](site/assets/dm-sans-LICENSE.txt) and
-  [Caveat](site/assets/caveat-LICENSE.txt). The illustration was created
-  for Inkmosphere using image generation. The website builder can include
-  an optional independently supplied film. Confirm rights for that film,
-  its voices and any music before distribution.
+  [Inter](site/assets/inter-LICENSE.txt),
+  [Inter Tight](site/assets/inter-tight-LICENSE.txt) and
+  [IBM Plex Mono](site/assets/ibm-plex-mono-LICENSE.txt).
+  The hero illustration pairs the Inkmosphere planet with the butterfly
+  writer from [Nessa Jane’s Garden](https://blog.nessajane.tech/brand-kit/).
+  It was generated for this site using those references. See the
+  [film notes](site/README.md) for the demo and voice credits.
 - **Other builds** have different dependencies. When distributing the
   native Linux runtime, platform-specific binaries or changed packages,
   check the actual linked and bundled components. The portable notice

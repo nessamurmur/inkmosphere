@@ -11,7 +11,7 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDES = (
-    ".", ".github", "android", "docs", "examples/worker", "portable",
+    ".", ".github", "android", "docs", "examples/search", "examples/worker", "portable",
     "portable/android", "portable/ios", "proofs", "proofs/opencode", "site",
     "paper/models", "proofs/packaged", "quint",
 )

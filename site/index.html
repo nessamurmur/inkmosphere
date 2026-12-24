@@ -1,13 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="static">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#fffaf0">
-  <meta name="description" content="Sketch a system, play the arrows and talk through a change. Bring the part that matters to your existing coding conversation.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f7f6f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101015" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="Whiteboard with your coding agent. Draw a bug, share a region and review a suggested stroke. Try a local example or get the Linux x64 desktop app.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; font-src 'self' data:; media-src 'self' data:; style-src 'unsafe-inline'; script-src 'wasm-unsafe-eval' 'sha256-@@HASH@@'; base-uri 'none'; form-action 'none'">
-  <title>Inkmosphere — Draw what you mean</title>
-  <link rel="icon" type="image/svg+xml" href="@@planet.svg@@">
+  <title>Inkmosphere — A whiteboard for you and your coding agent</title>
+  @@SOCIAL@@
+  <link rel="icon" type="image/svg+xml" href="@@orbit.svg@@">
   <style>@@CSS@@</style>
 </head>
 <body>
@@ -19,67 +22,82 @@
     <symbol id="undo" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6m-5-6h10c5 0 7 3 7 8"/></symbol>
     <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.6 19 12 7 19.4Z" fill="currentColor"/></symbol>
     <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor"/></symbol>
-    <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
-    <symbol id="star" viewBox="0 0 44 52"><path d="M1 26Q21 21 21 2Q23 22 43 26Q23 29 23 50Q20 28 1 26Z"/></symbol>
-    <symbol id="wave" viewBox="0 0 1440 58" preserveAspectRatio="none"><path d="M0 23C240 75 423 -17 687 19S1160 70 1440 14V58H0Z"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M5 5 19 19M5 19 19 5"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></symbol>
   </svg>
   <header id="top" class="wrap mast">
-    <a class="brand" href="#top"><img src="@@planet.svg@@" width="65" height="46" alt="">Inkmosphere</a>
+    <a class="brand" href="#top"><img src="@@orbit.svg@@" width="54" height="39" alt="">Inkmosphere</a>
     <nav aria-label="Main">
+      <a href="#paper">Try it</a>
       <a href="#how">How it works</a>
-      <a href="#paper">Playground</a>
+      <a href="#support">Platforms</a>
+      <a href="#start">Setup</a>
       <a href="#faq">FAQ</a>
     </nav>
-    <a class="btn outline" href="#start">Get started <svg class="icon" aria-hidden="true"><use href="#slant"/></svg></a>
+    <div class="mast-end">
+      <button type="button" aria-label="Dark theme" aria-pressed="false" id="theme" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#moon"/></svg>
+      </button>
+      <!-- pages --><a class="github" href="@@REPO@@">GitHub <svg class="icon" aria-hidden="true"><use href="#slant"/></svg></a><!-- /pages -->
+      <!-- offline --><a class="github" href="#start">Set up <svg class="icon" aria-hidden="true"><use href="#right"/></svg></a><!-- /offline -->
+    </div>
   </header>
   <main id="main">
     <section class="wrap hero" aria-labelledby="headline">
       <div class="intro">
-        <h1 id="headline">Draw what<br><span>you mean.<svg viewBox="0 0 382 39" fill="none" aria-hidden="true"><path d="M4 28C80 11 235 2 377 15Q277 16 196 32" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h1>
-        <p>An infinite sheet of paper for you and your coding agent. Sketch a system, say what you want to change, and let your agent draw back.</p>
+        <div class="edition">
+          <span>v@@VERSION@@</span>
+          <a class="blood-link" href="https://blood-lang.org/">
+            <svg viewBox="0 0 16 20" width="16" height="20" fill="currentColor" aria-hidden="true"><path d="M8 0C7 4 1 9 1 13A7 7 0 0 0 15 13C15 9 10 4 8 0Z"/><path d="M4 13q0 3 3 4" stroke="var(--paper)" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+            Now written in Blood <svg class="icon" aria-hidden="true"><use href="#slant"/></svg>
+          </a>
+        </div>
+        <h1 id="headline">Draw what<br><span>you mean.<svg viewBox="0 0 440 28" fill="none" aria-hidden="true">
+          <path d="M3 21Q164 -7 434 10Q264 7 207 23" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg></span></h1>
+        <p>A whiteboard for you and your coding agent. Sketch a bug, point to the part that matters and ask for a fix you can test.</p>
         <div class="actions">
-          <a class="btn primary" href="#paper">Try the paper <svg class="icon" aria-hidden="true"><use href="#right"/></svg></a>
+          <a class="btn primary" href="#paper"><span class="wide-action">Try the whiteboard</span><span class="short-action">Try drawing</span> <svg class="icon" aria-hidden="true"><use href="#right"/></svg></a>
           <!-- film -->
-          <a class="watch" id="watch" href="#film">
+          <a class="watch" id="watch" href="#film" aria-haspopup="dialog">
             <span class="disc"><svg class="icon" aria-hidden="true"><use href="#play"/></svg></span>
-            Watch the film <span class="duration">0:56</span>
+            <span>Watch <span class="wide-action">the </span>demo</span> <span class="duration">@@DURATION@@</span>
           </a>
           <!-- /film -->
           <!-- no-film -->
           <a class="watch" href="#how">See an example <svg class="icon" aria-hidden="true"><use href="#right"/></svg></a>
           <!-- /no-film -->
         </div>
+        <p class="availability"><a href="#start">Get the app</a> for Linux x64 · <a href="#support">Other builds are experimental.</a></p>
       </div>
-      <div class="drawing">
-        <img class="hero-art" src="@@together.webp@@" width="1510" height="1041" fetchpriority="high" alt="A smiling planet peers over a hand-drawn flowchart. A pencil draws a blue loop back to the previous step.">
-        <span class="scrawl" aria-hidden="true">what if it fails?</span>
-        <svg class="trail" aria-hidden="true" viewBox="0 0 1510 1041" fill="none">
-          <path d="M1303 86C1374 211 1191 187 1253 139C1294 108 1312 212 1189 223Q974 238 878 418M888 348Q876 395 878 418L932 380"/>
-        </svg>
-      </div>
+      <img class="hero-art" src="@@garden.webp@@" width="1536" height="1024" fetchpriority="high" alt="Inkmosphere’s planet holds a sheet of paper while a red butterfly uses a green quill to circle the last box in a flowchart.">
     </section>
 
-    <section id="paper" class="playground" aria-labelledby="play-title">
-      <svg class="wave" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 1440 58"><use href="#wave"/></svg>
+    <section id="paper" class="chapter practice" aria-labelledby="play-title">
       <div class="wrap try">
         <div class="try-text">
-          <span class="hand" aria-hidden="true">Your turn!</span>
-          <h2 id="play-title">Follow the <br>arrows.</h2>
-          <p>Play the request. What if it fails? Try a reply to see how your agent could sketch the way back. Or draw your own.</p>
+          <p class="eyebrow">01 <span>On paper</span></p>
+          <h2 id="play-title">What if it fails?</h2>
+          <p>Follow a request from the client to the worker. Try a reply to see a suggested retry arrow. Keep it, discard it or draw your own.</p>
+          <p id="practice-unavailable" class="fine">The drawing pad needs JavaScript and WebAssembly. You can still follow the project below.</p>
           <div class="play-actions">
-            <button type="button" id="run" class="btn yellow" aria-controls="practice">
+            <button type="button" id="run" class="btn primary" aria-controls="practice">
               <svg class="icon" aria-hidden="true"><use href="#play"/></svg><span>Play arrows</span>
             </button>
-            <button type="button" class="reply" id="suggest" aria-controls="practice">Try a reply</button>
-            <button type="button" class="reply" id="discard" aria-controls="practice" hidden>Discard</button>
+            <button type="button" class="btn secondary" id="suggest" aria-controls="practice">Try a reply</button>
+            <button type="button" class="text-btn" id="discard" aria-controls="practice" hidden>Discard</button>
           </div>
-          <p class="fine">Local practice with a scripted reply. <br>No microphone, account or agent needed.</p>
+          <p class="fine" id="practice-note"><strong>Local practice · Scripted reply</strong><br>No agent or microphone is connected. Save a PNG before leaving. Refreshing clears your work.</p>
+          <details class="worker">
+            <summary>What happens in the Python example?</summary>
+            <p>The invoice fails three times. The worker can still process the receipt while the invoice waits.</p>
+            <ol id="run-log">@@WORKER@@</ol>
+            <p>The <a data-doc="examples/worker/README.md">example worker</a> runs in memory with a simulated clock. It sends no email and loses its queue on exit.</p>
+            <code>python3 examples/worker/demo.py</code>
+          </details>
         </div>
         <div class="desk">
-          <svg class="shines" aria-hidden="true" viewBox="0 0 80 104">
-            <use href="#star" width="60" height="70" x="19" y="1" fill="#ffcb25"/>
-            <use href="#star" width="30" height="35" x="3" y="66" fill="white"/>
-          </svg>
           <div class="page">
             <canvas width="2048" height="1200" id="practice" aria-label="Practice drawing of Client to API to Worker. Retry three times, wait two seconds." aria-describedby="paper-tip">
               Client sends a request through the API to the worker. The note says to retry three times and wait two seconds.
@@ -91,168 +109,238 @@
             <button id="restore" type="button">Reset</button>
             <button id="save" type="button"><svg class="icon" aria-hidden="true"><use href="#down"/></svg>Save PNG</button>
           </div>
-          <p id="paper-tip" class="fine" role="status">Try one continuous stroke. Draw the shaft, one wing, back to the tip, then the other wing.</p>
+          <p id="paper-tip" class="fine" role="status">Draw an arrow in one stroke. Go from tail to tip, draw one wing, return to the tip and draw the other.</p>
         </div>
       </div>
-      <noscript>JavaScript is required for drawing. Setup notes are below.</noscript>
     </section>
 
-    <section id="how" class="wrap story" aria-labelledby="how-title">
-      <h2 id="how-title">Keep the conversation <em>going.</em></h2>
-      <p class="lede">You’ve already agreed to keep the queue in memory. Now the worker is failing. Can you retry one invoice without holding up every receipt?</p>
+    <section id="how" class="wrap chapter story" aria-labelledby="how-title">
+      <p class="eyebrow">02 <span>In a project</span></p>
+      <h2 id="how-title">Why did the roses come back?</h2>
+      <p class="lede">You type “rose” and keep going. “Rosemary” appears, then the roses come back. Here’s how a sketch helped track down the bug.</p>
       <div class="story-body">
-        <div class="steps" role="tablist" aria-label="An example conversation" aria-orientation="vertical">
+        <div class="steps" role="tablist" aria-label="Garden search example" aria-orientation="vertical">
           <button id="step-1" type="button" role="tab" aria-selected="true" aria-controls="snapshot">
-            <span class="num">1</span><span class="step-copy"><strong>Point to the problem.</strong>
-            <span>Choose the whole sheet or draw a box around just the API, worker and retry note.</span></span>
+            <span class="num">1</span><span><strong>Draw the timing</strong>
+            <span>Time runs left to right. Share just the two searches with the agent in your OpenCode project.</span></span>
           </button>
           <button id="step-2" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="chat">
-            <span class="num">2</span><span class="step-copy"><strong>Talk it through.</strong>
-            <span>Speak on linked paper. Your words and the picture arrive together in the chat where you started.</span></span>
+            <span class="num">2</span><span><strong>Mark the late result</strong>
+            <span>The agent suggests a circle. Keep it, cross out the late update and ask for a fix.</span></span>
           </button>
           <button id="step-3" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="proof">
-            <span class="num">3</span><span class="step-copy"><strong>See what changed.</strong>
-            <span>Review the actual code and tests. On paper, a new arrow appears in teal until you decide what stays.</span></span>
+            <span class="num">3</span><span><strong>Try the fix</strong>
+            <span>Select <b>Run example</b>. Then choose <b>After</b> and run it again. Try clearing the field while “rose” is loading.</span></span>
           </button>
         </div>
         <div class="example">
-          <figure role="tabpanel" tabindex="0" id="snapshot" aria-labelledby="step-1">
-            <img src="@@share.png@@" width="1194" height="992" loading="lazy" alt="The actual cropped picture contains API, Worker, an arrow, retry three times, wait two seconds, and the voice note ‘please implement the retry policy and run the tests’. Client is outside the crop.">
-            <figcaption>Only the selected part.</figcaption>
-          </figure>
+          <div role="tabpanel" tabindex="0" id="snapshot" aria-labelledby="step-1">
+            <figure>
+              <figcaption>First share <span>Selected region</span></figcaption>
+              <img src="@@rose.png@@" width="739" height="240" loading="lazy" alt="The arrow for rose starts earlier and finishes later than the arrow for rosemary.">
+              <blockquote>“Circle the result that came back last.”</blockquote>
+              <p class="fine">On Linux x64, press <kbd>R</kbd> and drag. Hold <kbd>V</kbd> to draft a note, check the words, then press <kbd>Ctrl+Enter</kbd> to send to the linked chat.</p>
+            </figure>
+          </div>
           <div role="tabpanel" tabindex="0" id="chat" aria-labelledby="step-2" hidden>
-            <div class="chat-box">
-              <p class="label">Example conversation</p>
-              <p><b>You</b>Please implement the retry policy and run the tests.</p>
-              <p><b>Agent</b>Does “3×” mean three attempts in total, or three more after the first failure?</p>
-              <p><b>You</b>Three more. The receipt should go through while the invoice waits.</p>
-            </div>
+            <figure>
+              <figcaption>Second share <span>Same OpenCode chat</span></figcaption>
+              <img src="@@rosemary.png@@" width="739" height="240" loading="lazy" alt="The tip of the longer rose arrow is circled and crossed out.">
+              <blockquote>“Only show the latest results. Test what happens when I clear the box, too.”</blockquote>
+              <p class="fine">In the desktop app, <kbd>Ctrl+K</kbd> keeps a proposed stroke. <kbd>Esc</kbd> discards it. Review the code and tests separately in your coding client.</p>
+            </figure>
           </div>
           <div role="tabpanel" tabindex="0" id="proof" aria-labelledby="step-3" hidden>
-            <div class="proof-box">
-              <span class="label">Included Python example</span>
-              <h3>The receipt goes<br>straight through.</h3>
-              <ol id="run-log">@@WORKER@@</ol>
-              <p>Run this in the source folder</p>
-              <code>python3 examples/worker/demo.py</code>
-            </div>
+            @@GARDEN@@
+            <p class="fine">Each search gets a number, even when you clear the field. Only the newest search can update the list. <a data-doc="examples/search/search.test.mjs">Read both tests</a>.</p>
           </div>
         </div>
       </div>
+      <!-- garden-film --><p class="film-link"><a href="#film">Watch the recorded session</a> · Linux x64, OpenCode and a staged local project</p><!-- /garden-film -->
     </section>
 
-    <section class="get" id="start" aria-labelledby="start-title">
-      <svg class="wave" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 1440 58"><use href="#wave"/></svg>
-      <div class="wrap start-grid">
+    <section id="support" class="chapter support" aria-labelledby="support-title">
+      <div class="wrap">
+        <p class="eyebrow">03 <span>Platform support · v@@VERSION@@</span></p>
+        <h2 id="support-title">What’s ready to try?</h2>
+        <p class="lede">Start with the native Linux x64 desktop if you can. Back up important papers before upgrading. Desktop downloads lack vendor signing or notarization.</p>
+        <dl class="matrix">
+          <div>
+            <dt>Linux x64 <span class="tested">Best tested</span></dt>
+            <dd>The native GTK 3 app was tested on X11 and nested Wayland. The separate portable edition runs in a Chromium-compatible browser and adds spoken replies and experimental Android pairing.</dd>
+          </div>
+          <div>
+            <dt>Other Linux <span>Emulation only</span></dt>
+            <dd>ARM64, ARMv7 and 32-bit x86 launchers ran under emulation with a browser on the x64 host. Check for a compatible Chromium browser on your device.</dd>
+          </div>
+          <div>
+            <dt>Windows and Mac <span>Experimental</span></dt>
+            <dd>Windows x64, ARM64 and x86 checks used Wine. The Apple silicon build was cross-compiled. Neither has been tested on its native OS. Both use a browser.</dd>
+          </div>
+          <div>
+            <dt>Android 11+ <span>Test devices only</span></dt>
+            <dd>The download is a test-signed WebView APK. We couldn’t verify drawing in WebView on the emulators. A different signing key prevents an in-place update. <strong>Uninstalling deletes local papers.</strong></dd>
+          </div>
+          <div>
+            <dt>iPhone and iPad <span>Source only</span></dt>
+            <dd>The iOS 17+ download is an Xcode project. It still needs an Xcode build, signing and device tests.</dd>
+          </div>
+        </dl>
+        <p class="fine"><strong>Hardware checks are still open.</strong> Testing used simulated input and audio. Physical pens, microphones and screen readers need hands-on testing. <a data-doc="PLATFORMS.md">See platform coverage</a>.</p>
+      </div>
+    </section>
+
+    <section class="wrap chapter" id="start" aria-labelledby="start-title">
+      <div class="start-grid">
         <div>
-          <span class="hand">Ask your agent</span>
-          <h2 id="start-title">Take it to <br>your project.</h2>
-          <p>Choose a chat or just the drawing app. Paste the install prompt into your coding chat, or use the command to build from source. On Linux x64, press <strong>Shift+H</strong> on your paper for shortcuts and pen gestures.</p>
+          <p class="eyebrow">04 <span>Setup</span></p>
+          <h2 id="start-title">Open your first paper.</h2>
+          <p>Use the app on its own or connect a coding client on the same computer. You supply the client and model. Its permissions, costs and retention rules apply.</p>
           <!-- source -->
           <a class="btn primary" href="@@source.zip@@" id="source" download="Inkmosphere-source.zip"><svg class="icon" aria-hidden="true"><use href="#down"/></svg>Download source</a>
           <p class="fine">ZIP · MIT license · Build required</p>
           <!-- /source -->
-          <!-- no-source -->
-          <div class="get-links">@@LINKS@@</div>
-          <!-- /no-source -->
+          <!-- no-source --><div class="get-links">@@LINKS@@</div><!-- /no-source -->
+          <p class="fine">For a quick sketch, verify the Linux x64 ZIP against <code>SHA256SUMS</code>, extract it and run <code>./inkmosphere</code>. Press <kbd>Shift+H</kbd> for shortcuts.</p>
         </div>
         <div class="terminal">
-          <h3>One prompt to get started</h3>
-          <label for="client">Where will you use Inkmosphere?</label>
+          <label for="client">Where will you draw?</label>
           <select id="client" aria-controls="setup" autocomplete="off" required>
             <option value="">Choose your setup</option>
-            <optgroup label="Linux x64">
+            <option value="local" data-start="open Inkmosphere from the applications menu on native Linux x64 or use your installed desktop launcher.">Just the app</option>
+            <option value="opencode" data-start="restart OpenCode in the linked project and type /paper.">OpenCode</option>
+            <optgroup label="Native Linux x64 only">
               <option value="codex" data-flag="--codex" data-start="select @paper in ChatGPT Desktop’s local Codex workspace or type $paper in Codex CLI.">ChatGPT Desktop + Codex CLI</option>
               <option value="claude-code" data-flag="--claude-code" data-start="type /paper in Claude Code.">Claude Code</option>
               <option value="claude-desktop" data-flag="--claude-desktop" data-start="ask Claude Desktop to “Open an Inkmosphere paper.”">Claude Desktop</option>
             </optgroup>
-            <option value="opencode" data-start="restart OpenCode in the linked project and type /paper.">OpenCode</option>
-            <option value="local" data-start="open Inkmosphere from the applications menu on Linux x64 or run the installed launcher on other desktops.">Just the app</option>
           </select>
+          <p class="fine" id="setup-hint">Choose a setup for an install prompt and manual commands. Client integrations are experimental.</p>
+          <p class="static-note">Use the setup guide for manual steps. Choosing a setup here needs JavaScript.</p>
           <div id="setup" hidden>
-            <p class="install" id="ask">Install Inkmosphere for my account from @@PROJECT@@. Follow INSTALL.md. Verify the package and installed --version. <span id="connection"></span> Keep other links, settings and permissions. Don’t sign me in, open a paper, use the mic, send a prompt or publish anything.</p>
-            <button type="button" id="ask-copy" aria-controls="ask">Copy install prompt</button>
+            <p id="coverage" role="status"></p>
+            <h3>Ask your coding agent</h3>
+            <p class="install" id="ask">Install Inkmosphere for my account from @@PROJECT@@. Follow INSTALL.md for that version. Verify the package and installed --version. <span id="connection"></span> Keep other links, settings and permissions. Don’t sign me in, open a paper, use the mic, submit a prompt or publish anything.</p>
+            <button type="button" class="btn primary" id="ask-copy" aria-controls="ask">Copy install prompt</button>
             <div class="fine" id="ask-note" role="status"></div>
             <p class="fine" id="launch" role="status"></p>
             <details class="manual">
-              <summary>Install from source yourself</summary>
-              <p><span id="requirements"></span> Run from the trusted checkout.<span id="replace-path"> Replace the example project path with yours.</span></p>
-              <label for="desktop">Your computer</label>
+              <summary>Install it yourself</summary>
+              <label for="desktop">Your desktop package</label>
               <select id="desktop" aria-controls="commands">
-                <option value="linux">Linux x64</option>
-                <option value="mac">Mac with Apple silicon</option>
-                <option value="windows">Windows · PowerShell</option>
+                <option value="linux">Linux x64 · native</option>
+                <option value="portable">Linux · portable</option>
+                <option value="mac">Apple silicon Mac · portable</option>
+                <option value="windows">Windows · portable · PowerShell</option>
               </select>
+              <p id="requirements"></p>
+              <p>Run in the verified, extracted package.<span id="replace-path"> Replace the example path with your project folder.</span></p>
               <pre id="commands"><code></code></pre>
-              <button type="button" id="copy" aria-controls="commands">Copy command</button>
+              <button type="button" class="text-btn" id="copy" aria-controls="commands">Copy command</button>
               <p class="fine" id="copy-note" role="status"></p>
+              <div id="checkout">
+                <h3>From a Linux x64 checkout</h3>
+                <p>Use Python 3.12, Bash, Blood 0.0.20, Clang 19, wasm-ld 19 and GTK 3 in the trusted source folder.</p>
+                <pre id="source-command"><code></code></pre>
+                <button type="button" class="text-btn" id="checkout-copy" aria-controls="source-command">Copy build command</button>
+                <p class="fine" id="checkout-note" role="status"></p>
+              </div>
             </details>
           </div>
         </div>
       </div>
+      <div class="clients">
+        <h3>How much of the conversation is linked?</h3>
+        <p><strong>OpenCode</strong> keeps the paper linked to the chat that opened it with <code>/paper</code>. Use <code>/paper stop</code> to disconnect. Linux tests used OpenCode 2.5.1 with a local provider.</p>
+        <p><strong>ChatGPT Desktop, Codex CLI and Claude</strong> use <code>open_paper</code> on native Linux x64. It waits up to five minutes for one send. For another turn, reopen from chat or paste the next copied request. A remote workspace can’t open your local window.</p>
+        <p class="fine">Codex checks covered local tools and a handoff. Claude Code tests used a scripted provider. Claude Desktop checks covered configuration only. Live provider sessions still need verification. <a data-doc="CONNECT.md">Read the connection guide</a>.</p>
+      </div>
     </section>
 
-    <section id="faq" class="wrap faq" aria-labelledby="questions">
-      <h2 id="questions">A few questions<span>.</span></h2>
+    <section id="faq" class="wrap chapter faq" aria-labelledby="questions">
+      <div>
+        <p class="eyebrow">05 <span>FAQ</span></p>
+        <h2 id="questions">Good to know.</h2>
+      </div>
       <div class="answers">
         <details>
-          <summary>Do I need an agent to draw?</summary>
-          <p>No. Draw, erase, undo and center your work locally. Hold V on desktop for private English dictation. Drawing, pausing and releasing V alone never submit a request.</p>
+          <summary>Can I draw without a coding agent?</summary>
+          <p>Yes. The desktop opens on blank paper the first time. Draw with a mouse or pen. On native Linux, <kbd>Shift+click</kbd> erases a stroke, <kbd>Ctrl+Z</kbd> undoes it, and <kbd>F</kbd> centers your work. <kbd>Ctrl+O</kbd> opens or names a paper. Your edits save locally.</p>
         </details>
         <details>
-          <summary>How do I use my existing chat?</summary>
-          <p>Choose the connection above and restart your client. On Linux x64, select <code>@paper</code> in ChatGPT Desktop’s local Codex workspace or type <code>$paper</code> in Codex CLI. In Claude Code or a linked OpenCode project, type <code>/paper</code>. In Claude Desktop, ask “Open an Inkmosphere paper.”</p>
-          <p>Press R and drag to choose a region, or use the whole sheet. Hold Shift+V and speak. Release V first to send your words and picture. Release Shift first to cancel. For a private draft, hold only V and use Ctrl+Enter when ready. To share a picture without connecting a chat, press Ctrl+Shift+C in the Linux app and paste.</p>
-          <p>Other desktop packages use Ctrl+Shift+Enter to copy a picture. Phones use the system share sheet. Your client controls permissions, models and costs.</p>
+          <summary>Can I just paste the picture?</summary>
+          <p>Press <kbd>R</kbd> and drag around the part you want to share. On native Linux x64, <kbd>Ctrl+Shift+C</kbd> copies the PNG. Use <kbd>Ctrl+Shift+V</kbd> for the words separately. In the portable desktop edition, <kbd>Ctrl+Shift+Enter</kbd> copies the picture. Paste into a draft and check it before sending.</p>
         </details>
         <details>
-          <summary>How do the Wacom One buttons work?</summary>
-          <p>On native Linux, hold the button near the tip and move the pen to pan. Hold the farther button to talk. Release it to send to a linked chat or copy a request. Press Esc to cancel. If the buttons are reversed, press Shift+H and choose Swap buttons.</p>
+          <summary>When does my voice note get sent?</summary>
+          <p>On native Linux x64, hold <kbd>V</kbd> for a private draft. The bundled offline model recognizes US English, up to 30 seconds per hold. You need PipeWire’s <code>pw-record</code> or ALSA’s <code>arecord</code>. Check for transcription errors before pressing <kbd>Ctrl+Enter</kbd>.</p>
+          <p>For a direct request, hold <kbd>Shift+V</kbd>, wait for Recording and speak. Release V first to send to a waiting chat or copy a request when standalone. Release Shift first or press <kbd>Esc</kbd> to cancel. Standalone requests expire after five minutes.</p>
         </details>
         <details>
-          <summary>Can an agent change my drawing?</summary>
-          <p>Your agent can suggest a stroke inside the picture you shared or animate a circled arrow. Press Ctrl+K to keep a preview or Esc to discard it. The browser edition also accepts a large ✓ with the right mouse button. Ctrl+Z undoes a kept change even after reopening. Review code changes separately in your coding client.</p>
+          <summary>What can an agent draw back?</summary>
+          <p>An agent with access to the tools can propose one stroke within a shared area. On native Linux, press <kbd>L</kbd>, circle one complete line and write or dictate an instruction to request a supported animation. The choices are a moving right arrow and a left-to-right reveal.</p>
+          <p><kbd>Ctrl+K</kbd> keeps the preview. <kbd>Esc</kbd> discards it. The portable editor also accepts a large check mark with the right mouse button. Undo works after reopening. Keeping a stroke only changes the paper. Your coding client controls permission to edit files.</p>
         </details>
         <details>
-          <summary>Which devices can I use?</summary>
-          <p>Linux x64 has the most hands-on testing. Other Linux builds cover ARM64, ARMv7 and 32-bit x86 under emulation. Windows x64, ARM64 and x86 and Apple silicon Mac packages have been cross-built. Native runs and signing remain open.</p>
-          <p>Android has a test APK. iPhone and iPad have an Xcode project awaiting an Apple build. Device testing, including physical pens, microphones and screen readers, remains open. See PLATFORMS.md for the full matrix.</p>
+          <summary>How can I try a Wacom One?</summary>
+          <p>On native Linux x64, map the button near the tip to middle click for panning and the far button to right click for recording. Releasing the far button after recording can send straight to a linked chat. Test the buttons on a standalone paper first. Open <kbd>Shift+H</kbd> and choose Swap buttons if needed. This mapping still needs verification with a physical pen.</p>
+        </details>
+        <details>
+          <summary>Can I sketch on my phone?</summary>
+          <p>Mobile support is experimental. Standalone mobile builds use the system share sheet. The Android test APK needs a device check. The iOS download needs an Xcode build.</p>
+          <p>Android pairing with OpenCode requires the portable Linux launcher and an authorized Android Debug Bridge connection. Debugging gives the computer broad access to the phone. The computer stores <strong>all linked strokes</strong>, including those outside a selection. Use trusted test devices. <a data-doc="portable/PROJECT.md">Read the pairing guide</a>.</p>
         </details>
         <details id="privacy">
-          <summary>What stays on my device?</summary>
-          <p>This practice sheet keeps your sketch in this tab. Download a PNG to keep it. In the full app, your journal retains earlier strokes for Undo, including erased ink. Keep the journal private. The local English speech model produces a caption that can be part of a shared picture.</p>
-          <p>A whole sheet includes ink beyond your viewport. Check the actual image before sending. A clipboard, recipient or client can keep their copy. A local MCP request is sensitive until it expires. See PRIVACY.md for details.</p>
+          <summary>What leaves my device?</summary>
+          <p>Native desktop drawing and transcription run locally. The journal includes erased strokes and old revisions. Keep it private. Sharing the whole sheet includes offscreen ink. Choose a region before dictating. The recipient can get the picture and final transcript.</p>
+          <p>With the local tools, an agent can also read stroke coordinates within a shared sheet or region. A blank paper can send words alone. An empty selected region shares nothing.</p>
+          <p>Clipboard sync, your chat and its provider can retain copies. Anyone with access to a local share ID may be able to read the snapshot before it expires. Withdrawing a request can’t recall delivered copies. <a data-doc="PRIVACY.md">Read the privacy guide</a>.</p>
+        </details>
+        <details id="blood">
+          <summary>What changed with Blood?</summary>
+          <p>Inkmosphere 0.6.0 uses <a href="https://blood-lang.org/">Blood</a> for drawing, history and chat tools. The practice sheet here runs Blood compiled to WebAssembly. Platform bindings still use other languages. Blood itself is early pre-alpha.</p>
+          <p>Existing Digital Paper 1 journals stay readable. The project checks <a data-doc="paper/models/README.md">24 bounded models</a> alongside property tests and <a data-doc="proofs/RESULTS.md">end-to-end comparisons</a>. Those checks cover specific behaviors and test environments.</p>
         </details>
         <details id="contribute">
-          <summary>Can I fork it or help out?</summary>
-          <p>Yes. The software is MIT licensed. Keep the copyright notice, license and relevant third-party notices. Try <code>python3 -B scripts/check.py</code> in the source folder with Python 3.12. A short example using invented ink makes a great first report.</p>
-          <p>Start with CONTRIBUTING.md, CODE_OF_CONDUCT.md and SECURITY.md. Keep drawings, voice recordings, private links and chat history out of reports.</p>
+          <summary>Can I fork it or help test?</summary>
+          <p>Yes. Inkmosphere is MIT licensed. Retain the copyright, license and <a data-doc="NOTICES.md">third-party notices</a>. See the <a data-doc="CONTRIBUTING.md">contributing guide</a> and <a data-doc="CODE_OF_CONDUCT.md">code of conduct</a>.</p>
+          <p>Use invented drawings in reports. Keep recordings, private links and chat history out of issues. Follow the <a data-doc="SECURITY.md">security reporting guide</a> for sensitive problems.</p>
         </details>
       </div>
     </section>
   </main>
 
   <footer class="wrap bottom">
-    <a href="#top" class="brand"><img src="@@planet.svg@@" width="55" height="39" alt="">Inkmosphere</a>
-    <span class="hand">See you on paper.</span>
+    <a href="#top" class="brand"><img src="@@orbit.svg@@" width="46" height="34" alt="">Inkmosphere</a>
+    <!-- pages --><span>From <a href="https://blog.nessajane.tech/projects/#inkmosphere">Nessa Jane’s garden</a></span><!-- /pages -->
     <nav aria-label="More information">
       <a href="#privacy">Privacy</a><a href="#contribute">Contribute</a>
-      <button type="button" id="terms">Licenses</button>
+      <a href="#licenses" id="terms" aria-haspopup="dialog">Licenses</a>
     </nav>
   </footer>
 
   <!-- film -->
   <dialog class="movie" id="film" aria-labelledby="film-title">
-    <div class="popup-bar"><h2 id="film-title">Draw what you mean</h2>
+    <div class="popup-bar"><h2 id="film-title">@@FILM_TITLE@@</h2>
+      <button type="button" id="captions" aria-label="CC, English captions" aria-pressed="false" hidden>CC</button>
       <button class="close" type="button" aria-label="Close film" autofocus><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
     </div>
-    <video controls playsinline preload="none" poster="@@cover.webp@@" aria-label="Inkmosphere feature film" src="@@film.mp4@@">
+    <video controls playsinline preload="none" width="1920" height="1080" poster="@@cover.webp@@" aria-label="Inkmosphere whiteboarding demo">
+      <source src="@@film.mp4@@" type="video/mp4">
+      <!-- webm --><source src="@@film.webm@@" type="video/webm"><!-- /webm -->
       <track kind="captions" label="English" srclang="en" src="@@film.vtt@@" default>
     </video>
-    <details><summary>Transcript and production notes</summary>
-      <p>@@TRANSCRIPT@@</p>
-      <p>Linux app capture with simulated input, a real Python worker and a scripted OpenCode reply. Titles and callouts are part of the film.</p>
-    </details>
+    <div class="movie-notes">
+      <!-- garden-film --><p>Staged session · Real Linux app, OpenCode tools and tests · Synthetic voice and input</p><!-- /garden-film -->
+      <details><summary>Transcript<!-- garden-film --> and recording notes<!-- /garden-film --></summary>
+        @@TRANSCRIPT@@
+        <!-- garden-film --><h3>How we recorded it</h3>
+        <p>Inkmosphere 0.6.0 recorded on Linux x64. We replayed a two-turn exchange through OpenCode 2.5.1 with a local provider. Codex supplied the circle and code change. The timing is edited. The search example uses simulated delays.</p>
+        <p>The two spoken requests went through the app’s offline recognizer. It heard “too” as “to” in the second note. Captions follow the spoken words.</p><!-- /garden-film -->
+      </details>
+      <a id="download-film" download="Inkmosphere.mp4">Download MP4</a>
+      <a id="download-captions" download="Inkmosphere.vtt">Download VTT</a>
+    </div>
   </dialog>
   <!-- /film -->
   <dialog class="terms" id="licenses" aria-labelledby="license-title">
@@ -264,9 +352,9 @@
     <pre>@@BLOOD@@</pre>
     <p>Latin web fonts · SIL Open Font License 1.1</p>
     <div class="licenses">
-      <a href="@@fraunces-LICENSE.txt@@" download="Fraunces-LICENSE.txt">Fraunces</a>
-      <a href="@@dm-sans-LICENSE.txt@@" download="DM-Sans-LICENSE.txt">DM Sans</a>
-      <a href="@@caveat-LICENSE.txt@@" download="Caveat-LICENSE.txt">Caveat</a>
+      <a href="@@inter-LICENSE.txt@@" download="Inter-LICENSE.txt">Inter</a>
+      <a href="@@inter-tight-LICENSE.txt@@" download="Inter-Tight-LICENSE.txt">Inter Tight</a>
+      <a href="@@ibm-plex-mono-LICENSE.txt@@" download="IBM-Plex-Mono-LICENSE.txt">IBM Plex Mono</a>
     </div>
   </dialog>
   <script>@@JS@@</script>

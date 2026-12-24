@@ -5,6 +5,7 @@ from functools import cache
 import hashlib
 from html import escape
 import json
+import math
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -14,6 +15,9 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+# Bind the recording credits to the published take. A different approved
+# attachment can still use the player without inheriting those claims.
+GARDEN_FILM = "5c0a6cd6f9ac19ab0abddf90c025800c8d634c25204af8888b1d2868e8bf3b4f"
 sys.path.insert(0, str(ROOT / "portable"))
 from sample import example_events  # noqa: E402
 
@@ -33,7 +37,7 @@ def worker_log():
         when, key, _, attempt, status, _ = line.split(maxsplit=5)
         label = names[key]
         if status == "done":
-            text = f"<b>{label} sent</b>"
+            text = f"<b>{label} processed</b>"
         elif status == "queued":
             text = f"{label} waits after attempt {int(attempt)}"
         else:
@@ -63,10 +67,35 @@ def source_files(path):
 
 
 def transcript(captions):
-    lines = read(captions).splitlines()
-    if not lines or not lines[0].startswith("WEBVTT") or not any("-->" in s for s in lines):
+    # Scene descriptions live beside their cues. The player skips WebVTT
+    # NOTE blocks and the transcript presents them between spoken paragraphs.
+    blocks = re.split(r"\n[ \t]*\n", read(captions).removeprefix("\ufeff").strip())
+    paragraphs, words = [], []
+    timed = False
+
+    def flush():
+        if words:
+            paragraphs.append("<p>" + escape(" ".join(words)) + "</p>")
+            words.clear()
+
+    for block in blocks[1:]:
+        block = block.strip()
+        if block == "NOTE" or block.startswith(("NOTE ", "NOTE\t", "NOTE\n")):
+            description = block[4:].strip()
+            if description:
+                flush()
+                paragraphs.append("<p><em>" + escape(description) + "</em></p>")
+        else:
+            lines = block.splitlines()
+            for i, line in enumerate(lines):
+                if "-->" in line and i + 1 < len(lines):
+                    timed = True
+                    words.extend(s.strip() for s in lines[i+1:])
+                    break
+    flush()
+    if not blocks[0].startswith("WEBVTT") or not timed:
         raise ValueError("Use a WebVTT file with timed English captions")
-    return escape(" ".join(s.strip() for s in lines[1:] if s.strip() and "-->" not in s and not s.isdigit()))
+    return "\n".join(paragraphs)
 
 
 @cache
@@ -80,7 +109,27 @@ def practice():
         return b64encode(output.read_bytes()).decode("ascii")
 
 
-def content(film, captions, source, project=None):
+def duration(film, codec="h264"):
+    """Keep full media timestamps until the encodes have been compared."""
+    probe = subprocess.run([
+        "ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_name",
+        "-of", "json", str(film.resolve()),
+    ], check=True, stdout=subprocess.PIPE)
+    result = json.loads(probe.stdout)
+    if codec not in {s.get("codec_name") for s in result["streams"]}:
+        raise ValueError(f"Expected {codec} video for {film.name}")
+    seconds = float(result["format"]["duration"])
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise ValueError(f"Invalid duration for {film.name}")
+    return seconds
+
+
+def project_link(url, label):
+    return (f'<a rel="noreferrer" href="{url}">{label} '
+            '<svg class="icon" aria-hidden="true"><use href="#slant"/></svg></a>')
+
+
+def content(film, captions, source, project=None, poster=None, webm=None):
     template = read(HERE / "index.html")
     target = "my existing Inkmosphere checkout"
     links = ""
@@ -91,52 +140,88 @@ def content(film, captions, source, project=None):
         slug, ref = match.groups()
         url = f"https://github.com/{slug}"
         guide = ref or "main"
-        links = f'<a rel="noreferrer" href="{url}/blob/{guide}/INSTALL.md">Setup guide</a>'
+        links = project_link(f"{url}/blob/{guide}/INSTALL.md", "Setup guide")
         if ref is None:
             latest = f"{url}/releases/latest"
             target = f"the latest stable release at {latest}"
-            links += f'<a rel="noreferrer" href="{latest}">Latest release</a>'
+            links += project_link(latest, "Latest release")
         else:
             target = f"{url} at {ref}"
             number = r"(?:0|[1-9][0-9]*)"
             if re.fullmatch(fr"v{number}\.{number}\.{number}", ref):
-                links += f'<a rel="noreferrer" href="{url}/releases/tag/{ref}">Release on GitHub</a>'
+                links += project_link(f"{url}/releases/tag/{ref}", "Release on GitHub")
     template = template.replace("@@PROJECT@@", escape(target))
+    if project:
+        template = template.replace("@@REPO@@", url)
+
+        def doc_link(match):
+            path = match[1]
+            # A release pin selects installation and connection guides. The
+            # example and evidence on this site can postdate that release.
+            branch = "main" if path.startswith(("examples/", "paper/models/", "proofs/")) else guide
+            return f'<a href="{url}/blob/{branch}/{path}">'
+
+        template = re.sub(r'<a data-doc="([^"]+)">', doc_link, template)
+    template = template.replace("@@GARDEN@@", read(HERE / "search.html"))
+    version = json.loads(read(ROOT / "portable/host/version.json"))["version"]
+    template = template.replace("@@VERSION@@", escape(version))
     files = {p.name: p.read_bytes() for p in (HERE / "assets").iterdir()
              if p.suffix in (".woff2", ".svg", ".webp", ".png") or p.name.endswith("-LICENSE.txt")}
-    for tag, keep in {"film": film, "no-film": not film, "source": source, "no-source": not source}.items():
-        pattern = rf"<!-- {tag} -->(.*?)<!-- /{tag} -->"
-        template = re.sub(pattern, r"\1" if keep else "", template, flags=re.S)
+    if bool(film) != bool(captions) or ((poster or webm) and not film):
+        raise ValueError("Include a film and its matching captions together")
+    garden = False
     if film:
-        files.update({"film.mp4": film.read_bytes(), "film.vtt": captions.read_bytes(),
-                      "cover.webp": (ROOT / "docs/cover.webp").read_bytes()})
+        files["film.mp4"] = film.read_bytes()
+        garden = hashlib.sha256(files["film.mp4"]).hexdigest() == GARDEN_FILM
+        cover = "film/rosemary.webp" if garden else "assets/garden.webp"
+        files["film.vtt"] = captions.read_bytes()
+        files["cover.webp"] = (poster or HERE / cover).read_bytes()
+        template = template.replace("@@FILM_TITLE@@", "Why did the roses come back?" if garden else "Inkmosphere demo")
         template = template.replace("@@TRANSCRIPT@@", transcript(captions))
+        length = duration(film)
+        if webm:
+            # Allow a few frames of container padding, even across the
+            # half-second boundary used for the play button.
+            if abs(duration(webm, "vp9") - length) > 0.1:
+                raise ValueError("Use the same cut for MP4 and WebM")
+            files["film.webm"] = webm.read_bytes()
+        minutes, seconds = divmod(math.floor(length + 0.5), 60)
+        template = template.replace("@@DURATION@@", f"{minutes}:{seconds:02}")
     if source:
         files["source.zip"] = source_files(source)
+    sections = {"film": film, "garden-film": garden, "no-film": not film, "webm": webm,
+                "source": source, "no-source": not source}
+    for tag, keep in sections.items():
+        pattern = rf"<!-- {tag} -->(.*?)<!-- /{tag} -->"
+        template = re.sub(pattern, r"\1" if keep else "", template, flags=re.S)
 
     # Both variants run the same in-memory Blood desk, including when offline.
     paths = [[(x, y - 72) for x, y in e["change"]["points"]] for e in example_events()]
     abi = re.sub(r"^export ", "", read(ROOT / "scripts/opencode/abi.mjs"), flags=re.M)
+    example = ROOT / "examples/search"
+    original = read(example / "before.mjs")
+    fixed = read(example / "search.mjs")
     js = "\n".join(['(() => {', '"use strict"', abi,
                     'const bytes = Uint8Array.from(atob("' + practice() + '"), c => c.charCodeAt(0))',
-                    'const practice = session(new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports, "practice")',
+                    'const openPractice = () => session(new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports, "practice")',
                     "const sample = " + json.dumps(paths, separators=(",", ":")),
-                    read(HERE / "page.js"), "})()"])
+                    read(HERE / "page.js"), original.replace("export function", "function"),
+                    fixed.replace("export function", "function"), read(HERE / "search.js"), "})()"])
     digest = b64encode(hashlib.sha256(js.encode()).digest()).decode()
     template = (template.replace("@@HASH@@", digest)
-                .replace("@@CSS@@", read(HERE / "paper.css"))
+                .replace("@@CSS@@", read(HERE / "paper.css") + read(HERE / "search.css"))
                 .replace("@@WORKER@@", worker_log())
                 .replace("@@LICENSE@@", escape(read(ROOT / "LICENSE")))
                 .replace("@@BLOOD@@", escape(read(ROOT / "notices/Blood.txt")))
                 .replace("@@JS@@", js))
     needed = set(re.findall(r"@@([\w.-]+)@@", template))
-    return template, {key: files[key] for key in sorted(needed) if key != "LINKS"}, links
+    return template, {key: files[key] for key in sorted(needed) if key not in {"LINKS", "SOCIAL", "REPO"}}, links
 
 
 def address(name, data):
     mime = {".woff2": "font/woff2", ".svg": "image/svg+xml", ".webp": "image/webp",
             ".txt": "text/plain;charset=utf-8", ".png": "image/png", ".mp4": "video/mp4",
-            ".zip": "application/zip", ".vtt": "text/vtt"}[Path(name).suffix]
+            ".zip": "application/zip", ".vtt": "text/vtt", ".webm": "video/webm"}[Path(name).suffix]
     return f"data:{mime};base64," + b64encode(data).decode()
 
 
@@ -152,21 +237,61 @@ def check_output(out, single, files):
         raise ValueError("Choose a new --single HTML file outside the output folder")
 
 
+def asset_url(name, data):
+    # An older cached film must never play with a new track, or vice versa.
+    return "assets/" + name + "?v=" + hashlib.sha256(data).hexdigest()[:12]
+
+
+def presentation(template, project, links):
+    """Keep external navigation on Pages and leave the offline copies self-contained."""
+    keep = "pages" if project else "offline"
+    for tag in ("pages", "offline"):
+        template = re.sub(rf"<!-- {tag} -->(.*?)<!-- /{tag} -->",
+                          r"\1" if tag == keep else "", template, flags=re.S)
+    social = ""
+    if project:
+        owner, repo = project.split("@")[0].split("/")
+        root = f"https://{owner.lower()}.github.io/"
+        if repo.lower() != f"{owner.lower()}.github.io":
+            root += repo + "/"
+        share = asset_url("share.png", (HERE / "assets/share.png").read_bytes())
+        social = f"""<link rel="canonical" href="{root}">
+  <meta property="og:url" content="{root}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Inkmosphere — Draw what you mean.">
+  <meta property="og:description" content="A whiteboard for you and your coding agent. Try a sketch and follow a bug from a drawing to a tested fix.">
+  <meta property="og:image" content="{root}{share}">
+  <meta property="og:image:alt" content="The Inkmosphere planet and Nessa Jane’s butterfly writer working on a flowchart.">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">"""
+    else:
+        template = re.sub(r'<a([^>]*?) (?:href="https://[^"]+"|data-doc="[^"]+")>(.*?)</a>',
+                          r'<span\1>\2</span>', template, flags=re.S)
+    template = template.replace("@@SOCIAL@@", social).replace("@@LINKS@@", links)
+    # Remove empty conditional lines without modifying the hashed script.
+    markup, script = template.split("<script>", 1)
+    return re.sub(r"^[ \t]+\n", "", markup, flags=re.M) + "<script>" + script
+
+
 def build(args):
     pages = getattr(args, "pages", False)
     project = getattr(args, "project", None)
     if pages and (args.source or not project):
         raise ValueError("A Pages build needs a project reference and excludes source downloads")
-    template, files, links = content(args.film, args.captions, args.source, project)
+    template, files, links = content(args.film, args.captions, args.source, project,
+                                     getattr(args, "poster", None), getattr(args, "webm", None))
+    if pages:
+        files["share.png"] = (HERE / "assets/share.png").read_bytes()
     out = args.out.resolve()
     check_output(out, args.single, files)
     (out / "assets").mkdir(parents=True, exist_ok=True)
-    page = template.replace("@@LINKS@@", links if pages else "")
-    single = template.replace("@@LINKS@@", "")
+    page = presentation(template, project if pages else None, links if pages else "")
+    single = presentation(template, None, "")
     for name, data in files.items():
         link = "assets/" + name
         (out / link).write_bytes(data)
-        page = page.replace(f"@@{name}@@", link)
+        page = page.replace(f"@@{name}@@", asset_url(name, data) if pages else link)
         if args.single:
             single = single.replace(f"@@{name}@@", address(name, data))
     (out / "index.html").write_bytes(page.encode())
@@ -181,7 +306,9 @@ def build(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=HERE / "dist")
-    parser.add_argument("--film", type=Path, help="approved 56-second H.264 MP4")
+    parser.add_argument("--film", type=Path, help="reviewed H.264 MP4 (uses ffprobe)")
+    parser.add_argument("--webm", type=Path, help="optional VP9 WebM of the same cut")
+    parser.add_argument("--poster", type=Path, help="optional WebP poster for this film")
     parser.add_argument("--captions", type=Path, help="English WebVTT for this take")
     parser.add_argument("--source", type=Path, help="a separately reviewed source ZIP")
     parser.add_argument("--single", type=Path, help="also write a complete, offline HTML file")

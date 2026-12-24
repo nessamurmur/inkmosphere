@@ -2,9 +2,12 @@
 
 **A sheet of paper for you and your coding agent.** Draw with a pen or mouse,
 say what you mean and send just the part of the sketch you want to discuss.
-The first paper is blank. Your drawings stay on this computer.
+The first paper is blank. The app saves drawings locally. You choose what
+to share with a chat.
 
-![A smiling planet looks over three boxes joined by a hand-drawn loop.](docs/cover.webp)
+[Try the whiteboard](https://nessamurmur.github.io/inkmosphere/#paper) · [Watch a search bug get fixed](https://nessamurmur.github.io/inkmosphere/#film) · [Run the two tests](examples/search/README.md)
+
+![A smiling planet holds a flowchart while Nessa Jane’s butterfly writer circles the last box.](site/assets/garden.webp)
 
 [Install](INSTALL.md) · [First drawing](START-HERE.md) · [Connect a chat](CONNECT.md) · [Platforms](PLATFORMS.md) · [Release notes](CHANGELOG.md) · [Contribute](CONTRIBUTING.md) · [MIT](LICENSE)
 
@@ -13,7 +16,7 @@ The first paper is blank. Your drawings stay on this computer.
 On **Linux x64**, extract the verified Linux package. Run `./inkmosphere`
 directly or use `./inkmosphere install` for an applications-menu entry.
 If you have a source-only release, use the [checkout instructions](INSTALL.md#one-command-from-a-desktop-checkout)
-for that version. The Linux app is written in [Blood](https://github.com/anomalyco/blood)
+for that version. The Linux app is written in [Blood](https://blood-lang.org/)
 and draws through GTK 3. It saves each edit to a checksummed local journal.
 The packaged app includes its offline voice model.
 

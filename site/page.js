@@ -1,6 +1,35 @@
 // Blood owns the practice sheet, controls and review. The browser owns
 // pointer capture, scheduling, canvas drawing, focus and PNG downloads.
 const $ = selector => document.querySelector(selector)
+// Follow the reader’s system preference until they choose a paper color.
+// Keep this preference in the current document only, including offline.
+const theme = $("#theme")
+const dark = matchMedia("(prefers-color-scheme: dark)")
+function setTheme() {
+  const on = (document.documentElement.dataset.theme || (dark.matches ? "dark" : "light")) === "dark"
+  theme.setAttribute("aria-pressed", String(on))
+  theme.title = on ? "Use light paper" : "Use dark paper"
+  theme.querySelector("use").setAttribute("href", on ? "#sun" : "#moon")
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+    meta.content = on ? "#101015" : "#f7f6f9"
+  }
+}
+theme.addEventListener("click", () => {
+  document.documentElement.dataset.theme = theme.getAttribute("aria-pressed") === "true" ? "light" : "dark"
+  setTheme()
+})
+dark.addEventListener("change", setTheme)
+setTheme()
+theme.hidden = false
+let practice
+try {
+  practice = openPractice()
+  $("#practice-unavailable").hidden = true
+} catch (err) {
+  // Some browsers disable WebAssembly. Keep the film and guides available.
+  console.warn("Drawing pad unavailable", err)
+}
+document.documentElement.classList.remove("static")
 const canvas = $("#practice")
 const ctx = canvas.getContext("2d", {alpha: false})
 const run = $("#run")
@@ -34,6 +63,7 @@ function paint(paths) {
 }
 
 function dispatch(op, data) {
+  if (!practice) return
   view = practice({op, now: performance.now(), ...data})
   if (view.error) throw Error(view.error)
   paint(view.paths)
@@ -104,7 +134,8 @@ for (const [i, tab] of tabs.entries()) {
   tab.addEventListener("click", () => select(tab))
   tab.addEventListener("keydown", event => {
     const n = tabs.length
-    const next = {ArrowUp: (i + n - 1) % n, ArrowDown: (i + 1) % n, Home: 0, End: n - 1}
+    const next = {ArrowUp: (i + n - 1) % n, ArrowDown: (i + 1) % n,
+                  ArrowLeft: (i + n - 1) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1}
     if (!Object.hasOwn(next, event.key)) return
     event.preventDefault()
     const target = tabs[next[event.key]]
@@ -136,14 +167,17 @@ function copyFrom(trigger,content,status,success) {
 }
 function desktopSetup() {
   copyAttempt++
-  $("#ask-note").textContent = ""
+  for (const id of ["#ask-note", "#copy-note", "#checkout-note"]) $(id).textContent = ""
   const desktop = $("#desktop")
   const client = $("#client").selectedOptions[0]
   $("#setup").hidden = !client.value
+  $("#setup-hint").hidden = !!client.value
   if (!client.value) {
     $("#connection").textContent = ""
     $("#launch").textContent = ""
     $("#commands code").textContent = ""
+    $("#source-command code").textContent = ""
+    $("#coverage").textContent = ""
     return
   }
   const flag = client.dataset.flag
@@ -161,26 +195,65 @@ function desktopSetup() {
   $("#connection").textContent = setup + " Tell me how to " + (flag ? "restart and " : "") + start
   $("#launch").textContent = (flag ? "After restarting, " : "After setup, ") + start
   $("#replace-path").hidden = !project
-  const linux = desktop.value === "linux"
+  const native = desktop.value === "linux"
   const windows = desktop.value === "windows"
-  const command = windows ? "py -3.12" : "python3"
   const path = windows ? ' "C:\\path\\to\\project"' : ' "/path/to/project"'
-  const args = flag ? " " + flag : project ? " --project" + path : ""
-  $("#commands code").textContent = command + " -IB scripts/install.py" + args
-  $("#requirements").textContent = linux
-    ? "On Linux x64 use Python 3.12, Blood 0.0.20, Clang, wasm-ld and GTK 3."
-    : "For the browser edition use Python 3.12, Blood 0.0.20, Clang, wasm-ld, Zig 0.15.2, esbuild and Chromium."
-  $("#copy-note").textContent = linux
-    ? "Tested on Linux x64. See INSTALL.md for the setup check."
-    : "Cross-built on Linux. Native installation still needs testing."
+  // Wrap before an option on small screens. Copy the exact command,
+  // including the two ordinary hyphens and spaces.
+  function command(selector, base) {
+    const block = $(selector)
+    block.textContent = base
+    if (!base || !(flag || project)) return
+    const option = document.createElement("span")
+    option.textContent = flag || "--project"
+    block.append(" ", option)
+    if (project) block.append(path)
+  }
+  const exe = {
+    linux: "./inkmosphere", portable: "./inkmosphere",
+    windows: ".\\inkmosphere.exe", mac: "./Inkmosphere.app/Contents/MacOS/inkmosphere"
+  }[desktop.value]
+  command("#commands code", exe + " install")
+  $("#checkout").hidden = !native
+  command("#source-command code", native ? "python3 -IB scripts/install.py" : "")
+  $("#coverage").textContent = {
+    local: "The app works on its own. Skip the prompt and use the manual steps if you prefer.",
+    codex: "Experimental · Native Linux x64 only. Local tool checks passed. Requires a local workspace. Each request waits for one send.",
+    "claude-code": "Experimental · Native Linux x64 only. Tested with a scripted provider. Each request waits for one send.",
+    "claude-desktop": "Experimental · Native Linux x64 only. Configuration checks only. Close Claude Desktop before installing.",
+    opencode: "Experimental · The paper stays linked to one project chat. Linux tests used OpenCode 2.5.1 and a local provider."
+  }[client.value]
+  $("#requirements").textContent = {
+    linux: "Native Linux x64 uses GTK 3 on X11 or Wayland. Check ./inkmosphere --version first.",
+    portable: "Requires a Chromium-compatible browser. Only x64 had a local browser test. The other Linux launchers ran under emulation.",
+    windows: "Experimental. Requires a Chromium-compatible browser. Tested under Wine only.",
+    mac: "Experimental. Requires a Chromium-compatible browser. Cross-built, unsigned and untested on macOS."
+  }[desktop.value]
 }
 $("#desktop").addEventListener("change", desktopSetup)
 $("#client").addEventListener("change", desktopSetup)
 window.addEventListener("pageshow", desktopSetup)
+desktopSetup()
 copyFrom("#copy","#commands","#copy-note","Command copied. Review it before running it.")
+copyFrom("#checkout-copy","#source-command","#checkout-note","Command copied. Review it before running it.")
 copyFrom("#ask-copy","#ask","#ask-note","Prompt copied. Review it in your project chat.")
-for (const link of document.querySelectorAll(".bottom nav a")) {
-  link.addEventListener("click", () => { $(link.hash).open = true })
+function reveal(id) {
+  const panel = document.getElementById(id.slice(1))
+  if (panel?.tagName === "DETAILS") panel.open = true
+  if (panel?.tagName === "DIALOG" && !panel.open) {
+    dispatch("hide")
+    panel.showModal()
+  }
+}
+for (const link of document.querySelectorAll(".bottom nav a, a[href='#film']")) {
+  link.addEventListener("click", event => {
+    if (link.hash === "#film" || link.hash === "#licenses") event.preventDefault()
+    reveal(link.hash)
+    if (link.hash === "#film") {
+      const video = $("#film video")
+      video.play().catch(() => video.focus())
+    }
+  })
 }
 for (const popup of document.querySelectorAll("dialog")) {
   popup.querySelector(".close").addEventListener("click", () => popup.close())
@@ -191,15 +264,30 @@ for (const popup of document.querySelectorAll("dialog")) {
         event.clientY < r.top || event.clientY > r.bottom) popup.close()
   })
 }
-$("#terms").addEventListener("click", () => $("#licenses").showModal())
+window.addEventListener("hashchange", () => reveal(location.hash))
+reveal(location.hash)
 const film = $("#film")
 if (film) {
   const video = film.querySelector("video")
-  $("#watch").addEventListener("click", event => {
-    event.preventDefault()
-    dispatch("hide")
-    film.showModal()
-    video.play().catch(() => video.focus())
-  })
+  $("#download-film").href = video.querySelector("source").getAttribute("src")
+  const track = video.querySelector("track")
+  $("#download-captions").href = track.getAttribute("src")
+  // Some players start with captions disabled even on a default track.
+  // Respect that choice and keep this button in sync with native controls.
+  const captions = $("#captions")
+  function updateCaptions() {
+    const visible = track.track.mode === "showing"
+    captions.setAttribute("aria-pressed", String(visible))
+    captions.title = visible ? "Hide English captions" : "Show English captions"
+  }
+  if (track.track && video.textTracks) {
+    captions.addEventListener("click", () => {
+      track.track.mode = track.track.mode === "showing" ? "disabled" : "showing"
+      updateCaptions()
+    })
+    video.textTracks.addEventListener("change", updateCaptions)
+    updateCaptions()
+    captions.hidden = false
+  }
   film.addEventListener("close", () => video.pause())
 }

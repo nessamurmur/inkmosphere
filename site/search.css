@@ -1,0 +1,46 @@
+/* Garden search is a local example project, separate from the whiteboard. */
+.finder {border:1px solid var(--muted);padding:1.35rem 1.6rem 1.2rem;background:var(--paper)}
+.finder-bar,.finder-bar h3,.compare,.lookup,#clear-query,#plants li,.replay,#repeat {display:flex;align-items:center}
+.finder-bar,.replay {flex-wrap:wrap;justify-content:space-between;gap:.65rem}
+.finder-bar h3 {font-size:1.5rem;gap:.55rem;letter-spacing:-.022em}
+.finder-bar h3 svg {color:var(--emerald)}
+.compare {border:1px solid var(--accent);border-radius:var(--radius)}
+.compare button {padding:.45rem .85rem;color:var(--accent);font-size:.94rem;font-weight:600;min-height:2.36rem}
+.compare button[aria-pressed="true"] {color:var(--paper);background:var(--accent)}
+.compare button:hover {text-decoration:underline;text-underline-offset:.2em}
+.compare button:focus-visible {z-index:1}
+.lookup {gap:.72rem;border:1px solid var(--muted);background:var(--code-bg);padding:.4rem .55rem .4rem .96rem;margin-top:1.3rem;color:var(--muted);border-radius:var(--radius)}
+.lookup:focus-within {outline:3px solid var(--focus);outline-offset:2px}
+.lookup input {min-height:2.24rem;min-width:0;width:100%;font-size:1.18rem;line-height:1.25;background:none;border:0;color:var(--ink);padding:0;outline:0;appearance:none}
+.lookup input::-webkit-search-cancel-button {appearance:none}
+.lookup input::placeholder {color:var(--muted)}
+#clear-query {min-width:2.1rem;min-height:2.1rem;justify-content:center;color:var(--accent)}
+#clear-query:hover {background:var(--chat-nj)}
+.lookup-output {margin-top:1.4rem;min-height:12rem}
+.lookup-label {color:var(--plum);font:400 .91rem/1.5 var(--font-mono);overflow-wrap:anywhere}
+#plants {list-style:none;padding:0;margin-top:.62rem}
+#plants li {min-height:3.12rem;border-top:1px solid var(--rule);gap:.85rem;font-weight:600;font-size:1.09rem;color:var(--ink)}
+#plants small {color:var(--muted);margin-left:auto;font-weight:400;font-size:.91rem;font-style:italic}
+#plants svg {color:var(--blood)}
+#plants li:last-child svg {color:var(--emerald)}
+.replay {border-top:1px solid var(--rule);padding-top:.8rem}
+#repeat {gap:.5rem;min-height:2.48rem;color:var(--accent);font-size:1rem;font-weight:600}
+#repeat:hover {text-decoration:underline;text-underline-offset:.2em}
+#outcome {font-size:.89rem;color:var(--muted)}
+#proof>.fine {padding:1rem 0 0}
+@media(max-width:60rem) {
+  .finder {padding:1rem}
+  .finder-bar h3 {font-size:1.21rem}
+  .compare button {font-size:.875rem;padding-inline:.65rem}
+  #plants li {gap:.5rem;font-size:1rem}
+  #plants small {font-size:.8rem}
+}
+@media(max-width:30rem) {
+  .finder-bar h3 {font-size:1.25rem}
+  .finder-bar h3 svg {width:1.25rem}
+  #plants small {display:none}
+  .replay {gap:.25rem 1rem}
+  .lookup-label {font-size:.82rem}
+  .finder-bar {justify-content:flex-start;column-gap:1.25rem}
+  .lookup {margin-top:1rem}
+}
