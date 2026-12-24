@@ -12,7 +12,6 @@ pub struct Player {
     priv reply: str = ""
     priv text: str = ""
     priv audio: bool = false
-    priv device: bool = false
 }
 
 pub fn Player.new() -> Player { Player {} }
@@ -95,7 +94,6 @@ priv fn completed(mut p: Player, hidden: bool, warning: bool) -> AudioOutput {
 
 priv fn audible(mut p: Player, device: bool) -> AudioOutput {
     p.stage = .Playing
-    p.device = device
     AudioOutput {
         op: if device { .Device } else { .Buffer }, job: p.active,
         text: if device { p.text.clone() } else { "" },
@@ -129,7 +127,9 @@ priv fn resumed(mut p: Player, ok: bool, worker: bool) -> AudioOutput {
 }
 
 priv fn play(mut p: Player, input: AudioInput, id: str, text: str, note: bool) -> AudioOutput {
-    if p.active != 0 && (!note || (p.audio && p.reply == "" && !p.device)) { return silence(mut p,true) }
+    // A second tap stops both preparation and playback, even if the
+    // speech engine fell back to a device voice without an AudioContext.
+    if p.active != 0 && (!note || p.reply == "") { return silence(mut p,true) }
     let stopped = silence(mut p,false)
     if input.hidden || (note && text == "") || (!note && id == "") {
         if note { stopped.notice = "Record a voice note first"; stopped.warning = true }
@@ -145,7 +145,6 @@ priv fn play(mut p: Player, input: AudioInput, id: str, text: str, note: bool) -
         out
     } else if input.audio {
         p.stage = .Resuming
-        p.audio = true
         AudioOutput { op: .Resume, job: p.active }
     } else { resumed(mut p,false,input.worker) }
     output.stop = stopped.stop

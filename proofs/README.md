@@ -153,6 +153,11 @@ Blood build must agree on dimensions and have at least 98% ink overlap.
   reproduced this on both mobile bridges. Android now reports a matching
   utterance ID and iOS settles the pending WebKit reply when that utterance
   ends. Each simulated device exercises 3,361 transitions through real Wasm.
+- Tapping a second time could restart a private draft on a fallback voice.
+  A [Blood property](../paper/browser/playback_tests.blood) shrank this to
+  two taps with an immediate reader. The same toggle now stops preparation,
+  a bundled voice or a device voice. The Apple and Android replays also
+  check the second tap and callbacks that arrive after it.
 
 ## Additional end-to-end runs
 
