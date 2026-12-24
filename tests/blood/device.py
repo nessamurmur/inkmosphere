@@ -20,6 +20,13 @@ TARGETS = {
 }
 
 
+def focused(kind, description):
+    name, activity = TARGETS[kind]
+    full = name + activity if activity.startswith(".") else activity
+    component = re.search(r"mCurrentFocus=Window\{[^}]*? u0 ([^ }]+)", description)
+    return component is not None and component[1] in {name + "/" + activity, name + "/" + full}
+
+
 def silhouette(path):
     image = Image.open(path).convert("L")
     w,h = image.size
@@ -66,6 +73,13 @@ def run(opts):
         assert "Error" not in out, out
         print(out, flush=True)
 
+    def require_focus():
+        # A WebView can paint its background, then lose its renderer. Never
+        # send the test gesture to the Activity underneath or compare its ink.
+        focus = shell("dumpsys window displays | grep mCurrentFocus= || true")
+        if not focused(opts.kind, focus):
+            raise AssertionError(f"Expected {name}/{activity} in the foreground. Found {focus!r}")
+
     def journal():
         return adb("exec-out", "run-as", name, "cat", "no_backup/drawing.paper")
 
@@ -74,7 +88,9 @@ def run(opts):
         # The older 'input swipe' command can send an untyped pointer.
         # Use the emulator's virtual touchscreen, device 0, on Android 11.
         # Leave the application's accepted pen and finger types unchanged.
-        if int(shell("getprop", "ro.build.version.sdk")) > 30:
+        api = int(shell("getprop", "ro.build.version.sdk"))
+        require_focus()
+        if api > 30:
             shell("input", "swipe", str(left), str(top), str(right), str(bottom), "900")
             return
 
@@ -109,6 +125,8 @@ def run(opts):
                 box = area.convert("L").point(lambda v: 255 if v < 112 else 0).getbbox()
                 ready = ink > w//3 and box and box[2]-box[0] >= w*.45 and box[3]-box[1] >= h*.14
             if paper > .9 * area.width * area.height and ready:
+                if marked:
+                    require_focus()
                 print(f"PASS {label} at {w}×{h}, {ink} dark pixels", flush=True)
                 return w,h
             if time.monotonic() >= end:

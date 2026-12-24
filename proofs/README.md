@@ -317,9 +317,12 @@ with NDK r28c. For a fresh, disposable emulator and either APK, run
 refuses an existing installation. Set `--timeout` and `--start-delay`
 in seconds for slow devices. On Android 11 the test uses the virtual
 touchscreen because the older shell swipe command can send an untyped
-pointer. It checks a blank page, a visible stroke
-and a centered copy after force-stop. The debug native build also allows
-a direct journal comparison.
+pointer. The driver checks a blank page, a visible stroke and a
+centered copy after force-stop. It checks which app has focus before
+drawing and before accepting either image of the stroke. A blank
+WebView can appear before the editor has loaded. If the Activity
+closes during that wait, the test stops before the swipe. The debug
+native build also allows a direct journal comparison.
 
 The [Android WebView host checks](../portable/android/ProjectActivityTest.java)
 run against the compiled Activity and packaged resources in Robolectric.

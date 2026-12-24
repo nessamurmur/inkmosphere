@@ -17,6 +17,7 @@ import zlib
 
 from PIL import Image
 from Xlib import X, XK, display, protocol
+from Xlib.error import BadWindow
 from Xlib.ext import xtest
 
 HEADER = b"Digital Paper 1\t"
@@ -126,13 +127,18 @@ class Screen:
         self.frames = frames
 
     def find(self, title):
+        name_atom = self.display.intern_atom("_NET_WM_NAME")
         for w in self.root.query_tree().children:
-            if w.get_attributes().map_state != X.IsViewable:
+            try:
+                if w.get_attributes().map_state != X.IsViewable:
+                    continue
+                text = w.get_full_property(name_atom, X.AnyPropertyType)
+                name = text.value.decode() if text else w.get_wm_name()
+                if name == title and w.get_geometry().width >= 480:
+                    return w
+            except BadWindow:
+                # The previous paper can disappear between any two X requests.
                 continue
-            text = w.get_full_property(self.display.intern_atom("_NET_WM_NAME"), X.AnyPropertyType)
-            name = text.value.decode() if text else w.get_wm_name()
-            if name == title and w.get_geometry().width >= 480:
-                return w
 
     def focus(self, title="Inkmosphere"):
         self.window = wait_for(lambda: self.find(title), title, 15)
@@ -253,6 +259,28 @@ def png(data):
     raw = base64.b64decode(data, validate=True)
     assert raw.startswith(b"\x89PNG\r\n\x1a\n")
     return Image.open(BytesIO(raw)).convert("RGB")
+
+
+def disappearing_window(ui):
+    # Hold the X server's list, close a window, then read the stale list
+    # exactly as a search during a transition between two papers would.
+    from unittest.mock import patch
+
+    def opened():
+        window = ui.root.create_window(0, 0, 500, 32, 0, X.CopyFromParent)
+        window.set_wm_name("Paper")
+        window.map()
+        return window
+
+    previous, current = opened(), opened()
+    snapshot = ui.root.query_tree()
+    assert snapshot.children.index(previous) < snapshot.children.index(current)
+    previous.destroy()
+    with patch.object(ui.root, "query_tree", return_value=snapshot):
+        assert ui.find("Paper") == current
+        current.destroy()
+        assert ui.find("Paper") is None
+    print("PASS window search skips a closed paper and still requires a live match", flush=True)
 
 
 def drawing(exe, env, root, ui):
@@ -395,5 +423,6 @@ if __name__ == "__main__":
     parser.add_argument("--frames", type=Path)
     args = parser.parse_args()
     with isolated(args.frames) as resources:
+        disappearing_window(resources[2])
         drawing(args.exe.resolve(), *resources)
         linked(args.exe.resolve(), *resources)

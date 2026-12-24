@@ -7,11 +7,25 @@ from pathlib import Path
 import tempfile
 import zlib
 
+from device import focused
 from mcp import client, snapshot
 from pixels import compare
 
 ROOT = Path(__file__).resolve().parents[2]
 OLD = "70152f6114d1cc48c2635c5f9d4395a577dfc83899b3dc4470220b1b07eaa8b4"
+
+
+def driver_focus():
+    paper = "mCurrentFocus=Window{e u0 dev.inkmosphere/dev.inkmosphere.PaperActivity}"
+    editor = "mCurrentFocus=Window{f u0 dev.inkmosphere.project/dev.inkmosphere.ProjectActivity}"
+    receipt = "mCurrentFocus=Window{a u0 test.local.receipt/test.local.receipt.Receipt}"
+    assert focused("native", paper.replace("dev.inkmosphere.PaperActivity", ".PaperActivity"))
+    for kind, expected, other in (("native", paper, editor), ("web", editor, paper)):
+        assert focused(kind, expected)
+        for lost in (other, receipt, "mCurrentFocus=null", expected.replace("u0", "u7"),
+                     expected.replace("Activity}", "ActivityExtra}"), editor.replace("Project", "Linked")):
+            assert not focused(kind, lost)
+    print("PASS Android driver requires the expected foreground Activity before drawing and scoring")
 
 
 def example():
@@ -74,4 +88,5 @@ if __name__ == "__main__":
     parser.add_argument("evidence", type=Path, nargs="?")
     parser.add_argument("--reference", type=Path)
     args = parser.parse_args()
+    driver_focus()
     check(args.exe, args.evidence, args.reference)

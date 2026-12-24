@@ -102,6 +102,13 @@ paper above it in the same frame. It then tests the fourth stroke
 independently. All eight captures matched the fully painted reference
 frames in the four concurrent runs.
 
+In a comparison with 0.5.1 at `994c6a4`, the X11 driver tried to
+read a window title just after the first paper closed. The comparison
+stopped before it could test cancellation on the second paper. A
+regression test now closes one of two real windows after listing both.
+The driver skips the vanished window, finds the surviving one and
+reports no match once both close.
+
 ## Linux desktop measurements
 
 We compared optimized Linux x64 packages from `119eba2` and `3783c86`
@@ -335,6 +342,15 @@ A diagonal gesture left the journal unchanged. Three-finger Undo and
 Redo each restored the expected bitmap. The driver verified all six
 checksums and the stroke and edit identifiers.
 
+We repeated the native Android tests on a third fresh emulator, API
+37.2, with a build from `3783c86`. A six-point stroke survived process
+death with identical centered masks of 1,391 pixels. The receiver's
+504 × 328 PNG matched the Linux export byte for byte, with 99.9162%
+ink overlap against 0.5.1. The pen, palm, pinch, eraser, Undo and Redo
+checks passed again. We chose Wait on two system dialogs, resumed
+after UI Automator failed to connect and repeated one receiver tap
+when the chooser stayed open and no PNG arrived.
+
 ## Where the evidence stops
 
 The [platform matrix](../PLATFORMS.md) distinguishes native runs,
@@ -401,4 +417,16 @@ Android 12L behaved the same way. The control page also failed to
 render on Android 13, 14, 15, 16 and 17. On Android 17 we tested
 WebView 145 and 149 using a local HTML control without Inkmosphere code.
 On Android 11, 12L, 14 and 16 the control and the app stopped at the
-same point in the WebView library. Rendering and drawing still need a device check.
+same point in the WebView library.
+
+On the third Android 17 emulator (API 37.2), WebView
+149.0.7827.5 stopped at the same location in its library for the
+0.6.0 portable app, a build of 0.5.1 and the local HTML control.
+We changed only the Android project identifier of 0.5.1 to install it
+alongside the new app. Both apps painted the paper background. No ink
+appeared after the swipe in 0.5.1. Its host process also crashed.
+Blood closed the failed editor and left its host process alive.
+We stopped the swipe driver when another
+Activity took focus. The new driver checks the foreground Activity
+before drawing and again before scoring either frame. These results
+leave WebView drawing unverified on a working Android device.
