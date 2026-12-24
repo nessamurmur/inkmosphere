@@ -45,14 +45,18 @@ priv fn Line.cover(l: Line, x: f64, y: f64, radius: f64) -> u16 {
     let d = l.distance2(x,y)
     if d > (radius+0.54)*(radius+0.54) { return 0 }
     if radius > 0.54 && d < (radius-0.54)*(radius-0.54) { return 65535 }
+    // bitmask places lane zero in the least significant bit. Evaluate
+    // each row from right to left to preserve the 4 by 4 sample layout.
+    let offsets = std.simd.f64x4.from_array([0.375,0.125,-0.125,-0.375])
+    let sx = offsets+x-l.a.x
     let bits: u16 = 0
     for j: i64 in 0..4 {
-        for i: i64 in 0..4 {
-            bits = bits << 1
-            if l.distance2(x+i.to_f64()*0.25-0.375,y+j.to_f64()*0.25-0.375) <= radius*radius {
-                bits = bits | 1
-            }
-        }
+        let sy = std.simd.f64x4.splat(y+j.to_f64()*0.25-0.375-l.a.y)
+        let t = ((sx*l.d.x+sy*l.d.y)*l.inv).clamp(0.0,1.0)
+        let dx = sx-t*l.d.x
+        let dy = sy-t*l.d.y
+        let row = (dx*dx+dy*dy <= radius*radius).bitmask()
+        bits = (bits << 4) | row.to_u16()
     }
     bits
 }
@@ -161,6 +165,17 @@ priv fn stroke_segment(mut r: Raster, p: Screen, q: Screen, radius: f64, start: 
     }
 }
 
+// A wide brush takes the union of round-capped segments. Merge straight
+// runs before floating-point projection so extra samples cannot change
+// a pixel. Retain reversals, bends and all fractional hairline samples.
+priv fn between(a: Point, b: Point, c: Point) -> bool {
+    let x = b.x-a.x
+    let y = b.y-a.y
+    let u = c.x-b.x
+    let v = c.y-b.y
+    x*v == y*u && x*u+y*v > 0
+}
+
 priv fn Raster.paint(mut r: Raster, points: [Point], rgb: [u8; 3], weight: f32) {
     if points.len == 0 { return }
     let radius = (weight*r.scale).max(1.0).to_f64()*0.5
@@ -168,12 +183,16 @@ priv fn Raster.paint(mut r: Raster, points: [Point], rgb: [u8; 3], weight: f32) 
     let last = points.len-1
     while last > 0 && points[last] == points[last-1] { last -= 1 }
     if last == 0 { stroke_segment(mut r,p,xy(p.x+0.1,p.y),radius,true,true) }
-    let first = true
+    let anchor: u64 = 0
     for i: u64 in 1..=last {
-        if points[i] == points[i-1] { continue }
+        if points[i] == points[anchor] { continue }
+        if i < last {
+            if points[i] == points[i+1] { continue }
+            if radius > 0.5 && between(points[anchor],points[i],points[i+1]) { continue }
+        }
         let q = r.map(points[i])
-        stroke_segment(mut r,p,q,radius,first,i == last)
-        first = false
+        stroke_segment(mut r,p,q,radius,anchor == 0,i == last)
+        anchor = i
         p = q
     }
     for pixel in r.dirty {
