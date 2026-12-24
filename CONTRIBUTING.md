@@ -62,7 +62,7 @@ device tests and the comparison against the prior release. See also the
 [portable build guide](portable/VERIFY.md) and [Quint commands](quint/README.md).
 
 When editing verified code, follow the
-[formal-verification skill](.claude/skills/formal-verify-inkmosphere/SKILL.md).
+[formal verification workflow](proofs/WORKFLOW.md).
 Start by describing an observable failure. Extend the model and demonstrate
 a counterexample on a broken implementation. Keep a regression test with a
 reproducible seed or minimal trace.

@@ -64,7 +64,8 @@ class PageTests(TestCase):
 
     def test_reject_private_data(self):
         self.args.source = self.root / "code.zip"
-        for name in ["sheet.paper", "key.p12", ".env", "../data", "secrets/.git/config"]:
+        for name in ["sheet.paper", "key.p12", ".env", "../data", "secrets/.git/config",
+                     "Inkmosphere/.claude/settings.local.json"]:
             with self.subTest(name=name):
                 with zipfile.ZipFile(self.args.source, "w") as z:
                     z.writestr("LICENSE", "License fixture")

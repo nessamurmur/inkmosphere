@@ -82,6 +82,8 @@ build instructions without a download. Use `--out` for a fresh destination
 when changing the attachments, and a new filename for `--single`. The builder
 rejects a folder with leftover attachments. Run `python3 -B site/test_build.py`
 to check both variants, attachment handling and the local script digest.
+Use `python3 -B site/test_practice.py FILE.html --source SOURCE.zip` to
+exercise the practice sheet and verify the browser downloads the exact ZIP.
 Review any ZIP before including it. A single-file preview embeds all requested
 media and downloads, so treat that HTML as a copy of its attachments.
 

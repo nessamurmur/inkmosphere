@@ -107,7 +107,9 @@ python3 -m zipfile -l /tmp/Inkmosphere-source.zip
 
 Use a new, private output path on your machine. Inspect the actual archive
 before attaching it anywhere. Git archives contain tracked files from the
-specified revision, including tracked hidden files.
+specified revision, including tracked hidden files unless marked
+`export-ignore`. The checkout's `.claude` directory stays local. The
+[verification workflow](../proofs/WORKFLOW.md) ships with the source.
 
 ## Stage a GitHub draft when authorized
 

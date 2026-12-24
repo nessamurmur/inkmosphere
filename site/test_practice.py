@@ -155,6 +155,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("single",type=Path)
     parser.add_argument("--reference", type=Path)
+    parser.add_argument("--source", type=Path, help="check the actual source download against this ZIP")
     parser.add_argument("--chromium",default="/usr/bin/chromium")
     args = parser.parse_args()
     with sync_playwright() as pw:
@@ -180,6 +181,13 @@ if __name__ == "__main__":
             return [sha256(raw.encode()).digest() for raw in review(page) + draw(page)]
         frames = exercise()
         install_choices(page)
+        if args.source:
+            with page.expect_download() as pending:
+                page.locator("#source").click()
+            download = pending.value
+            assert download.suggested_filename == "Inkmosphere-source.zip"
+            assert download.path().read_bytes() == args.source.read_bytes()
+            print("PASS browser download matches the release source archive byte for byte")
         if args.reference:
             html = args.reference.read_bytes()
             page.reload()
