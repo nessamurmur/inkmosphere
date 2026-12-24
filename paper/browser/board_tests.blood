@@ -175,3 +175,30 @@ test "Protected file storage replaces only the next acknowledged prefix, never o
         protected_writes(n.to_u32(),t.pick(n+1).to_u32()) ?? false
     }
 }
+
+test "Transit cancels an in-flight offer before a share ID exists, but never a local copy" {
+    for connected in [true,false] {
+        let b = Board { opened: true, host: Host { connected } }
+        let _ = draw(mut b,"first")?
+        let _ = dispatch(mut b,.Saved { revision: 1, ok: true, lost: false })?
+        for n in 1..4 {
+            let out = action(mut b,.Share,"")?
+            assert b.delivery.phase == .Offered && b.delivery.id == ""
+            let end = if n == 1 { action(mut b,.Escape,"")? }
+                else if n == 2 { dispatch(mut b,.Failed { epoch: out.epoch, message: "", lost: true })? }
+                else { action(mut b,.Select,"")? }
+            let count: u64 = 0
+            for effect in end.effects {
+                if effect is .Withdraw { id } { assert id == ""; count += 1 }
+            }
+            assert count == 1
+            let late = dispatch(mut b,.Offered { epoch: out.epoch, id: "late" })?
+            assert late.effects.len() == 1 && late.effects[0] is .Withdraw { id } && id == "late"
+        }
+        let _ = action(mut b,.Escape,"")?
+        let _ = action(mut b,.Copy,"")?
+        assert b.delivery.phase == .Offered && b.delivery.route == .Copy
+        let interrupted = action(mut b,.Escape,"")?
+        for effect in interrupted.effects { assert !(effect is .Withdraw { .. }) }
+    }
+}
