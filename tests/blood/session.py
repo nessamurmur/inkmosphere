@@ -160,6 +160,31 @@ def copied(exe, env, root, ui):
     print("PASS clipboard request and PNG match a real private crop. A text response cannot write ink", flush=True)
 
 
+def delayed_paste(exe, env, root, ui):
+    """The clipboard owns one immutable snapshot until the next copy."""
+    path = root / "named/paste.paper"
+    with launch(exe, env, "--name", "paste") as app:
+        ui.focus("paste · Inkmosphere")
+        ui.drag((110, 120), (210, 120))
+        expect(path, 1, "draw")
+        ui.press(CTRL, SHIFT, "c")
+        # On X11 the PNG request can come well after the pixels were drawn.
+        ui.drag((110, 420), (210, 420))
+        expect(path, 2, "draw")
+        first = Image.open(BytesIO(clipboard(ui, "image/png"))).convert("RGBA")
+        assert first.width > first.height and first.getchannel("A").getextrema() == (255, 255)
+        assert first.getpixel((first.width // 2, first.height // 2))[0] < 100
+        again = Image.open(BytesIO(clipboard(ui, "image/png"))).convert("RGBA")
+        assert again.size == first.size and again.tobytes() == first.tobytes()
+        ui.press(CTRL, SHIFT, "c")
+        second = Image.open(BytesIO(clipboard(ui, "image/png"))).convert("RGBA")
+        assert second.width == first.width and second.height > second.width
+        assert second.getpixel((second.width // 2, second.height // 2)) == (255,) * 4
+        assert len(events(path)) == 2
+        close(app, ui)
+    print("PASS delayed paste, repeated PNG request and clipboard replacement after editing", flush=True)
+
+
 def waiting(exe, env, root, ui):
     def ask(peer, request, name):
         peer.send(id=request, jsonrpc="2.0", method="tools/call",
@@ -289,5 +314,5 @@ if __name__ == "__main__":
     parser.add_argument("--frames", type=Path)
     args = parser.parse_args()
     with isolated(args.frames) as fixture:
-        for check in (copied, waiting, handoff, held_keys, named):
+        for check in (copied, waiting, handoff, held_keys, named, delayed_paste):
             check(args.exe.resolve(), *fixture)
