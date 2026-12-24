@@ -22,3 +22,39 @@ test "A stroke remains visible on a one-pixel high or wide export" {
         }
     }
 }
+
+// Reconstruct the starting foreground opacity of every reachable pixel.
+// The independent model tracks how much of the background is still white.
+test "Coverage composes every split of one pixel in either direction and along both axes" {
+    let m = models.Coverage.new()
+    let graph = verify.spec<models.Coverage,models.Pixel,u64>(m)
+        .explore(.{ name: "Coverage", deadlock: true })
+    let r = Raster {
+        bitmap: image.Image { w: 2, h: 2, pixels: Vec.filled(16,255u8) }
+        mask: Vec.filled(4,0u16), origin: Point {}, scale: 1.0
+    }
+    let edges: u64 = 0
+    for i in 0..graph.states_len() {
+        let before = graph.get_cloned(i) ?? models.Pixel {}
+        if before.position == 64 { continue }
+        for span in 1..=(64-before.position) {
+            let want = m.paint(before,span)
+            let x = before.position.to_f64()/64.0
+            let y = want.position.to_f64()/64.0
+            for vertical in [false,true] {
+                let low = if vertical { xy(0.5,x) } else { xy(x,0.5) }
+                let high = if vertical { xy(0.5,y) } else { xy(y,0.5) }
+                for reverse in [true,false] {
+                    r.dirty.clear()
+                    r.mask[0] = (255-before.white).to_u16()
+                    if reverse { stroke_segment(mut r,high,low,0.5,false,false) }
+                    else { stroke_segment(mut r,low,high,0.5,false,false) }
+                    assert r.mask[0].to_u64()+want.white == 255
+                    assert r.mask[1] == 0 && r.mask[2] == 0 && r.mask[3] == 0
+                    edges += 1
+                }
+            }
+        }
+    }
+    assert edges == 4*59920
+}

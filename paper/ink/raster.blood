@@ -113,7 +113,7 @@ priv fn Raster.hairline(mut r: Raster, vertical: bool, a: Screen, b: Screen, sta
 }
 
 // Walk the longer axis to bound the work to a narrow band around the ink.
-priv fn Raster.segment(mut r: Raster, p: Screen, q: Screen, radius: f64, start: bool, end: bool) {
+priv fn stroke_segment(mut r: Raster, p: Screen, q: Screen, radius: f64, start: bool, end: bool) {
     let vertical = (p.x-q.x).abs() < (p.y-q.y).abs()
     let a = if vertical { xy(p.y,p.x) } else { p }
     let b = if vertical { xy(q.y,q.x) } else { q }
@@ -160,10 +160,10 @@ priv fn Raster.paint(mut r: Raster, points: [Point], rgb: [u8; 3], weight: f32) 
     if points.len == 0 { return }
     let radius = (weight*r.scale).max(1.0).to_f64()*0.5
     let p = r.map(points[0])
-    if points.len == 1 { r.segment(p,xy(p.x+0.1,p.y),radius,true,true) }
+    if points.len == 1 { stroke_segment(mut r,p,xy(p.x+0.1,p.y),radius,true,true) }
     for i: u64 in 1..points.len {
         let q = r.map(points[i])
-        r.segment(p,q,radius,i == 1,i+1 == points.len)
+        stroke_segment(mut r,p,q,radius,i == 1,i+1 == points.len)
         p = q
     }
     for pixel in r.dirty {

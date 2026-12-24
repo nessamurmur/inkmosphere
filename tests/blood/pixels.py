@@ -40,7 +40,11 @@ if __name__ == "__main__":
             restored += 1
             continue
         samples.append((compare(reference, candidate), i, operation))
-    assert len(samples) >= 560 and restored == 3
+    assert len(samples) == 732 and restored == 3
+    curves = [s for s, _, op in samples if op.startswith("wave.")]
+    assert len(curves) == 150
+    print(f"{len(curves)} sampled curves, {sum(curves)/len(curves):.4%} mean, "
+          f"{min(curves):.4%} minimum")
     mean = sum(score for score, *_ in samples) / len(samples)
     worst, index, op = min(samples)
     print(f"{len(samples)} PNG pairs, color-weighted overlap {mean:.4%} mean, "

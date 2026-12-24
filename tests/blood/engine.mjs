@@ -133,6 +133,28 @@ for (const width of [8000000,85000,24000,12500,7355,5600,5200,4400,2000,900,760,
     await compare({op:"capture"},false,blank ? "lost-horizontal" : "thin")
   }
 }
-assert(pictures>560 && errors>1300)
+// Sample the same smoothly changing curve both sparsely and much more
+// often than one point per output pixel. Exercise both axes, directions,
+// large canvases and the handoff between the wide and one-pixel brushes.
+seed=21038
+const waves = [800000,72000,16000,5600,5400,4800,4000,2300,1750,1050,760,570,343,183,28]
+for (const width of waves) {
+  for (const n of [2,3,8,15,51,110,320,800,1600,4800]) {
+    let pts=[]
+    const amp=width*.05,phase=int(0,1000)/1000, cycles=int(1,4)
+    for(let i=0;i<=n;i++){
+      let t=i/n
+      const x=Math.round(t*width)
+      const y=Math.round(amp*(Math.sin((phase+t*cycles)*2*Math.PI)+.21*Math.cos((phase+t*3)*4*Math.PI)))
+      if(!pts.length || pts.at(-1)[0]!==x || pts.at(-1)[1]!==y) pts.push([x,y])
+    }
+    let a=int(0,1)?pts:pts.map(p=>p.toReversed())
+    if(int(0,1)) a.reverse()
+    const desc="wave."+width+"."+n
+    await compare({op:"load",events:[draw(a)]})
+    await compare({op:"capture"},false,desc)
+  }
+}
+assert(pictures===735 && errors>1300)
 console.error("PASS",count,"comparisons including",pictures,"pictures and",errors,"rejected requests")
 run.close()
