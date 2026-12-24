@@ -41,3 +41,26 @@ test "Long, short, reversed and degenerate wide strokes have the exact sample ma
         brush_matches(mut r,s,radius) && brush_matches(mut r,s.reverse(),radius)
     }
 }
+
+priv fn brush_picture(move points: Vec<Point>) -> Vec<u8> fails { Error } {
+    let doc = Document {
+        scope: .Region, revision: 1, size: pt(4403,800)
+        strokes: [Stroke { id: 1, points: move points }]
+    }
+    doc.render()?.pixels
+}
+
+test "Extra pen samples cannot change the shape of a straight wide stroke" {
+    // At this scale, rounding a separately projected midpoint changes
+    // the sample at (277.875,275.375), despite the paper being identical.
+    let a = pt(760,760)
+    let mid = pt(764,756)
+    let b = pt(768,752)
+    let .Some(line) = (try brush_picture([a,b])).ok() else { assert false; return }
+    let .Some(split) = (try brush_picture([a,mid,b])).ok() else { assert false; return }
+    let .Some(held) = (try brush_picture([a,a,mid,mid,b,b])).ok() else { assert false; return }
+    let .Some(turn) = (try brush_picture([a,mid,b,mid,a])).ok() else { assert false; return }
+    let .Some(bent) = (try brush_picture([a,pt(765,756),b])).ok() else { assert false; return }
+    assert line == split && line == held
+    assert line == turn && line != bent
+}
