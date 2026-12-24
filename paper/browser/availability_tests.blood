@@ -1,0 +1,107 @@
+namespace browser
+
+priv fn step_access(mut b: Board, a: models.SheetStep) -> Update fails { ink.Error } {
+    let size = ink.xy(600.0,400.0)
+    match a {
+        .Start => Update {}
+        .Load => dispatch(mut b,.Open { events: [], seed: [], host: Host {}, size })?
+        .Example => dispatch(mut b,.Open { events: [], seed: [fixture("sample",0)], host: Host {}, size })?
+        .Invalid => {
+            let result = try dispatch(mut b,.Open { events: [fixture("missing",3)], seed: [], host: Host {}, size })
+            if !result.is_err() { fail ink.err("Accepted a gap in the history") }
+            Update {}
+        }
+        .Begin => action(mut b,.Begin { at: ink.xy(42.0,19.0) },"")?
+        .Cancel => action(mut b,.CancelStroke,"")?
+        .Draw => draw(mut b,"first")?
+        .Press => action(mut b,.StartVoice,"")?
+        .Release => action(mut b,.StopVoice { send: false },"")?
+        .Words => {
+            let job = b.voice.ticket
+            dispatch(mut b,.Transcript { job, words: "private", error: "" })?
+        }
+        .Saved => dispatch(mut b,.Saved { revision: 1, ok: true, lost: false })?
+        .Reject => dispatch(mut b,.Saved { revision: 1, ok: false, lost: false })?
+        .Stale => dispatch(mut b,.Saved { revision: 2, ok: true, lost: false })?
+    }
+}
+
+priv fn observe_access(b: Board) -> models.Access {
+    let sheet = if b.failed {
+        if b.opened { models.SheetState.Failed } else { models.SheetState.Unavailable }
+    } else if !b.opened { models.SheetState.Opening }
+    else if b.seeding { models.SheetState.Seeding }
+    else if !durable(b) { models.SheetState.Saving }
+    else { models.SheetState.Ready }
+    let note = if b.voice.state == .Listening { models.NoteState.Recording }
+        else if !b.voice.ready() { models.NoteState.Decoding }
+        else if b.voice.words != "" { models.NoteState.Draft }
+        else { models.NoteState.Empty }
+    models.Access { sheet, note, pen: !b.pending.is_empty() }
+}
+
+priv fn replay_access(e: models.AccessEdge) -> bool fails { ink.Error } {
+    let b = Board.new()
+    let s = e.before
+    match s.sheet {
+        .Opening => {}
+        .Seeding => { let _ = step_access(mut b,.Example)? }
+        .Unavailable => { let _ = step_access(mut b,.Invalid)? }
+        .Ready | .Saving | .Failed => {
+            let _ = step_access(mut b,.Load)?
+            if s.sheet != .Ready { let _ = step_access(mut b,.Draw)? }
+            if s.sheet == .Failed { let _ = step_access(mut b,.Reject)? }
+        }
+    }
+    if s.note != .Empty { let _ = step_access(mut b,.Press)? }
+    if s.note == .Decoding || s.note == .Draft { let _ = step_access(mut b,.Release)? }
+    if s.note == .Draft { let _ = step_access(mut b,.Words)? }
+    if s.pen { let _ = step_access(mut b,.Begin)? }
+    if observe_access(b) != s { return false }
+    let ticket = b.voice.ticket
+    let out = step_access(mut b,e.input)?
+    let actual = models.AccessEdge { before: s, after: observe_access(b), input: e.input }
+    for task in out.effects {
+        if task is .AbortVoice { job } {
+            if job != ticket || actual.abort { return false }
+            actual.abort = true
+        } else if task is .Record { job } {
+            if job != b.voice.ticket || actual.record { return false }
+            actual.record = true
+        } else if task is .Save {
+            if actual.write { return false }
+            actual.write = true
+        } else if task is .Ask || task is .Share || task is .Copy || task is .Clipboard {
+            return false
+        }
+    }
+    actual == e
+}
+
+test "Availability refines all 175 browser transitions with real writes and audio tickets" {
+    let edges = models.availability_edges()
+    assert edges.len() == 175
+    for edge in edges {
+        assert replay_access(edge)?
+    }
+}
+
+test "Availability aborts the matching recording on write failure and ignores its late result" {
+    let b = Board.new()
+    let _ = step_access(mut b,.Load)?
+    let _ = step_access(mut b,.Draw)?
+    let job = step_access(mut b,.Press)?.recording
+    let _ = step_access(mut b,.Begin)?
+    let failure = step_access(mut b,.Reject)?
+    assert job != 0 && failure.recording == 0
+    assert b.pending.is_empty()
+    let aborted = for task in failure.effects {
+        if task is .AbortVoice { job: id } && id == job { break true }
+    } else { false }
+    assert aborted
+    let late = dispatch(mut b,.Transcript { job, words: "late", error: "" })?
+    assert late.effects.is_empty() && b.voice.words == ""
+    let _ = step_access(mut b,.Draw)?
+    let _ = action(mut b,.Share,"")?
+    assert b.delivery.phase == .Idle && b.page.revision() == 1 && b.saved == 0
+}
