@@ -1,0 +1,54 @@
+/// A centered one-pixel line crosses one pixel in any number of samples.
+/// Endpoints lie on a 1/64 pixel grid. Track the unpainted background
+/// independently of the renderer's foreground mask. Once the pixel is
+/// complete, observe its final value and move to a fresh pixel.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Pixel {
+    pub position: u64 = 0
+    pub white: u64 = 255
+}
+
+@derive(Copy)
+pub struct Coverage {
+    priv strongest_only: bool = false
+    priv round_up: bool = false
+}
+
+pub fn Coverage.new() -> Coverage { Coverage {} }
+
+pub fn Coverage.paint(m: Coverage, p: Pixel, length: u64) -> Pixel {
+    if length == 0 { return Pixel {} }
+    let ink = if m.round_up { std.num.min(255u64,4*length) } else { length*255/64 }
+    let white = if m.strongest_only { std.num.min(p.white,255-ink) }
+        else { (p.white*(255-ink)+127)/255 }
+    Pixel { position: p.position + length, white }
+}
+
+impl verify.Model<Pixel,u64> for Coverage {
+    fn init(_m: Self, mut out: Vec<Pixel>) { out.push(Pixel {}) }
+    fn actions(_m: Self, p: Pixel, mut out: Vec<u64>) {
+        if p.position == 64 { out.push(0); return }
+        for length in 1..=(64-p.position) { out.push(length) }
+    }
+    fn step(m: Self, p: Pixel, length: u64) -> Option<Pixel> {
+        .Some(m.paint(p,length))
+    }
+    fn check(_m: Self, p: Pixel, mut broken: Vec<verify.FailureId>) {
+        let ink = 255-p.white
+        law(mut broken,"noExtraPigment",ink*64 <= 255*p.position)
+        law(mut broken,"samplesRemainVisible",ink >= 2*p.position)
+        law(mut broken,"fullPixelVisible",p.position != 64 || ink >= 136)
+    }
+}
+
+test "Coverage exhausts all partitions of a pixel and rejects missing or excessive ink" {
+    let good = verify.spec<Coverage,Pixel,u64>(Coverage.new())
+    let graph = good.explore(.{ name: "Coverage", deadlock: true })
+    assert graph.states_len() == 3110 && graph.generated_edges() == 60029
+    let faded = verify.spec<Coverage,Pixel,u64>(Coverage { strongest_only: true })
+    assert caught(faded.try_explore(.{}).verdict,"samplesRemainVisible")
+    let dark = verify.spec<Coverage,Pixel,u64>(Coverage { round_up: true })
+    assert caught(dark.try_explore(.{}).verdict,"noExtraPigment")
+}

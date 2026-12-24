@@ -40,11 +40,19 @@ two implementations behave identically.
 | [Picker](picker.blood) | 57 | Field edits, keyboard selection, Open and Save a copy with personal, listed, new or invalid names |
 | [WebView](webview.blood) | 92 | Foreground and background, one permission prompt, local and linked sessions, nine callbacks including renderer loss |
 | [Transit](transit.blood) | 91 | Three submissions in one tab, delivery and cancellation in any order, including repeated arrivals and late claims |
-| Total | 67,501 | Separate graphs |
+| [Coverage](coverage.blood) | 3,110 | Every partition of a centered one-pixel line into samples on a 1/64 pixel grid |
+| Total | 70,611 | Separate graphs |
 
 History checks 398,406 edges. TLC's count of 454,593 includes the
 initial state and 56,186 overlapping branches of the disjunctive guard.
 The Blood test computes the overlap from each reachable state.
+
+Coverage tracks remaining white as the samples cross a pixel. There
+are 59,920 ways to add a sample from a reachable state and 109 completed
+states that reset to a fresh pixel. Every partition must contribute at
+least 136 of 255 levels of ink when complete. No prefix can be darker
+than a single pass over the same fraction. Curves, color and off-center
+strokes need separate checks against rendered pictures.
 
 ## Progress and negative controls
 
