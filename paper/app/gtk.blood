@@ -49,6 +49,10 @@ pub extern service Gtk {
     fn compress(surface: u64, compress: i32) = "gdk_window_set_event_compression"
     fn invalidate(widget: u64) = "gtk_widget_queue_draw"
     fn iteration(context: u64, block: i32) -> i32 = "g_main_context_iteration"
+    fn timer(ms: u32, tick: std.ffi.CFn<Callback>, data: u64) -> u32 = "g_timeout_add"
+    fn remove(source: u32) -> i32 = "g_source_remove"
+    @c_symbol("paper_on_tick")
+    fn on_tick() -> std.ffi.CFn<Callback>
     fn connect(w: u64, name: std.ffi.CStr, cb: Option<std.ffi.CFn<Callback>>, data: u64, destroy: u64, flags: u32) -> u64 = "g_signal_connect_data"
     @c_symbol("paper_on_event")
     fn on_event() -> std.ffi.CFn<Callback>
@@ -311,8 +315,27 @@ pub fn Window.field(w: Window, visible: bool, top: f64, width: f64) needs { Gtk 
     if !shown { Gtk.show(w.entry); Gtk.grab(w.entry) }
 }
 
-pub fn Window.events(w: Window, block: bool) -> (Vec<Raw>,bool) needs { Gtk } {
-    if block { let _ = Gtk.iteration(0,1) }
+@c_fn("paper_on_tick")
+pub fn wake_window(data: u64) -> i32 {
+    let _ = data
+    // The caller removes the timer whether input or this tick woke it.
+    1
+}
+
+priv fn Window.wait(w: Window, active: bool) needs { Gtk } {
+    let box = std.hot.box_take<Mailbox>(w.id)
+    let waiting = box.queue.is_empty()
+    std.hot.box_put(w.id,move box)
+    if !waiting { return }
+    // Input wakes GTK immediately, even during playback or a notice.
+    // Only non-window work needs a deadline. Never sleep past queued input.
+    let timer = if active { Gtk.timer(8,Gtk.on_tick(),0) } else { 0u32 }
+    let _ = Gtk.iteration(0,1)
+    if timer != 0 { let _ = Gtk.remove(timer) }
+}
+
+pub fn Window.events(w: Window, block: bool, active: bool) -> (Vec<Raw>,bool) needs { Gtk } {
+    if block { w.wait(active) }
     // Reaching the work limit can split a single tablet frame across batches.
     let drained = for _ in 0..128 {
         let pending = std.hot.box_take<Mailbox>(w.id)

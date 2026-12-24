@@ -77,6 +77,40 @@ def elapsed(start):
     return round((time.perf_counter() - start) * 1000, 1)
 
 
+def draw(ui):
+    """Wait for the ink to reach each new XTest position before moving on."""
+    origin = ui.root.translate_coords(ui.window, 0, 0)
+
+    def move(y):
+        # x=300 runs through a blank gap between two columns of chevrons.
+        xtest.fake_input(ui.display, X.MotionNotify, x=origin.x + 300, y=origin.y + y)
+        ui.display.sync()
+
+    def marked(y):
+        # Sample four pixels behind the tip on the same Xvfb BGRX surface
+        # read by desktop.Screen.frame. Avoid transferring a full window here.
+        return ui.window.get_image(300, y - 4, 1, 1, X.ZPixmap, 0xffffffff).data[2] < 110
+
+    move(90)
+    xtest.fake_input(ui.display, X.ButtonPress, 1)
+    ui.display.sync()
+    samples = []
+    try:
+        for y in range(120, 601, 30):
+            assert not marked(y)
+            start = time.perf_counter()
+            move(y)
+            wait(lambda: marked(y))
+            samples.append(elapsed(start))
+    finally:
+        xtest.fake_input(ui.display, X.ButtonRelease, 1)
+        ui.display.sync()
+    time.sleep(.35)
+    send(ui, CTRL, "z")
+    wait(lambda: not marked(600))
+    return median(samples)
+
+
 def measure(executable):
     with isolated(None) as (env, root, ui):
         path = root.parent / "long.paper"
@@ -94,9 +128,13 @@ def measure(executable):
             start = time.perf_counter()
             send(ui, CTRL, SHIFT, "c")
             wait(lambda: ui.display.get_selection_owner(atom) != X.NONE)
-            data = subprocess.check_output(
-                ["xclip", "-selection", "clipboard", "-out", "-target", "image/png"], env=env, timeout=20)
+            reader = ["xclip", "-selection", "clipboard", "-out", "-target", "image/png"]
+            data = subprocess.check_output(reader, env=env, timeout=20)
             copy = elapsed(start)
+            start = time.perf_counter()
+            again = subprocess.check_output(reader, env=env, timeout=20)
+            repeat = elapsed(start)
+            assert data == again
             picture = Image.open(BytesIO(data))
             assert picture.format == "PNG" and 1599 <= picture.width <= 1601
             picture.verify()
@@ -110,13 +148,19 @@ def measure(executable):
                     wait(lambda: journal.read().endswith(b"\n"))
                     times.append(elapsed(start))
             used = memory(app.proc.pid)
+            time.sleep(.35)
+            moving = draw(ui)
             close(app, ui)
         assert path.read_bytes().startswith(prefix)
         log = events(path)
-        assert len(log) == COUNT + 7
-        assert [e["change"] for e in log[-6:]] == [
+        assert len(log) == COUNT + 9
+        assert [e["change"] for e in log[-8:-2]] == [
             {"kind": "undo_ink", "edit": COUNT + 1}, {"kind": "redo", "edit": COUNT + 1}] * 3
-        return dict(first_ink_ms=first, clipboard_ms=copy, undo_ms=median(times[::2]),
+        stroke = log[-2]["change"]
+        assert stroke["kind"] == "draw" and stroke["points"][-1] == [300, 600]
+        assert log[-1]["change"] == {"kind": "undo_ink", "edit": COUNT + 8}
+        return dict(first_ink_ms=first, motion_ms=moving, clipboard_ms=copy,
+                    repeat_ms=repeat, undo_ms=median(times[::2]),
                     redo_ms=median(times[1::2]), opened_pss_mib=opened, edited_pss_mib=used)
 
 
@@ -137,7 +181,7 @@ def main():
             print(json.dumps(dict(pair=i + 1, app=name, **row)), flush=True)
         programs.reverse()
     for name, trials in rows.items():
-        metrics = {k: median(row[k] for row in trials) for k in trials[0]
+        metrics = {k: round(median(row[k] for row in trials), 2) for k in trials[0]
                    if all(row[k] is not None for row in trials)}
         print(json.dumps(dict(median=name, pairs=args.pairs, **metrics)))
 

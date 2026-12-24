@@ -119,7 +119,7 @@ priv fn desktop(mut a: Desk)
     while !a.closed {
         let animated = a.surface.animation(a.sheet.page).is_some()
         let active = animated || a.mic.busy() || a.connection.active || a.surface.pending() || a.notice != ""
-        let (batch,drained) = a.window.events(!a.dirty && !active && a.pen.drag != .Releasing)
+        let (batch,drained) = a.window.events(!a.dirty && a.pen.drag != .Releasing,active)
         a.time = now()
         if a.window.resize() {
             a.surface.size = ink.xy(a.window.width.to_f64(),a.window.height.to_f64())
@@ -141,7 +141,6 @@ priv fn desktop(mut a: Desk)
         a.poll()
         a.poll_voice()
         if a.dirty || (animated && a.time-a.last_frame >= 16_000_000) { a.paint() }
-        if active && batch.is_empty() { std.sys.Clock.sleep(std.time.millis(6)) }
     }
 }
 
