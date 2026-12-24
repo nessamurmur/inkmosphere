@@ -32,6 +32,9 @@ shutil.copyfile(here.parent / "web/paper.css", site/"paper.css")
 <link rel="stylesheet" href="paper.css">
 <script defer src="main.js"></script>
 </head>
-<body><canvas aria-label="Inkmosphere drawing paper"></canvas></body>
+<body>
+<canvas aria-label="Inkmosphere drawing paper"></canvas>
+<aside id="paper-status" role="status">Opening the paper… If this message stays, check for system updates and try again.</aside>
+</body>
 </html>
 """)

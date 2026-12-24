@@ -7,10 +7,22 @@ import {player} from "./answers.js"
 // DOM handles and asynchronous I/O stay here. The Blood board owns edits,
 // recording tickets, pending saves, offers, approvals, and frame geometry.
 const canvas = document.querySelector("canvas")
-const context = canvas.getContext("2d",{alpha:false})
+let context
+const banner = document.getElementById("paper-status")
 const status = linkedPhone && document.createElement("output")
 const answer = player(api,notify)
 let board, epoch, unsaved, painted, dpi, paintID, clearStatus
+
+// The initial notice also works if the module itself cannot be parsed.
+// A storage error must stay visible on hosts with no browser title bar.
+function showBlocker(text) {
+  if (!text) {
+    if (banner.isConnected) banner.remove()
+    return
+  }
+  if (banner.textContent !== text) banner.textContent = text
+  if (!banner.isConnected) document.body.append(banner)
+}
 
 function notify(text, warning=false) {
   document.title = text+" · Inkmosphere"
@@ -55,6 +67,7 @@ function send(event, now=performance.now()) {
   const reply = board({event,now,hidden:Boolean(document.hidden)})
   epoch = reply.epoch
   unsaved = reply.unsaved
+  showBlocker(reply.blocker)
   if (reply.refresh) refresh()
   for (const task of reply.effects) perform(task)
   return reply
@@ -107,6 +120,9 @@ async function start() {
   const {events,seed} = await open()
   const host = {mobile,connected,phone:linkedPhone,touch:touchHost,apple:Boolean(apple)}
   send({op:"open",events,seed,host,size:size()})
+  // An opaque context starts black. Keep the paper background until the
+  // editor and history are both available to paint the first frame.
+  context = canvas.getContext("2d",{alpha:false})
   resize()
   bind(canvas,input,connected,()=>painted===epoch?painted:0)
   addEventListener("resize",resize)
@@ -116,4 +132,12 @@ async function start() {
   addEventListener("pagehide",()=>send({op:"close"}))
 }
 
-start().catch(e=>{ console.error(e); notify("Could not open paper. Check the launcher",true) })
+start().catch(e=>{
+  console.error(e)
+  const text = board ? "Could not open this drawing. Keep the original and try reopening the paper."
+    : apple ? "The editor could not start. Check for system updates and try again."
+    : mobile ? "The editor could not start. Please update Android System WebView and reopen Inkmosphere."
+    : "The editor could not start. Check the launcher and update your browser."
+  showBlocker(text)
+  notify(text,true)
+})

@@ -8,7 +8,7 @@ export function player(api, notify) {
   let call
   const apple = () => window.webkit?.messageHandlers?.offlineSpeech
   function step(event) {
-    call ??= service("paper_audio")
+    if (!call) call = service("paper_audio")
     return call({hidden:Boolean(document.hidden), audio:Boolean(window.AudioContext),
       worker:Boolean(window.Worker), apple:Boolean(apple()), event})
   }

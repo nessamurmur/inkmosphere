@@ -93,6 +93,7 @@ pub struct Frame {
 @derive(std.Json)
 pub struct Update {
     pub effects: Vec<Effect> = []
+    @std.Json(omit_empty: true) pub blocker: str = ""
     pub refresh: bool = false
     pub unsaved: bool = false
     pub admitted: bool = false
@@ -198,6 +199,11 @@ pub fn Board.update(mut b: Board, input: BoardInput) -> Update fails { ink.Error
         }
     }
     out.unsaved = !b.host.mobile && !durable(b) && !b.failed
+    if b.failed {
+        out.blocker = if b.opened { SAVE_ERROR } else { "Could not open this drawing. Keep the original file." }
+    } else if b.seeding {
+        out.blocker = "Opening the example…"
+    }
     out.epoch = b.delivery.epoch
     out.recording = if b.voice.ready() { 0 } else { b.voice.ticket }
     out

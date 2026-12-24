@@ -112,6 +112,9 @@ priv fn playback(mut b: Board, now: f64, mut out: Update) {
 
 priv fn act(mut b: Board, action: Action, nonce: str, now: f64, speaking: bool, mut out: Update) {
     if b.seeding || !b.opened || b.closed { return }
+    // Let the user inspect visible ink for recovery without starting
+    // another stroke, recording or handoff after storage failed.
+    if b.failed && !(action is .Pinch || action is .Fit || action is .Home) { return }
     match action {
         .Capture { .. } => {}
         .Begin { at } => { b.pending = [world(b.camera,at)]; out.refresh = true }

@@ -47,6 +47,8 @@ mutant ink/raster 'Extra pen samples' \
     's/radius > 0.5 && between/radius > 8.0 \&\& between/' 'a rounded midpoint bending a straight stroke'
 mutant browser/playback 'Private read taps alternate' \
     's/(!note || p.reply == "")/(!note || (p.reply == "" \&\& p.audio))/' 'a second tap restarting a device voice'
+mutant browser/saves 'Availability aborts the matching recording' \
+    's/^        change_scope(mut b,mut out)$/        withdraw(mut b,mut out)/' 'a recording left active after a failed save'
 mutant portal/window 'Every receipt and on-demand answer' \
     's/a.delivery == "queued"/a.delivery != "unavailable"/' 'an answer released before confirmation'
 mutant portal/window 'Transit replays every arrival' \

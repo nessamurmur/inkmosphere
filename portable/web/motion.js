@@ -4,7 +4,7 @@ let render
 const screens = points => points.map(([x,y])=>({x,y}))
 
 export function arrow(points) {
-  render ??= service("paper_motion")
+  if (!render) render = service("paper_motion")
   const index = render({op:"tip",points:screens(points)})
   return index == null ? null : points.slice(0,index+1)
 }
@@ -25,7 +25,7 @@ export function drawPath(context,line) {
 }
 
 export function travel(context,points,progress,reveal=false) {
-  render ??= service("paper_motion")
+  if (!render) render = service("paper_motion")
   const frame = render({op:"frame",points:screens(points),progress,reveal})
   for (const line of frame) drawPath(context,line)
 }

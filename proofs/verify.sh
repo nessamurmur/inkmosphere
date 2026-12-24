@@ -59,6 +59,7 @@ python3 -B portable/tests/linux_launch.py "$work/Inkmosphere" "$work/first"
 python3 -B portable/tests/voices.py "$work/audio"
 browser=${INK_CHROMIUM:-chromium}
 python3 -B tests/blood/transit.py "$portable" --chromium "$browser"
+python3 -B tests/blood/availability.py "$portable" --chromium "$browser"
 opts=(--chromium "$browser" --wav "$work/audio/voice.wav")
 python3 -B portable/tests/interruptions.py "$portable" "$work/interruptions" "${opts[@]}"
 if [[ -n ${INK_MCPORTER:-} ]]; then opts+=(--mcporter "$INK_MCPORTER"); fi

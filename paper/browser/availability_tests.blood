@@ -105,3 +105,52 @@ test "Availability aborts the matching recording on write failure and ignores it
     let _ = action(mut b,.Share,"")?
     assert b.delivery.phase == .Idle && b.page.revision() == 1 && b.saved == 0
 }
+
+priv fn fault_after_edits(host: Host, count: u32, rejected: u32, release: bool, words: bool, pen: bool)
+    -> bool fails { ink.Error } {
+    let b = Board { opened: true, host }
+    for i: u32 in 0..count {
+        let _ = draw(mut b,std.json.encode(i))?
+    }
+    for i: u32 in 1..rejected {
+        let _ = dispatch(mut b,.Saved { revision: i, ok: true, lost: false })?
+    }
+    let job = step_access(mut b,.Press)?.recording
+    if job == 0 { return false }
+    if release {
+        let _ = action(mut b,.StopVoice { send: true },"")?
+        if words { let _ = step_access(mut b,.Words)? }
+    }
+    if pen { let _ = step_access(mut b,.Begin)? }
+    let out = dispatch(mut b,.Saved { revision: rejected, ok: false, lost: false })?
+    if out.blocker == "" || !b.failed || out.recording != 0 || b.delivery.phase != .Idle { return false }
+    let pending = !release || !words
+    let aborted = false
+    for effect in out.effects {
+        if effect is .AbortVoice { job: id } {
+            if aborted || job != id { return false }
+            aborted = true
+        }
+        if effect is .Ask || effect is .Copy || effect is .Share { return false }
+    }
+    if aborted != pending { return false }
+    let late = dispatch(mut b,.Transcript { job, words: "late", error: "" })?
+    let ack = dispatch(mut b,.Saved { revision: rejected, ok: true, lost: false })?
+    let start = step_access(mut b,.Press)?
+    let send = action(mut b,.Share,"")?
+    let write = draw(mut b,"late")?
+    for reply in [late,ack,start,send,write] {
+        if reply.blocker != out.blocker || !reply.effects.is_empty() { return false }
+    }
+    b.pending.is_empty() && b.voice.words == "" && b.saved == rejected-1 && b.page.revision() == count
+}
+
+test "Availability keeps failed browser queues inert through delayed callbacks on all storage hosts" {
+    verify.property(seed: 239405, trials: 1500) { mut t =>
+        let hosts = [Host {},Host { connected: true },Host { mobile: true },
+            Host { mobile: true, apple: true },Host { mobile: true, phone: true, connected: true }]
+        let n = t.uint_span(1,6)
+        fault_after_edits(hosts[t.pick(hosts.len())],n.to_u32(),(1+t.pick(n)).to_u32(),
+            t.bool(),t.bool(),t.bool()) ?? false
+    }
+}

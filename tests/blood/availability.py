@@ -4,10 +4,12 @@ The test holds one save at the network boundary. Chromium grants access
 only to its synthetic microphone. The first stroke must remain on disk.
 """
 import argparse
+from io import BytesIO
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 
+from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 from portable import ORIGIN, launch
@@ -28,8 +30,14 @@ def check_banner(page, expected, frames, label):
     box = banner.bounding_box()
     for axis, size in (("x", "width"), ("y", "height")):
         assert 0 <= box[axis] < box[axis] + box[size] <= page.viewport_size[size]
+    frame = page.screenshot()
     if frames:
-        page.screenshot(path=frames / (label + ".png"))
+        (frames / (label + ".png")).write_bytes(frame)
+    pixels = Image.open(BytesIO(frame)).convert("RGB")
+    assert pixels.getpixel((140, 290)) == (253, 252, 248), "expected unmarked paper"
+    if label == "write":
+        for y in (120, 180):
+            assert pixels.getpixel((140, y))[0] < 80, "saved and pending ink must stay visible"
 
 
 def check(browser, binary, case, frames):

@@ -4,7 +4,7 @@ let context, model, current
 const localSpeech=window.webkit?.messageHandlers?.offlineSpeech
 export function tone(hz) {
   try {
-    context ||= new AudioContext({sampleRate:16000})
+    if (!context) context = new AudioContext({sampleRate:16000})
     if (context.state==="suspended") context.resume().catch(()=>{})
     const o=context.createOscillator(), v=context.createGain()
     o.frequency.value=hz
@@ -34,7 +34,7 @@ async function loadModel() {
 
 async function decode(chunks,rate) {
   try {
-    model ||= loadModel()
+    if (!model) model = loadModel()
     const engine=await timeout(model,45000)
     const recognizer=new engine.KaldiRecognizer(rate)
     try {
@@ -100,7 +100,7 @@ export async function start(job,emit) {
       })
       recorder.start()
     }else{
-      worklet ||= context.audioWorklet.addModule("./record.js")
+      if (!worklet) worklet = context.audioWorklet.addModule("./record.js")
       await worklet
       if(current!==capture){close(capture);return}
       capture.node=new AudioWorkletNode(context,"ink-recorder")

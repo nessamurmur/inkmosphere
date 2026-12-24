@@ -1,5 +1,7 @@
 namespace browser
 
+priv const SAVE_ERROR: str = "Save failed. Recent ink may be missing on disk. Take a screenshot before reopening."
+
 priv fn durable(b: Board) -> bool { b.saved == b.page.revision() }
 
 priv fn save_next(b: Board, mut out: Update) {
@@ -26,7 +28,9 @@ priv fn ready(host: Host) -> str {
 
 priv fn load(mut b: Board, events: Vec<ink.Event>, seed: Vec<ink.Event>, host: Host, size: ink.Screen, mut out: Update)
     fails { ink.Error } {
-    if b.opened { fail ink.err("This paper is already open.") }
+    if b.opened || b.closed || b.failed { fail ink.err("Use a fresh window to open the paper.") }
+    // A rejected history cannot later turn into an editable blank sheet.
+    b.failed = true
     let page = try { ink.replay(events.clone())? } catch { _ => fail ink.err("Invalid history") }
     if page.revision().to_u64() != events.len() { fail ink.err("Duplicate event in journal") }
     b.saved = page.revision()
@@ -43,6 +47,7 @@ priv fn load(mut b: Board, events: Vec<ink.Event>, seed: Vec<ink.Event>, host: H
     }
     b.page = move page
     b.opened = true
+    b.failed = false
     b.host = host
     b.size = size
     refresh_tips(mut b)
@@ -61,9 +66,11 @@ priv fn save_done(mut b: Board, revision: u32, ok: bool, lost: bool, mut out: Up
             return
         }
         b.failed = true
-        b.delivery.staged = .None
-        if b.delivery.phase == .Staged { b.delivery.phase = .Idle }
-        out.warn("Save failed. Reopen the paper before editing")
+        b.seeding = false
+        b.pending.clear()
+        b.choosing = .None
+        change_scope(mut b,mut out)
+        out.warn(SAVE_ERROR)
     } else {
         b.saved = revision
         b.retried = false
