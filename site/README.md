@@ -71,11 +71,15 @@ python3 -B site/build.py --pages --project nessamurmur/inkmosphere \
 `/releases/latest` in the download link and install prompt. A stable GitHub
 Release must exist. To pin it, append `@vMAJOR.MINOR.PATCH` to the project.
 A branch reference links to its guide without advertising a release.
+Pins select the setup, connection and platform guides. The walkthrough,
+models and verification report describe this website’s examples and stay
+on `main`, including when the release predates them.
 
 For a build without the film, omit all four media options. The play link
 then leads to the worked example. With a reviewed H.264 MP4, supply its
 English WebVTT file. Optionally include a VP9 WebM fallback from the
-same cut. The play button takes its duration from ffprobe. The
+same cut. The builder compares the ffprobe durations before rounding for
+the play button, allowing 100 ms for differences in container padding. The
 garden recording is identified by its SHA-256 in [build.py](build.py).
 For a replacement take, check the credits, transcript, poster, digest and
 timings against the final cut. A different film gets a generic player.

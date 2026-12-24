@@ -9,7 +9,7 @@ from unittest import TestCase, main
 from unittest.mock import patch
 import zipfile
 
-from build import ROOT, build
+from build import ROOT, build, duration, transcript
 
 
 class PageTests(TestCase):
@@ -53,7 +53,7 @@ class PageTests(TestCase):
         self.args.film.write_bytes(b"synthetic film placeholder for packaging only")
         self.args.captions = self.root / "example.vtt"
         self.args.captions.write_text("WEBVTT\n\n00:00.000 --> 00:01.000\n<Ink & voice>\n")
-        with patch("build.duration", return_value="1:31") as probe:
+        with patch("build.duration", return_value=91.0) as probe:
             page = self.page()
         probe.assert_called_once_with(self.args.film)
         self.assertIn('class="duration">1:31</span>', page)
@@ -109,7 +109,7 @@ class PageTests(TestCase):
         self.args.webm.write_bytes(b"matching VP9")
         self.args.captions = ROOT / "site/film/rosemary.vtt"
         digest = hashlib.sha256(self.args.film.read_bytes()).hexdigest()
-        with patch("build.duration", return_value="1:40"), patch("build.GARDEN_FILM", digest):
+        with patch("build.duration", return_value=100.0), patch("build.GARDEN_FILM", digest):
             single = self.page()
         page = (self.args.out / "index.html").read_text(encoding="utf-8")
         self.assertIn(f'assets/film.mp4?v={digest[:12]}', page)
@@ -124,15 +124,58 @@ class PageTests(TestCase):
             self.assertIn("<em>The selected rectangle", html)
             self.assertNotIn("line:10%", html)
 
+    def test_probe_preserves_subsecond_video_lengths(self):
+        for value in ("2.500000", "2.508000"):
+            with patch("build.subprocess.run") as run:
+                run.return_value.stdout = ('{"streams":[{"codec_name":"h264"}],'
+                                           '"format":{"duration":"' + value + '"}}')
+                self.assertEqual(duration(self.root / "film.mp4"), float(value))
+
+    def test_video_padding_across_rounding_boundary(self):
+        self.args.film = self.root / "film.mp4"
+        self.args.film.write_bytes(b"reviewed take")
+        self.args.webm = self.root / "film.webm"
+        self.args.webm.write_bytes(b"same cut, different padding")
+        self.args.captions = ROOT / "site/film/rosemary.vtt"
+        with patch("build.duration", side_effect=[2.500, 2.508]):
+            page = self.page()
+        self.assertIn('class="duration">0:03</span>', page)
+        self.assertEqual(page.count("data:video/webm"), 1)
+
+    def test_transcript_includes_tab_and_multiline_scene_notes(self):
+        vtt = self.root / "notes.vtt"
+        vtt.write_text("\ufeffWEBVTT\n\n\nNOTE\nThe <slow> arrow\nfinishes last.\n\n"
+                       "00:00.000 --> 00:01.000\nCircle it.\n\n"
+                       "NOTE\tThe circle turns teal.\n\nNOTE\n\n"
+                       "00:01.000 --> 00:02.000\nKeep it.\n")
+        self.assertEqual(transcript(vtt), "<p><em>The &lt;slow&gt; arrow\nfinishes last.</em></p>\n"
+                         "<p>Circle it.</p>\n<p><em>The circle turns teal.</em></p>\n"
+                         "<p>Keep it.</p>")
+
+    def test_release_pin_does_not_move_the_walkthrough_to_an_older_tag(self):
+        self.args.pages = True
+        self.args.project = "owner/app@v0.5.1"
+        local = self.page()
+        self.assertNotIn("data-doc", local)
+        page = (self.args.out / "index.html").read_text(encoding="utf-8")
+        repo = "https://github.com/owner/app"
+        self.assertIn(f'href="{repo}/releases/tag/v0.5.1"', page)
+        self.assertIn(f'href="{repo}/blob/v0.5.1/INSTALL.md"', page)
+        for path in ["examples/search/search.test.mjs", "paper/models/README.md", "proofs/RESULTS.md"]:
+            self.assertIn(f'href="{repo}/blob/main/{path}"', page)
+            self.assertNotIn(f'href="{repo}/blob/v0.5.1/{path}"', page)
+
     def test_reject_different_video_lengths(self):
         self.args.film = self.root / "full.mp4"
         self.args.film.write_bytes(b"full film")
         self.args.webm = self.root / "partial.webm"
         self.args.captions = ROOT / "site/film/rosemary.vtt"
-        with patch("build.duration", side_effect=["1:40", "1:05"]):
-            with self.assertRaisesRegex(ValueError, "same cut"):
-                self.page()
-        self.assertFalse(self.args.out.exists())
+        self.args.webm.write_bytes(b"partial film")
+        for other in (65.0, 100.4):
+            with self.subTest(seconds=other), patch("build.duration", side_effect=[100.0, other]):
+                with self.assertRaisesRegex(ValueError, "same cut"):
+                    self.page()
+            self.assertFalse(self.args.out.exists())
 
     def test_incomplete_film_fails_before_writing(self):
         self.args.poster = ROOT / "site/film/rosemary.webp"

@@ -5,6 +5,7 @@ from functools import cache
 import hashlib
 from html import escape
 import json
+import math
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -68,7 +69,7 @@ def source_files(path):
 def transcript(captions):
     # Scene descriptions live beside their cues. The player skips WebVTT
     # NOTE blocks and the transcript presents them between spoken paragraphs.
-    blocks = re.split(r"\n[ \t]*\n", read(captions).strip())
+    blocks = re.split(r"\n[ \t]*\n", read(captions).removeprefix("\ufeff").strip())
     paragraphs, words = [], []
     timed = False
 
@@ -78,9 +79,12 @@ def transcript(captions):
             words.clear()
 
     for block in blocks[1:]:
-        if block.startswith("NOTE "):
-            flush()
-            paragraphs.append("<p><em>" + escape(block[5:].strip()) + "</em></p>")
+        block = block.strip()
+        if block == "NOTE" or block.startswith(("NOTE ", "NOTE\t", "NOTE\n")):
+            description = block[4:].strip()
+            if description:
+                flush()
+                paragraphs.append("<p><em>" + escape(description) + "</em></p>")
         else:
             lines = block.splitlines()
             for i, line in enumerate(lines):
@@ -106,7 +110,7 @@ def practice():
 
 
 def duration(film, codec="h264"):
-    """Use the reviewed video itself for the time on the play button."""
+    """Keep full media timestamps until the encodes have been compared."""
     probe = subprocess.run([
         "ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_name",
         "-of", "json", str(film.resolve()),
@@ -114,8 +118,10 @@ def duration(film, codec="h264"):
     result = json.loads(probe.stdout)
     if codec not in {s.get("codec_name") for s in result["streams"]}:
         raise ValueError(f"Expected {codec} video for {film.name}")
-    seconds = round(float(result["format"]["duration"]))
-    return f"{seconds // 60}:{seconds % 60:02}"
+    seconds = float(result["format"]["duration"])
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise ValueError(f"Invalid duration for {film.name}")
+    return seconds
 
 
 def project_link(url, label):
@@ -147,7 +153,15 @@ def content(film, captions, source, project=None, poster=None, webm=None):
     template = template.replace("@@PROJECT@@", escape(target))
     if project:
         template = template.replace("@@REPO@@", url)
-        template = re.sub(r'<a data-doc="([^"]+)">', rf'<a href="{url}/blob/{guide}/\1">', template)
+
+        def doc_link(match):
+            path = match[1]
+            # A release pin selects installation and connection guides. The
+            # example and evidence on this site can postdate that release.
+            branch = "main" if path.startswith(("examples/", "paper/models/", "proofs/")) else guide
+            return f'<a href="{url}/blob/{branch}/{path}">'
+
+        template = re.sub(r'<a data-doc="([^"]+)">', doc_link, template)
     template = template.replace("@@GARDEN@@", read(HERE / "search.html"))
     version = json.loads(read(ROOT / "portable/host/version.json"))["version"]
     template = template.replace("@@VERSION@@", escape(version))
@@ -166,10 +180,13 @@ def content(film, captions, source, project=None, poster=None, webm=None):
         template = template.replace("@@TRANSCRIPT@@", transcript(captions))
         length = duration(film)
         if webm:
-            if duration(webm, "vp9") != length:
+            # Allow a few frames of container padding, even across the
+            # half-second boundary used for the play button.
+            if abs(duration(webm, "vp9") - length) > 0.1:
                 raise ValueError("Use the same cut for MP4 and WebM")
             files["film.webm"] = webm.read_bytes()
-        template = template.replace("@@DURATION@@", length)
+        minutes, seconds = divmod(math.floor(length + 0.5), 60)
+        template = template.replace("@@DURATION@@", f"{minutes}:{seconds:02}")
     if source:
         files["source.zip"] = source_files(source)
     sections = {"film": film, "garden-film": garden, "no-film": not film, "webm": webm,
