@@ -106,6 +106,23 @@ Run one at a time. Use disposable data. For separate native package
 upgrades, pass a trusted earlier package to
 `python3 -B tests/blood/installation.py NEW --previous OLD`.
 
+To measure desktop responsiveness, use two **release** executables on a
+quiet Linux x64 host. Do this separately from the source comparison, which
+uses an unoptimized reference for some of its checks.
+
+```sh
+ICED_TEST_BACKEND=tiny-skia python3 -B tests/blood/timing.py OLD/inkmosphere NEW/inkmosphere --pairs 6
+```
+
+The [timing driver](../tests/blood/timing.py) alternates run order. It uses
+the [2,049-stroke paper](../tests/blood/volume.py), a fresh home and a new
+X server each time. It times startup to visible ink, Ctrl+Shift+C through
+reading a PNG with xclip and three Undo/Redo pairs through observation of
+each new journal line. Seeing a line does not measure the time to sync it.
+Where Linux exposes the data, the driver also samples proportional memory
+for the app and its children after opening and after editing. These local
+observations vary with the host and do not decide whether a build passes.
+
 [Structured comparisons](../tests/blood/engine.mjs) compare results and
 ink geometry exactly. Invalid wire shapes must be rejected by both builds.
 The Blood decoder also rejects unexpected fields on Undo and Redo.

@@ -70,7 +70,7 @@ The first twelve names also identify the corresponding files under
 | Binding | `client/binding`, `client/delivery` | `client/retry_tests`, `proofs/opencode/replay.py` |
 | Crop | `ink/region`, `ink/camera` | `proofs/hegel/crop.test.mjs`, `tests/blood/mcp.py` |
 | Motion | `browser/motion`, `ink/arrow` | `proofs/hegel/motion.test.mjs` |
-| Delivery | `ink/delivery`, `app/connection`, `portal/window` | `tests/blood/session.py`, `tests/blood/portable.py` |
+| Delivery | `ink/delivery`, `app/connection`, `portal/window` | `tests/blood/session.py`, `tests/blood/portable.py`, `tests/blood/codex_client.py` |
 | Pairing | `host/pairing`, `host/phone` | `tests/blood/phone.py` |
 | Swipe | `mobile/touch` | `mobile/swipe_tests`, `android/verify-linux.sh` |
 | Line | `portal/window`, `portal/tools` | `portal/line_tests`, `tests/blood/mcp.py` |
@@ -168,4 +168,6 @@ before comparing generated transition counts.
   emulators and untested cases. A graph count establishes coverage of its
   finite abstraction. A device simulation cannot establish behavior on
   every physical device. Keep comparisons to released binaries separate
-  from tests of an old source checkout.
+  from tests of an old source checkout. Keep the offline report at
+  `target/blood/comparison.html` after a full comparison. Measure timing on
+  optimized builds with `tests/blood/timing.py` on a quiet host.
