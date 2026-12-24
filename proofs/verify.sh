@@ -48,6 +48,7 @@ for suite in mcp desktop journal volume session titles standalone voice tablet a
     python3 -B "tests/blood/$suite.py" "$native"
 done
 python3 -B tests/blood/clipboard.py "$native" "$INK_HISTORY"
+python3 -B tests/blood/clipboard_png.py "$native" --chromium "${INK_CHROMIUM:-chromium}"
 
 targets=(linux/amd64)
 if [[ -n ${PAPER_QEMU_ARM64:-} ]]; then

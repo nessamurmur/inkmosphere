@@ -9,9 +9,9 @@ pub fn Desk.copy_words(mut a: Desk) needs { Gtk } fails { ink.Error } {
 pub fn Desk.copy_ink(mut a: Desk) needs { Gtk, Gio, std.sys.Fs } fails { ink.Error } {
     let scope = a.surface.scope()
     let png = if a.surface.draft() is .Some(draft) {
-        ink.png(draft.render(a.sheet.page,a.mic.gate.words)?)?
+        clip.encode(draft.render(a.sheet.page,a.mic.gate.words)?)?
     } else if a.surface.drawing() || a.surface.stage is .InkPreview(_) {
-        ink.png(a.sheet.page.capture(a.surface.crop)?.render()?)?
+        clip.encode(a.sheet.page.capture(a.surface.crop)?.render()?)?
     } else {
         fail ink.err("Finish the selection first.")
     }
