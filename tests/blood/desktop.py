@@ -240,6 +240,17 @@ def png(data):
 
 def drawing(exe, env, root, ui):
     page = root/"page.paper"
+
+    def check_ink(label):
+        # The X window and disk record can both be ready before the
+        # compositor has painted the first frame, especially under QEMU.
+        def painted():
+            frame = ui.frame(None)
+            return frame.getpixel((240, 250))[0] < 100 and frame.getpixel((240, 280))[0] >= 245
+
+        wait_for(painted, label)
+        assert ui.frame(label).getpixel((240, 250))[0] < 100
+
     with launch(exe,env) as app:
         ui.focus()
         assert not events(page)
@@ -247,7 +258,7 @@ def drawing(exe, env, root, ui):
         ui.drag((120,250), (200,250), (360,250))
         path = expect(page,1,"draw")["points"]
         assert path[0] == [120,250] and path[-1] == [360,250], path
-        assert ui.frame("drawing").getpixel((240, 250))[0] < 100
+        check_ink("drawing")
         ui.key(SHIFT)
         ui.drag((225,250))
         ui.key(SHIFT,False)
@@ -274,7 +285,7 @@ def drawing(exe, env, root, ui):
         assert app.proc.wait(timeout=6) == 0
     with launch(exe,env) as app:
         ui.focus()
-        assert ui.frame("reopened").getpixel((240,250))[0] < 100
+        check_ink("reopened")
         ui.press(CTRL,"z")
         assert expect(page,7,"undo_ink")["edit"] == 6
         ui.close()

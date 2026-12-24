@@ -23,7 +23,7 @@ jobs:
             proofs/hegel/package-lock.json
       - name: Install desktop build and browser test dependencies
         run: |
-          sudo apt-get install -y libgtk-3-dev xvfb xauth xclip xdg-utils x11-xkb-utils ffmpeg python3-venv
+          sudo apt-get install -y libgtk-3-dev xvfb xauth xclip xdg-utils x11-xkb-utils ffmpeg python3-venv qemu-user libc6-arm64-cross
           python3 -m venv "$RUNNER_TEMP/paper"
           source "$RUNNER_TEMP/paper/bin/activate"
           python -m pip install ziglang==0.15.2 playwright==1.62.0 Pillow==13.0.0 python-xlib==0.33
@@ -35,6 +35,8 @@ jobs:
           "$browser" --version
           echo "INK_CHROMIUM=$browser" >> "$GITHUB_ENV"
       - name: Blood models, properties, fault injection and end-to-end tests of both Linux packages
+        env:
+          PAPER_QEMU_ARM64: /usr/aarch64-linux-gnu
         run: bash proofs/verify.sh --recorder-clock
       - name: Check guides and example project
         run: python3 -IB scripts/check.py

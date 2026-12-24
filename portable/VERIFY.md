@@ -77,6 +77,40 @@ checks 60 interruption cases, exercises separate accessibility commands
 and checks arrowhead direction at 360 angles, three scales and five times.
 This does not simulate a complete screen reader.
 
+### Test the Linux processor requirements
+
+The Linux and Windows 64-bit packages set `BLOOD_CPU=generic` for the
+launcher or native app. The default compiler profiles can emit x86-64-v3
+or ARM Large System Extensions (LSE) instructions before main starts.
+The previous Inkmosphere release also ran on older processors.
+
+Install `qemu-user` and `libc6-arm64-cross` on Ubuntu. Run the full
+suite with `PAPER_QEMU_ARM64=/usr/aarch64-linux-gnu` to repeat the
+Nehalem and Cortex-A72 checks in CI. To check the extracted programs
+from a release instead, set `assets` to its ZIP directory and run
+
+```sh
+python3 -IB tests/blood/emulated.py "$assets"/Inkmosphere-v*-Linux-x64.zip \
+    --sysroot / --cpu Nehalem
+python3 -IB tests/blood/emulated.py "$assets"/Inkmosphere-v*-Linux-x64-Portable.zip \
+    --sysroot / --cpu Nehalem
+python3 -IB tests/blood/emulated.py "$assets"/Inkmosphere-v*-Linux-ARM64.zip \
+    --sysroot /usr/aarch64-linux-gnu --cpu cortex-a72
+```
+
+The native check drives GTK on a private X display and tests journal
+recovery and MCP. The portable checks exercise the launcher, tools and a
+local voice fixture. If you add `--desktop DIR --` and browser arguments,
+the browser itself runs on the test host.
+
+When running the Windows package under a slow emulator, use its
+embeddable Windows Python to run
+`python.exe tests/blood/portable.py --handler-timeout 40 PATH_TO_EXE`.
+This allows the synthetic URL handler 40 seconds to start. The default
+is four seconds. The conversation and HTTP deadlines are unchanged.
+
+### Example worker
+
 From `examples/worker` use the commands in its [README](../examples/worker/README.md).
 The worker in each ZIP is under `example`. Test the implementation and
 formal specification together. The fixed-point check uses two job IDs,

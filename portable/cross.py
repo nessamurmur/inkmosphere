@@ -25,8 +25,8 @@ PROFILES = {
 }
 
 
-def run(*args, cwd=ROOT):
-    subprocess.run(args, cwd=cwd, check=True)
+def run(*args, cwd=ROOT, env=None):
+    subprocess.run(args, cwd=cwd, env=env, check=True)
 
 
 def machine_flags(directory, target):
@@ -58,7 +58,14 @@ def build(target, binary):
     system = target.split("/")[0]
     with TemporaryDirectory(dir=binary.parent, prefix="blood.") as temp:
         folder = Path(temp) / "ir"
-        run("blood", "build", "--emit", "ir", "--target", profile, "host.main", "-o", folder)
+        # Blood's defaults require x86-64-v3 or newer ARM instructions
+        # such as LSE. Set the CPU when generating the IR so it applies
+        # to runtime code, functions and the manifest's compiler flags.
+        # Apple and the 32-bit emitters have their own target profiles.
+        env = None
+        if not small and system in ("linux", "windows"):
+            env = dict(os.environ, BLOOD_CPU="generic")
+        run("blood", "build", "--emit", "ir", "--target", profile, "host.main", "-o", folder, env=env)
         if small:
             units = abi32.objects(folder, target, workers)
         else:

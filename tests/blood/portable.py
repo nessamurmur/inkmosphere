@@ -1,6 +1,7 @@
 """Run the packaged portable program, its MCP and a loopback voice fixture.
 No installed browser, chat service, network access or microphone is needed.
 """
+import argparse
 import base64
 import concurrent.futures
 import contextlib
@@ -12,7 +13,6 @@ import os
 from pathlib import Path
 import select
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
@@ -135,7 +135,7 @@ def send(proc, **obj):
 
 
 @contextlib.contextmanager
-def launch(binary, root, settings):
+def launch(binary, root, settings, handler_timeout=4):
     conf = root / "Inkmosphere"
     conf.mkdir(exist_ok=True)
     (conf / "voice.json").write_text(json.dumps(settings))
@@ -164,7 +164,10 @@ def launch(binary, root, settings):
                           bufsize=0) as proc:
         try:
             assert frame(proc) == {"kind": "ready"}
-            url = wait_for(lambda: link.exists() and link.read_text())
+            # On Windows the synthetic URL handler starts a separate
+            # Python interpreter. Allow for software CPU emulation here
+            # without changing the app, pipe or HTTP deadlines.
+            url = wait_for(lambda: link.exists() and link.read_text(), handler_timeout)
             assert url.startswith(ORIGIN + "/#")
             headers = {"X-Inkmosphere": url.split("#")[1], "Origin": ORIGIN}
             yield proc, headers
@@ -221,12 +224,12 @@ def answer(proc, headers, server):
     return page, share
 
 
-def check(binary):
+def check(binary, handler_timeout=4):
     with tempfile.TemporaryDirectory() as temp, renderer() as server:
         root = Path(temp)
         settings = dict(model="kokoro", voice="af_heart", options={"style": "one"})
         address = f"127.0.0.1:{server.server_port}"
-        with launch(binary, root, dict(settings, address=address)) as (proc, headers):
+        with launch(binary, root, dict(settings, address=address), handler_timeout) as (proc, headers):
             for changes in ({"X-Inkmosphere": "unknown"}, {"Origin": "null"}):
                 post("/paper", {"op": "open"}, 409, **{**headers, **changes})
             post("/tool", {}, 404, Origin=ORIGIN)
@@ -265,7 +268,7 @@ def check(binary):
             assert all(call == ("/v1/audio/speech", "application/json", expected) for call in server.calls)
             print("PASS only the accepted answer reached the local renderer. Withdrawal during rendering returned no audio or text.")
         journal = (root / "book/page.paper").read_bytes()
-        with launch(binary, root, dict(settings, address="localhost:80")) as (proc, headers):
+        with launch(binary, root, dict(settings, address="localhost:80"), handler_timeout) as (proc, headers):
             page, share = answer(proc, headers, server)
             assert page("listen", id=share) == {"text": TEXT}
             assert len(server.calls) == 11
@@ -300,12 +303,17 @@ def discovery(binary):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--handler-timeout", type=int, default=4,
+                        help="Seconds to wait for the test URL handler to write its file")
+    parser.add_argument("executables", type=Path, nargs="+")
+    args = parser.parse_args()
     reference = None
-    for exe in sys.argv[1:]:
-        binary = Path(exe).resolve()
+    for exe in args.executables:
+        binary = exe.resolve()
         responses = discovery(binary)
         if reference is not None:
             for want, got in zip(reference, responses, strict=True):
                 assert want == got, (want, got)
         reference = responses
-        check(binary)
+        check(binary, args.handler_timeout)

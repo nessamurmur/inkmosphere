@@ -49,9 +49,22 @@ for suite in mcp desktop journal volume session titles standalone voice tablet a
 done
 python3 -B tests/blood/clipboard.py "$native" "$INK_HISTORY"
 
-bash portable/build.sh linux/amd64
+targets=(linux/amd64)
+if [[ -n ${PAPER_QEMU_ARM64:-} ]]; then
+    targets+=(linux/arm64)
+fi
+bash portable/build.sh "${targets[@]}"
 unzip -q "$PAPER_DIST/Inkmosphere-Linux-x64.zip" -d "$work"
 portable=$work/Inkmosphere/inkmosphere
+if [[ -n ${PAPER_QEMU_ARM64:-} ]]; then
+    # Running with the default QEMU CPU masks unsupported instructions.
+    # Nehalem lacks AVX. Cortex-A72 lacks LSE and dot-product instructions.
+    qemu-x86_64 -cpu Nehalem "$native" --check
+    python3 -IB tests/blood/emulated.py "$PAPER_DIST/Inkmosphere-Linux-x64.zip" \
+        --sysroot / --cpu Nehalem
+    python3 -IB tests/blood/emulated.py "$PAPER_DIST/Inkmosphere-Linux-ARM64.zip" \
+        --sysroot "$PAPER_QEMU_ARM64" --cpu cortex-a72
+fi
 python3 -B tests/blood/portable.py "$portable"
 python3 -B tests/blood/portable_install.py "$work/Inkmosphere"
 python3 -B tests/blood/phone.py "$portable" --timeout

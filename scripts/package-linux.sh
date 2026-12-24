@@ -12,7 +12,7 @@ fi
 mkdir -p "$(dirname "$dest")"
 stage=$(mktemp -d "$(dirname "$dest")/.inkmosphere.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
-scripts/build.sh "$stage/inkmosphere" "${BLOOD_PROFILE:---release}"
+BLOOD_CPU=generic scripts/build.sh "$stage/inkmosphere" "${BLOOD_PROFILE:---release}"
 cp LICENSE CONNECT.md scripts/mcporter.json portable/host/version.json site/assets/planet.svg "$stage/"
 cat notices/Blood.txt notices/tiny-skia.txt > "$stage/THIRD-PARTY.txt"
 printf '%s\n' '{"edition":"native"}' > "$stage/native.json"
