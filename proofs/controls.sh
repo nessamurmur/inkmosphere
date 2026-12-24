@@ -41,6 +41,10 @@ mutant ink/input "Pointer routing honors" \
     's/if dragging { return tablet == p.tablet }/if dragging { return true }/' 'another device stealing a stroke'
 mutant ink/raster 'Coverage composes every split' \
     's/let added = (alpha\*.*$/let added = alpha/' 'excess ink on a densely sampled hairline'
+mutant ink/raster 'Wide brush masks match' \
+    's/0.375,0.125,-0.125,-0.375/-0.375,-0.125,0.125,0.375/' 'reflected samples in a brush pixel'
+mutant ink/raster 'Extra pen samples' \
+    's/radius > 0.5 && between/radius > 8.0 \&\& between/' 'a rounded midpoint bending a straight stroke'
 mutant browser/playback 'Private read taps alternate' \
     's/(!note || p.reply == "")/(!note || (p.reply == "" \&\& p.audio))/' 'a second tap restarting a device voice'
 mutant portal/window 'Every receipt and on-demand answer' \
