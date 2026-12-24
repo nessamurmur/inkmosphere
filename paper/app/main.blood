@@ -119,7 +119,9 @@ priv fn desktop(mut a: Desk)
     while !a.closed {
         let animated = a.surface.animation(a.sheet.page).is_some()
         let active = animated || a.mic.busy() || a.connection.active || a.surface.pending() || a.notice != ""
-        let (batch,drained) = a.window.events(!a.dirty && a.pen.drag != .Releasing,active)
+        let mode: Wait = if a.dirty || a.pen.drag == .Releasing { .Immediate }
+            else if active { .Timed } else { .Input }
+        let (batch,drained) = a.window.events(mode)
         a.time = now()
         if a.window.resize() {
             a.surface.size = ink.xy(a.window.width.to_f64(),a.window.height.to_f64())

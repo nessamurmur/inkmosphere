@@ -334,8 +334,11 @@ priv fn Window.wait(w: Window, active: bool) needs { Gtk } {
     if timer != 0 { let _ = Gtk.remove(timer) }
 }
 
-pub fn Window.events(w: Window, block: bool, active: bool) -> (Vec<Raw>,bool) needs { Gtk } {
-    if block { w.wait(active) }
+@derive(Copy, Eq)
+pub enum Wait { Immediate, Timed, Input }
+
+pub fn Window.events(w: Window, mode: Wait) -> (Vec<Raw>,bool) needs { Gtk } {
+    if mode != .Immediate { w.wait(mode == .Timed) }
     // Reaching the work limit can split a single tablet frame across batches.
     let drained = for _ in 0..128 {
         let pending = std.hot.box_take<Mailbox>(w.id)
