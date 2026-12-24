@@ -42,6 +42,7 @@ if __name__ == "__main__":
         samples.append((compare(reference, candidate), i, operation))
     assert len(samples) == 732 and restored == 3
     curves = [s for s, _, op in samples if op.startswith("wave.")]
+    original = [s for s, _, op in samples if not op.startswith("wave.")]
     assert len(curves) == 150
     print(f"{len(curves)} sampled curves, {sum(curves)/len(curves):.4%} mean, "
           f"{min(curves):.4%} minimum")
@@ -51,3 +52,4 @@ if __name__ == "__main__":
           f"{worst:.4%} minimum at {op} #{index}")
     print(f"{restored} formerly blank exports contain a continuous line")
     assert mean >= 0.995 and worst >= 0.98
+    assert sum(original)/len(original) >= 0.995 and sum(curves)/len(curves) >= 0.995

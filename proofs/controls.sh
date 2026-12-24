@@ -39,6 +39,10 @@ mutant ink/input "Pen release and interruption" \
     's/p.drag = .Releasing$/p.drag = .Idle; return .Release/' 'a synthetic barrel release treated as consent'
 mutant ink/input "Pointer routing honors" \
     's/if dragging { return tablet == p.tablet }/if dragging { return true }/' 'another device stealing a stroke'
+mutant ink/raster 'Coverage composes every split' \
+    's/let added = (alpha\*.*$/let added = alpha/' 'excess ink on a densely sampled hairline'
+mutant browser/playback 'Private read taps alternate' \
+    's/(!note || p.reply == "")/(!note || (p.reply == "" \&\& p.audio))/' 'a second tap restarting a device voice'
 mutant portal/window 'Every receipt and on-demand answer' \
     's/a.delivery == "queued"/a.delivery != "unavailable"/' 'an answer released before confirmation'
 mutant portal/window 'Transit replays every arrival' \

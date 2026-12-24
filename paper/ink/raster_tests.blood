@@ -58,3 +58,36 @@ test "Coverage composes every split of one pixel in either direction and along b
     }
     assert edges == 4*59920
 }
+
+// Force a scale of exactly 1/64. The middle pixel receives just the
+// generated samples. Its neighbors contain both end caps.
+test "A sampled hairline reaches the same final RGB through Document.render" {
+    verify.property(seed: 6638, trials: 800) { mut t =>
+        let m = models.Coverage.new()
+        let pixel = models.Pixel {}
+        let vertical = t.bool()
+        let dots: Vec<Point> = [pt(0,32),pt(64,32)]
+        let dense = t.bool()
+        while pixel.position < 64 {
+            let span = if dense { 1u64 } else { t.pick(64-pixel.position)+1 }
+            pixel = m.paint(pixel,span)
+            let next = pt(64+pixel.position.to_i64(),32)
+            dots.push(next)
+            if t.bool() { dots.push(next) }
+        }
+        dots.push(pt(192,32))
+        if t.bool() { dots.push(pt(192,32)) }
+        if vertical {
+            for i in 0..dots.len() { dots[i] = pt(dots[i].y,dots[i].x) }
+        }
+        let size = if vertical { pt(64,102400) } else { pt(102400,64) }
+        let doc = Document { scope: .Sheet, revision: 1, size, strokes: [Stroke { id: 1, points: dots }] }
+        let .Some(pic) = (try doc.render()).ok() else { return false }
+        let color: [u64;3] = [31,42,58]
+        for i: u64 in 0..3 {
+            let expected = pixel.white + ((255-pixel.white)*color[i]+127)/255
+            if pic.pixels[4+i].to_u64() != expected { return false }
+        }
+        pic.pixels[7] == 255
+    }
+}

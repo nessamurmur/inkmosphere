@@ -72,7 +72,7 @@ finite link, delivery and readback cases previously checked in Erlang.
 They sample the full 32-bit revision range with explicit overflow checks.
 
 The first twelve models have supplementary Quint specifications. The
-remaining nine were written directly in Blood. [Line tests](../portal/line_tests.blood)
+remaining ten were written directly in Blood. [Line tests](../portal/line_tests.blood)
 replay the shortest sequence that reaches each state through the real
 window. They check all 12,348 outgoing transitions, then vary the page
 revision and target in 2,500 generated conversations. [Swipe tests](../mobile/swipe_tests.blood)

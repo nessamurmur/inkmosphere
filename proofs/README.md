@@ -16,7 +16,7 @@ earlier checks.
 | Command | What runs |
 | --- | --- |
 | `blood pkg fetch` then `BLOOD_NO_VERDICT_CACHE=1 blood test --engine native paper/models --timeout 300` | Model exploration, progress, generated cases and named negative controls |
-| `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, twelve faulty implementations in scratch copies |
+| `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, fourteen faulty implementations in scratch copies |
 | `bash proofs/verify.sh --logic` | Adds Node, Hegel, two more Wasm controls, example exercises, installer, offline delivery and site build tests |
 | `bash proofs/verify.sh` | Adds the standalone site, extracted Linux desktop and portable apps, subprocesses, forced restarts, GUI, local speech, Chromium and Bombadil |
 | `bash proofs/verify.sh --recorder-clock` | Same full suite with clocked WAV playback for busy CI machines |
@@ -145,7 +145,14 @@ Blood build must agree on dimensions and have at least 98% ink overlap.
 - The first renderer treated a one-pixel diagonal like a wide brush.
   The worst overlap in the original image corpus rose from 67.18% to
   94.21% with a hairline path and to 98.12% with finer alpha coverage.
-  The expanded run compares 582 visible pairs and three recovered lines.
+  Adding 150 densely and sparsely sampled curves exposed overpainting
+  on short segments. The worst curve rose from 69.51% to 96.95% after
+  compositing fractional coverage, then 98.98% after matching edge
+  placement. [Raster tests](../paper/ink/raster_tests.blood) exercise
+  59,920 sample updates in both directions along both axes and 800 full
+  color renders. The image comparison checks 732 visible pairs and three
+  recovered lines. Both the original corpus and the added curves must
+  independently reach 99.5% mean overlap.
 - A disabled practice Undo or Reset stopped playback. The implementation
   now ignores those actions with no change to the animation clock.
 - A device could finish speaking while the player still thought it was

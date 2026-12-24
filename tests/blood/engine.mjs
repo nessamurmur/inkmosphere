@@ -133,7 +133,7 @@ for (const width of [8000000,85000,24000,12500,7355,5600,5200,4400,2000,900,760,
     await compare({op:"capture"},false,blank ? "lost-horizontal" : "thin")
   }
 }
-// Sample the same smoothly changing curve both sparsely and much more
+// Sample smooth curves both sparsely and much more
 // often than one point per output pixel. Exercise both axes, directions,
 // large canvases and the handoff between the wide and one-pixel brushes.
 seed=21038
