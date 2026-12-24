@@ -121,6 +121,10 @@ The [X11 clipboard driver](../../tests/blood/clipboard.py) uses
 `oracle.main --clipboard` to replay 30 transitions. It checks dimensions
 and pixel content on every readable snapshot and transfers ownership
 to another window on the same private display.
+The [palette reference](palette.blood) separately specifies the order of
+colors in an indexed PNG. A transparent pixel or more than 256 distinct
+colors requires the original encoder. This is a mathematical reference
+for a single snapshot, separate from the clipboard ownership graph.
 
 `verify.property` uses deterministic tapes and shrinking for longer and
 larger cases. These tests add sampled evidence beyond the finite graphs.

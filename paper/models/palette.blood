@@ -1,0 +1,31 @@
+/// Mathematical reference for the optional indexed clipboard representation.
+/// A palette is the sequence of first appearances. An opaque pixel maps to
+/// the position of its first appearance in that sequence. No quantization.
+/// A transparent pixel or the 257th color requires the ordinary PNG encoder.
+namespace models
+
+pub struct Palette { pub colors: Vec<[u8; 3]>, pub indices: Vec<u8> }
+
+pub fn palette(pixels: [u8]) -> Option<Palette> {
+    if pixels.is_empty() || pixels.len()%4 != 0 { return .None }
+    let p = Palette { colors: [], indices: [] }
+    for i in 0..pixels.len()/4 {
+        if pixels[4*i+3] != 255 { return .None }
+        let color = [pixels[4*i],pixels[4*i+1],pixels[4*i+2]]
+        let n: u64 = 0
+        while n < p.colors.len() && p.colors[n] != color { n += 1 }
+        if n == 256 { return .None }
+        if n == p.colors.len() { p.colors.push(color) }
+        p.indices.push(n.to_u8())
+    }
+    .Some(move p)
+}
+
+test "A clipboard palette records each opaque RGB value once in order of first use" {
+    let data = [22u8,42,42,255, 0,0,0,255, 22,42,42,255, 22,42,41,255]
+    let .Some(p) = palette(data) else { assert false; return }
+    assert p.colors == [[22u8,42,42],[0,0,0],[22,42,41]]
+    assert p.indices == [0u8,1,0,2]
+    assert palette([22u8,42,42,0]).is_none()
+    assert palette([22u8,42,42]).is_none()
+}
