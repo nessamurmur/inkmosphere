@@ -38,10 +38,14 @@ test "A wider brush never removes ink and reversing the stroke preserves every s
         let a = xy(4*(i%9)-16,4*(i/9)-16)
         for j: i64 in 0..81 {
             let line = Segment { a, b: xy(4*(j%9)-16,4*(j/9)-16) }
+            let mid = xy((a.x+line.b.x)/2,(a.y+line.b.y)/2)
+            let start = Segment { a, b: mid }
+            let end = Segment { a: mid, b: line.b }
             let painted: u16 = 0
             for k: i64 in 3..=14 {
                 let m = line.brush(2*k)
                 assert m == line.reverse().brush(2*k)
+                assert m == (start.brush(2*k) | end.brush(2*k))
                 assert (m & painted) == painted
                 painted = m
             }
