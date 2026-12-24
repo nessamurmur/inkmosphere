@@ -125,3 +125,73 @@ test "Answer replay after cancel accepts only its own ready and finish" {
     assert m.hear(playing, .Finish, 2) == silence(playing)
     assert m.hear(playing, .Listen, 0) == silence(playing)
 }
+
+/// The OS bindings have to report a completion, including when the device
+/// cannot start a voice. Export each shortest prefix and all following
+/// choices so the same trace can be replayed with different speech APIs.
+@derive(std.Json)
+pub struct PlaybackStep {
+    pub op: str
+    pub job: u64
+    pub active: u64
+    pub latest: u64
+    pub audible: bool
+    pub starts: u64
+}
+
+@derive(std.Json)
+pub struct PlaybackRun {
+    pub prefix: Vec<PlaybackStep> = []
+    pub choices: Vec<PlaybackStep> = []
+}
+
+priv fn playback_step(a: Playback, p: Player) -> PlaybackStep {
+    let op = match a.kind {
+        .Listen => "listen", .Stop => "stop", .Ready => "ready", .Finish => "finish"
+    }
+    PlaybackStep { op, job: a.job, active: p.active, latest: p.latest, audible: p.audible, starts: p.starts }
+}
+
+pub fn playback_runs() -> Vec<PlaybackRun> {
+    let m = Answer.new()
+    let proof = verify.spec<Answer, AnswerState, Playback>(m).try_explore(.{ name: "Answer", deadlock: true })
+    let .Proved { .. } = proof.verdict else { return [] }
+    let graph = proof.space
+    if graph.states_len() != 335 { return [] }
+    let runs: Vec<PlaybackRun> = []
+    let count: u64 = 0
+    for i in 0..graph.states_len() {
+        let run = PlaybackRun {}
+        let state = AnswerState {}
+        for a in graph.trace(std.arena.Ordinal.of(i)) {
+            let .Some(step) = verify.Model.step(m,state,a) else { return [] }
+            state = step.clone()
+            run.prefix.push(playback_step(a,state.player))
+        }
+        if graph.get_cloned(i) != .Some(state.clone()) { return [] }
+        let actions: Vec<Playback> = []
+        verify.Model.actions(m,state,mut actions)
+        for a in actions {
+            run.choices.push(playback_step(a,m.hear(state.player,a.kind,a.job)))
+            count += 1
+        }
+        runs.push(move run)
+    }
+    if count == 3361 && count == graph.generated_edges() { move runs } else { [] }
+}
+
+test "Answer exposes every device callback after the shortest reachable prefix" {
+    let runs = playback_runs()
+    assert runs.len() == 335
+    let finished: u64 = 0
+    for run in runs {
+        for step in run.choices {
+            if step.op == "finish" && !run.prefix.is_empty() && step.job != 0 &&
+               step.job == run.prefix[run.prefix.len()-1].active {
+                assert !step.audible && step.active == 0
+                finished += 1
+            }
+        }
+    }
+    assert finished == 150
+}

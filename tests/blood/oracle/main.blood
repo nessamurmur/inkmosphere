@@ -157,6 +157,13 @@ priv fn serve() needs { std.sys.Stdio, std.sys.Fs, std.sys.Env }
 
 pub fn main() -> u8 {
     provide { std.sys.Host } {
+        if std.os.args() == ["--playback"] {
+            let runs = models.playback_runs()
+            if runs.len() != 335 { return 1u8 }
+            return try { std.sys.Stdio.write_out(std.json.encode(runs))?; 0u8 } catch {
+                std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln(kind.message()); 1u8 }
+            }
+        }
         if std.os.args() == ["--webview"] {
             let steps = models.webview_edges()
             if steps.len() != 90 { return 1u8 }
