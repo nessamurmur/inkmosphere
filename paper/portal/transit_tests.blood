@@ -47,7 +47,7 @@ test "Transit replays every arrival against both linked and clipboard windows" {
                 state = verify.Model.step(m,state,a) ?? models.TransitEdge {}
                 assert transit_step(mut w,p,state)?
             }
-            assert graph.get_cloned(i) == .Some(state)
+            assert graph.get_cloned(i) == .Some(state.clone())
             let actions: Vec<models.Arrival> = []
             verify.Model.actions(m,state,mut actions)
             for a in actions {

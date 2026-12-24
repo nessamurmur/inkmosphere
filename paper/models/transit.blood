@@ -20,7 +20,7 @@ pub struct Mailbox {
     pub sent: bool = false
 }
 
-@derive(Copy, Eq, Hash, std.Show)
+@derive(Eq, Hash, std.Show)
 pub struct TransitEdge {
     pub before: Mailbox = Mailbox {}
     pub after: Mailbox = Mailbox {}
