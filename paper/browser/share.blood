@@ -4,7 +4,13 @@ namespace browser
 
 priv fn withdraw(mut b: Board, mut out: Update) {
     out.effects.push(.StopAudio { announce: false })
-    if b.delivery.id != "" { out.effects.push(.Withdraw { id: std.mem.take(mut b.delivery.id) }) }
+    if b.delivery.id != "" {
+        out.effects.push(.Withdraw { id: std.mem.take(mut b.delivery.id), ticket: 0 })
+    } else if b.delivery.phase == .Offered && b.delivery.route != .Copy {
+        // The launcher may already hold this picture, even if no response
+        // ever arrives. It can retire this ticket before assigning an ID.
+        out.effects.push(.Withdraw { id: "", ticket: b.ticket })
+    }
     b.delivery = Delivery { epoch: b.delivery.epoch+1 }
 }
 
@@ -41,12 +47,10 @@ priv fn deliver(mut b: Board, mut out: Update) {
     let .Some(picture) = std.mem.take(mut b.delivery.staged) else { return }
     let epoch = b.delivery.epoch
     b.delivery.phase = .Offered
+    if b.delivery.route != .Copy { b.ticket += 1 }
     match b.delivery.route {
-        .Ask => {
-            b.ticket += 1
-            out.effects.push(.Ask { epoch, ticket: b.ticket, picture: move picture })
-        }
-        .Share => out.effects.push(.Share { epoch, picture: move picture })
+        .Ask => out.effects.push(.Ask { epoch, ticket: b.ticket, picture: move picture })
+        .Share => out.effects.push(.Share { epoch, ticket: b.ticket, picture: move picture })
         .Copy => out.effects.push(.Copy { epoch, picture: move picture })
     }
 }
@@ -73,7 +77,7 @@ priv fn later(mut b: Board, ms: u32, mut out: Update) {
 
 priv fn offered(mut b: Board, epoch: u64, id: str, mut out: Update) {
     if epoch != b.delivery.epoch || b.delivery.phase != .Offered || b.delivery.route == .Copy {
-        if id != "" && id != b.delivery.id { out.effects.push(.Withdraw { id: id.clone() }) }
+        if id != "" && id != b.delivery.id { out.effects.push(.Withdraw { id: id.clone(), ticket: 0 }) }
         return
     }
     if id == "" { b.delivery.phase = .Idle; out.warn("Nothing copied. Retry"); return }

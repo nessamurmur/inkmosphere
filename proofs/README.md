@@ -16,7 +16,7 @@ earlier checks.
 | Command | What runs |
 | --- | --- |
 | `blood pkg fetch` then `BLOOD_NO_VERDICT_CACHE=1 blood test --engine native paper/models --timeout 300` | Model exploration, progress, generated cases and named negative controls |
-| `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, eleven faulty implementations in scratch copies |
+| `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, twelve faulty implementations in scratch copies |
 | `bash proofs/verify.sh --logic` | Adds Node, Hegel, two more Wasm controls, example exercises, installer, offline delivery and site build tests |
 | `bash proofs/verify.sh` | Adds the standalone site, extracted Linux desktop and portable apps, subprocesses, forced restarts, GUI, local speech, Chromium and Bombadil |
 
@@ -118,6 +118,12 @@ Blood build must agree on dimensions and have at least 98% ink overlap.
 - Generated gestures exposed pen takeover and modifier errors. The
   integration checks also caught a missing preview notice and an
   OpenCode switch that raced the previous window's exit.
+- Esc could arrive before the launcher issued a share ID. The browser
+  then had no way to cancel an in-flight request if its reply never
+  arrived. The launcher now remembers withdrawn ticket numbers for
+  that tab. [Transit](../paper/portal/transit_tests.blood) checks all
+  819 arrivals in both linked and clipboard windows. A [Chromium replay](../tests/blood/transit.py)
+  delays submissions and drops responses across the real HTTP connection.
 - A synthetic barrel release in the same Wayland frame as proximity
   loss offered a recording to chat. The pen now waits for queued events
   to drain. [All 200 Barrel transitions](../paper/ink/input_tests.blood)

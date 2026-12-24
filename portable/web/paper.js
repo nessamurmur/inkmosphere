@@ -75,7 +75,7 @@ async function perform(task) {
     case "record": return voice.start(job,send)
     case "transcribe": return voice.stop(job,send)
     case "abort_voice": return voice.cancel(job)
-    case "withdraw": return api(op,{id}).catch(()=>notify("Could not confirm withdrawal",true))
+    case "withdraw": return api(op,{id,ticket}).catch(()=>notify("Could not confirm withdrawal",true))
     case "close": return api(op).catch(()=>{})
     case "later": return setTimeout(()=>send({op:"wake",epoch:key}),task.ms)
     case "replace":

@@ -116,7 +116,7 @@ test "Share waits for durable ink and cancelled requests cannot deliver late pro
     let old = action(mut b,.Share,"")?
     let _ = action(mut b,.Select,"")?
     let reply = dispatch(mut b,.Offered { epoch: old.epoch, id: "old" })?
-    assert reply.effects.len() == 1 && reply.effects[0] is .Withdraw { id } && id == "old"
+    assert reply.effects.len() == 1 && reply.effects[0] is .Withdraw { id,ticket } && id == "old" && ticket == 0
 }
 
 test "Only a released, still visible linked recording can initiate delivery" {
@@ -189,11 +189,11 @@ test "Transit cancels an in-flight offer before a share ID exists, but never a l
                 else { action(mut b,.Select,"")? }
             let count: u64 = 0
             for effect in end.effects {
-                if effect is .Withdraw { id } { assert id == ""; count += 1 }
+                if effect is .Withdraw { id,ticket } { assert id == "" && ticket == n; count += 1 }
             }
             assert count == 1
             let late = dispatch(mut b,.Offered { epoch: out.epoch, id: "late" })?
-            assert late.effects.len() == 1 && late.effects[0] is .Withdraw { id } && id == "late"
+            assert late.effects.len() == 1 && late.effects[0] is .Withdraw { id,ticket } && id == "late" && ticket == 0
         }
         let _ = action(mut b,.Escape,"")?
         let _ = action(mut b,.Copy,"")?

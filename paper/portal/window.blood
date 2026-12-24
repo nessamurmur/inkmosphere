@@ -140,12 +140,16 @@ priv fn valid(p: browser.Picture, page: ink.Page) -> bool {
 priv fn offer(mut w: Window, move cmd: Command, page: ink.Page, keys: Keys, now: u64) -> Work fails { ink.Error } {
     let .Some(picture) = move cmd.picture else { fail ink.err("stale or empty share") }
     if !valid(picture,page) || keys.id == "" || keys.read == "" { fail ink.err("stale or empty share") }
+    // A legacy clipboard client may send unnumbered shares until the tab
+    // starts numbering. Numbered submissions have one order across routes.
+    let ask = cmd.op == "ask"
+    let legacy = !ask && cmd.ticket == 0 && w.ticket == 0
+    if (ask && !w.mode.connected) || (!legacy && cmd.ticket <= w.ticket) {
+        fail ink.err("no active conversation or repeated request")
+    }
+    w.ticket = cmd.ticket
     let delivery = ""
-    if cmd.op == "ask" {
-        if !w.mode.connected || cmd.ticket <= w.ticket {
-            fail ink.err("no active conversation or repeated request")
-        }
-        w.ticket = cmd.ticket
+    if ask {
         w.link.offer(keys.id,ink.Prompt { scope: picture.ink.scope.clone(), png: picture.png.clone(), voice: picture.voice.clone() })
         delivery = "offered"
     } else { w.link.cancel() }
@@ -196,7 +200,15 @@ pub fn Window.paper(mut w: Window, move cmd: Command, page: ink.Page, keys: Keys
             let .Some(event) = move cmd.event else { fail ink.err("missing event") }
             return .Save(move event)
         }
-        "withdraw" => if w.owns(cmd.id) { w.revoke() }
+        "withdraw" => {
+            if w.owns(cmd.id) { w.revoke() }
+            else if cmd.id == "" && cmd.ticket != 0 && cmd.ticket >= w.ticket {
+                // Esc may arrive ahead of the HTTP request it cancels. Keep
+                // this number until a new tab opens, even after revocation.
+                w.ticket = cmd.ticket
+                w.revoke()
+            }
+        }
         "share" | "ask" => return offer(mut w,move cmd,page,keys,now)?
         "listen" => return listen(mut w,cmd.id,cmd.device,page.revision())?
         "poll" => return poll(mut w,cmd.id,page.revision())

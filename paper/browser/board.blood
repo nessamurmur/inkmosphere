@@ -72,9 +72,9 @@ pub enum Effect {
     Record { job: u64 }
     Transcribe { job: u64 }
     AbortVoice { job: u64 }
-    Withdraw { id: str }
+    Withdraw { id: str, ticket: u64 }
     Ask { epoch: u64, ticket: u64, picture: Picture }
-    Share { epoch: u64, picture: Picture }
+    Share { epoch: u64, ticket: u64, picture: Picture }
     Copy { epoch: u64, picture: Picture }
     Clipboard { epoch: u64, text: str }
     Later { epoch: u64, ms: u32 }

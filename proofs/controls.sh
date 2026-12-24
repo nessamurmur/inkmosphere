@@ -41,6 +41,8 @@ mutant ink/input "Pointer routing honors" \
     's/if dragging { return tablet == p.tablet }/if dragging { return true }/' 'another device stealing a stroke'
 mutant portal/window 'Every receipt and on-demand answer' \
     's/a.delivery == "queued"/a.delivery != "unavailable"/' 'an answer released before confirmation'
+mutant portal/window 'Transit replays every arrival' \
+    's/cmd.ticket >= w.ticket/cmd.ticket == w.ticket/' 'a withdrawal forgotten before the request arrived'
 mutant setup/portable 'Project ownership agrees' \
     's/if bytes != plugin(folder)/if bytes == "" \&\& bytes != plugin(folder)/' 'a foreign link treated as owned'
 mutant portal/tools 'Line tools refine all reachable grants' \

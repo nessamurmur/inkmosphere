@@ -70,7 +70,13 @@ transcript and a PNG directly to the chosen OpenCode chat. A short
 right-click or Ctrl+Enter also sends. The provider can retain the text
 and image, including the speech caption. Use **V** alone to dictate a
 private draft. Raw audio and the conversation history stay on their own
-sides of the link. Check the conversation before retrying an uncertain send.
+sides of the link.
+
+Esc asks the launcher to withdraw the request, even while the browser is
+waiting for a share ID. When the launcher receives the withdrawal, it
+rejects later claims and delayed submissions for that request. It cannot
+recall data already sent to a client. If the connection drops, check the
+original conversation before sending anything again.
 
 The visible turn contains the words you dictated and one PNG. With no
 words, the app asks to discuss the drawing first. The plugin marks the turn
