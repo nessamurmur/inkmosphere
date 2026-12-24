@@ -111,6 +111,27 @@ test "Answer detects replayed starts and callbacks for stale playback" {
     assert caught(foreign.try_explore(.{}).verdict, "stopStaysSilent")
 }
 
+/// A tap on a private draft uses the same toggle as a reply. A local
+/// reader can become audible in the same action, without a fetch.
+pub fn Answer.tap_note(m: Answer, p: Player, immediate: bool) -> Player {
+    let tapped = m.hear(p,.Listen,0)
+    if immediate && tapped.active != 0 { m.hear(tapped,.Ready,tapped.active) }
+    else { tapped }
+}
+
+test "Answer a second tap stops the note both before and after the reader starts" {
+    let m = Answer.new()
+    for ready in [false,true] {
+        let playing = m.tap_note(Player {},ready)
+        assert playing.active == 1 && playing.audible == ready
+        let paused = m.tap_note(playing,true)
+        assert paused == silence(playing)
+        let next = m.tap_note(paused,true)
+        assert next.active == 2 && next.audible && next.starts == playing.starts + 1
+        assert m.hear(next,.Finish,1) == next
+    }
+}
+
 test "Answer replay after cancel accepts only its own ready and finish" {
     let m = Answer {}
     let one = m.hear(Player {}, .Listen, 0)
