@@ -69,6 +69,27 @@ def run(opts):
     def journal():
         return adb("exec-out", "run-as", name, "cat", "no_backup/drawing.paper")
 
+    def swipe(w, h):
+        left, top, right, bottom = w//4, h//3, 3*w//4, h//2
+        # The older 'input swipe' command can send an untyped pointer.
+        # Use the emulator's virtual touchscreen, device 0, on Android 11.
+        # Leave the application's accepted pen and finger types unchanged.
+        if int(shell("getprop", "ro.build.version.sdk")) > 30:
+            shell("input", "swipe", str(left), str(top), str(right), str(bottom), "900")
+            return
+
+        def touch(x, y, pressed):
+            result = adb("emu", "event", "mouse", str(x), str(y), "0", str(pressed))
+            assert b"OK" in result, result
+
+        try:
+            for step in range(19):
+                touch(left + (right-left)*step//18, top + (bottom-top)*step//18, 1)
+                time.sleep(.32)
+        finally:
+            touch(right, bottom, 0)
+        print("PASS injected virtual touchscreen stroke", flush=True)
+
     def screen(label, marked):
         end = time.monotonic() + opts.timeout
         while True:
@@ -81,7 +102,13 @@ def run(opts):
             colors = area.getcolors(area.width*area.height)
             paper = sum(n for n,(r,g,b) in colors if abs(253-r)+abs(252-g)+abs(248-b) <= 5)
             ink = sum(n for n,(r,g,b) in colors if r < 100 and g < 110 and b < 125)
-            if paper > .9 * area.width * area.height and (ink > w//3 if marked else ink == 0):
+            # An emulator can still be painting the last few input samples.
+            # Wait for the full extent before saving the comparison frame.
+            ready = ink == 0
+            if marked:
+                box = area.convert("L").point(lambda v: 255 if v < 112 else 0).getbbox()
+                ready = ink > w//3 and box and box[2]-box[0] >= w*.45 and box[3]-box[1] >= h*.14
+            if paper > .9 * area.width * area.height and ready:
                 print(f"PASS {label} at {w}×{h}, {ink} dark pixels", flush=True)
                 return w,h
             if time.monotonic() >= end:
@@ -112,7 +139,7 @@ def run(opts):
     # Give a local WebView time to finish compiling the embedded module.
     if opts.kind == "web":
         time.sleep(opts.start_delay)
-    shell("input", "swipe", str(w//4), str(h//3), str(3*w//4), str(h//2), "900")
+    swipe(w, h)
     screen("drawn", True)
     if opts.kind == "native":
         saved = journal()
