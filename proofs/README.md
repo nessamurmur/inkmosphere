@@ -1,10 +1,12 @@
 # Verifying the Blood implementation
 
 Start with [the executable specifications](../paper/models/README.md).
-Their package imports no app code. The 22 bounded graphs cover 70,611
-distinct states in total, with 103 safety checks and four fair-progress
+Their package imports no app code. The 24 bounded graphs cover 70,818
+distinct states in total, with 117 safety checks and four fair-progress
 properties. The counts add separate graphs. They do not describe every
 possible combined state of an operating system, device and application.
+See the [verification results](RESULTS.md) for the tested revisions,
+measured differences and defects that changed the implementation.
 
 ## Run the checks
 
@@ -16,7 +18,7 @@ earlier checks.
 | Command | What runs |
 | --- | --- |
 | `blood pkg fetch` then `BLOOD_NO_VERDICT_CACHE=1 blood test --engine native paper/models --timeout 300` | Model exploration, progress, generated cases and named negative controls |
-| `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, fourteen faulty implementations in scratch copies |
+| `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, seventeen faulty implementations in scratch copies |
 | `bash proofs/verify.sh --logic` | Adds Node, Hegel, two more Wasm controls, example exercises, installer, offline delivery and site build tests |
 | `bash proofs/verify.sh` | Adds the standalone site, extracted Linux desktop and portable apps, subprocesses, forced restarts, GUI, local speech, Chromium and Bombadil |
 | `bash proofs/verify.sh --recorder-clock` | Same full suite with clocked WAV playback for busy CI machines |
@@ -46,7 +48,7 @@ Set `PAPER_CACHE` to a writable dependency cache and `PAPER_DIST` to a
 dedicated output folder if needed. Close any portable launcher first.
 Only one launcher can bind the loopback port. The test drivers use
 temporary homes, synthetic drawings and simulated microphones. The
-OpenCode and Codex command-line checks below are separate.
+OpenCode, Codex and Claude Code command-line checks below are separate.
 
 ## What connects a specification to the product
 
@@ -55,7 +57,9 @@ OpenCode and Codex command-line checks below are separate.
 | Retries return the original revision. A rejected edit leaves the sheet unchanged. Undo restores the drawing and an edit clears Redo. | [All 398,406 History edges](../paper/ink/history_tests.blood), longer generated histories, a native model oracle and [7,200 Quint transitions through Wasm](../quint/replay.sh) |
 | A pen owns its stroke. A second finger navigates. Cancellation and erasing cannot add ink. | [All 432,454 Tablet and 520 Pointer edges](../paper/ink/input_tests.blood), [Android swipes](../paper/mobile/swipe_tests.blood), X11, Wayland and JNI tests |
 | Typing a new name clears any highlighted row. Saving a copy requires a name and keeps the original file intact. | [All 513 Picker transitions](../paper/store/picker_tests.blood), [Unicode clipboard, editing and rapid submit in GTK](../tests/blood/titles.py) |
+| Repeated pastes keep the exact selection until the clipboard changes owners or a new copy succeeds. | [All 30 Clipboard transitions](../tests/blood/clipboard.py) replayed on X11, [a delayed request after editing](../tests/blood/session.py) and [a Wayland paste](../tests/blood/wayland.py) |
 | Acknowledged edits survive loss of the writer. A failed write stops accepting new edits. A corrupt record cannot silently disappear. | [9,719 Journal states](../paper/store/journal_tests.blood), every final byte cut and single-bit corruption in a test frame, generated power loss, [real process kills and file locks](../tests/blood/journal.py) |
+| Loading errors stay visible. A failed save keeps the existing ink visible and stops pending recording. | [175 Availability transitions](../paper/browser/availability_tests.blood) and [four startup or storage failures in Chromium](../tests/blood/availability.py) |
 | A crop shares only in-bounds ink. The world origin stays private. An offer needs the right picture, target, revision and a deliberate Keep. | [Exact crop comparisons](../paper/ink/crop_tests.blood), [review gate](../paper/ink/review_tests.blood), [12,348 line transitions through MCP](../paper/portal/line_tests.blood), [desktop clipboard and chat](../tests/blood/session.py) |
 | Expiry, disconnect, cancellation and a newer request invalidate old work. A private claim delivers once. | [Delivery frames](../paper/ink/delivery_tests.blood), [chat binding](../paper/client/binding_tests.blood), [receipt and readback policy](../paper/portal/policy_tests.blood), [ADB transport and tunnel checks](../tests/blood/phone.py) |
 | Dictation cannot submit itself. Delayed callbacks and interrupted playback stay silent. | [Recording](../paper/ink/voice_tests.blood), [playback](../paper/browser/playback_tests.blood), [local Vosk decoding](../tests/blood/voice.py), [browser interruptions](../portable/tests/interruptions.py) |
@@ -71,6 +75,15 @@ script. [Bombadil](hegel/browser.py) tries a deliberately false property
 before driving the packaged browser in linked and unlinked modes. It
 checks the resulting journal, playback, cancellation and disclosure
 boundaries. Its action counts can differ across runs.
+
+For a larger sample, run `python3 -IB proofs/properties.py`. The
+[driver](properties.py) copies only the Blood workspace, adds 1,000,000
+to the starting seed of each property and multiplies each trial count by
+12. It runs the release build of the full native test suite. Specify
+`--offset` and `--scale` to repeat another campaign. Blood reports the
+seed and minimized tape on failure. The model bounds, property bodies
+and application sources stay the same. Avoid overlapping `blood test`
+commands within one checkout because the second can supersede the first.
 
 ## Compare with the previous implementation
 
@@ -111,17 +124,24 @@ quiet Linux x64 host. Do this separately from the source comparison, which
 uses an unoptimized reference for some of its checks.
 
 ```sh
-ICED_TEST_BACKEND=tiny-skia python3 -B tests/blood/timing.py OLD/inkmosphere NEW/inkmosphere --pairs 6
+ICED_TEST_BACKEND=tiny-skia python3 -B tests/blood/timing.py OLD/inkmosphere NEW/inkmosphere --pairs 6 > runs.jsonl
+python3 -IB proofs/measurements/report.py runs.jsonl --html runs.html
 ```
 
 The [timing driver](../tests/blood/timing.py) alternates run order. It uses
 the [2,049-stroke paper](../tests/blood/volume.py), a fresh home and a new
 X server each time. It times startup to visible ink, Ctrl+Shift+C through
-reading a PNG with xclip and three Undo/Redo pairs through observation of
-each new journal line. Seeing a line does not measure the time to sync it.
+reading a PNG with xclip, a second paste, and three Undo/Redo pairs through
+observation of each new journal line. Seeing a line does not measure the
+time to sync it. It then draws 17 segments, waiting for visible ink four
+pixels behind each new pointer location before moving to the next. These
+are mouse events on Xvfb. They exclude physical input and display latency.
 Where Linux exposes the data, the driver also samples proportional memory
 for the app and its children after opening and after editing. These local
 observations vary with the host and do not decide whether a build passes.
+The [chart tool](measurements/report.py) reads the JSON lines, checks the
+pairing and recomputes every median before writing a new file. Use a
+fresh output path for each report.
 
 [Structured comparisons](../tests/blood/engine.mjs) compare results and
 ink geometry exactly. Invalid wire shapes must be rejected by both builds.
@@ -129,9 +149,11 @@ The Blood decoder also rejects unexpected fields on Undo and Redo.
 [Pixel comparisons](../tests/blood/pixels.py) require the same dimensions,
 opaque pixels, at least 99.5% mean and 98% worst overlap. The score sums
 per-channel minima divided by maxima after subtracting from white. A
-large empty margin cannot improve it. Three reference images had no
-visible ink. Those cases require a continuous nonwhite line in the
-replacement and are counted separately.
+large empty margin cannot improve it. Eighteen reference images had no
+visible ink. The test requires those specific paths to produce a blank
+reference and a continuous nonwhite line in Blood, and counts them
+separately. Both the original image group and each of the 13 sampled
+curve groups must individually reach 99.5% mean overlap.
 
 The [long paper replay](../tests/blood/volume.py) opens a 2,049-stroke
 journal with 81,920 points, including one 16,384-point stroke that
@@ -173,11 +195,22 @@ Blood build must agree on dimensions and have at least 98% ink overlap.
   compositing fractional coverage, then 98.98% after matching edge
   placement. [Raster tests](../paper/ink/raster_tests.blood) exercise
   59,920 sample updates in both directions along both axes and 800 full
-  color renders. The image comparison checks 732 visible pairs and three
-  recovered lines. Both the original corpus and the added curves must
-  independently reach 99.5% mean overlap.
+  color renders. The expanded comparison checks 2,517 visible pairs and
+  18 recovered lines. Among 1,950 sampled curves, 15 revealed blank
+  exports in the reference. The rest matched at 98.44% or better.
+- Adding an intermediate point to a straight stroke changed a pixel at
+  width 4,403. [Brush tests](../paper/ink/brush_tests.blood) compare
+  78,732 masks against an independent integer specification. The renderer
+  now joins straight sections of a wide stroke before scaling it, while
+  retaining turns, reversals and fractional hairline samples. The original
+  points stay in the journal and in the geometry shared with a chat.
 - A disabled practice Undo or Reset stopped playback. The implementation
   now ignores those actions with no change to the animation clock.
+- When a browser save failed during recording, the microphone stayed
+  active. The editor now stops that job, discards partial input and
+  refuses new edits and shares. It displays both the saved stroke and
+  the pending one. A second test checks that startup failures leave a
+  visible explanation even when the script cannot load.
 - A device could finish speaking while the player still thought it was
   active. The first finish in the [Answer replay](../portable/tests/device_playback.test.mjs)
   reproduced this on both mobile bridges. Android now reports a matching
@@ -222,12 +255,27 @@ The separate [standalone test](../tests/blood/standalone.py) exercises
 the app's `codex exec` arguments using a test double, including a clean
 exit with no proposal and a deliberate retry.
 
+The [Claude Code replay](../tests/blood/claude_client.py) uses the
+installed skill, a local Messages endpoint and a fresh home for each
+run. The client has no built-in tools enabled. The fixture calls only
+`open_paper` and `propose_ink`. It checks that Escape returns no
+picture, then opens a second paper, crops one of two strokes and checks
+the PNG, visible preview, unchanged journal before Keep and exact Undo.
+The local replies are scripted. No provider login is needed.
+
+```sh
+npm install --prefix ../tools --ignore-scripts --omit=optional --no-audit --no-fund --save-exact @anthropic-ai/claude-code@2.1.80
+PATH="$PWD/../tools/node_modules/.bin:$PATH" python3 -B tests/blood/claude_client.py PACKAGE/inkmosphere
+```
+
 For [Android](../android/README.md) run `bash android/verify-linux.sh --apk`
 with NDK r28c. For a fresh, disposable emulator and either APK, run
 `python3 -B tests/blood/device.py emulator-NNNN native APK OUTPUT` or use
 `web` for the [portable APK](../portable/android/README.md). The test
 refuses an existing installation. Set `--timeout` and `--start-delay`
-in seconds for slow devices. It checks a blank page, a visible stroke
+in seconds for slow devices. On Android 11 the test uses the virtual
+touchscreen because the older shell swipe command can send an untyped
+pointer. It checks a blank page, a visible stroke
 and a centered copy after force-stop. The debug native build also allows
 a direct journal comparison.
 

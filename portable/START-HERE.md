@@ -86,6 +86,18 @@ open from the launcher without linking a chat.
 The journal contains prior ink, including erased strokes. Share a snapshot,
 never the journal. Earlier copies can remain in clipboard history or chat.
 
+## If drawing stops
+
+If **Save failed** appears, take a private screenshot before closing the
+window. The newest marks may exist only on that screen. The editor stops
+recording and accepting edits. Check that the drive has free space and
+that your account can write the drawing, then reopen it and compare the
+last saved stroke with the screenshot.
+
+If the editor cannot read a drawing, keep its original file intact.
+If the opening notice stays on a blank page, check that you extracted
+the whole package and try a current Chromium browser.
+
 These are development builds without vendor signing or notarization. Follow
 your operating system's protections. Build from source on a trusted machine
 if a downloaded executable cannot run.

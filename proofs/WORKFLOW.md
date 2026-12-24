@@ -6,13 +6,13 @@ Blood skill for the installed release when changing Blood code.
 
 ## Check for drift
 
-The last reviewed implementation is `e85c0fc`. Inspect committed, staged,
+The last reviewed implementation is `2e95e68`. Inspect committed, staged,
 unstaged and untracked changes. A shallow clone may lack the checkpoint.
 Use the actual merge base when working on a branch with different ancestry.
 
 ```sh
 git status --short
-git diff e85c0fc -- paper/ scripts/ tests/ portable/ android/ site/ proofs/ quint/ .github/
+git diff 2e95e68 -- paper/ scripts/ tests/ portable/ android/ site/ proofs/ quint/ .github/
 ```
 
 Move the checkpoint only after reviewing the changes against the contracts,
@@ -50,7 +50,7 @@ fixed reference in `proofs/compare.sh`. Leave that reference stable.
 Paths in the middle column are relative to `paper/`. A file ending in
 `_tests.blood` next to its subject usually contains the refinement check.
 The first twelve names also identify the corresponding files under
-`quint/`. The last eleven models are specific to Blood.
+`quint/`. The last twelve models are specific to Blood.
 
 | Model | Production boundary | Additional check |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ The first twelve names also identify the corresponding files under
 | Binding | `client/binding`, `client/delivery` | `client/retry_tests`, `proofs/opencode/replay.py` |
 | Crop | `ink/region`, `ink/camera` | `proofs/hegel/crop.test.mjs`, `tests/blood/mcp.py` |
 | Motion | `browser/motion`, `ink/arrow` | `proofs/hegel/motion.test.mjs` |
-| Delivery | `ink/delivery`, `app/connection`, `portal/window` | `tests/blood/session.py`, `tests/blood/portable.py`, `tests/blood/codex_client.py` |
+| Delivery | `ink/delivery`, `app/connection`, `portal/window` | `tests/blood/session.py`, `tests/blood/portable.py`, `tests/blood/codex_client.py`, `tests/blood/claude_client.py` |
 | Pairing | `host/pairing`, `host/phone` | `tests/blood/phone.py` |
 | Swipe | `mobile/touch` | `mobile/swipe_tests`, `android/verify-linux.sh` |
 | Line | `portal/window`, `portal/tools` | `portal/line_tests`, `tests/blood/mcp.py` |
@@ -77,8 +77,11 @@ The first twelve names also identify the corresponding files under
 | Transit | `browser/share`, `portal/window` | `tests/blood/transit.py` |
 | Coverage | `ink/raster` | `ink/raster_tests`, `tests/blood/engine.mjs`, `tests/blood/pixels.py` |
 | Clipboard | `app/sharing`, `app/gtk` | `tests/blood/clipboard.py`, `tests/blood/session.py` |
+| Availability | `browser/board`, `browser/saves`, `browser/editor` | `browser/availability_tests`, `tests/blood/availability.py` |
 
-`models/protocols.blood` separately checks revision overflow, link ownership,
+`models/brush.blood` checks exact sample masks and stroke subdivision
+against `ink/brush_tests.blood`. `models/protocols.blood` separately
+checks revision overflow, link ownership,
 dispatch and answer visibility. Follow each policy through
 `setup/ownership_tests.blood`, `portal/policy_tests.blood` or the matching
 editor test. Do not count those finite tables as state graphs.

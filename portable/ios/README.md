@@ -18,6 +18,10 @@ the handoff. Linux checks parsed the project and Swift syntax and exercised the
 bundled JS against a simulated bridge. Xcode compilation and device tests are
 open.
 
+If **Save failed** appears, keep the paper open and take a private
+screenshot. The editor stops dictation and further edits. The latest
+marks may still be visible without having reached storage.
+
 The sheet starts blank. Long-press the app icon for **Example diagram** or
 **My paper**. Draw a one-stroke arrow and tap with three fingers to play.
 Two fingers pan and pinch. Tap with two, then drag with one to restrict the

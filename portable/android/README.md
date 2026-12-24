@@ -11,6 +11,12 @@ The example and your own paper have separate local histories. At first use
 Android may interrupt recording for its microphone permission dialog. After
 granting permission, start again. No account is needed for the paper.
 
+If the opening notice stays on screen, update Android System WebView and
+reopen the app. The WebView bundled with some Android 11 images is too old
+to start the editor. Keep Inkmosphere installed to preserve saved work.
+If **Save failed** appears while drawing, take a private screenshot before
+leaving. The last marks may exist only on that screen.
+
 ## Link this phone to OpenCode on Linux
 
 With the matching desktop plugin installed and one trusted Android device

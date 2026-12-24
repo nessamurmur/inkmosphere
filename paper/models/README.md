@@ -42,7 +42,8 @@ two implementations behave identically.
 | [Transit](transit.blood) | 91 | Three submissions in one tab, delivery and cancellation in any order, including repeated arrivals and late claims |
 | [Coverage](coverage.blood) | 3,110 | Every partition of a centered one-pixel line into samples on a 1/64 pixel grid |
 | [Clipboard](clipboard.blood) | 31 | Two drawings, either saved image or another clipboard owner, five operations including refused copies |
-| Total | 70,642 | Separate graphs |
+| [Availability](availability.blood) | 176 | Opening, seeding, editing and failed storage with a pending pen stroke and four dictation states |
+| Total | 70,818 | Separate graphs |
 
 History checks 398,406 edges. TLC's count of 454,593 includes the
 initial state and 56,186 overlapping branches of the disjunctive guard.
@@ -54,6 +55,16 @@ states that reset to a fresh pixel. Every partition must contribute at
 least 136 of 255 levels of ink when complete. No prefix can be darker
 than a single pass over the same fraction. Curves, color and off-center
 strokes need separate checks against rendered pictures.
+
+For wider strokes [Brush](brush.blood) specifies a pixel's 16 sample
+positions using exact integer coordinates. It checks 81 × 81 endpoint
+pairs at 12 radii. Painting the two halves, reversing the stroke, or
+adding a sample at the midpoint must give the same mask. Increasing the
+radius must retain every painted sample. This is a finite function check
+outside the state graphs. The [renderer tests](../ink/brush_tests.blood)
+compare all 78,732 masks, then try 12,000 longer and shorter segments in
+both directions. They also compare actual pixels at a scale where rounding
+the midpoint used to change a straight stroke.
 
 ## Progress and negative controls
 
@@ -97,6 +108,12 @@ Use `blood run --dev oracle.main -- --playback` for the shortest paths to
 all 335 Answer states and their 3,361 choices. [Device playback](../../portable/tests/device_playback.test.mjs)
 replays those paths through the compiled Wasm and JavaScript player with
 simulated Android and Apple callbacks, including late completions.
+[Availability tests](../browser/availability_tests.blood) replay 175
+edges from 20 control states. The model allows one outstanding write.
+Generated tests extend the queue and vary the failing write, pen input,
+voice callbacks and five hosting configurations. The [packaged editor
+test](../../tests/blood/availability.py) checks the microphone track,
+visible strokes and durable journal after a rejected save.
 [Transit tests](../portal/transit_tests.blood) replay 819 edges each in
 linked and clipboard mode. [Chromium](../../tests/blood/transit.py)
 holds requests and responses across Esc to check the real launcher.

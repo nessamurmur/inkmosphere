@@ -10,7 +10,7 @@ OpenCode integration, practice page and shared drawing engine now use the
 same Blood workspace. Kept the Digital Paper 1 format, local speech,
 existing client tools and explicit review before an agent edit.
 
-Added 23 bounded Blood models with four fair-progress checks, generated
+Added 24 bounded Blood models with four fair-progress checks, generated
 properties, fault injection and end-to-end comparisons with the previous
 implementation. Preserved the independent Quint suites and added delivery
 receipts. The new checks cover interrupted recording, stale approvals,
@@ -20,7 +20,12 @@ before the browser receives the share ID. If the Android WebView renderer
 stops, the binding closes the affected paper, cancels pending permission
 and speech callbacks and releases the link. Android and iOS readback now
 end when the voice finishes or fails. A late callback cannot stop the next
-utterance. See the [verification guide](proofs/README.md).
+utterance.
+
+If the portable editor cannot save a stroke it stops dictation and
+keeps the existing ink on screen for recovery. A persistent notice
+explains when a drawing or the editor could not open. See the
+[verification guide](proofs/README.md).
 
 This build uses a new native renderer. Exported PNGs can differ at
 antialiased edges. Physical tablet input, Apple device builds, real

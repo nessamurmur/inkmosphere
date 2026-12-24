@@ -14,9 +14,12 @@ the tools and exercised a separate line handoff in isolated profiles.
 The app-server read a synthetic selection and offered an edit directly
 without a model turn. Noninteractive `codex exec` declined tools requiring
 approval on the tested client. Both builds kept the drawing unchanged.
-The desktop tests also drive the MCP server, expiry and cancellation. Claude client
-registration is covered by configuration tests. A provider account and a
-live conversation are outside the automated checks.
+The desktop tests also drive the MCP server, expiry and cancellation.
+Claude Code 2.1.80 expanded `/paper Planning`, returned a selected image
+to a scripted local provider and offered a stroke. Escape, explicit Keep
+and Undo ran through the real window. Claude Desktop registration is
+covered by configuration tests. A provider account and a live conversation
+are outside the automated checks.
 
 ## Paper and voice
 
@@ -33,8 +36,8 @@ through the system chooser.
 | Windows x64 and x86 | PE packaging, boot, local service, tools and setup under Wine. The 32-bit run used an emulated x86 system | Windows permissions, browser launch, clipboard and audio |
 | Windows ARM64 | Cross-built and inspected the executable and ZIP | Execution on Windows ARM64 |
 | macOS Apple silicon | Cross-built and inspected the Mach-O application, bundle and property list | Running on macOS, microphone, signing and notarization |
-| [Native Android](android/README.md) | Built arm64 and x86-64, exercised JNI, Activity, touch, eraser, private journal and chooser with host tests. Installed the x86-64 APK on Android 13 and 15 emulators, drew a stroke and recovered it after process death | Physical input, multi-touch timing, actual share destination and ARM hardware |
-| [Android WebView](portable/android/README.md) | Built the development APK. Replayed 90 modeled transitions against the Android callbacks with Robolectric. Exercised touch, linking and local speech in Chromium | Android 13 and 15 software x86-64 emulators lost their WebView renderer even on a standalone HTML page. Check rendering on a device, plus microphone, wireless debugging, TalkBack and attachment to the intended chat |
+| [Native Android](android/README.md) | Built arm64 and x86-64, exercised JNI, Activity, touch, eraser, private journal and chooser with host tests. Installed x86-64 builds on Android 11, 13, 14, 15 and 16 emulators, drew a stroke and recovered it after process death | Physical input, multi-touch timing, actual share destination and ARM hardware |
+| [Android WebView](portable/android/README.md) | Built the development APK. Replayed 90 modeled transitions against the Android callbacks with Robolectric. Exercised touch, linking and local speech in Chromium. Confirmed the update notice on Android 11 with WebView 83 | WebView on the Android 11, 13, 14, 15 and 16 software emulators failed to display a standalone HTML page with the newer engines tested. Check rendering on a device, plus microphone, wireless debugging, TalkBack and attachment to the intended chat |
 | [iOS 17+](portable/ios/README.md) | Prepared and inspected the Xcode project. Ran bundled resources in Chromium with simulated speech, protected storage, accessibility flag and chooser | Xcode build, signing, Pencil, VoiceOver and on-device speech and sharing |
 
 Portable mobile accessibility actions separate starting, stopping, canceling

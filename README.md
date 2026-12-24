@@ -66,6 +66,7 @@ package retains spoken readback and Android pairing. See the
   Start with `blood pkg fetch` and `blood test --engine native paper/models`
   to run the [executable models](paper/models/README.md).
 - [Fork and contribute](CONTRIBUTING.md) or [run the formal models and property tests](proofs/README.md).
+- [Compare the Blood rewrite with 0.5.1](proofs/RESULTS.md), including drawing accuracy and file compatibility.
 - Explore [two real project exercises](proofs/opencode/CONVERSATIONS.md) and [the worker model](examples/worker/README.md).
 - [Build the offline landing page](site/README.md) with the same example ink and arrow renderer.
 - Read the [community guidelines](CODE_OF_CONDUCT.md) and [security policy](SECURITY.md).
