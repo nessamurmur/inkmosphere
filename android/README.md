@@ -50,6 +50,10 @@ adb shell am start -n dev.inkmosphere/.PaperActivity
 
 For an already configured x86-64 emulator, add `-Pabi=x86_64` to the Gradle command. Use a fresh test profile. Uninstalling or clearing app data loses the sheet.
 
+The [Android 17 replay](../proofs/packaged/README.md#native-android)
+uses disposable profiles to exercise the system chooser, replace
+0.5.1 and 0.6.0 in place, and compare saved ink and gestures.
+
 1. Give an existing authorized coding conversation the constraint “Keep the worker queue in memory. No new datastore.” Use a disposable project.
 2. On the blank sheet, pan right twice with two fingers. Draw Client → API → Worker and handwrite a retry note. Pause, pinch and pan back to the blank area. Expect no stray lines or chooser.
 3. Swipe up with three fingers. Expect one [system chooser](https://developer.android.com/training/sharing/send) and a complete diagram. Cancel it once. Repeat and attach the PNG to the same chat. Ask the agent to explain the drawing and implement it in the fixture. Check the diff and tests for delayed retry, continued ready work and no datastore. Share alone approves no code changes.

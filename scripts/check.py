@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDES = (
     ".", ".github", "android", "docs", "examples/worker", "portable",
     "portable/android", "portable/ios", "proofs", "proofs/opencode", "site",
-    "paper/models", "quint",
+    "paper/models", "proofs/packaged", "quint",
 )
 
 

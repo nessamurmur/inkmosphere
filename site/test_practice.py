@@ -32,7 +32,9 @@ def install_choices(page):
     client.select_option("local")
     expect(prompt).not_to_contain_text("open_paper")
     expect(command).to_have_text("python3 -IB scripts/install.py")
-    client.select_option("")
+    # Playwright 1.42 treats an empty string as no selection.
+    client.select_option(label="Choose your setup")
+    expect(client).to_have_value("")
     expect(prompt).to_be_hidden()
     expect(command).to_be_hidden()
     print("PASS explicit setup choice, client switches, launch instructions and manual commands")

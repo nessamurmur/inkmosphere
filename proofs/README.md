@@ -293,6 +293,14 @@ These host tests use the SDK interfaces and do not run Chromium's Android
 renderer. The [Apple bridge test](../portable/tests/apple_bridge.py)
 checks the bundled editor with simulated WebKit messages in Chromium.
 
+The [packaged comparisons](packaged/README.md) include Chromium,
+Firefox and WebKit practice exports, both iOS editor versions in
+WebKit and two Android 17 test profiles. They exercise the actual
+Android chooser with a local PNG receiver, add strokes on both sides
+of an in-place upgrade and dispatch gestures through the installed
+native Activity. Run the [older CPU checks](../portable/VERIFY.md#test-the-linux-processor-requirements)
+when changing compiler profiles or packaging.
+
 See [portable verification](../portable/VERIFY.md) for the terminal,
 spoken dialogue, upgrade and phone checks, [project exercises](opencode/CONVERSATIONS.md)
 for scripted coding tasks and [platform coverage](../PLATFORMS.md) for
