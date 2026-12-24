@@ -11,7 +11,7 @@ if command -v ldconfig >/dev/null; then
     links=$(mktemp -d)
     trap 'rm -rf -- "$links"' EXIT
     ldconfig -p > "$links/libraries"
-    for lib in glib-2.0 gio-2.0 gobject-2.0 gtk-3 gdk-3 gdk_pixbuf-2.0 pango-1.0 pangocairo-1.0 cairo; do
+    for lib in glib-2.0 gio-2.0 gobject-2.0 gtk-3 gdk-3 pango-1.0 pangocairo-1.0 cairo; do
         abi=0
         if [[ $lib == cairo ]]; then abi=2; fi
         path=$(awk -v name="lib$lib.so.$abi" '$1 == name && !found {print $NF; found=1}' "$links/libraries")

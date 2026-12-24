@@ -6,6 +6,10 @@ namespace app
 @repr(C, nopad)
 pub struct Callback { priv tag: u8 }
 
+@derive(Copy)
+@repr(C, nopad)
+pub struct TargetEntry { priv mime: u64, priv flags: u32 = 0, priv info: u32 = 0 }
+
 pub extern service Gtk {
     fn init(argc: u64, argv: u64) -> i32 = "gtk_init_check"
     fn window(kind: i32) -> u64 = "gtk_window_new"
@@ -72,11 +76,16 @@ pub extern service Gtk {
     fn atom(name: std.ffi.CStr, exists: i32) -> u64 = "gdk_atom_intern_static_string"
     fn clipboard(atom: u64) -> u64 = "gtk_clipboard_get"
     fn copy_text(board: u64, data: std.ffi.CStr, n: i32) = "gtk_clipboard_set_text"
-    fn copy_image(board: u64, pixbuf: u64) = "gtk_clipboard_set_image"
-    fn loader() -> u64 = "gdk_pixbuf_loader_new"
-    fn load(loader: u64, data: [u8], error: u64) -> i32 = "gdk_pixbuf_loader_write"
-    fn done(loader: u64, error: u64) -> i32 = "gdk_pixbuf_loader_close"
-    fn buffer(loader: u64) -> u64 = "gdk_pixbuf_loader_get_pixbuf"
+    fn offer(board: u64, target: TargetEntry, count: u32, get: std.ffi.CFn<Callback>, clear: std.ffi.CFn<Callback>, bytes: u64) -> i32 = "gtk_clipboard_set_with_data"
+    fn store(board: u64, targets: u64, count: i32) = "gtk_clipboard_set_can_store"
+    fn selection(data: u64, mime: u64, bits: i32, ptr: std.ffi.Ptr<u8>, len: i32) = "gtk_selection_data_set"
+    fn bytes(data: [u8]) -> u64 = "g_bytes_new"
+    fn peek(bytes: u64, mut size: u64) -> std.ffi.Ptr<u8> = "g_bytes_get_data"
+    fn free_bytes(bytes: u64) = "g_bytes_unref"
+    @c_symbol("paper_on_paste")
+    fn on_paste() -> std.ffi.CFn<Callback>
+    @c_symbol("paper_on_clear")
+    fn on_clear() -> std.ffi.CFn<Callback>
 
     fn canvas(format: i32, width: i32, height: i32) -> u64 = "cairo_image_surface_create"
     fn device_scale(surface: u64, x: f64, y: f64) = "cairo_surface_set_device_scale"
@@ -359,13 +368,31 @@ pub fn copy_text(text: str) needs { Gtk } fails { ink.Error } {
     }
 }
 
-pub fn copy_picture(bytes: [u8]) needs { Gtk, Gio } fails { ink.Error } {
+@c_fn("paper_on_paste")
+pub fn paste_picture(board: u64, data: u64, info: u32, bytes: u64) needs { Gtk } {
+    let _ = (board,info)
+    let size: u64 = 0
+    let ptr = Gtk.peek(bytes,mut size)
+    Gtk.selection(data,Gtk.atom(c"image/png",0),8,ptr,size.to_i32())
+}
+
+@c_fn("paper_on_clear")
+pub fn clear_picture(board: u64, bytes: u64) needs { Gtk } {
+    let _ = board
+    Gtk.free_bytes(bytes)
+}
+
+pub fn copy_picture(png: [u8]) needs { Gtk } fails { ink.Error } {
     let board = clipboard()?
-    let loader = Gtk.loader()
-    defer Gio.release(loader)
-    let ok = Gtk.load(loader,bytes,0)
-    if Gtk.done(loader,0) == 0 || ok == 0 { fail ink.err("Cannot prepare the PNG.") }
-    let image = Gtk.buffer(loader)
-    if image == 0 { fail ink.err("Cannot copy this picture.") }
-    Gtk.copy_image(board,image)
+    if png.len == 0 || png.len > 2147483647 { fail ink.err("Cannot prepare the PNG.") }
+    // GTK may request the selection many times after the original edit.
+    // Give it one immutable PNG. GTK runs clear exactly once on replacement
+    // or loss, and ignores both callbacks if it cannot claim the clipboard.
+    let bytes = Gtk.bytes(png)
+    let target = TargetEntry { mime: c"image/png".as_ptr() }
+    if Gtk.offer(board,target,1,Gtk.on_paste(),Gtk.on_clear(),bytes) == 0 {
+        Gtk.free_bytes(bytes)
+        fail ink.err("Cannot copy this picture.")
+    }
+    Gtk.store(board,0,0)
 }
