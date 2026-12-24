@@ -39,7 +39,8 @@ two implementations behave identically.
 | [Pointer](pointer.blood) | 52 | Mouse and tablet capture, out-of-range events, emulation, cancellation and focus changes |
 | [Picker](picker.blood) | 57 | Field edits, keyboard selection, Open and Save a copy with personal, listed, new or invalid names |
 | [WebView](webview.blood) | 92 | Foreground and background, one permission prompt, local and linked sessions, nine callbacks including renderer loss |
-| Total | 67,410 | Separate graphs |
+| [Transit](transit.blood) | 91 | Three submissions in one tab, delivery and cancellation in any order, including repeated arrivals and late claims |
+| Total | 67,501 | Separate graphs |
 
 History checks 398,406 edges. TLC's count of 454,593 includes the
 initial state and 56,186 overlapping branches of the disjunctive guard.
@@ -63,7 +64,7 @@ finite link, delivery and readback cases previously checked in Erlang.
 They sample the full 32-bit revision range with explicit overflow checks.
 
 The first twelve models have supplementary Quint specifications. The
-remaining eight were written directly in Blood. [Line tests](../portal/line_tests.blood)
+remaining nine were written directly in Blood. [Line tests](../portal/line_tests.blood)
 replay the shortest sequence that reaches each state through the real
 window. They check all 12,348 outgoing transitions, then vary the page
 revision and target in 2,500 generated conversations. [Swipe tests](../mobile/swipe_tests.blood)

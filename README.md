@@ -64,7 +64,7 @@ package retains spoken readback and Android pairing. See the
 
 - [Build from source](NATIVE.md#build-from-source) with Blood 0.0.20.
   Start with `blood pkg fetch` and `blood test --engine native paper/models`
-  to run the [19 executable models](paper/models/README.md).
+  to run the [executable models](paper/models/README.md).
 - [Fork and contribute](CONTRIBUTING.md) or [run the formal models and property tests](proofs/README.md).
 - Explore [two real project exercises](proofs/opencode/CONVERSATIONS.md) and [the worker model](examples/worker/README.md).
 - [Build the offline landing page](site/README.md) with the same example ink and arrow renderer.
