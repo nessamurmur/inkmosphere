@@ -81,8 +81,8 @@ def build(work, base, output):
         case = examples[key]
         operation = case["operation"]
         if key == "curves":
-            _, span, steps = operation.split(".")
-            operation = f"{int(span):,} drawing units and {int(steps):,} sampling intervals"
+            _, seed, span, steps = operation.split(".")
+            operation = f"{int(span):,} drawing units and {int(steps):,} sampling intervals, seed {seed}"
         note = f"Pair #{case['index']} · {operation} · {case['score']:.4%} overlap"
         report.append(pair(title, note, case["images"], labels))
     report.append(pair("Recovered hairline", "One of the formerly blank 1,600 × 1 images. "

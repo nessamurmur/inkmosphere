@@ -39,8 +39,10 @@ if __name__ == "__main__":
     restored = 0
     for i, row in enumerate(sys.stdin):
         operation, reference, candidate = json.loads(row)
-        if operation == "lost-horizontal":
+        if operation in ("lost-horizontal", "lost-vertical"):
             a, b = load_image(reference), load_image(candidate)
+            if operation == "lost-vertical":
+                a, b = (im.transpose(Image.Transpose.TRANSPOSE) for im in (a, b))
             assert a.size == b.size == (1600, 1) and mass(a) == 0
             assert b.getchannel("R").crop((1, 0, 1599, 1)).getextrema()[0] > 64
             restored += 1
@@ -51,10 +53,18 @@ if __name__ == "__main__":
         group = "curves" if operation.startswith("wave.") else "original"
         if group not in examples or score < examples[group]["score"]:
             examples[group] = dict(index=i, operation=operation, score=score, images=[reference, candidate])
-    assert len(samples) == 732 and restored == 3
+    assert len(samples) == 2517 and restored == 18
     curves = [s for s, _, op in samples if op.startswith("wave.")]
     original = [s for s, _, op in samples if not op.startswith("wave.")]
-    assert len(curves) == 150
+    assert len(original) == 582 and len(curves) == 1935
+    # Extra successes cannot hide a regression in the original seed or
+    # the earlier static cases. Check every generated group separately.
+    groups = {}
+    for score, _, operation in samples:
+        if operation.startswith("wave."):
+            groups.setdefault(operation.split(".")[1], []).append(score)
+    assert len(groups) == 13 and len(groups["21038"]) == 150
+    assert all(len(group) >= 148 and sum(group)/len(group) >= 0.995 for group in groups.values())
     print(f"{len(curves)} sampled curves, {sum(curves)/len(curves):.4%} mean, "
           f"{min(curves):.4%} minimum")
     mean = sum(score for score, *_ in samples) / len(samples)

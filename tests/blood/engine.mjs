@@ -136,25 +136,33 @@ for (const width of [8000000,85000,24000,12500,7355,5600,5200,4400,2000,900,760,
 // Sample smooth curves both sparsely and much more
 // often than one point per output pixel. Exercise both axes, directions,
 // large canvases and the handoff between the wide and one-pixel brushes.
-seed=21038
 const waves = [800000,72000,16000,5600,5400,4800,4000,2300,1750,1050,760,570,343,183,28]
-for (const width of waves) {
-  for (const n of [2,3,8,15,51,110,320,800,1600,4800]) {
-    let pts=[]
-    const amp=width*.05,phase=int(0,1000)/1000, cycles=int(1,4)
-    for(let i=0;i<=n;i++){
-      let t=i/n
-      const x=Math.round(t*width)
-      const y=Math.round(amp*(Math.sin((phase+t*cycles)*2*Math.PI)+.21*Math.cos((phase+t*3)*4*Math.PI)))
-      if(!pts.length || pts.at(-1)[0]!==x || pts.at(-1)[1]!==y) pts.push([x,y])
+// Preserve the original corpus first. The additional seeds include flat
+// sampled waves on both axes, even when the ideal curve is not flat.
+const seeds = [21038,0,1,17,20261224,314159265,338033112,12543,65535,1234567890,4294967295,983041,21039]
+for (const start of seeds) {
+  seed = start
+  for (const width of waves) {
+    for (const n of [2,3,8,15,51,110,320,800,1600,4800]) {
+      const pts = []
+      const amp=width*.05, phase=int(0,1000)/1000, cycles=int(1,4)
+      for (let i=0;i<=n;i++) {
+        const t = i/n
+        const x = Math.round(t*width)
+        const y = Math.round(amp*(Math.sin((phase+t*cycles)*2*Math.PI)+.21*Math.cos((phase+t*3)*4*Math.PI)))
+        if (!pts.length || pts.at(-1)[0]!==x || pts.at(-1)[1]!==y) pts.push([x,y])
+      }
+      const flat = width>=72000 && pts.every(([,y])=>y===pts[0][1])
+      const horizontal = int(0,1)
+      const a = horizontal ? pts : pts.map(p=>p.toReversed())
+      if (int(0,1)) a.reverse()
+      const desc = flat ? (horizontal ? "lost-horizontal" : "lost-vertical") : `wave.${start}.${width}.${n}`
+      await compare({op:"load",events:[draw(a)]})
+      await compare({op:"capture"},false,desc)
     }
-    let a=int(0,1)?pts:pts.map(p=>p.toReversed())
-    if(int(0,1)) a.reverse()
-    const desc="wave."+width+"."+n
-    await compare({op:"load",events:[draw(a)]})
-    await compare({op:"capture"},false,desc)
   }
+  if (start===21038) assert(pictures===735 && count===6663)
 }
-assert(pictures===735 && errors>1300)
+assert(pictures===2535 && errors===1360 && count===10263)
 console.error("PASS",count,"comparisons including",pictures,"pictures and",errors,"rejected requests")
 run.close()
