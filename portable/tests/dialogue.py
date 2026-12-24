@@ -66,7 +66,7 @@ def turns(opts, page, folder, audio):
         image = page.screenshot(path=opts.output / f"{turn}-canvas.png")
         # Only the virtual microphone changes. The same page stays open.
         shutil.copyfile(wav, audio)
-        speak(page)
+        speak(page, wav if opts.recorder_clock else None)
         assert page.evaluate("navigator.clipboard.readText()") == "before the gesture"
         uid, text = request(page)
         assert uid != prior and text.count("[withheld]") == 1
@@ -103,7 +103,7 @@ def turns(opts, page, folder, audio):
         gesture(page, loop(469,373,142,46))
         title(page, "Write or dictate")
         shutil.copyfile(opts.motion, audio)
-        speak(page)
+        speak(page, opts.motion if opts.recorder_clock else None)
         line, text = request(page)
         assert line != uid and stdio(opts, "read_ink", line)["isError"]
         (opts.output/"motion-request.txt").write_text(text+"\n")

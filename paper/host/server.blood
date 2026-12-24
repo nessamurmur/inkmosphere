@@ -1,0 +1,70 @@
+namespace host
+
+priv struct Server {
+    key: str
+    window: portal.Window
+    quit_on_close: bool
+    speaker: Option<Speaker> = .None
+    chat: pipe.Transport = pipe.Transport.new()
+}
+
+priv fn paper(mut s: Server, mut book: store.Journal, body: [u8], now: u64) -> portal.Work
+    needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    let cmd = try { std.json.decode_bytes<portal.Command>(body)? }
+        catch { std.json.Bad { .. } => fail ink.err("bad input") }
+    let keys = portal.Keys {}
+    if cmd.op == "open" { keys.id = store.uuid()? }
+    if cmd.op == "ask" || cmd.op == "share" {
+        keys.id = store.uuid()?
+        keys.read = store.uuid()?
+    }
+    let next = s.window.paper(move cmd,book.page,keys,now)?
+    match move next {
+        .Save(event) => {
+            let _ = book.commit(move event)?
+            .Done(portal.OK)
+        }
+        other => move other
+    }
+}
+
+priv fn tool(mut s: Server, revision: u32, body: [u8], now: u64) -> str fails { ink.Error } {
+    let call = try { std.json.decode_bytes<portal.Call>(body)? }
+        catch { std.json.Bad { .. } => fail ink.err("bad input") }
+    s.window.tool(call,revision,now)
+}
+
+priv enum Reply { Immediate(std.bytes.Bytes), Later(Sound) }
+
+priv fn respond(mut s: Server, mut book: store.Journal, bundle: Resources,
+    raw: std.bytes.Bytes, req: http.WireRequest, now: u64) -> Reply
+    needs { std.sys.Fs, std.sys.Random } {
+    let body = raw.view_span(req.body)
+    let bytes = try {
+        match route(req,raw.view_of(),s.key) {
+            .Refused(code) => refused(code)
+            .Empty => refused(204)
+            .WrongKey => fail ink.err("open the window using the launcher")
+            .Tool => packet(200,JSON,tool(mut s,book.page.revision(),body,now)?)
+            .Page => {
+                let work = paper(mut s,mut book,body,now)?
+                match move work {
+                    .Done(text) => packet(200,JSON,text)
+                    .Listen(job) => {
+                        if s.speaker is .Some(voice) && portal.plain(job.text) {
+                            let request = speech_request(voice,job.text)
+                            return .Later(Sound { job, request })
+                        }
+                        packet(200,JSON,s.window.rendered(job,"",book.page.revision(),now)?)
+                    }
+                    .Save(_) => fail ink.err("Unfinished save")
+                }
+            }
+            .Asset(name) => {
+                let data = try { asset(bundle,name)? } catch { ink.Error { .. } | std.sys.IoError { .. } => return .Immediate(refused(404)) }
+                packet(200,asset_type(name),data.view_of())
+            }
+        }
+    } catch { ink.Error { message } => packet(409,JSON,error_response(message)) }
+    .Immediate(move bytes)
+}

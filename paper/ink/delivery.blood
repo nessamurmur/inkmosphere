@@ -1,0 +1,82 @@
+/// An offer advertises an opaque ID only. A matching claim consumes the
+/// pending picture exactly once. Withdrawal removes it from memory.
+namespace ink
+
+@derive(std.Json, Eq, std.Show)
+@std.Json(tag: "kind", rename_all: "lowercase")
+pub enum Frame {
+    Ready
+    Offer { id: str }
+    Prompt { id: str, scope: str, png: str, voice: str }
+    Cancel { id: str }
+}
+
+@derive(Copy, Eq, std.Json, std.Show)
+@std.Json(rename_all: "lowercase")
+pub enum ReceiptKind { Claim, Queued, Unavailable, Uncertain }
+
+@derive(std.Json, Eq, std.Show)
+pub struct Receipt { pub id: str, pub kind: ReceiptKind }
+
+@derive(Copy, Eq, std.Show)
+pub enum Delivery { None, Queued, Unavailable, Uncertain, Disconnected }
+
+@derive(Copy, Eq, std.Show)
+pub enum Phase { Idle, Offered, Sending, Shared }
+
+pub struct Link {
+    pub id: str = ""
+    pub phase: Phase = .Idle
+    priv pending: Option<Frame> = .None
+    priv frames: Vec<Frame> = []
+}
+
+pub fn Link.new() -> Link { Link {} }
+
+pub fn Link.take(mut l: Link) -> Vec<Frame> { std.mem.take(mut l.frames) }
+
+pub fn Link.cancel(mut l: Link) {
+    if l.phase != .Idle { l.frames.push(.Cancel { id: std.mem.take(mut l.id) }) }
+    l.pending = .None
+    l.phase = .Idle
+}
+
+pub struct Prompt {
+    pub scope: str
+    pub png: str = ""
+    pub voice: str
+}
+
+pub fn Link.offer(mut l: Link, id: str, move message: Prompt) {
+    l.cancel()
+    l.frames.push(.Offer { id: id.clone() })
+    l.id = id.clone()
+    let Prompt { scope, png, voice } = move message
+    l.pending = .Some(.Prompt { id: id.clone(), scope, png, voice })
+    l.phase = .Offered
+}
+
+pub fn Link.receive(mut l: Link, receipt: Option<Receipt>) -> Delivery {
+    let .Some(r) = receipt else { l = Link {}; return .Disconnected }
+    if l.phase == .Idle || l.phase == .Shared || r.id != l.id { return .None }
+    match r.kind {
+        .Claim => {
+            let .Some(prompt) = std.mem.take(mut l.pending) else { return .None }
+            l.frames.push(move prompt)
+            l.phase = .Sending
+            .None
+        }
+        .Queued => {
+            if l.phase != .Sending { return .None }
+            l.phase = .Shared
+            .Queued
+        }
+        .Unavailable | .Uncertain => {
+            if r.kind == .Uncertain && l.phase != .Sending { return .None }
+            l.id = ""
+            l.phase = .Idle
+            l.pending = .None
+            if r.kind == .Unavailable { .Unavailable } else { .Uncertain }
+        }
+    }
+}

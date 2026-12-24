@@ -1,0 +1,77 @@
+/// Replay one adversarial transport schedule without inspecting private
+/// state. The synthetic server assigns one distinct share ID per ticket.
+/// An unlinked window has the same ordering and never emits chat frames.
+namespace portal
+
+priv fn transit_step(mut w: Window, p: ink.Page, e: models.TransitEdge) -> bool fails { ink.Error } {
+    let n = e.input.ticket
+    let id = "share-$n"
+    match e.input.op {
+        .Start => return false
+        .Request => {
+            let result = try offer_fixture(mut w,p,id,false,n)
+            if result.is_err() == e.accepted { return false }
+        }
+        .Withdraw => {
+            let _ = w.paper(Command { op: "withdraw", tab: "owner", ticket: n },p,Keys {},12)?
+        }
+        .Claim => w.receipt(ink.Receipt { kind: .Claim, id: id.clone() },1,14)
+    }
+    for t in 1..4 {
+        if w.owns("share-$t") != (t == e.after.current) { return false }
+    }
+    let expected: Vec<ink.Frame> = []
+    if w.mode.connected {
+        let old = e.before.current
+        if old != 0 && e.after.current != old { expected.push(.Cancel { id: "share-$old" }) }
+        if e.accepted { expected.push(.Offer { id: id.clone() }) }
+        if e.disclosed {
+            expected.push(.Prompt { id: id.clone(), scope: "region", png: "pixels", voice: "private note" })
+        }
+    }
+    w.frames() == expected
+}
+
+test "Transit replays every arrival against both linked and clipboard windows" {
+    let m = models.Transit.new()
+    let graph = verify.spec<models.Transit,models.TransitEdge,models.Arrival>(m)
+        .explore(.{ name: "Transit", deadlock: true })
+    let p = page()?
+    let count: u64 = 0
+    for connected in [true,false] {
+        for i in 0..graph.states_len() {
+            let w = Window.new(Mode { connected })
+            let _ = w.paper(Command { op: "open" },p,Keys { id: "owner" },5)?
+            let state = models.TransitEdge {}
+            for a in graph.trace(std.arena.Ordinal.of(i)) {
+                state = verify.Model.step(m,state,a) ?? models.TransitEdge {}
+                assert transit_step(mut w,p,state)?
+            }
+            assert graph.get_cloned(i) == .Some(state.clone())
+            let actions: Vec<models.Arrival> = []
+            verify.Model.actions(m,state,mut actions)
+            for a in actions {
+                let trial = w.clone()
+                let edge = verify.Model.step(m,state,a) ?? models.TransitEdge {}
+                assert transit_step(mut trial,p,edge)?
+                count += 1
+            }
+        }
+    }
+    assert count == 1638
+}
+
+test "Transit scopes withdrawal to one tab and keeps ID cancellation for older clients" {
+    let p = page()?
+    let w = open_fixture(p,true,true)?
+    assert (try w.paper(Command { op: "withdraw", tab: "other", ticket: 2 },p,Keys {},20)).is_err()
+    assert w.owns("A")
+    let _ = w.paper(Command { op: "withdraw", tab: "owner", id: "A" },p,Keys {},21)?
+    assert !w.owns("A")
+    offer_fixture(mut w,p,"B",false,2)?
+    let _ = w.paper(Command { op: "open" },p,Keys { id: "new" },30)?
+    let _ = w.paper(Command { op: "ask", tab: "new", ticket: 1, picture: .Some(picture(false)) },
+        p,Keys { id: "C", read: "R" },31)?
+    assert (try w.paper(Command { op: "withdraw", tab: "owner", ticket: 2 },p,Keys {},32)).is_err()
+    assert w.owns("C")
+}

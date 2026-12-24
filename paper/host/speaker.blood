@@ -1,0 +1,131 @@
+/// Only local configuration can select a voice service. No proxy, DNS,
+/// redirects, chat-selected options or URLs enter this request.
+namespace host
+
+priv const MAX_WAVE: u64 = 44+30*48000*2
+
+@derive(std.Json)
+priv struct Settings {
+    address: str
+    model: str
+    voice: str = ""
+    options: Map<str,str> = Map.new()
+}
+
+priv struct Speaker {
+    target: std.sys.SocketAddr
+    settings: Settings
+}
+
+priv fn local_ip(ip: std.sys.IpAddr, addrs: [std.sys.Ipv4Addr]) -> bool {
+    match ip {
+        .V4(v) => {
+            let n = v.bits()
+            if n == 0 || n >= 0xe0000000 { return false }
+            if n >> 24 == 127 { return true }
+            for a in addrs { if v == a { return true } }
+            false
+        }
+        .V6(v) => {
+            if v == std.sys.Ipv6Addr.LOCALHOST { return true }
+            let bytes = v.octets()
+            if v == std.sys.Ipv6Addr.UNSPECIFIED || bytes[0] == 255 { return false }
+            // Reject IPv4-mapped addresses here. IPv4 has its own explicit allowlist.
+            for i in 0..10 { if bytes[i] != 0 { return true } }
+            false
+        }
+    }
+}
+
+priv fn configured(data: [u8], addrs: [std.sys.Ipv4Addr]) -> Option<Speaker> {
+    let settings = try { std.json.decode_bytes<Settings>(data)? } catch { std.json.Bad { .. } => return .None }
+    if std.text.trim(settings.model) == "" || settings.address.contains("%") { return .None }
+    let target = try { std.sys.SocketAddr.parse(settings.address)? } catch { std.Malformed { .. } => return .None }
+    if target.port() == 0 || target.scope_id() != 0 || !local_ip(target.ip(),addrs) { return .None }
+    .Some(Speaker { target, settings })
+}
+
+priv fn read_speaker() -> Option<Speaker> needs { std.sys.Env, std.sys.Fs, std.sys.Net } {
+    try {
+        let bytes = std.sys.Fs.read_regular_bounded_nofollow(store.join(config()?,"voice.json"),65536)?
+        let addrs = std.sys.Net.local_addrs() ?? []
+        configured(bytes.view_of(),addrs.view_of())
+    } catch { ink.Error { .. } | std.sys.IoError { .. } => .None }
+}
+
+priv fn speech_request(speaker: Speaker, text: str) -> std.bytes.Bytes {
+    let s = speaker.settings
+    let model = protocol.quoted(s.model)
+    let input = protocol.quoted(text)
+    let voice = if s.voice == "" { "" } else { ",\"voice\":${protocol.quoted(s.voice)}" }
+    let options = if s.options.is_empty() { "" } else { ",\"options\":${std.json.encode(s.options)}" }
+    let body = "{\"model\":$model,\"input\":$input,\"response_format\":\"wav\"$voice$options}"
+    post("/v1/audio/speech",speaker.target.text(),body)
+}
+
+priv fn valid_wave(w: [u8]) -> bool {
+    if w.len <= 44 || w.len > MAX_WAVE || w.len%2 != 0 || !std.bytes.eq(w[0..4],"RIFF") ||
+       !std.bytes.eq(w[8..16],"WAVEfmt ") || !std.bytes.eq(w[36..40],"data") { return false }
+    let size = (w.len-44).to_u32()
+    let riff = std.bytes.Reader.new(w[4..8])
+    let fmt = std.bytes.Reader.new(w[16..36])
+    let data = std.bytes.Reader.new(w[40..44])
+    if riff.u32_le() != .Some(size+36) || fmt.u32_le() != .Some(16) || fmt.u16_le() != .Some(1) ||
+       fmt.u16_le() != .Some(1) { return false }
+    let rate = fmt.u32_le() ?? 0
+    rate >= 8000 && rate <= 48000 && fmt.u32_le() == .Some(2*rate) &&
+        fmt.u16_le() == .Some(2) && fmt.u16_le() == .Some(16) && data.u32_le() == .Some(size) && size <= 60*rate
+}
+
+priv fn wav_response(bytes: [u8]) -> str {
+    let reply = try { http.parse_reply_bounded(bytes,false,MAX_WAVE)? } catch { http.BadReply { .. } | http.BodyTooLarge { .. } => return "" }
+    if reply.status != 200 || !valid_wave(reply.body.view_of()) { return "" }
+    std.enc.base64_str(reply.body.view_of(),.Standard)
+}
+
+/// A render uses its own descriptor on the launcher's poll loop. The
+/// originating tab's socket stays readable so disconnect also cancels.
+priv struct Sound {
+    job: portal.Render
+    request: std.bytes.Bytes
+    sent: u64 = 0
+    reading: bool = false
+    reply: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+priv fn dial(speaker: Speaker, slot: u64, mut poller: std.sys.Poller) -> std.os.Fd from {}
+    needs { std.sys.Net, std.sys.Poll } fails { std.sys.IoError } {
+    let addr = speaker.target
+    let fd = std.sys.Net.socket(addr.family(),.Stream)?
+    let problem: Option<std.sys.IoError> = try {
+        // The address must still belong to this device when listening.
+        std.sys.Net.bind(fd,addr.with_port(0))?
+        std.sys.Net.set_nonblocking(fd,true)?
+        try { std.sys.Net.connect_fd(fd,addr)? } catch {
+            e => if e.kind != .WouldBlock && e.kind != std.sys.io_of(std.os.EINPROGRESS,"").kind { fail e }
+        }
+        std.sys.Poll.register_fd(mut poller,fd.borrow(),std.sys.Token { raw: slot+PEERS },std.sys.Interest.of(.Writable))?
+        .None
+    } catch { e => .Some(e) }
+    if problem is .Some(e) { std.sys.Net.close_quiet(move fd); fail e }
+    fd
+}
+
+priv fn process_sound(mut a: Sound, fd: std.os.Fd, slot: u64, mut poller: std.sys.Poller) -> Option<str>
+    needs { std.sys.Net, std.sys.Poll } fails { std.sys.IoError } {
+    if !a.reading {
+        if a.sent == 0 { std.sys.Net.connect_finish(fd)? }
+        let n = std.sys.Net.send_from(fd,a.request,a.sent)?
+        if n == 0 { return .Some("") }
+        a.sent += n
+        if a.sent == a.request.len() {
+            a.reading = true
+            std.sys.Poll.modify_fd(mut poller,fd.borrow(),std.sys.Token { raw: slot+PEERS },std.sys.Interest.of(.Readable))?
+        }
+        return .None
+    }
+    let n = std.sys.Net.recv_upto(fd,mut a.reply,131072)?
+    if a.reply.len() > MAX_WAVE+65536 { return .Some("") }
+    if n == 0 { return .Some(wav_response(a.reply.view_of())) }
+    .None
+}

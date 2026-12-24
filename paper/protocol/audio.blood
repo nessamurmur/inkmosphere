@@ -1,0 +1,35 @@
+/// Wire format between the recorder and the short-lived offline recognizer.
+/// A full buffer may be truncated, so require complete 16-bit mono samples
+/// below 30 seconds at 16 kHz and a nonempty final transcript.
+namespace protocol
+
+pub const AUDIO_LIMIT: u64 = 960_000
+
+pub fn check_audio(pcm: [u8]) fails { ink.Error } {
+    if pcm.len >= AUDIO_LIMIT || pcm.len%2 != 0 { fail ink.err("Incomplete recording. Try again.") }
+    for b in pcm { if b != 0 { return } }
+    fail ink.err("No speech heard. Try again.")
+}
+
+@derive(std.Json)
+priv struct Transcript { text: str }
+
+pub fn transcript(data: str) -> str fails { ink.Error } {
+    let result = try { std.json.decode<Transcript>(data)? } catch { _ => fail ink.err("Invalid speech recognition result.") }
+    let text = std.text.trim(result.text)
+    if text == "" { fail ink.err("No speech heard. Try again.") }
+    text
+}
+
+test "Privacy gate discards silence, partial samples, overlong audio and empty recognizer replies" {
+    assert (try check_audio([])).is_err()
+    assert (try check_audio([0,0])).is_err()
+    assert (try check_audio([1])).is_err()
+    assert (try check_audio([1,2])).is_ok()
+    let full: Vec<u8> = Vec.filled(AUDIO_LIMIT,1)
+    assert (try check_audio(full.view_of())).is_err()
+    assert (try check_audio(full.view_of()[0..AUDIO_LIMIT-2])).is_ok()
+    assert (try transcript("{}")).is_err()
+    assert (try transcript("{\"text\":\"   \"}")).is_err()
+    assert (transcript("{\"text\":\"  abc  \"}") ?? "") == "abc"
+}

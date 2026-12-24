@@ -1,0 +1,424 @@
+/// Only GDK and Cairo handles cross this boundary. GTK calls back on the
+/// UI thread, where the mailbox lives for exactly the window's lifetime.
+namespace app
+
+@derive(Copy)
+@repr(C, nopad)
+pub struct Callback { priv tag: u8 }
+
+@derive(Copy)
+@repr(C, nopad)
+pub struct TargetEntry { priv mime: u64, priv flags: u32 = 0, priv info: u32 = 0 }
+
+pub extern service Gtk {
+    fn init(argc: u64, argv: u64) -> i32 = "gtk_init_check"
+    fn window(kind: i32) -> u64 = "gtk_window_new"
+    fn layer() -> u64 = "gtk_overlay_new"
+    fn drawing() -> u64 = "gtk_drawing_area_new"
+    fn add(container: u64, child: u64) = "gtk_container_add"
+    fn float_child(layer: u64, child: u64) = "gtk_overlay_add_overlay"
+    fn entry() -> u64 = "gtk_entry_new"
+    fn text(entry: u64) -> Option<std.ffi.CStr> = "gtk_entry_get_text"
+    fn assign(entry: u64, value: std.ffi.CStr) = "gtk_entry_set_text"
+    fn placeholder(entry: u64, value: std.ffi.CStr) = "gtk_entry_set_placeholder_text"
+    fn style() -> u64 = "gtk_css_provider_new"
+    fn css(provider: u64, value: std.ffi.CStr, length: i64, error: u64) -> i32 = "gtk_css_provider_load_from_data"
+    fn context(widget: u64) -> u64 = "gtk_widget_get_style_context"
+    fn apply_style(context: u64, provider: u64, priority: u32) = "gtk_style_context_add_provider"
+    fn valign(widget: u64, alignment: i32) = "gtk_widget_set_valign"
+    fn halign(widget: u64, alignment: i32) = "gtk_widget_set_halign"
+    fn margin(widget: u64, pixels: i32) = "gtk_widget_set_margin_top"
+    fn visible(widget: u64) -> i32 = "gtk_widget_get_visible"
+    fn hide(widget: u64) = "gtk_widget_hide"
+    fn grab(widget: u64) = "gtk_widget_grab_focus"
+    fn focus(widget: u64) -> u64 = "gtk_window_get_focus"
+    fn set_focus(widget: u64, field: u64) = "gtk_window_set_focus"
+    fn title(widget: u64, text: std.ffi.CStr) = "gtk_window_set_title"
+    fn initial_size(widget: u64, w: i32, h: i32) = "gtk_window_set_default_size"
+    fn minimum_size(widget: u64, w: i32, h: i32) = "gtk_widget_set_size_request"
+    fn width(widget: u64) -> i32 = "gtk_widget_get_allocated_width"
+    fn height(widget: u64) -> i32 = "gtk_widget_get_allocated_height"
+    fn scale(widget: u64) -> i32 = "gtk_widget_get_scale_factor"
+    fn watch(widget: u64, mask: i32) = "gtk_widget_add_events"
+    fn show(widget: u64) = "gtk_widget_show_all"
+    fn destroy(widget: u64) = "gtk_widget_destroy"
+    fn surface(widget: u64) -> u64 = "gtk_widget_get_window"
+    fn display(widget: u64) -> u64 = "gtk_widget_get_display"
+    fn cursor(display: u64, name: std.ffi.CStr) -> u64 = "gdk_cursor_new_from_name"
+    fn set_cursor(surface: u64, cursor: u64) = "gdk_window_set_cursor"
+    fn compress(surface: u64, compress: i32) = "gdk_window_set_event_compression"
+    fn invalidate(widget: u64) = "gtk_widget_queue_draw"
+    fn iteration(context: u64, block: i32) -> i32 = "g_main_context_iteration"
+    fn timer(ms: u32, tick: std.ffi.CFn<Callback>, data: u64) -> u32 = "g_timeout_add"
+    fn remove(source: u32) -> i32 = "g_source_remove"
+    @c_symbol("paper_on_tick")
+    fn on_tick() -> std.ffi.CFn<Callback>
+    fn connect(w: u64, name: std.ffi.CStr, cb: Option<std.ffi.CFn<Callback>>, data: u64, destroy: u64, flags: u32) -> u64 = "g_signal_connect_data"
+    @c_symbol("paper_on_event")
+    fn on_event() -> std.ffi.CFn<Callback>
+    @c_symbol("paper_on_blur")
+    fn on_blur() -> std.ffi.CFn<Callback>
+    @c_symbol("paper_on_draw")
+    fn on_draw() -> std.ffi.CFn<Callback>
+    @c_symbol("paper_on_title")
+    fn on_title() -> std.ffi.CFn<Callback>
+    @c_symbol("paper_on_activate")
+    fn on_activate() -> std.ffi.CFn<Callback>
+    fn kind(event: u64) -> i32 = "gdk_event_get_event_type"
+    fn coords(event: u64, mut x: f64, mut y: f64) -> i32 = "gdk_event_get_coords"
+    fn button(event: u64, mut button: u32) -> i32 = "gdk_event_get_button"
+    fn key(event: u64, mut key: u32) -> i32 = "gdk_event_get_keyval"
+    fn lower(key: u32) -> u32 = "gdk_keyval_to_lower"
+    fn state(event: u64, mut mask: u32) -> i32 = "gdk_event_get_state"
+    fn deltas(event: u64, mut dx: f64, mut dy: f64) -> i32 = "gdk_event_get_scroll_deltas"
+    fn direction(event: u64, mut direction: i32) -> i32 = "gdk_event_get_scroll_direction"
+    fn source(event: u64) -> u64 = "gdk_event_get_source_device"
+    fn device_type(device: u64) -> i32 = "gdk_device_get_source"
+    fn contact(event: u64) -> u64 = "gdk_event_get_event_sequence"
+    fn emulated(event: u64) -> i32 = "gdk_event_get_pointer_emulated"
+
+    fn atom(name: std.ffi.CStr, exists: i32) -> u64 = "gdk_atom_intern_static_string"
+    fn clipboard(atom: u64) -> u64 = "gtk_clipboard_get"
+    fn copy_text(board: u64, data: std.ffi.CStr, n: i32) = "gtk_clipboard_set_text"
+    fn offer(board: u64, target: TargetEntry, count: u32, get: std.ffi.CFn<Callback>, clear: std.ffi.CFn<Callback>, bytes: u64) -> i32 = "gtk_clipboard_set_with_data"
+    fn store(board: u64, targets: u64, count: i32) = "gtk_clipboard_set_can_store"
+    fn selection(data: u64, mime: u64, bits: i32, ptr: std.ffi.Ptr<u8>, len: i32) = "gtk_selection_data_set"
+    fn bytes(data: [u8]) -> u64 = "g_bytes_new"
+    fn peek(bytes: u64, mut size: u64) -> std.ffi.Ptr<u8> = "g_bytes_get_data"
+    fn free_bytes(bytes: u64) = "g_bytes_unref"
+    @c_symbol("paper_on_paste")
+    fn on_paste() -> std.ffi.CFn<Callback>
+    @c_symbol("paper_on_clear")
+    fn on_clear() -> std.ffi.CFn<Callback>
+
+    fn canvas(format: i32, width: i32, height: i32) -> u64 = "cairo_image_surface_create"
+    fn device_scale(surface: u64, x: f64, y: f64) = "cairo_surface_set_device_scale"
+    fn status(surface: u64) -> i32 = "cairo_surface_status"
+    fn free_canvas(surface: u64) = "cairo_surface_destroy"
+    fn create(surface: u64) -> u64 = "cairo_create"
+    fn release(cr: u64) = "cairo_destroy"
+    fn source_surface(cr: u64, surface: u64, x: f64, y: f64) = "cairo_set_source_surface"
+    fn paint(cr: u64) = "cairo_paint"
+    fn save(cr: u64) = "cairo_save"
+    fn restore(cr: u64) = "cairo_restore"
+    fn translate(cr: u64, x: f64, y: f64) = "cairo_translate"
+    fn zoom(cr: u64, sx: f64, sy: f64) = "cairo_scale"
+    fn color(cr: u64, r: f64, g: f64, b: f64, a: f64) = "cairo_set_source_rgba"
+    fn pen(cr: u64, width: f64) = "cairo_set_line_width"
+    fn cap(cr: u64, kind: i32) = "cairo_set_line_cap"
+    fn join(cr: u64, kind: i32) = "cairo_set_line_join"
+    fn begin(cr: u64, x: f64, y: f64) = "cairo_move_to"
+    fn line(cr: u64, x: f64, y: f64) = "cairo_line_to"
+    fn rect(cr: u64, x: f64, y: f64, width: f64, height: f64) = "cairo_rectangle"
+    fn arc(cr: u64, x: f64, y: f64, r: f64, start: f64, end: f64) = "cairo_arc"
+    fn stroke(cr: u64) = "cairo_stroke"
+    fn fill(cr: u64) = "cairo_fill"
+    fn fill_keep(cr: u64) = "cairo_fill_preserve"
+    fn clip(cr: u64) = "cairo_clip"
+
+    fn layout(cr: u64) -> u64 = "pango_cairo_create_layout"
+    fn font(name: std.ffi.CStr) -> u64 = "pango_font_description_from_string"
+    fn font_size(font: u64, units: f64) = "pango_font_description_set_absolute_size"
+    fn free_font(font: u64) = "pango_font_description_free"
+    fn set_font(layout: u64, font: u64) = "pango_layout_set_font_description"
+    fn set_text(layout: u64, text: std.ffi.CStr, n: i32) = "pango_layout_set_text"
+    fn set_width(layout: u64, width: i32) = "pango_layout_set_width"
+    fn wrap(layout: u64, kind: i32) = "pango_layout_set_wrap"
+    fn ellipsize(layout: u64, kind: i32) = "pango_layout_set_ellipsize"
+    fn measure(layout: u64, mut width: i32, mut height: i32) = "pango_layout_get_pixel_size"
+    fn show_layout(cr: u64, layout: u64) = "pango_cairo_show_layout"
+}
+
+pub enum Raw {
+    Close
+    Blur
+    Title(str)
+    Activate
+    Key { pressed: bool, key: u32, mask: u32 }
+    Pointer { kind: i32, at: ink.Screen, button: u32, device: i32, mask: u32 }
+    Touch { kind: i32, at: ink.Screen, id: u64 }
+    Wheel { at: ink.Screen, steps: f64 }
+}
+
+priv struct Mailbox {
+    queue: Vec<Raw> = []
+    frame: u64 = 0
+    focus_change: bool = false
+}
+
+priv fn post(id: u64, move raw: Raw) {
+    let box = std.hot.box_take<Mailbox>(id)
+    // A command may open or close the native text field. Process it before
+    // letting GTK dispatch the next keystroke to the old focus target.
+    match raw {
+        .Activate => box.focus_change = true
+        .Key { pressed,key,mask } => {
+            if pressed && (key == ESC || (mask & 4 != 0 && (key == 'o' || key == ENTER || key == 0xff8d))) {
+                box.focus_change = true
+            }
+        }
+        .Pointer { kind,button,.. } => { if kind == 4 && button == 1 { box.focus_change = true } }
+        _ => {}
+    }
+    box.queue.push(move raw)
+    std.hot.box_put(id,move box)
+}
+
+@c_fn("paper_on_title")
+pub fn title_changed(entry: u64, id: u64) needs { Gtk } {
+    let .Some(value) = Gtk.text(entry) else { return }
+    post(id,.Title(value.to_str() ?? ""))
+}
+
+@c_fn("paper_on_activate")
+pub fn title_activated(entry: u64, id: u64) {
+    let _ = entry
+    post(id,.Activate)
+}
+
+@c_fn("paper_on_blur")
+pub fn blur_window(widget: u64, event: u64, id: u64) -> i32 {
+    let _ = (widget,event)
+    post(id,.Blur)
+    0
+}
+
+@c_fn("paper_on_event")
+pub fn window_event(widget: u64, event: u64, id: u64) -> i32 needs { Gtk } {
+    let kind = Gtk.kind(event)
+    if kind == 0 { post(id,.Close); return 1 }
+    let mask: u32 = 0
+    let _ = Gtk.state(event,mut mask)
+    if kind == 8 || kind == 9 {
+        let key: u32 = 0
+        let _ = Gtk.key(event,mut key)
+        // Let the focused entry process text, composition, clipboard,
+        // selection and activation. Retain the paper picker's navigation.
+        let field = Gtk.focus(widget) != 0
+        let command = key == ESC || key == 0xff52 || key == 0xff54 ||
+            ((key == ENTER || key == 0xff8d) && mask & 4 != 0)
+        if !field || command || kind == 9 || key == CONTROL_L || key == CONTROL_R || key == 0xffe1 || key == 0xffe2 {
+            post(id,.Key { pressed: kind == 8, key: Gtk.lower(key), mask })
+        }
+        if field && !command { return 0 }
+        return 1
+    }
+    if kind != 3 && kind != 4 && kind != 7 && kind != 11 && kind != 20 && kind != 21 &&
+        kind != 31 && (kind < 37 || kind > 40) { return 0 }
+    let x = 0.0
+    let y = 0.0
+    let _ = Gtk.coords(event,mut x,mut y)
+    let at = ink.xy(x,y)
+    if kind == 31 {
+        let dx = 0.0
+        let dy = 0.0
+        if Gtk.deltas(event,mut dx,mut dy) == 0 {
+            let direction: i32 = 0
+            let _ = Gtk.direction(event,mut direction)
+            if direction == 0 { dy = -1.0 } else if direction == 1 { dy = 1.0 }
+        }
+        if dy != 0.0 { post(id,.Wheel { at, steps: -dy }) }
+    } else if kind >= 37 {
+        post(id,.Touch { kind, at, id: Gtk.contact(event) })
+    } else {
+        if Gtk.emulated(event) != 0 { return 1 }
+        let button: u32 = 0
+        let _ = Gtk.button(event,mut button)
+        let device = Gtk.source(event)
+        let source = if device == 0 { 0 } else { Gtk.device_type(device) }
+        post(id,.Pointer { kind, at, button, device: source, mask })
+    }
+    1
+}
+
+@c_fn("paper_on_draw")
+pub fn window_draw(widget: u64, cr: u64, id: u64) -> i32 needs { Gtk } {
+    let _ = widget
+    let box = std.hot.box_take<Mailbox>(id)
+    let frame = box.frame
+    std.hot.box_put(id,move box)
+    if frame != 0 {
+        Gtk.source_surface(cr,frame,0.0,0.0)
+        Gtk.paint(cr)
+    }
+    1
+}
+
+pub linear struct Window {
+    pub widget: u64
+    priv entry: u64
+    priv drawing: u64
+    priv id: u64
+    pub width: i32 = 0
+    pub height: i32 = 0
+    pub scale: i32 = 1
+    pub frame: u64 = 0
+}
+
+pub fn Window.name(w: Window, title: Option<str>) needs { Gtk } {
+    let value = if title is .Some(t) { "$t · Inkmosphere" } else { "Inkmosphere" }
+    provide { std.mem.Arena } {
+        Gtk.title(w.widget,std.ffi.CStr.from_str(value) ?? c"Inkmosphere")
+    }
+}
+
+pub fn Window.open(title: Option<str>) -> Window needs { Gtk, Gio } fails { ink.Error } {
+    if Gtk.init(0,0) == 0 { fail ink.err("Cannot connect to the desktop display.") }
+    let widget = Gtk.window(0)
+    let layer = Gtk.layer()
+    let drawing = Gtk.drawing()
+    let entry = Gtk.entry()
+    Gtk.add(widget,layer)
+    Gtk.add(layer,drawing)
+    let window = Window { widget, entry, drawing, id: std.hot.box_new(Mailbox {}) }
+    window.name(title)
+    Gtk.initial_size(widget,1024,720)
+    Gtk.minimum_size(drawing,480,320)
+    // Motion, buttons, keys, leave, focus, tablet, scroll, touch and smooth scroll.
+    Gtk.watch(widget,0x00ec7f04)
+    Gtk.watch(drawing,0x00ec7f04)
+    let _ = Gtk.connect(widget,c"event",.Some(Gtk.on_event()),window.id,0,0)
+    let _ = Gtk.connect(widget,c"focus-out-event",.Some(Gtk.on_blur()),window.id,0,0)
+    let _ = Gtk.connect(drawing,c"draw",.Some(Gtk.on_draw()),window.id,0,0)
+    Gtk.show(widget)
+    // Attach after show_all so no field or input method is active on the canvas.
+    Gtk.float_child(layer,entry)
+    Gtk.halign(entry,3)
+    Gtk.valign(entry,1)
+    Gtk.placeholder(entry,c"Paper name")
+    let provider = Gtk.style()
+    let style = c"entry { font: 16px Sans; color: #202d3b; background: white; padding: 0 10px; border: 1px solid #0d756c; border-radius: 8px; box-shadow: none; caret-color: #0d756c; }"
+    let _ = Gtk.css(provider,style,-1,0)
+    Gtk.apply_style(Gtk.context(entry),provider,600)
+    Gio.release(provider)
+    let _ = Gtk.connect(entry,c"changed",.Some(Gtk.on_title()),window.id,0,0)
+    let _ = Gtk.connect(entry,c"activate",.Some(Gtk.on_activate()),window.id,0,0)
+    let surface = Gtk.surface(drawing)
+    Gtk.compress(surface,0)
+    let cursor = Gtk.cursor(Gtk.display(widget),c"crosshair")
+    if cursor != 0 { Gtk.set_cursor(surface,cursor); Gio.release(cursor) }
+    move window
+}
+
+pub fn Window.field(w: Window, visible: bool, top: f64, width: f64) needs { Gtk } {
+    let shown = Gtk.visible(w.entry) != 0
+    if !visible {
+        if shown {
+            Gtk.hide(w.entry)
+            Gtk.set_focus(w.widget,0)
+            Gtk.assign(w.entry,c"")
+        }
+        return
+    }
+    Gtk.margin(w.entry,top.round().to_i32())
+    Gtk.minimum_size(w.entry,width.round().to_i32(),42)
+    if !shown { Gtk.show(w.entry); Gtk.grab(w.entry) }
+}
+
+@c_fn("paper_on_tick")
+pub fn wake_window(data: u64) -> i32 {
+    let _ = data
+    // The caller removes the timer whether input or this tick woke it.
+    1
+}
+
+priv fn Window.wait(w: Window, active: bool) needs { Gtk } {
+    let box = std.hot.box_take<Mailbox>(w.id)
+    let waiting = box.queue.is_empty()
+    std.hot.box_put(w.id,move box)
+    if !waiting { return }
+    // Input wakes GTK immediately, even during playback or a notice.
+    // Only non-window work needs a deadline. Never sleep past queued input.
+    let timer = if active { Gtk.timer(8,Gtk.on_tick(),0) } else { 0u32 }
+    let _ = Gtk.iteration(0,1)
+    if timer != 0 { let _ = Gtk.remove(timer) }
+}
+
+@derive(Copy, Eq)
+pub enum Wait { Immediate, Timed, Input }
+
+pub fn Window.events(w: Window, mode: Wait) -> (Vec<Raw>,bool) needs { Gtk } {
+    if mode != .Immediate { w.wait(mode == .Timed) }
+    // Reaching the work limit can split a single tablet frame across batches.
+    let drained = for _ in 0..128 {
+        let pending = std.hot.box_take<Mailbox>(w.id)
+        let focus = pending.focus_change
+        std.hot.box_put(w.id,move pending)
+        if focus { break false }
+        if Gtk.iteration(0,0) == 0 { break true }
+    } else { false }
+    let box = std.hot.box_take<Mailbox>(w.id)
+    box.focus_change = false
+    let events = std.mem.take(mut box.queue)
+    std.hot.box_put(w.id,move box)
+    (move events,drained)
+}
+
+pub fn Window.resize(mut w: Window) -> bool needs { Gtk } {
+    let width = Gtk.width(w.drawing)
+    let height = Gtk.height(w.drawing)
+    let scale = Gtk.scale(w.drawing)
+    if w.width == width && w.height == height && w.scale == scale { return false }
+    let frame = Gtk.canvas(0,width*scale,height*scale)
+    if Gtk.status(frame) != 0 { Gtk.free_canvas(frame); return false }
+    Gtk.device_scale(frame,scale.to_f64(),scale.to_f64())
+    let box = std.hot.box_take<Mailbox>(w.id)
+    box.frame = frame
+    std.hot.box_put(w.id,move box)
+    if w.frame != 0 { Gtk.free_canvas(w.frame) }
+    w.frame = frame
+    w.width = width
+    w.height = height
+    w.scale = scale
+    true
+}
+
+pub fn Window.close(move w: Window) needs { Gtk } {
+    let Window { widget,id,frame,.. } = move w
+    Gtk.destroy(widget)
+    let _ = std.hot.box_into_inner<Mailbox>(id)
+    if frame != 0 { Gtk.free_canvas(frame) }
+}
+
+priv fn clipboard() -> u64 needs { Gtk } fails { ink.Error } {
+    let board = Gtk.clipboard(Gtk.atom(c"CLIPBOARD",0))
+    if board == 0 { fail ink.err("The clipboard is unavailable.") }
+    board
+}
+
+pub fn copy_text(text: str) needs { Gtk } fails { ink.Error } {
+    let board = clipboard()?
+    provide { std.mem.Arena } {
+        let value = try { std.ffi.CStr.from_str(text)? } catch { _ => fail ink.err("Invalid clipboard text.") }
+        Gtk.copy_text(board,value,-1)
+    }
+}
+
+@c_fn("paper_on_paste")
+pub fn paste_picture(board: u64, data: u64, info: u32, bytes: u64) needs { Gtk } {
+    let _ = (board,info)
+    let size: u64 = 0
+    let ptr = Gtk.peek(bytes,mut size)
+    Gtk.selection(data,Gtk.atom(c"image/png",0),8,ptr,size.to_i32())
+}
+
+@c_fn("paper_on_clear")
+pub fn clear_picture(board: u64, bytes: u64) needs { Gtk } {
+    let _ = board
+    Gtk.free_bytes(bytes)
+}
+
+pub fn copy_picture(png: [u8]) needs { Gtk } fails { ink.Error } {
+    let board = clipboard()?
+    if png.len == 0 || png.len > 2147483647 { fail ink.err("Cannot prepare the PNG.") }
+    // GTK may request the selection many times after the original edit.
+    // Give it one immutable PNG. GTK runs clear exactly once on replacement
+    // or loss, and ignores both callbacks if it cannot claim the clipboard.
+    let bytes = Gtk.bytes(png)
+    let target = TargetEntry { mime: c"image/png".as_ptr() }
+    if Gtk.offer(board,target,1,Gtk.on_paste(),Gtk.on_clear(),bytes) == 0 {
+        Gtk.free_bytes(bytes)
+        fail ink.err("Cannot copy this picture.")
+    }
+    Gtk.store(board,0,0)
+}

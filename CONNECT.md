@@ -180,25 +180,42 @@ Check the registered server with a disposable drawing before using private conte
 
 ## Check standalone Codex separately
 
-Run `./inkmosphere lines.paper` to send a circled line request with `codex exec` on a signed-in host. Start the app from a worktree where you already use that CLI. An extracted package directory may lack the repository context Codex expects. Whole-sheet and region requests always go to the clipboard. Keep the normal sandbox, trust and approval settings. The following opt-in test sends synthetic handwriting to that standalone client from the checkout.
+To exercise the transport with a local test double, build the native app
+from the checkout and run
 
 ```sh
-command -v codex
-codex --version
-codex login status
-evidence="$(mktemp -d)"
-echo "$evidence"
-PAPER_EVIDENCE="$evidence" ICED_TEST_BACKEND=tiny-skia \
-  cargo test --locked --test canvas canvas_with_codex_cli -- --ignored --exact --nocapture
+bash scripts/build.sh
+python3 -B tests/blood/standalone.py target/blood/inkmosphere
 ```
 
-Expect one passing test. Inspect the frames for motion on only the circled line. The moving arrow is the intended effect for a request to animate to the right. If the CLI reports a read-only filesystem while initializing its app server, it has not started a model turn. Use the existing conversation or a host where Codex can initialize its own state.
+The test checks the sandbox arguments, cancellation and a two-way MCP
+exchange. It uses synthetic handwriting and starts no real client session.
+See the [verification guide](proofs/README.md) for test dependencies.
 
-The original separate-client handoff remains available for a single circled request.
+To try it with a signed-in Codex CLI, launch the extracted
+`./inkmosphere lines.paper` from a worktree you already use with Codex.
+Keep the usual approval and sandbox settings. Use **L**, circle one line,
+write the instruction and press **Ctrl+Enter**. This sends the circled
+request to `codex exec`. Whole-sheet and region requests go to the clipboard.
+Check that only the circled line moves. Use **Esc** to discard or **Ctrl+K**
+to keep the preview.
+
+Some Codex versions need interactive approval for these tools. A
+noninteractive run can finish without sending a proposal. If no preview
+appears, check the terminal. Nothing is saved by the request. Use the
+existing chat or an explicit handoff when the client needs approval.
+
+You can also hand one circled request to an independent client.
 
 ```sh
 mkdir -m 700 requests
-cargo run --locked -- --handoff requests sketch.paper
+./inkmosphere --handoff requests sketch.paper
 ```
 
-After **L**, circle one line, add a note and press **Ctrl+Enter**. Within three minutes have the client launch `target/debug/digital-paper mcp <printed-request-path>`. It must call `read_selection` and `propose_edit` in the same session. The opt-in `canvas_with_external_client` test covers this path.
+After the same gesture and send, have the client run
+`./inkmosphere mcp <printed-request-path>` within three minutes. It must
+call `read_selection` and `propose_edit` in the same session. Keep the
+request path private. The [session test](tests/blood/session.py) exercises
+this handoff with a separate stdio process. To check a local Codex
+app-server with a synthetic drawing and no model turn, run
+`python3 -B tests/blood/codex_client.py target/blood/inkmosphere`.

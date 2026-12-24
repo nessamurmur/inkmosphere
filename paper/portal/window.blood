@@ -1,0 +1,218 @@
+/// One launcher, one owning tab and at most one explicit share. No tool
+/// receives a reference to the journal. Time is monotonic milliseconds.
+namespace portal
+
+pub const LIFETIME: u64 = 300000
+pub const NO_ANSWER: str = "reply unavailable. Check the original conversation"
+pub const NO_SPEAKER: str = "local voice unavailable. Read the reply in the original chat"
+pub const OK: str = "{\"ok\":true}"
+
+@derive(std.Json)
+pub struct Command {
+    pub op: str
+    pub tab: str = ""
+    pub id: str = ""
+    pub picture: Option<browser.Picture> = .None
+    pub ticket: u64 = 0
+    pub device: bool = false
+    pub event: Option<ink.Event> = .None
+}
+
+@derive(Copy)
+pub struct Mode { pub sample: bool = false, pub connected: bool = false, pub speaker: bool = false }
+
+pub struct Keys { pub id: str = "", pub read: str = "" }
+
+pub struct Render { pub id: str, pub tab: str, pub text: str }
+
+pub enum Work { Done(str), Save(ink.Event), Listen(Render) }
+
+priv struct Active {
+    id: str = ""
+    read_id: str = ""
+    delivery: str = ""
+    expires: u64 = 0
+    snap: browser.Picture = browser.Picture { png: "", ink: browser.PictureData { scope: "", revision: 0 } }
+    read: bool = false
+    proposal: str = ""
+    answer: str = ""
+    rendering: bool = false
+}
+
+pub struct Window {
+    pub mode: Mode
+    priv tab: str = ""
+    priv active: Active = Active {}
+    priv ticket: u64 = 0
+    priv link: ink.Link = ink.Link.new()
+    priv close_at: u64 = 0
+}
+
+pub fn Window.new(mode: Mode) -> Window { Window { mode } }
+
+pub fn Window.revoke(mut w: Window) {
+    w.link.cancel()
+    w.active = Active {}
+}
+
+pub fn Window.tick(mut w: Window, now: u64) -> bool {
+    if w.active.id != "" && now >= w.active.expires { w.revoke() }
+    w.close_at != 0 && w.close_at <= now
+}
+
+pub fn Window.frames(mut w: Window) -> Vec<ink.Frame> { w.link.take() }
+
+pub fn Window.owns(w: Window, id: str) -> bool { id != "" && w.active.id == id }
+
+pub fn Window.busy(mut w: Window, id: str) {
+    if w.owns(id) {
+        w.link.cancel()
+        w.active.delivery = "unavailable"
+    }
+}
+
+pub fn Window.receipt(mut w: Window, ack: ink.Receipt, revision: u32, now: u64) {
+    let _ = w.tick(now)
+    if !w.mode.connected || !w.owns(ack.id) || w.active.snap.ink.revision != revision { return }
+    let status = w.link.receive(.Some(ack.clone()))
+    w.active.delivery = match status {
+        .Queued => "queued"
+        .Unavailable => "unavailable"
+        .Uncertain => "uncertain"
+        _ => if w.link.phase == .Sending { "sending" } else { w.active.delivery.clone() }
+    }
+}
+
+priv fn can_listen(w: Window, id: str, revision: u32) -> bool {
+    let a = w.active
+    w.mode.connected && w.owns(id) && a.delivery == "queued" && a.answer != "" && a.snap.ink.revision == revision
+}
+
+priv fn listen(mut w: Window, id: str, device: bool, revision: u32) -> Work fails { ink.Error } {
+    if !can_listen(w,id,revision) { fail ink.err(NO_ANSWER) }
+    if device || !w.mode.speaker {
+        let text = protocol.quoted(w.active.answer)
+        return .Done("{\"text\":$text}")
+    }
+    if w.active.rendering { fail ink.err(NO_SPEAKER) }
+    w.active.rendering = true
+    .Listen(Render { id: id.clone(), tab: w.tab.clone(), text: w.active.answer.clone() })
+}
+
+pub fn Window.abandon(mut w: Window, job: Render) {
+    if w.tab == job.tab && w.owns(job.id) && job.text == w.active.answer { w.active.rendering = false }
+}
+
+pub fn Window.rendered(mut w: Window, job: Render, wav: str, revision: u32, now: u64) -> str fails { ink.Error } {
+    let _ = w.tick(now)
+    if w.tab != job.tab || !can_listen(w,job.id,revision) || !w.active.rendering || job.text != w.active.answer {
+        fail ink.err(NO_ANSWER)
+    }
+    w.active.rendering = false
+    if wav == "" {
+        let text = protocol.quoted(w.active.answer)
+        return "{\"text\":$text}"
+    }
+    let encoded = protocol.quoted(wav)
+    "{\"wav\":$encoded}"
+}
+
+priv fn valid(p: browser.Picture, page: ink.Page) -> bool {
+    let rev = page.revision()
+    let m = p.ink
+    if rev == 0 || p.png == "" || p.voice.len() > 8192 || m.revision != rev { return false }
+    if m.scope == "line" {
+        return m.stroke_id is .Some(id) && page.shows(id) && m.strokes.is_none() && m.size.is_none()
+    }
+    if m.scope != "region" && m.scope != "sheet" { return false }
+    let .Some(size) = m.size else { return false }
+    let .Some(strokes) = m.strokes else { return false }
+    if size.x <= 0 || size.y <= 0 || strokes.is_empty() || m.stroke_id.is_some() { return false }
+    for s in strokes {
+        if s.points.is_empty() || !page.shows(s.id) { return false }
+        for q in s.points {
+            if q.x < 0 || q.x > size.x || q.y < 0 || q.y > size.y { return false }
+        }
+    }
+    true
+}
+
+priv fn offer(mut w: Window, move cmd: Command, page: ink.Page, keys: Keys, now: u64) -> Work fails { ink.Error } {
+    let .Some(picture) = move cmd.picture else { fail ink.err("stale or empty share") }
+    if !valid(picture,page) || keys.id == "" || keys.read == "" { fail ink.err("stale or empty share") }
+    // A legacy clipboard client may send unnumbered shares until the tab
+    // starts numbering. Numbered submissions have one order across routes.
+    let ask = cmd.op == "ask"
+    let legacy = !ask && cmd.ticket == 0 && w.ticket == 0
+    if (ask && !w.mode.connected) || (!legacy && cmd.ticket <= w.ticket) {
+        fail ink.err("no active conversation or repeated request")
+    }
+    w.ticket = cmd.ticket
+    let delivery = ""
+    if ask {
+        w.link.offer(keys.id,ink.Prompt { scope: picture.ink.scope.clone(), png: picture.png.clone(), voice: picture.voice.clone() })
+        delivery = "offered"
+    } else { w.link.cancel() }
+    w.active = Active { id: keys.id.clone(), read_id: keys.read.clone(), snap: move picture,
+        delivery, expires: now+LIFETIME }
+    let id = protocol.quoted(keys.id)
+    .Done("{\"id\":$id}")
+}
+
+priv fn poll(mut w: Window, id: str, revision: u32) -> Work {
+    if !w.owns(id) { return .Done("{\"expired\":true}") }
+    if can_listen(w,id,revision) { return .Done("{\"answer\":true}") }
+    if w.active.proposal != "" {
+        let edit = std.mem.take(mut w.active.proposal)
+        w.revoke()
+        return .Done("{\"proposal\":$edit}")
+    }
+    if w.active.delivery == "" { return .Done(OK) }
+    let delivery = protocol.quoted(w.active.delivery)
+    if w.active.delivery == "unavailable" || w.active.delivery == "uncertain" { w.revoke() }
+    .Done("{\"delivery\":$delivery}")
+}
+
+pub fn Window.paper(mut w: Window, move cmd: Command, page: ink.Page, keys: Keys, now: u64)
+    -> Work fails { ink.Error } {
+    let _ = w.tick(now)
+    if cmd.op == "open" {
+        if keys.id == "" { fail ink.err("missing tab key") }
+        w.revoke()
+        w.tab = keys.id.clone()
+        w.ticket = 0
+        w.close_at = 0
+        let tab = protocol.quoted(w.tab)
+        let sample = w.mode.sample
+        let connected = w.mode.connected
+        let events = std.json.encode(page.history().to_vec())
+        return .Done("{\"tab\":$tab,\"sample\":$sample,\"connected\":$connected,\"events\":$events}")
+    }
+    if w.tab == "" || w.tab != cmd.tab { fail ink.err("another window opened this sheet") }
+    match cmd.op {
+        "close" => {
+            w.revoke()
+            w.tab = ""
+            w.close_at = now+5000
+        }
+        "save" => {
+            w.revoke()
+            let .Some(event) = move cmd.event else { fail ink.err("missing event") }
+            return .Save(move event)
+        }
+        "withdraw" => {
+            if w.owns(cmd.id) { w.revoke() }
+            else if cmd.id == "" && cmd.ticket != 0 && cmd.ticket >= w.ticket {
+                // Esc may arrive ahead of the HTTP request it cancels. Keep
+                // this number until a new tab opens, even after revocation.
+                w.ticket = cmd.ticket
+                w.revoke()
+            }
+        }
+        "share" | "ask" => return offer(mut w,move cmd,page,keys,now)?
+        "listen" => return listen(mut w,cmd.id,cmd.device,page.revision())?
+        "poll" => return poll(mut w,cmd.id,page.revision())
+        _ => fail ink.err("unknown request")
+    }
+    .Done(OK)
+}

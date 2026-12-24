@@ -1,0 +1,77 @@
+/// OpenCode supplies the clock, NFC normalization, opaque chat IDs and SDK calls.
+/// Synchronous state transitions bracket every await. Only a matching ticket
+/// may finish the transition which scheduled it.
+namespace client
+
+@derive(std.Json)
+pub struct Event { pub now: u64, pub command: Command }
+
+@derive(std.Json)
+@std.Json(tag: "op", rename_all: "snake_case", deny_unknown_fields)
+pub enum Command {
+    Configure { enabled: bool, native: bool }
+    Guard { session: str, tool: str, id: str }
+    Paste { session: str, text: str }
+    Submit { id: str, ticket: u64, online: bool }
+    Settled { id: str, ticket: u64, attempt: u64, success: bool }
+    Open { session: str, text: str, attached: bool }
+    Launch { window: u64, chat: str, online: bool }
+    Exit { window: u64 }
+    Offer { window: u64, id: str }
+    Cancel { window: u64, id: str }
+    Claim { ticket: u64, chat: str, online: bool }
+    Prompt { window: u64, id: str, scope: str, voice: Option<str>, turn: str, image: Option<Header> }
+    Sent { ticket: u64, success: bool }
+    Context { session: str, turn: str, read: bool }
+}
+
+@derive(std.Json)
+pub struct Header { pub prefix: str, pub length: u64 }
+
+@derive(std.Json, Eq, std.Show)
+@std.Json(tag: "kind", rename_all: "snake_case")
+pub enum Effect {
+    Idle
+    Error { message: str }
+    Configure { description: str }
+    Reserve { ticket: u64, id: str }
+    Submit { session: str, attempt: u64 }
+    Lookup { window: u64, session: str }
+    Launch { args: Vec<str>, error: str }
+    Close { window: u64 }
+    Check { ticket: u64, session: str }
+    Respond { receipt: ink.Receipt }
+    Post { ticket: u64, session: str, text: str, filename: str, turn: str }
+    Describe { prefix: str }
+}
+
+priv fn denied(message: str) -> Effect { .Error { message: message.clone() } }
+
+priv fn receipt(id: str, kind: ink.ReceiptKind) -> Effect {
+    .Respond { receipt: ink.Receipt { id: id.clone(), kind } }
+}
+
+priv fn uuid(id: str) -> bool {
+    let b: [u8] = id
+    let value = std.Uuid.parse(id) ?? std.Uuid.nil()
+    value.version() == 4 && value.text() == id &&
+        (b[19] == '8' || b[19] == '9' || b[19] == 'a' || b[19] == 'b')
+}
+
+priv fn copied_request(value: str) -> str {
+    let text = value.trim()
+    let first = "Read my Inkmosphere image "
+    if !text.starts_with(first) || text.split("share_id=").len() != 2 { return "" }
+    let pieces = text.split("(share_id=")
+    if pieces.len() != 2 || pieces[0].contains("(") || pieces[0].contains(")") ||
+       pieces[0].contains("\n") || pieces[0].contains("\r") { return "" }
+    let end = pieces[1].split(").")
+    if end.len() < 2 || !uuid(end[0]) { return "" }
+    end[0].clone()
+}
+
+priv fn guarded(tool: str) -> bool {
+    tool == "inkmosphere_read_sheet" || tool == "inkmosphere_read_ink" ||
+    tool == "inkmosphere_propose_edit" || tool == "inkmosphere_propose_ink" ||
+    tool == "inkmosphere_reply_on_paper"
+}

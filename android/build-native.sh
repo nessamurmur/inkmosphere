@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
+# Cross-compile the same Blood JNI adapter used by verify-linux.sh.
 set -euo pipefail
-cd "$(dirname "$0")"
-case "${1:-arm64-v8a}" in
-  arm64-v8a) abi=arm64-v8a; target=aarch64-linux-android ;;
-  x86_64) abi=x86_64; target=x86_64-linux-android ;;
+cd "$(dirname "$0")/.."
+abi=${1:-arm64-v8a}
+case "$abi" in
+  arm64-v8a) target=aarch64-linux-android; profile=aarch64-unknown-linux-android30 ;;
+  x86_64) target=x86_64-linux-android; profile=linux-x64 ;;
   *) echo "Supported ABIs are arm64-v8a and x86_64" >&2; exit 2 ;;
 esac
 case "$(uname -s)" in
@@ -11,10 +13,12 @@ case "$(uname -s)" in
   Darwin) host=darwin-x86_64 ;;
   *) echo "Build on Linux or macOS" >&2; exit 2 ;;
 esac
-compiler="$PAPER_NDK/toolchains/llvm/prebuilt/$host/bin/${target}30-clang"
-test -x "$compiler" || { echo "Missing NDK compiler $compiler" >&2; exit 1; }
-linker="CARGO_TARGET_$(echo "$target" | tr '[:lower:]-' '[:upper:]_')_LINKER"
-env "$linker=$compiler" cargo build --locked -p inkmosphere-android --target "$target" \
-    --release --target-dir build/cargo
-mkdir -p "build/native/$abi"
-cp "build/cargo/$target/release/libinkmosphere_android.so" "build/native/$abi/"
+export ANDROID_NDK_HOME="${PAPER_NDK:-${ANDROID_NDK_HOME:?Set ANDROID_NDK_HOME or PAPER_NDK}}"
+export PAPER_ANDROID_CLANG="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host/bin/${target}30-clang"
+test -x "$PAPER_ANDROID_CLANG" || { echo "Missing NDK compiler $PAPER_ANDROID_CLANG" >&2; exit 1; }
+export BLOOD_CC="$PAPER_ANDROID_CLANG"
+if [[ "$abi" = x86_64 ]]; then export BLOOD_CC="$PWD/android/ndk-x64.py"; fi
+blood pkg fetch
+mkdir -p "android/build/native/$abi"
+blood build android.root --emit cdylib --target "$profile" \
+    -o "android/build/native/$abi/libinkmosphere_android.so"

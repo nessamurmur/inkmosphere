@@ -1,0 +1,10 @@
+Package {
+    name: "oracle"
+    entry: "oracle.main"
+    deps: [
+        Dep { name: "models" }
+        Dep { name: "ink" }
+        Dep { name: "protocol" }
+        Dep { name: "store", caps: [.Fs, .Env, .Random] }
+    ]
+}

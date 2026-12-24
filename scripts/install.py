@@ -49,7 +49,6 @@ def unpack(stream, folder, target):
     """Use an empty private directory. Never extract links or special paths."""
     with zipfile.ZipFile(stream) as archive:
         members = archive.infolist()
-        # A native package ships each Gleam and OTP module as a separate .beam.
         if len(members) > 512 or sum(p.file_size for p in members) > 256 * 1024 * 1024:
             raise ValueError("Unexpected archive size")
         paths = set()
@@ -93,7 +92,7 @@ def install(opts):
             if hashlib.file_digest(stream, "sha256").hexdigest() != opts.sha256.lower():
                 raise ValueError("Archive does not match the release checksum. Nothing was installed.")
             with zipfile.ZipFile(stream) as archive:
-                native = {"Inkmosphere/install.py", "Inkmosphere/runtime/sheet.sh"}.issubset(archive.namelist())
+                native = {"Inkmosphere/native.json", "Inkmosphere/files.json"}.issubset(archive.namelist())
                 if native and target != "linux/amd64":
                     raise ValueError("Use the native desktop archive on Linux x64.")
         else:
@@ -104,7 +103,7 @@ def install(opts):
             raise ValueError(f"{clients[0]} requires the native Linux x64 app.")
         args.extend(clients)
         if not opts.archive:
-            tools = ("cargo", "rustc", "gleam", "erl", "erlc", "bash") if native else ("cargo", "rustc", "go", "esbuild")
+            tools = ("blood", "bash", "clang", "wasm-ld") if native else ("blood", "clang", "wasm-ld", "zig", "esbuild")
             missing = [name for name in tools if not shutil.which(name)]
             if missing:
                 raise ValueError("Build tools missing: " + ", ".join(missing) + ". See INSTALL.md or use a release ZIP.")
@@ -114,10 +113,10 @@ def install(opts):
             if opts.archive:
                 print("Use the specified release ZIP.")
             else:
-                print("Build the native Rust and Gleam app." if native else "Build this checkout with portable/build.py.")
+                print("Build the native Blood app." if native else "Build this checkout with portable/build.py.")
             print("Install in ~/.inkmosphere/versions and check the local MCP tools.")
             if native:
-                print("Check the Gleam worker and add Inkmosphere to the applications menu.")
+                print("Check a temporary journal and add Inkmosphere to the applications menu.")
             for flag in clients:
                 print(f"Link {DESKTOP_CLIENTS[flag]} ({flag}).")
             if opts.project:
@@ -137,7 +136,7 @@ def install(opts):
             path = folder / "dist" / f"Inkmosphere-{label}.zip"
             with path.open("rb") as stream:
                 binary = unpack(stream, folder, target)
-        command = [sys.executable, "-IB", str(binary.parent / "install.py")] if native else [str(binary), "install"]
+        command = [str(binary), "install"]
         subprocess.run([*command, *args], check=True)
 
 

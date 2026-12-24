@@ -1,0 +1,55 @@
+/// The wide brush covers part of a pixel when a sample lies within a
+/// closed disk centered anywhere on the stroke. Coordinates are eighths
+/// of a pixel relative to its center. Use integer areas instead of a
+/// nearest-point calculation to keep this reference exact.
+namespace models
+
+priv fn inside(s: Segment, p: XY, r: i64) -> bool {
+    let x = s.b.x-s.a.x
+    let y = s.b.y-s.a.y
+    let u = p.x-s.a.x
+    let v = p.y-s.a.y
+    let along = u*x+v*y
+    if along <= 0 { return u*u+v*v <= r*r }
+    let length2 = x*x+y*y
+    if along >= length2 { return (u-x)*(u-x)+(v-y)*(v-y) <= r*r }
+    let area = x*v-y*u
+    area*area <= r*r*length2
+}
+
+pub fn Segment.brush(s: Segment, radius: i64) -> u16 {
+    let result: u16 = 0
+    for row: i64 in 0..4 {
+        for col: i64 in 0..4 {
+            if inside(s,xy(2*col-3,2*row-3),radius) {
+                result |= 1u16 << (15-4*row-col).to_u16()
+            }
+        }
+    }
+    result
+}
+
+test "A wider brush never removes ink and reversing the stroke preserves every sample" {
+    let edge = Segment { a: xy(-8,-16), b: xy(-8,16) }
+    assert edge.brush(5) == 0x8888 && edge.brush(7) == 0xcccc
+    let strip = Segment { a: xy(-16,8), b: xy(16,8) }
+    assert strip.brush(9) == 0x0fff
+    for i: i64 in 0..81 {
+        let a = xy(4*(i%9)-16,4*(i/9)-16)
+        for j: i64 in 0..81 {
+            let line = Segment { a, b: xy(4*(j%9)-16,4*(j/9)-16) }
+            let mid = xy((a.x+line.b.x)/2,(a.y+line.b.y)/2)
+            let start = Segment { a, b: mid }
+            let end = Segment { a: mid, b: line.b }
+            let painted: u16 = 0
+            for k: i64 in 3..=14 {
+                let m = line.brush(2*k)
+                assert m == line.reverse().brush(2*k)
+                assert m == (start.brush(2*k) | end.brush(2*k))
+                assert (m & painted) == painted
+                painted = m
+            }
+            assert painted == 0xffff
+        }
+    }
+}

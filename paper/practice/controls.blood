@@ -1,0 +1,123 @@
+namespace practice
+
+@derive(Copy,Eq,std.Json)
+@std.Json(rename_all: "snake_case")
+priv enum Op { Load, Play, Frame, Reset, Clear, Undo, Suggest, Discard, Down, Move, Up, Cancel, Hide, Escape, Save }
+
+@derive(std.Json)
+priv struct Input {
+    op: Op
+    now: f64 = 0.0
+    example: Vec<Vec<ink.Point>> = []
+    id: i64 = 0
+    x: f64 = 0.0
+    y: f64 = 0.0
+    local: ink.Point = ink.pt(0,0)
+    mouse: bool = false
+    primary: bool = true
+    modified: bool = false
+    hidden: bool = false
+    button: i64 = 0
+    buttons: i64 = 0
+}
+
+@derive(Copy)
+priv struct Check {
+    start: f64
+    origin: ink.Screen
+    mark: browser.Mark = browser.Mark {}
+}
+
+priv fn cancel(mut d: Desk) {
+    d.check = .None
+    d.path.clear()
+}
+
+priv fn down(mut d: Desk, e: Input) {
+    if d.check.is_some() { cancel(mut d); return }
+    if d.preview && e.mouse && e.button == 2 && !e.modified && !e.hidden {
+        d.capture = true
+        d.pointer = e.id
+        d.check = .Some(Check { origin: ink.xy(e.x,e.y), start: e.now })
+        return
+    }
+    if !e.primary || e.button != 0 || !d.path.is_empty() || e.hidden { return }
+    dismiss(mut d)
+    d.focus = ""
+    stop(mut d)
+    d.capture = true
+    d.pointer = e.id
+    d.path.push(ink.xy(e.local.x.to_f64(),e.local.y.to_f64()))
+}
+
+priv fn trace(mut d: Desk, e: Input) {
+    let ending = e.op == .Up
+    if d.check is .Some(saved) {
+        d.check = .None
+        if !d.preview || d.pointer != e.id || e.modified || e.hidden || e.now < saved.start ||
+            e.now-saved.start >= 1800.0 || (if ending { e.button != 2 } else { e.buttons != 2 }) { return }
+        let c = saved
+        let verdict = c.mark.trace(ink.xy(e.x,e.y).minus(c.origin))
+        if !ending { d.check = .Some(c); return }
+        match verdict {
+            .Keep => accept(mut d)
+            .Discard => dismiss(mut d)
+            .Pending => {}
+        }
+        return
+    }
+    if d.path.is_empty() || d.pointer != e.id { return }
+    if e.hidden { cancel(mut d); return }
+    let p = ink.xy(e.local.x.to_f64(),e.local.y.to_f64())
+    if d.path.len() < ink.MAX_POINTS && p.distance(d.path[d.path.len()-1]) > 0.0 { d.path.push(p) }
+    if ending {
+        let item = stroke(std.mem.take(mut d.path),true)
+        d.message = if item.tip.is_some() { "Arrow added. Press play to follow it." } else { "" }
+        append(mut d,move item,.Changed)
+    }
+}
+
+priv fn apply_input(mut d: Desk, e: Input) {
+    d.focus = ""
+    d.capture = false
+    d.download = false
+    match e.op {
+        .Load => load(mut d,e.example)
+        .Down => down(mut d,e)
+        .Move | .Up => trace(mut d,e)
+        .Cancel => cancel(mut d)
+        .Hide => { cancel(mut d); stop(mut d) }
+        .Escape => { cancel(mut d); stop(mut d); dismiss(mut d) }
+        .Frame => if d.playing && e.now-d.start >= 1550.0*d.page.routes.len().to_f64() { stop(mut d) }
+        .Discard => dismiss(mut d)
+        .Suggest => {
+            if d.page.source != .Original || !d.path.is_empty() { return }
+            stop(mut d)
+            if d.preview { accept(mut d) } else {
+                d.preview = true
+                d.message = "The teal arrow returns to Worker. Use Keep arrow or draw a large ✓ with the right mouse button."
+            }
+        }
+        op => {
+            if d.preview || !d.path.is_empty() { return }
+            if op == .Play { play(mut d,e.now); return }
+            if (op == .Undo && d.undo.is_empty()) || (op == .Reset && d.page.source == .Original) ||
+                (op == .Clear && d.page.ink.is_empty()) { return }
+            stop(mut d)
+            match op {
+                .Undo => back(mut d)
+                .Save => d.download = !d.page.ink.is_empty()
+                .Clear => {
+                    replace(mut d,Sheet {})
+                    d.message = "An empty sheet. Use Reset to bring back the example."
+                }
+                .Reset => {
+                    let original = d.original.clone()
+                    replace(mut d,move original)
+                    d.message = ""
+                }
+                _ => {}
+            }
+        }
+    }
+}

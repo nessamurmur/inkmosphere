@@ -1,0 +1,134 @@
+/// Ink.qnt. Offsets stay with the canvas. The agent can only see local
+/// coordinates, never the world origin. A stroke can be kept once.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Picture {
+    pub origin: XY = XY { x: -2, y: 1 }
+    pub width: i64 = 3
+    pub height: i64 = 4
+    pub revision: u64 = 2
+}
+
+@derive(Eq, Hash, std.Show)
+pub struct Suggestion { pub revision: u64 = 2, pub points: Vec<XY> }
+
+@derive(Eq, Hash)
+pub struct InkPage { pub revision: u64, pub strokes: Vec<Suggestion>, pub motion: Offer }
+
+@derive(Eq, Hash)
+pub struct InkAction { pub keep: bool, pub pic: Picture, pub offer: Suggestion }
+
+@derive(Eq, Hash)
+pub struct InkState { pub before: InkPage, pub page: InkPage, pub last: InkAction }
+
+@derive(Copy)
+pub struct Ink { priv accept_stale: bool = false }
+
+priv fn example_page() -> InkPage {
+    InkPage { revision: 2, strokes: [Suggestion { revision: 1, points: [xy(0,0), xy(1,1)] }], motion: Offer {} }
+}
+
+priv fn diagonal() -> Suggestion { Suggestion { points: [xy(0,0), xy(3,4)] } }
+
+pub fn Picture.world(pic: Picture, p: XY) -> XY { xy(pic.origin.x + p.x, pic.origin.y + p.y) }
+
+pub fn Picture.show_ink(pic: Picture, offer: Suggestion) -> bool {
+    let n = offer.points.len()
+    if offer.revision != pic.revision || n < 2 || n > 512 { return false }
+    let distinct = false
+    for p in offer.points {
+        if p.x < 0 || p.x > pic.width || p.y < 0 || p.y > pic.height { return false }
+        let world = pic.world(p)
+        if world.x.abs() > 4000000 || world.y.abs() > 4000000 { return false }
+        distinct = distinct || p != offer.points[0]
+    }
+    distinct
+}
+
+pub fn Picture.translate(pic: Picture, offer: Suggestion) -> Vec<XY> {
+    let points: Vec<XY> = []
+    for p in offer.points { points.push(pic.world(p)) }
+    points
+}
+
+pub fn Ink.review(m: Ink, page: InkPage, pic: Picture, o: Suggestion, keep: bool) -> InkPage {
+    let next = page.clone()
+    if keep && (m.accept_stale || page.revision == pic.revision) && pic.show_ink(o) {
+        next.revision += 1
+        next.strokes.push(Suggestion { revision: next.revision, points: pic.translate(o) })
+    }
+    next
+}
+
+impl verify.Model<InkState, InkAction> for Ink {
+    fn init(_m: Self, mut out: Vec<InkState>) {
+        let last = InkAction { keep: false, pic: Picture {}, offer: diagonal() }
+        out.push(InkState { page: example_page(), before: example_page(), last })
+    }
+    fn actions(_m: Self, _s: InkState, mut out: Vec<InkAction>) {
+        let samples: Vec<Vec<XY>> = [
+            diagonal().points, [xy(1,2),xy(1,2),xy(2,3)], [xy(0,0),xy(0,0)], [xy(0,1)], [xy(0,0),xy(3,5)]
+        ]
+        for origin in [xy(-2,1),xy(3999998,-4000000)] {
+            for points in samples {
+                for revision: u64 in 1..=2 {
+                    for keep in [false,true] {
+                        let offer = Suggestion { revision, points: points.clone() }
+                        out.push(InkAction { keep, pic: Picture { origin }, offer })
+                    }
+                }
+            }
+        }
+    }
+    fn step(m: Self, s: InkState, a: InkAction) -> Option<InkState> {
+        let page = m.review(s.page, a.pic, a.offer, a.keep)
+        .Some(InkState { page, before: s.page.clone(), last: a.clone() })
+    }
+    fn check(m: Self, s: InkState, mut broken: Vec<verify.FailureId>) {
+        let pic = s.last.pic
+        let shown = pic.show_ink(s.last.offer)
+        let placed = pic.translate(s.last.offer)
+        if shown {
+            law(mut broken, "staysInPicture", placed.len() == s.last.offer.points.len())
+            for i in 0..placed.len() {
+                let p = xy(placed[i].x - pic.origin.x, placed[i].y - pic.origin.y)
+                law(mut broken, "staysInPicture", p == s.last.offer.points[i] && p.x >= 0 &&
+                    p.y >= 0 && p.x <= pic.width && p.y <= pic.height)
+            }
+        }
+        let kept = m.review(s.before, pic, s.last.offer, true)
+        let expected = s.before.clone()
+        if shown && s.before.revision == pic.revision {
+            expected.revision += 1
+            expected.strokes.push(Suggestion { revision: expected.revision, points: placed })
+        }
+        let same = if s.last.keep { s.page == kept } else { s.page == s.before }
+        law(mut broken, "oneApprovedStroke", same && kept == expected &&
+            m.review(s.before, pic, s.last.offer, false) == s.before && m.review(kept, pic, s.last.offer, true) == kept)
+    }
+}
+
+test "Ink preserves the original stroke and arrow, including discard and retry" {
+    let spec = verify.spec<Ink, InkState, InkAction>(Ink {})
+    assert spec.explore(.{ name: "Ink", deadlock: true }).states_len() == 160
+    let bad = verify.spec<Ink, InkState, InkAction>(Ink { accept_stale: true })
+    assert caught(bad.try_explore(.{}).verdict, "oneApprovedStroke")
+    let p = Picture { origin: xy(3999997,-4000000) }
+    assert p.show_ink(diagonal())
+    assert p.translate(diagonal()) == [xy(3999997,-4000000), xy(4000000,-3999996)]
+    let full = Suggestion { points: [] }
+    for i: i64 in 0..512 { full.points.push(xy(i%2,0)) }
+    assert p.show_ink(full)
+    full.points.push(xy(1,2))
+    assert !p.show_ink(full)
+}
+
+test "Ink allowed translations round-trip at signed origins" {
+    verify.property(seed: 83, trials: 1000) { mut t =>
+        let x = t.int_span(-4000000,4000000)
+        let y = t.int_span(-4000000,4000000)
+        let pic = Picture { origin: xy(x,y) }
+        pic.show_ink(diagonal()) == (x <= 3999997 && y <= 3999996)
+    }
+}

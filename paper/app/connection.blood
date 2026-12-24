@@ -1,0 +1,28 @@
+namespace app
+
+pub struct Connection {
+    pub active: bool = false
+    pub link: ink.Link = ink.Link.new()
+    priv transport: pipe.Transport = pipe.Transport.new()
+}
+
+pub fn Connection.open(mode: Mode) -> Connection needs { std.os.Libc, pipe.WinPipe } fails { ink.Error } {
+    if mode != .Conversation && mode != .Receive { return Connection {} }
+    Connection { active: true, transport: pipe.Transport.open()? }
+}
+
+pub fn Connection.sending(c: Connection) -> bool {
+    c.active && (c.link.phase == .Offered || c.link.phase == .Sending)
+}
+
+pub fn Connection.poll(mut c: Connection) -> ink.Delivery needs { std.os.Libc, pipe.WinPipe } {
+    if !c.active { return .None }
+    if !c.transport.flush(c.link.take()) { return .Disconnected }
+    let rows = try { c.transport.receive()? } catch { ink.Error { .. } => return .Disconnected }
+    let result: ink.Delivery = .None
+    for r in move rows {
+        let outcome = c.link.receive(.Some(move r))
+        if outcome != .None { result = outcome }
+    }
+    if c.transport.flush(c.link.take()) { result } else { .Disconnected }
+}

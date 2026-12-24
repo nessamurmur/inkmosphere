@@ -1,0 +1,210 @@
+/// Browser application protocol. External operations are requests, never
+/// completions. In particular an edit must reach stable storage before a
+/// capture of that revision may be offered to a chat.
+namespace browser
+
+@derive(Copy, std.Json)
+pub struct Host {
+    pub mobile: bool = false
+    pub connected: bool = false
+    pub phone: bool = false
+    pub touch: bool = false
+    pub apple: bool = false
+}
+
+@derive(std.Json)
+pub struct Picture {
+    pub png: str
+    pub ink: PictureData
+    @std.Json(omit_empty: true) pub voice: str = ""
+}
+
+@derive(std.Json)
+pub struct PictureData {
+    pub scope: str
+    pub revision: u32
+    @std.Json(omit_empty: true) pub stroke_id: Option<u32> = .None
+    @std.Json(omit_empty: true) pub size: Option<ink.Point> = .None
+    @std.Json(omit_empty: true) pub strokes: Option<Vec<ink.Stroke>> = .None
+}
+
+@derive(std.Json)
+@std.Json(tag: "op",rename_all: "snake_case")
+pub enum Message {
+    Open { events: Vec<ink.Event>, seed: Vec<ink.Event>, host: Host, size: ink.Screen }
+    Resize { size: ink.Screen }
+    Paint
+    Act { action: Action, nonce: str, speaking: bool }
+    Saved { revision: u32, ok: bool, lost: bool }
+    Listening { job: u64 }
+    Timeout { job: u64 }
+    Transcript { job: u64, words: str, error: str }
+    Offered { epoch: u64, id: str }
+    Copied { epoch: u64 }
+    Wake { epoch: u64 }
+    Poll { epoch: u64, reply: Report }
+    Failed { epoch: u64, message: str, lost: bool }
+    Close
+}
+
+@derive(std.Json)
+pub struct BoardInput { pub now: f64, pub hidden: bool, pub event: Message }
+
+@derive(std.Json)
+pub struct Report {
+    pub expired: bool = false
+    pub answer: bool = false
+    pub delivery: str = ""
+    pub proposal: Option<std.json.Value> = .None
+}
+
+@derive(std.Json)
+@std.Json(tag: "op",rename_all: "snake_case")
+pub enum Effect {
+    Notify { text: str, warning: bool }
+    Tone { hz: u32 }
+    Save { event: ink.Event }
+    Replace { revision: u32, contents: str }
+    Close
+    StopAudio { announce: bool }
+    Listen { id: str }
+    Speak { text: str }
+    Record { job: u64 }
+    Transcribe { job: u64 }
+    AbortVoice { job: u64 }
+    Withdraw { id: str, ticket: u64 }
+    Ask { epoch: u64, ticket: u64, picture: Picture }
+    Share { epoch: u64, ticket: u64, picture: Picture }
+    Copy { epoch: u64, picture: Picture }
+    Clipboard { epoch: u64, text: str }
+    Later { epoch: u64, ms: u32 }
+    Poll { epoch: u64, id: str }
+}
+
+@derive(std.Json)
+pub struct Frame {
+    pub offset: ink.Screen
+    pub scale: f64
+    pub paths: Vec<Path> = []
+    pub visible: u64 = 0
+    pub again: bool = false
+}
+
+@derive(std.Json)
+pub struct Update {
+    pub effects: Vec<Effect> = []
+    @std.Json(omit_empty: true) pub blocker: str = ""
+    pub refresh: bool = false
+    pub unsaved: bool = false
+    pub admitted: bool = false
+    pub epoch: u64 = 0
+    pub recording: u64 = 0
+    @std.Json(omit_empty: true) pub frame: Option<Frame> = .None
+}
+
+pub fn Update.notify(mut u: Update, text: str) {
+    u.effects.push(.Notify { text: text.clone(), warning: false })
+}
+
+pub fn Update.warn(mut u: Update, text: str) {
+    u.effects.push(.Notify { text: text.clone(), warning: true })
+}
+
+@derive(Copy,Eq)
+priv enum Choice { None, Region, Line }
+
+@derive(Copy,Eq)
+priv enum Route { Ask, Copy, Share }
+
+@derive(Copy,Eq)
+priv enum Send { Idle, Staged, Offered, Clipboard, Scheduled, Polling, Answered }
+
+priv struct Delivery {
+    epoch: u64 = 0
+    phase: Send = .Idle
+    route: Route = .Share
+    id: str = ""
+    queued: bool = false
+    staged: Option<Picture> = .None
+}
+
+pub struct Board {
+    priv page: ink.Page = ink.Page.new()
+    priv camera: ink.Camera = ink.Camera {}
+    priv size: ink.Screen = ink.Screen {}
+    priv host: Host = Host {}
+    priv opened: bool = false
+    priv closed: bool = false
+    priv failed: bool = false
+    priv saved: u32 = 0
+    priv seeding: bool = false
+    priv retried: bool = false
+    priv kept: u32 = 0
+    priv keep_notice: str = ""
+    priv playing: bool = false
+    priv started: f64 = 0.0
+    priv choosing: Choice = .None
+    priv pending: Vec<ink.Point> = []
+    priv crop: Option<ink.Region> = .None
+    priv line: Option<ink.Draft> = .None
+    priv preview: Option<ink.Preview> = .None
+    priv delivery: Delivery = Delivery {}
+    priv voice: ink.Voice = ink.Voice {}
+    priv ticket: u64 = 0
+    priv tips: Vec<u64> = []
+}
+
+pub fn Board.new() -> Board { Board {} }
+
+priv fn refresh_tips(mut b: Board) {
+    b.tips.clear()
+    for id in b.page.strokes() {
+        let points = b.page.points(id)
+        if points.len < 5 { b.tips.push(0) }
+        else {
+            let data = screens(points)
+            b.tips.push(tip_at(data.view_of()) ?? 0)
+        }
+    }
+}
+
+pub fn Board.update(mut b: Board, input: BoardInput) -> Update fails { ink.Error } {
+    let out = Update {}
+    let now = input.now
+    match input.event {
+        .Open { events,seed,host,size } => load(mut b,events,seed,host,size,mut out)?
+        .Resize { size } => { b.size = size; out.refresh = true }
+        .Paint => out.frame = .Some(paint(b,now))
+        .Act { action,nonce,speaking } => act(mut b,action,nonce,now,speaking,mut out)
+        .Saved { revision,ok,lost } => save_done(mut b,revision,ok,lost,mut out)
+        .Listening { job } => {
+            if job == b.voice.ticket && b.voice.state == .Listening { out.notify("Listening") }
+        }
+        .Timeout { job } => {
+            if job == b.voice.ticket { stop_voice(mut b,false,mut out) }
+        }
+        .Transcript { job,words,error } => transcript(mut b,job,words,error,input.hidden,mut out)
+        .Offered { epoch,id } => offered(mut b,epoch,id,mut out)
+        .Copied { epoch } => copied(mut b,epoch,mut out)
+        .Wake { epoch } => wake(mut b,epoch,mut out)
+        .Poll { epoch,reply } => poll(mut b,epoch,reply,now,mut out)
+        .Failed { epoch,message,lost } => failed_request(mut b,epoch,message,lost,mut out)
+        .Close => {
+            if !b.closed {
+                b.closed = true
+                cancel_voice(mut b,false,mut out)
+                withdraw(mut b,mut out)
+                if !b.host.mobile && (durable(b) || b.failed) { out.effects.push(.Close) }
+            }
+        }
+    }
+    out.unsaved = !b.host.mobile && !durable(b) && !b.failed
+    if b.failed {
+        out.blocker = if b.opened { SAVE_ERROR } else { "Could not open this drawing. Keep the original file." }
+    } else if b.seeding {
+        out.blocker = "Opening the example…"
+    }
+    out.epoch = b.delivery.epoch
+    out.recording = if b.voice.ready() { 0 } else { b.voice.ticket }
+    out
+}

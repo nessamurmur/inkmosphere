@@ -1,0 +1,9 @@
+Package {
+    name: "android"
+    caps: [.Fs, .Env, .Random]
+    ffi: Ffi { symbols: ["Java_dev_inkmosphere_Paper_*", "@indirect"] }
+    deps: [
+        Dep { name: "mobile", caps: [.Fs, .Env, .Random] }
+        Dep { name: "ink" }
+    ]
+}

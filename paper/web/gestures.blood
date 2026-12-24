@@ -1,0 +1,22 @@
+namespace web
+
+@export("paper_gesture_new")
+pub fn new_gesture() -> u64 { abi.create(browser.Gestures.new()) }
+
+@export("paper_gesture_run")
+pub fn gesture(handle: u64, input: [u8]) -> u32 {
+    let session = std.hot.box_take<abi.Session<browser.Gestures>>(handle)
+    session.output = try {
+        let value = std.json.decode_bytes<browser.Input>(input)?
+        std.json.encode(session.state.input(value))
+    } catch { std.json.Bad { .. } => std.json.encode(ink.Failure { error: "Invalid input event" }) }
+    let n = session.output.len().to_u32()
+    std.hot.box_put(handle,move session)
+    n
+}
+
+@export("paper_gesture_copy")
+pub fn gesture_copy(handle: u64, mut dest: [u8]) -> u32 { abi.copy<browser.Gestures>(handle,mut dest) }
+
+@export("paper_gesture_drop")
+pub fn drop_gesture(handle: u64) { abi.release<browser.Gestures>(handle) }

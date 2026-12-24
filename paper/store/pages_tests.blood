@@ -1,0 +1,79 @@
+namespace store
+
+test "Names are Unicode titles and cannot select paths or impersonate conversation keys" {
+    let key = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    assert valid_key(key) && !valid_key("..") && !valid_key("A$key")
+    for name in ["", "   ", "a/b", "../elsewhere", "/tmp", "two\nlines", "x\u{82}"] {
+        assert (local_title(name) ?? "") == ""
+    }
+    assert (relative(.Some("  Café API  "),.None) ?? "") == "named/Café API.paper"
+    assert (relative(.Some("hidden title"),.Some(key.clone())) ?? "") == "linked/$key/page.paper"
+    assert (relative(.None,.Some("../../file")) ?? "") == ""
+}
+
+priv fn imports() -> bool needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, ink.Error } {
+    let base = root()?
+    if base != "/data/digital-paper" { return false }
+    let old = "/cfg/Inkmosphere/sheets/page.paper"
+    ensure_dir("/cfg/Inkmosphere/sheets")?
+    create_and_write(old)?
+    let original = std.sys.Fs.read(old)?
+    let path = local(base,.None,.None)?
+    if std.sys.Fs.read(path)? != original { return false }
+    let j = Journal.open(path)?
+    let r = j.commit(turn(2,1)) ?? 0
+    Journal.close(move j)
+    let name = local(base,.Some("Café API"),.None)?
+    copy(path,name)?
+    let refused = try { copy(old,name)?; false } catch { std.sys.IoError { kind: .Exists, .. } => true, e => fail e }
+    if !refused || names(base)? != ["Café API"] { return false }
+    let again = local(base,.None,.None)?
+    r == 3 && reopen(again)? == 3 && reopen(name)? == 3 && std.sys.Fs.read(old)? == original
+}
+
+test "An imported page is a separate file and saving a copy refuses to overwrite" {
+    let passed = provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Env.Test.set("XDG_DATA_HOME","/data")
+        std.sys.Env.Test.set("XDG_CONFIG_HOME","/cfg")
+        try { imports()? } catch { ink.Error { .. } => false, std.sys.IoError { .. } => false }
+    }
+    assert passed
+}
+
+priv fn cuts() -> bool needs { std.sys.Fs } fails { std.sys.IoError, ink.Error } {
+    let a = frame(turn(0,1),true)?
+    let b = frame(turn(1,2),false)?
+    let path = "/paper"
+    for cut in 0..=b.len() {
+        let bytes = a.clone()
+        bytes.push_bytes(b.items.slice(0,cut))
+        std.sys.Fs.write(path,bytes)?
+        let n = reopen(path)?
+        if cut == b.len() {
+            if n != 2 || std.sys.Fs.read(path)? != bytes { return false }
+        } else if n != 1 || std.sys.Fs.read(path)? != a { return false }
+    }
+    let bad = frame(turn(1,0),false)?
+    let broken = a.clone()
+    broken.push_bytes(bad.view_of())
+    broken.push_bytes("and a partial record")
+    std.sys.Fs.write(path,broken)?
+    if (reopen(path) ?? 0) != 0 || std.sys.Fs.read(path)? != broken { return false }
+    for i in 0..a.len()-1 {
+        let damaged = a.clone()
+        damaged[i] = damaged[i] ^ 1
+        std.sys.Fs.write(path,damaged)?
+        let refused = try { let _ = reopen(path)?; false } catch { ink.Error { .. } => true }
+        if !refused || std.sys.Fs.read(path)? != damaged { return false }
+    }
+    true
+}
+
+test "Every final byte cut and every one-bit corruption before the newline" {
+    let ok = provide { std.sim.SimDisk } {
+        provide { std.sys.SimFs } {
+            try { cuts()? } catch { ink.Error { .. } => false, std.sys.IoError { .. } => false }
+        }
+    }
+    assert ok
+}

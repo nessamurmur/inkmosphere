@@ -1,0 +1,95 @@
+/// GTK may deliver a synthetic barrel-button release just before proximity
+/// loss. Both events belong to one tablet frame. A Drain means there is no
+/// input still queued, even if the window loop hit a work limit earlier.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum BarrelPhase { Idle, Held, Pending }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum BarrelInput { Start, Press, Release, Motion, Escape, Leave, Out, Blur, Drain }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum BarrelEffect { Quiet, Arm, Interrupt, Submit }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct BarrelState {
+    pub before: BarrelPhase = .Idle
+    pub phase: BarrelPhase = .Idle
+    pub last: BarrelInput = .Start
+    pub effect: BarrelEffect = .Quiet
+}
+
+@derive(Copy)
+pub struct Barrel {
+    priv immediate: bool = false
+    priv ignore_exit: bool = false
+    priv repeat: bool = false
+}
+
+pub fn Barrel.new() -> Barrel { Barrel {} }
+
+pub fn Barrel.send(m: Barrel, s: BarrelState, a: BarrelInput) -> BarrelState {
+    let n = BarrelState { before: s.phase, phase: s.phase, last: a }
+    if s.phase == .Idle {
+        if a == .Press { n.phase = .Held; n.effect = .Arm }
+        return n
+    }
+    match a {
+        .Release => {
+            n.phase = .Pending
+            if m.immediate { n.phase = .Idle; n.effect = .Submit }
+        }
+        .Drain => {
+            if s.phase == .Pending {
+                n.effect = .Submit
+                if !m.repeat { n.phase = .Idle }
+            }
+        }
+        .Motion | .Start => {}
+        .Press | .Escape | .Leave | .Out | .Blur => {
+            if m.ignore_exit && a == .Out && s.phase == .Pending { return n }
+            n.phase = .Idle
+            n.effect = .Interrupt
+        }
+    }
+    n
+}
+
+impl verify.Model<BarrelState, BarrelInput> for Barrel {
+    fn init(_m: Self, mut out: Vec<BarrelState>) { out.push(BarrelState {}) }
+    fn actions(_m: Self, _s: BarrelState, mut out: Vec<BarrelInput>) {
+        out = [.Press, .Release, .Motion, .Escape, .Leave, .Out, .Blur, .Drain]
+    }
+    fn step(m: Self, s: BarrelState, a: BarrelInput) -> Option<BarrelState> {
+        .Some(m.send(s,a))
+    }
+    fn check(_m: Self, s: BarrelState, mut broken: Vec<verify.FailureId>) {
+        let arm = s.last == .Press && s.before == .Idle
+        let leave = s.last == .Press || s.last == .Escape || s.last == .Leave || s.last == .Out || s.last == .Blur
+        law(mut broken,"pressRequired",(s.effect == .Arm) == arm)
+        law(mut broken,"releaseAfterDrain",(s.effect == .Submit) == (s.last == .Drain && s.before == .Pending))
+        law(mut broken,"interruptHold",s.before == .Idle || !leave || (s.effect == .Interrupt && s.phase == .Idle))
+        law(mut broken,"oneRelease",s.effect != .Submit || s.phase == .Idle)
+    }
+}
+
+test "Barrel waits for queued departures, including a synthetic release in a split batch" {
+    let m = Barrel.new()
+    let graph = verify.spec<Barrel,BarrelState,BarrelInput>(m).explore(.{ name: "Barrel", deadlock: true })
+    assert graph.states_len() == 25
+    let s = BarrelState {}
+    for a in [BarrelInput.Press, .Drain, .Release, .Motion, .Out, .Drain] {
+        s = m.send(s,a)
+        assert s.effect != .Submit
+    }
+}
+
+test "Barrel catches immediate submission, ignoring proximity loss and a second send" {
+    let bad = [Barrel { immediate: true }, Barrel { ignore_exit: true }, Barrel { repeat: true }]
+    let laws = ["releaseAfterDrain","interruptHold","oneRelease"]
+    for i in 0..bad.len() {
+        let spec = verify.spec<Barrel,BarrelState,BarrelInput>(bad[i])
+        assert caught(spec.try_explore(.{}).verdict,laws[i])
+    }
+}

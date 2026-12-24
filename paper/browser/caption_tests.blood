@@ -1,0 +1,40 @@
+namespace browser
+
+priv fn verify_label(n: u64, w: u32, h: u32, wrap: u64) -> bool fails { ink.Error } {
+    let voice = "one"
+    for i in 1..n { voice.push(" $i") }
+    let c = Caption.new()
+    let result = c.update(.Begin { text: voice.clone(), width: w, height: h })?
+    let measurements: u64 = 0
+    let rows: u64 = 1
+    let capacity = std.num.max(w,740)-72
+    while result is .Measure { text, .. } {
+        if text == "" || measurements >= n { return false }
+        let crosses = wrap & (1u64 << measurements) != 0
+        if crosses { rows += 1 }
+        let pixels = capacity.to_f64() + (if crosses { 0.01 } else { 0.0 })
+        result = c.update(.Width { pixels })?
+        measurements += 1
+    }
+    let .Paint { width,height,offset,limit,labels } = result else { return false }
+    if width != capacity+72 || limit != capacity || height != h+108+42*rows.to_u32() ||
+        offset*2.0 != (width-w).to_f64() || measurements != n-1 || labels.len() != rows+1 { return false }
+    if labels[0].text != "VOICE NOTE" || labels[0].y != h+48 { return false }
+    let actual = ""
+    for i in 1..labels.len() {
+        let line = labels[i]
+        if line.x != 36 || line.y != h+92+42*(i-1).to_u32() || line.y >= height { return false }
+        if actual != "" { actual.push(" ") }
+        actual.push(line.text)
+    }
+    actual == voice && (try c.update(.Width { pixels: 0.0 })).is_err()
+}
+
+test "Caption wrapping conserves every word at exact widths and after fractional overflow" {
+    verify.property(seed: 931,trials: 3000) { mut t =>
+        let n = 1+t.pick(62)
+        let w = (1+t.pick(1600)).to_u32()
+        let h = (1+t.pick(1600)).to_u32()
+        verify_label(n,w,h,t.pick(1u64 << n)) ?? false
+    }
+}

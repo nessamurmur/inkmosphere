@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { randomUUID } from "node:crypto"
 import { EventEmitter } from "node:events"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { PassThrough } from "node:stream"
@@ -159,8 +159,7 @@ test("a retry cannot extend a binding past five minutes", async t => {
 function native(t) {
   const root = mkdtempSync(join(tmpdir(), "Inkmosphere test "))
   t.after(() => rmSync(root, { recursive: true }))
-  mkdirSync(join(root, "runtime"))
-  writeFileSync(join(root, "runtime/sheet.sh"), "")
+  writeFileSync(join(root, "native.json"), '{"edition":"native"}')
   writeFileSync(join(root, "version.json"), "{}")
   const launches = [], sent = [], replies = []
   let child
@@ -169,7 +168,7 @@ function native(t) {
     session: { get: async ({ sessionID }) => ({ id: sessionID }), prompt: async msg => sent.push(msg) },
     mcp: { list: async () => connected() },
   }
-  const paper = connection(ctx, join(root, "inkmosphere"), new Map(), () => true, (_, args) => {
+  const paper = connection(ctx, join(root, "inkmosphere"), {enabled:true, launch:(_, args) => {
     assert.ok(!child || child.exitCode === 0, "The prior window still holds the journal lock")
     launches.push(args)
     child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough() })
@@ -182,7 +181,7 @@ function native(t) {
     })
     queueMicrotask(() => write({ kind: "ready" }))
     return child
-  })
+  }})
   t.after(paper.close)
   const run = (text = "", sessionID = "bound") => paper.command.execute({ sessionID, prompt: { text } })
   return { paper, run, launches, write, ctx, replies, sent }

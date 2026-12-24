@@ -1,0 +1,62 @@
+/// Run only the executable verified against the package manifest. The
+/// startup probe exercises real stdin and stdout without opening any page.
+namespace pipe
+
+pub fn probe(path: str, args: Vec<str>, input: str) -> str needs { std.sys.Process } fails { ink.Error } {
+    execute(path,args,input,10_000_000_000)?
+}
+
+pub fn execute(path: str, args: Vec<str>, input: str, timeout: u64) -> str
+    needs { std.sys.Process } fails { ink.Error } {
+    let cmd = std.sys.command(path)
+    cmd.args = args.clone()
+    std.sys.timeout(mut cmd,timeout)
+    try {
+        let child = std.sys.spawn_stdin(cmd)?
+        try { if input != "" { child.write_all(input)? } } catch {
+            e => { child.abort(); fail e }
+        }
+        let out = child.close()?
+        if !(out.status is .Code { code: 0 }) || out.stdout.len() > 1_048_576 {
+            fail ink.err("Installed app failed its local check.")
+        }
+        out.stdout.clone()
+    } catch {
+        std.sys.IoError { kind,.. } => {
+            let what = kind.message()
+            fail ink.err("Cannot check installed program. $what")
+        }
+        e => fail e
+    }
+}
+
+pub fn verify_tools(path: str, desktop: bool, version: str)
+    needs { std.sys.Process } fails { ink.Error } {
+    let args: Vec<str> = ["mcp"]
+    if desktop { args.push("--desktop") }
+    let input = """
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2025-06-18"}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"id":2,"jsonrpc":"2.0","method":"tools/list"}
+"""
+    let payload = input.trim()
+    let response = probe(path,args,"$payload\n")?.trim()
+    let rows = response.lines()
+    if rows.len() != 2 { fail ink.err("Unexpected response from the installed app.") }
+    let hello = std.json.Value.parse(rows[0]) ?? std.json.Value.Null
+    let info = protocol.field(protocol.field(hello,"result"),"serverInfo")
+    if protocol.string_field(info,"name") != "inkmosphere" || protocol.string_field(info,"version") != version {
+        fail ink.err("Check the installed version.")
+    }
+    let listing = std.json.Value.parse(rows[1]) ?? std.json.Value.Null
+    let entries = protocol.field(protocol.field(listing,"result"),"tools")
+    let names: Vec<str> = []
+    for i in 0..entries.len() {
+        if entries.at_view(i) is .Some(item) { names.push(protocol.string_field(item,"name")) }
+    }
+    let required: Vec<str> = ["read_sheet","read_ink","propose_ink","propose_edit","reply_on_paper"]
+    if desktop { required.push("open_paper") }
+    for name in required {
+        if !names.contains(name) { fail ink.err("Missing local tool $name.") }
+    }
+}

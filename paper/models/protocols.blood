@@ -1,0 +1,113 @@
+/// Additional finite references from proofs/{link,dispatch,answer}_laws.erl.
+/// These policies sit outside the UI and the picture engine.
+namespace models
+
+@derive(Copy, Eq, std.Show)
+pub enum Owner { Absent, Owned, Earlier, Foreign }
+@derive(Copy, Eq, std.Show)
+pub enum Setup { Install, Unlink, Unknown }
+
+pub fn setup(old: Owner, action: Setup) -> (Owner, bool) {
+    if old == .Foreign || (old == .Earlier && action == .Unlink) { return (old, false) }
+    match action {
+        .Install => (Owner.Owned,true),
+        .Unlink => (Owner.Absent,true),
+        .Unknown => (old,false)
+    }
+}
+
+@derive(Copy, Eq, std.Show)
+pub enum DeliveryPhase { Offered, Sending, Queued, Uncertain, Unavailable }
+
+pub fn dispatch(phase: DeliveryPhase, receipt: Receipt, current: bool) -> (DeliveryPhase, bool) {
+    if !current { return (phase,false) }
+    if phase == .Offered && receipt == .Claim { return (DeliveryPhase.Sending,true) }
+    if phase == .Sending && receipt == .Queued { return (DeliveryPhase.Queued,false) }
+    if phase == .Sending && receipt == .Uncertain { return (DeliveryPhase.Uncertain,false) }
+    if (phase == .Sending || phase == .Offered) && receipt == .Unavailable { return (DeliveryPhase.Unavailable,false) }
+    (phase,false)
+}
+
+@derive(Copy)
+pub struct AnswerQuery { pub current: bool, pub phase: DeliveryPhase, pub ready: bool, pub listen: bool }
+
+pub fn answer_view(q: AnswerQuery) -> (bool, bool) {
+    if q.current && q.phase == .Queued && q.ready { (true, q.listen) } else { (false, false) }
+}
+
+test "Links preserve foreign bytes, require a verified upgrade and round-trip exactly" {
+    for state in [Owner.Absent,.Owned,.Earlier,.Foreign] {
+        for action in [Setup.Install,.Unlink,.Unknown] {
+            let (next,ok) = setup(state,action)
+            if state == .Foreign || action == .Unknown || (state == .Earlier && action == .Unlink) {
+                assert !ok && next == state
+            } else {
+                assert ok && next == (if action == .Install { Owner.Owned } else { Owner.Absent })
+                let (again,retried) = setup(next,action)
+                assert retried && next == again
+            }
+        }
+    }
+}
+
+test "Dispatch checks 50 receipt cases and all 40 availability and disclosure cases" {
+    let sent: u64 = 0
+    let shows: u64 = 0
+    let disclosed: u64 = 0
+    for phase in [DeliveryPhase.Offered,.Sending,.Queued,.Uncertain,.Unavailable] {
+        for live in [false,true] {
+            for r in [Receipt.Claim,.Queued,.Uncertain,.Unavailable,.Init] {
+                let (next,prompt) = dispatch(phase,r,live)
+                if !live || (phase != .Sending && phase != .Offered) || r == .Init { assert next == phase && !prompt }
+                if prompt {
+                    sent += 1
+                    assert live && phase == .Offered && next == .Sending && r == .Claim
+                    let (again,dup) = dispatch(next,r,live)
+                    assert !dup && again == .Sending
+                }
+            }
+            for ready in [false,true] {
+                for listen in [false,true] {
+                    let (exists,text) = answer_view(AnswerQuery { current: live, phase, ready, listen })
+                    if exists {
+                        shows += 1
+                        assert live && phase == .Queued && ready
+                    }
+                    if text {
+                        disclosed += 1
+                        assert exists && listen
+                    }
+                }
+            }
+        }
+    }
+    assert sent == 1 && shows == 2 && disclosed == 1
+}
+
+// Acknowledgements are integers to distinguish negative outcomes from
+// valid revisions. The old worker calls exhaustion stale. History.qnt
+// uses only small naturals, so this boundary needs its own checks.
+pub fn revision(current: u64, e: Request, prior: Option<Request>) -> i64 {
+    if prior is .Some(old) {
+        return if old == e { old.base.to_i64() + 1 } else { CONFLICT }
+    }
+    if e.base != current || current >= 4294967295 { return STALE }
+    current.to_i64() + 1
+}
+
+test "Revision exhaustion never wraps, retries use original base and conflicts precede stale" {
+    let limit: u64 = 4294967295
+    let last = Request { id: 77, base: limit-1, kind: .Draw, arg: 2 }
+    assert revision(limit-1,last,.None) == limit.to_i64()
+    assert revision(limit,Request { base: limit },.None) == STALE
+    assert revision(limit,last,.Some(last)) == limit.to_i64()
+    verify.property(seed: 924, trials: 5000) { mut t =>
+        let base = t.pick(limit)
+        let current = t.uint_span(base+1,limit)
+        let old = Request { id: 1+t.pick(limit), base, kind: .Draw, arg: 2 }
+        let changed = if t.bool() { Request { base: current, ..old } } else { Request { arg: 1, ..old } }
+        revision(current,old,.Some(old)) == base.to_i64()+1 &&
+            revision(current,changed,.Some(old)) == CONFLICT &&
+            revision(current,old,.None) == STALE && revision(base,old,.None) == base.to_i64()+1
+    }
+}

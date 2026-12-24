@@ -1,0 +1,20 @@
+namespace protocol
+
+pub struct Lines {
+    partial: Vec<u8> = []
+    pub limit: u64 = 16_777_216
+}
+
+pub fn Lines.push(mut l: Lines, bytes: [u8], eof: bool) -> Vec<Vec<u8>> fails { ink.Error } {
+    let complete: Vec<Vec<u8>> = []
+    let i: u64 = 0
+    while i < bytes.len {
+        let end = std.bytes.find_byte(bytes,i,bytes.len,'\n')
+        if l.partial.len()+end-i > l.limit { fail ink.err("Request too large.") }
+        l.partial.push_bytes(bytes[i..end])
+        if end < bytes.len { complete.push(std.mem.take(mut l.partial)) }
+        i = end+1
+    }
+    if eof && !l.partial.is_empty() { complete.push(std.mem.take(mut l.partial)) }
+    complete
+}

@@ -1,28 +1,31 @@
 # Inkmosphere for Linux x64
 
 Open `./inkmosphere` in the extracted directory or launch **Inkmosphere** from
-the applications menu. The window is a Rust and Iced canvas. A bundled Gleam
-worker saves your strokes through private pipes. Drawing, panning, dictation
+the applications menu. Blood handles pen input, draws on a GTK 3 canvas
+and saves each edit in the app process. Drawing, panning, dictation
 and PNG copying work offline, with no account or browser.
 
 [First drawing](START-HERE.md) · [Chat setup](CONNECT.md) · [Platform checks](PLATFORMS.md)
 
 ## Launch and install
 
-Keep the package together, including `runtime` and `speech`. It needs a Linux
-x64 desktop with Wayland or X11, glibc, libstdc++, libtinfo 6 and zlib. The
-tested build uses glibc 2.43. Build from source on older distributions.
+Keep the package together, including `speech` and `opencode`. It needs a Linux
+x64 desktop with Wayland or X11, GTK 3, GDK, Cairo, Pango, GLib, GIO and
+glibc. The speech library also uses libstdc++. Build from source if the
+binary requires a newer system library than your distribution provides.
 
 | Command | Result |
 | --- | --- |
 | `./inkmosphere` | Start or resume the personal paper. A new page is blank. |
 | `./inkmosphere --name "System map"` | Open or create a separate local paper by name. |
 | `./inkmosphere --chat sketch.paper` | Open a specific file in an existing directory. |
-| `./inkmosphere --check` | Save and reopen a temporary stroke with Gleam. |
-| `./inkmosphere install` | Add a versioned copy and a launcher to your user account. Python 3.11+ is needed for setup. |
+| `./inkmosphere --check` | Save and reopen a temporary stroke in a private directory. |
+| `./inkmosphere install` | Add a versioned copy and a launcher to your user account. |
 
-Use **Ctrl+O** to see personal papers, open one or create a new one. Type a
-name and choose **Save a copy** to keep the current ink and undo history
+Use **Ctrl+O** to see personal papers, open one or create a new one.
+Use the arrow keys and **Enter** to open a listed paper. Typing or pasting
+a title clears the highlight. Choose **Save a copy** or press **Ctrl+Enter**
+with a new name to keep the current ink and undo history
 under that name. Existing names cannot be overwritten. Names appear in the
 corner and window title. An unnamed paper has neither a label nor a visible ID.
 You can choose the paper while ChatGPT Desktop, Codex CLI or Claude
@@ -106,49 +109,65 @@ Undo affect the drawing. Review code changes separately in your client.
 
 ## Build from source
 
-Use a Linux desktop with a C toolchain, Rust and Cargo, Gleam, and Erlang/OTP 27 or later. The verified build uses Rust 1.100.1, Gleam 1.19.2, and OTP 27.3.4.1. The first build downloads dependencies. From the checkout run
+Use Linux x64, [Blood 0.0.20](https://github.com/anomalyco/blood/releases/tag/v0.0.20),
+Clang 16 or newer and GTK 3. The compiler and its standard library must
+match [workspace.blood](workspace.blood). The Linux compiler distribution
+requires an x86-64-v3 processor. Clang 19 and Python 3.12 were used here.
+On Debian or Ubuntu install the GTK 3 development package or the matching
+runtime libraries. The build script can locate versioned libraries with
+`ldconfig`. Put `blood` and `clang` on PATH. To reproduce the tested
+Linux package, put `ld.lld-19` there too. We used Debian Clang and
+LLD 19.1.7. Linking with GNU ld produces a different executable.
+The packages select a generic CPU for the app so it can also run on
+older x64 processors.
 
 ```sh
-cargo build --locked -p digital-paper
-python3 -IB scripts/package-speech.py target/debug/speech
-target/debug/digital-paper
+bash scripts/build.sh
+target/blood/inkmosphere --check
+target/blood/inkmosphere
 ```
 
-The speech preparation step downloads pinned Vosk assets. Skip it for drawing
-only. Keep `sheet/build/erlang-shipment` with this checkout. To produce a
-relocatable package with the installed OTP runtime, choose a new destination.
+The first build fetches the locked Blood packages. Append
+`target/blood/inkmosphere --dev` to the build command for a development build.
+To enable dictation, run
+`python3 -IB scripts/package-speech.py target/blood/speech`.
+It verifies the Vosk library and English model before extraction.
+
+For a relocatable folder, use Clang 19 and LLD 19 for the OpenCode
+WebAssembly client. Clang 18 rejects the `getelementptr nuw` instruction
+Blood emits for Wasm32. On Ubuntu 24.04, install `clang-19` and `lld-19`,
+then put `/usr/lib/llvm-19/bin` first on PATH so both `clang` and
+`wasm-ld` use that version. Choose a new destination. The installer, journal
+and offline speech decoder are entry points in the same native binary.
 
 ```sh
 bash scripts/package-linux.sh target/Inkmosphere
 target/Inkmosphere/inkmosphere --check
-target/Inkmosphere/inkmosphere
+target/Inkmosphere/inkmosphere install --dry-run
 ```
-
-For the verified ZIP, use [the Linux release command](docs/RELEASE.md#build-the-native-linux-package-alone).
 
 ## Run the checks
 
 ```sh
-cargo fmt --all --check
-cargo clippy --locked --workspace --all-targets -- -D warnings
-HEGEL_TEST_CASES=500 ICED_TEST_BACKEND=tiny-skia cargo test --locked
-(cd sheet && gleam format --check src test && gleam test)
-cargo test --locked --lib sheet::tests::kill_beam_and_retry_kept_edit -- --exact --nocapture
-cargo test --locked --lib sheet::tests::retry_after_synced_keep_with_a_lost_acknowledgement -- --exact
-cargo test --locked --lib sheet::tests::retry_after_synced_erase_undo_and_redo -- --exact --nocapture
-HEGEL_TEST_CASES=500 HEGEL_STATISTICS=true cargo test --locked --test correction -- --nocapture
+blood pkg fetch
+blood check
+blood test --engine native --timeout 300
+blood lint
+python3 -IB scripts/test_install.py
 ```
 
-The default tests simulate input and use a deterministic MCP peer. No agent account is required. They check region privacy, world coordinates, ambiguous gestures, stale edits, failed sends, isolated previews, and undo. The crash tests kill the BEAM process and retry the same operation, including a lost acknowledgement after a synced write. The journal stores one synced, checksummed record per accepted change. A Gleam test also kills the supervised worker.
-
-[Check live clients and recover failed requests](CONNECT.md) before treating a test peer as evidence of a real model turn.
-
-To test the optional OpenCode plugin with Node.js 24 or later, run `node --test tests/opencode.test.mjs tests/connected.test.mjs` in the checkout. See [the connection guide](CONNECT.md) to exercise the real OpenCode transport with offline responses.
+The [models](paper/models/README.md) cover retries, undo branches, stylus
+and finger input, preview approval, voice and chat delivery. The journal
+suite injects write and sync failures and simulated power loss. An
+acknowledged change must survive a restart. After a write failure, reopen
+the file before resuming work.
 
 ## Verify the paper end to end
 
-Follow the [verification setup](proofs/README.md), then run `bash proofs/verify.sh` on Linux x64.
-Lynx checks the compiled Gleam decisions. Hegel compares the implementations
-with executable Quint models for clipped ink, motion, review, voice, and overlapping prompts.
-Run [the Quint checks](quint/README.md) separately to check the models within their bounds.
-Bombadil drives the newly packaged paper in an isolated Chromium profile. These checks need no agent login.
+Follow the [verification guide](proofs/README.md) and run
+`bash proofs/verify.sh`. Xvfb drives the packaged GTK app in a private home.
+Tests check cropped pictures, clipboard ownership, a real MCP subprocess,
+late requests, journal recovery after a forced stop and local Vosk speech
+recognition using synthetic audio. The standalone Codex test runs a local
+test double. [Connection checks](CONNECT.md) describe the separate live
+path. The portable browser tests launch their own isolated Chromium profiles.

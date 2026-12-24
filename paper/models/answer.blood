@@ -1,0 +1,218 @@
+/// Answer.qnt. Listen requests one asynchronous playback. Starting, finishing,
+/// and interrupting are different events, even for the same text.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Player {
+    pub latest: u64 = 0
+    pub active: u64 = 0
+    pub audible: bool = false
+    pub starts: u64 = 0
+}
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum Audio { Listen, Stop, Ready, Finish }
+
+@derive(Eq, Hash)
+pub struct AnswerState {
+    pub player: Player = Player {}
+    pub before: Player = Player {}
+    pub last: Audio = .Stop
+    pub job: u64 = 0
+}
+
+@derive(Copy)
+pub struct Playback { pub kind: Audio, pub job: u64 = 0, priv finishes_active: bool = false }
+
+@derive(Copy)
+pub struct Answer {
+    priv duplicate: bool = false
+    priv ignore_ticket: bool = false
+    priv wait_for_start: bool = false
+}
+
+pub fn Answer.new() -> Answer { Answer {} }
+
+priv fn silence(p: Player) -> Player { Player { active: 0, audible: false, ..p } }
+
+pub fn Answer.hear(m: Answer, p: Player, kind: Audio, job: u64) -> Player {
+    if kind == .Listen {
+        if p.active > 0 { return silence(p) }
+        return Player { latest: p.latest + 1, active: p.latest + 1, starts: p.starts }
+    }
+    if kind == .Stop { return silence(p) }
+    if job == 0 || (!m.ignore_ticket && p.active != job) { return p }
+    if kind == .Ready && (!p.audible || m.duplicate) {
+        return Player { audible: true, starts: p.starts + 1, ..p }
+    }
+    if kind == .Finish && (p.audible || !m.wait_for_start) { return silence(p) }
+    p
+}
+
+impl verify.Model<AnswerState, Playback> for Answer {
+    fn init(_m: Self, mut out: Vec<AnswerState>) { out.push(AnswerState {}) }
+    fn actions(_m: Self, s: AnswerState, mut out: Vec<Playback>) {
+        let p = s.player
+        if p.latest < 4 || p.active > 0 { out.push(Playback { kind: .Listen }) }
+        out.push(Playback { kind: .Stop })
+        for job in 0..=p.latest {
+            out.push(Playback { kind: .Ready, job })
+            out.push(Playback { kind: .Finish, job, finishes_active: job > 0 && job == p.active })
+        }
+    }
+    fn step(m: Self, s: AnswerState, a: Playback) -> Option<AnswerState> {
+        .Some(AnswerState { player: m.hear(s.player, a.kind, a.job), before: s.player, last: a.kind, job: a.job })
+    }
+    fn check(m: Self, s: AnswerState, mut broken: Vec<verify.FailureId>) {
+        let p = s.player
+        let b = s.before
+        let off = silence(p)
+        let late = m.hear(off, .Ready, s.job)
+        let again = m.hear(off, .Listen, 0)
+        law(mut broken, "stopStaysSilent", (s.last != .Stop || p == silence(b)) &&
+            !late.audible && late.starts == p.starts && !m.hear(again, .Ready, p.latest).audible)
+        law(mut broken, "playbackValid", p.latest >= b.latest && p.active <= p.latest && (!p.audible || p.active > 0))
+        law(mut broken, "onlyTheActiveAnswer", p.starts <= b.starts + 1 &&
+            (p.starts <= b.starts || (s.last == .Ready && s.job > 0 && s.job == b.active && !b.audible)))
+        law(mut broken, "listenAgainStops", s.last != .Listen || b.active == 0 || p == silence(b))
+        if (s.last == .Ready || s.last == .Finish) && s.job != b.active {
+            law(mut broken, "oldPlaybackCannotInterrupt", p == b)
+        }
+    }
+}
+
+
+impl verify.Temporal<AnswerState, Playback, Progress, Audio> for Answer {
+    fn law(_m: Self, a: Playback) -> Option<Audio> {
+        if a.finishes_active { .Some(.Finish) } else { .None }
+    }
+    fn holds(_m: Self, p: Progress, s: AnswerState) -> bool {
+        (p == .Pending) == (s.player.active != 0)
+    }
+    fn properties(_m: Self, mut props: Vec<verify.Property<Progress>>, mut fair: Vec<verify.Fairness<Audio>>) {
+        props.push(.LeadsTo { trigger: .Pending, response: .Settled })
+        fair.push(.Weak { law: .Finish })
+    }
+}
+
+test "Answer playback settles even if a device fails before it becomes audible" {
+    let spec = verify.spec<Answer, AnswerState, Playback>(Answer {})
+    let graph = spec.explore(.{ name: "Answer", deadlock: true })
+    assert graph.states_len() == 335
+    spec.liveness(graph, .{})
+    let bad = verify.spec<Answer, AnswerState, Playback>(Answer { wait_for_start: true })
+    assert stalled(bad.try_liveness(bad.explore(.{}), .{}))
+}
+
+test "Answer detects replayed starts and callbacks for stale playback" {
+    let duplicate = verify.spec<Answer, AnswerState, Playback>(Answer { duplicate: true })
+    assert caught(duplicate.try_explore(.{}).verdict, "onlyTheActiveAnswer")
+    let foreign = verify.spec<Answer, AnswerState, Playback>(Answer { ignore_ticket: true })
+    assert caught(foreign.try_explore(.{}).verdict, "stopStaysSilent")
+}
+
+/// A tap on a private draft uses the same toggle as a reply. A local
+/// reader can become audible in the same action, without a fetch.
+pub fn Answer.tap_note(m: Answer, p: Player, immediate: bool) -> Player {
+    let tapped = m.hear(p,.Listen,0)
+    if immediate && tapped.active != 0 { m.hear(tapped,.Ready,tapped.active) }
+    else { tapped }
+}
+
+test "Answer a second tap stops the note both before and after the reader starts" {
+    let m = Answer.new()
+    for ready in [false,true] {
+        let playing = m.tap_note(Player {},ready)
+        assert playing.active == 1 && playing.audible == ready
+        let paused = m.tap_note(playing,true)
+        assert paused == silence(playing)
+        let next = m.tap_note(paused,true)
+        assert next.active == 2 && next.audible && next.starts == playing.starts + 1
+        assert m.hear(next,.Finish,1) == next
+    }
+}
+
+test "Answer replay after cancel accepts only its own ready and finish" {
+    let m = Answer {}
+    let one = m.hear(Player {}, .Listen, 0)
+    let off = m.hear(one, .Stop, 0)
+    assert m.hear(off, .Ready, 1) == off
+    let two = m.hear(off, .Listen, 0)
+    assert m.hear(two, .Ready, 1) == two
+    let playing = m.hear(two, .Ready, 2)
+    assert playing.audible && playing.starts == 1
+    assert m.hear(playing, .Ready, 2) == playing
+    assert m.hear(playing, .Finish, 1) == playing
+    assert m.hear(playing, .Finish, 2) == silence(playing)
+    assert m.hear(playing, .Listen, 0) == silence(playing)
+}
+
+/// The OS bindings have to report a completion, including when the device
+/// cannot start a voice. Export each shortest prefix and all following
+/// choices so the same trace can be replayed with different speech APIs.
+@derive(std.Json)
+pub struct PlaybackStep {
+    pub op: str
+    pub job: u64
+    pub active: u64
+    pub latest: u64
+    pub audible: bool
+    pub starts: u64
+}
+
+@derive(std.Json)
+pub struct PlaybackRun {
+    pub prefix: Vec<PlaybackStep> = []
+    pub choices: Vec<PlaybackStep> = []
+}
+
+priv fn playback_step(a: Playback, p: Player) -> PlaybackStep {
+    let op = match a.kind {
+        .Listen => "listen", .Stop => "stop", .Ready => "ready", .Finish => "finish"
+    }
+    PlaybackStep { op, job: a.job, active: p.active, latest: p.latest, audible: p.audible, starts: p.starts }
+}
+
+pub fn playback_runs() -> Vec<PlaybackRun> {
+    let m = Answer.new()
+    let proof = verify.spec<Answer, AnswerState, Playback>(m).try_explore(.{ name: "Answer", deadlock: true })
+    let .Proved { .. } = proof.verdict else { return [] }
+    let graph = proof.space
+    if graph.states_len() != 335 { return [] }
+    let runs: Vec<PlaybackRun> = []
+    let count: u64 = 0
+    for i in 0..graph.states_len() {
+        let run = PlaybackRun {}
+        let state = AnswerState {}
+        for a in graph.trace(std.arena.Ordinal.of(i)) {
+            let .Some(step) = verify.Model.step(m,state,a) else { return [] }
+            state = step.clone()
+            run.prefix.push(playback_step(a,state.player))
+        }
+        if graph.get_cloned(i) != .Some(state.clone()) { return [] }
+        let actions: Vec<Playback> = []
+        verify.Model.actions(m,state,mut actions)
+        for a in actions {
+            run.choices.push(playback_step(a,m.hear(state.player,a.kind,a.job)))
+            count += 1
+        }
+        runs.push(move run)
+    }
+    if count == 3361 && count == graph.generated_edges() { move runs } else { [] }
+}
+
+test "Answer exposes every device callback after the shortest reachable prefix" {
+    let runs = playback_runs()
+    assert runs.len() == 335
+    let finished: u64 = 0
+    for run in runs {
+        for step in run.choices {
+            if step.op == "finish" && !run.prefix.is_empty() && step.job != 0 &&
+               step.job == run.prefix[run.prefix.len()-1].active {
+                assert !step.audible && step.active == 0
+                finished += 1
+            }
+        }
+    }
+    assert finished == 150
+}

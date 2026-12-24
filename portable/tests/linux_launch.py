@@ -3,20 +3,42 @@
 Run with an absolute package path and a new evidence directory. A private
 Xvfb, profile, clipboard and home are always created by the outer command.
 """
+from contextlib import contextmanager
 from pathlib import Path
 import argparse
+import errno
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 
 
+@contextmanager
+def private_home():
+    name = tempfile.mkdtemp(prefix="paper-launch-")
+    try:
+        yield name
+    finally:
+        # A failed assertion can leave Chromium finishing a profile write
+        # after Xvfb exits. Only retry a directory that changed underneath us.
+        deadline = time.monotonic() + 3
+        while True:
+            try:
+                shutil.rmtree(name)
+                break
+            except OSError as exc:
+                if exc.errno != errno.ENOTEMPTY or time.monotonic() >= deadline:
+                    raise
+                time.sleep(.05)
+
+
 def launch(args):
     args.output.mkdir(exist_ok=False)
-    with tempfile.TemporaryDirectory(prefix="paper-launch-") as name:
+    with private_home() as name:
         home = Path(name)
         env = {k:os.environ[k] for k in ("PATH","LANG","PYTHONPATH") if k in os.environ}
         env.update(HOME=name, TMPDIR=name, XDG_CURRENT_DESKTOP="X-Generic")
@@ -27,7 +49,10 @@ def launch(args):
         # Restrict discovery to this fixture so the intended profile, app
         # window and startup flags are actually used.
         env.update(XDG_DATA_DIRS=env["XDG_DATA_HOME"], XDG_CONFIG_DIRS=env["XDG_CONFIG_HOME"])
-        env["BROWSER"] = ("/usr/bin/chromium --no-first-run --no-default-browser-check "
+        browser = shutil.which(os.environ.get("INK_CHROMIUM") or "chromium")
+        if not browser:
+            raise SystemExit("Set INK_CHROMIUM to the browser executable")
+        env["BROWSER"] = (browser + " --no-first-run --no-default-browser-check "
                           "--disable-background-networking --disable-sync --window-position=0,0 "
                           "--window-size=1024,720 --user-data-dir="+str(home/"browser")+" --app=%s")
         subprocess.run(["xvfb-run","-a","-s","-screen 0 1024x720x24 -nolisten tcp -noreset",
@@ -51,6 +76,30 @@ def visible_windows(root, name_atom):
         if title and b"Paper ready" in title.value:
             paper.append(child)
     return windows, paper
+
+
+def sample_frame(pixels):
+    """Return the arrow's location only on a fully painted sample page."""
+    from PIL import ImageChops
+
+    counts = {color: n for n, color in pixels.getcolors(65536) or ()}
+    if counts.get((253, 252, 248), 0) < pixels.width * pixels.height // 2:
+        return None
+    if counts.get((32, 45, 59), 0) < 3000:
+        return None
+    if counts.get((13, 117, 108), 0) < 8:
+        return "still"
+    mask = None
+    for channel, value in zip(pixels.split(), (13, 117, 108)):
+        part = channel.point(lambda c: 255 if c == value else 0)
+        mask = ImageChops.darker(mask, part) if mask is not None else part
+    return mask.getbbox()
+
+
+def matches_frame(state, playing, previous):
+    if playing:
+        return isinstance(state, tuple) and state != previous
+    return state == "still"
 
 
 def verify(args):
@@ -78,11 +127,21 @@ def verify(args):
             key(k, False)
         time.sleep(.3)
 
-    def screenshot(name):
-        r = root.get_image(0,0,1024,720,X.ZPixmap,0xffffffff)
-        pixels = Image.frombytes("RGB",(1024,720),r.data,"raw","BGRX")
-        pixels.save(args.output/name)
-        return pixels.tobytes()
+    def screenshot(name, *, playing=False, previous=None):
+        # The journal can finish loading before Chromium paints its canvas.
+        # Require visible ink, then two distinct positions of the teal arrow.
+        until = time.monotonic() + 8
+        while True:
+            r = root.get_image(0, 0, 1024, 720, X.ZPixmap, 0xffffffff)
+            pixels = Image.frombytes("RGB", (1024, 720), r.data, "raw", "BGRX")
+            state = sample_frame(pixels)
+            if matches_frame(state, playing, previous):
+                pixels.save(args.output/name)
+                return state
+            if time.monotonic() >= until:
+                pixels.save(args.output/("timeout-" + name))
+                raise AssertionError(f"Missing {name}, observed {state}, previous {previous}")
+            time.sleep(.04)
 
     def clipboard():
         return subprocess.check_output(["xclip","-selection","clipboard","-out","-target","UTF8_STRING"],
@@ -107,20 +166,26 @@ def verify(args):
         assert (Path.home()/"browser/Default").is_dir(), "Unexpected browser profile"
         window.set_input_focus(X.RevertToParent, X.CurrentTime)
         d.sync()
-        time.sleep(.7)
         seed = book.read_bytes()
         assert seed.count(b"\n")==44
-        still = screenshot("start.png")
+        screenshot("start.png")
         subprocess.run(["xclip","-selection","clipboard","-in"],input=b"sentinel",
                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5,check=True)
         press("x")
         press("space")
-        assert screenshot("motion.png")!=still
+        first = screenshot("motion.png", playing=True)
+        second = screenshot("next.png", playing=True, previous=first)
         press("space")
-        assert clipboard()=="sentinel"
-        press("Control_L","Return")
-        time.sleep(.4)
-        uid,=re.findall(r"share_id=([0-9a-f-]{36})",clipboard())
+        screenshot("stopped.png")
+        print("PASS painted sample, moving arrow in two positions and stopped playback", first, second)
+        assert clipboard() == "sentinel"
+        press("Control_L", "Return")
+        until = time.monotonic() + 5
+        text = clipboard()
+        while text == "sentinel" and time.monotonic() < until:
+            time.sleep(.04)
+            text = clipboard()
+        uid, = re.findall(r"share_id=([0-9a-f-]{36})", text)
         payload = {"id":1,"jsonrpc":"2.0","method":"tools/call","params":{
             "name":"read_sheet","arguments":{"share_id":uid}}}
         def read():

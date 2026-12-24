@@ -1,0 +1,97 @@
+/// Compare actual project link planning and publication with every ownership
+/// transition. A foreign file can differ by a single bit anywhere, including
+/// inside a multibyte sequence or a version reference.
+namespace setup
+
+priv fn planned(mut plan: Portable, unlink: bool) needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    plan.flags.unlink = unlink
+    let (link,previous) = project_link(plan)?
+    plan.link = move link
+    plan.previous = move previous
+    plan.publish()?
+}
+
+priv fn bytes(s: str) -> Vec<u8> {
+    let data: Vec<u8> = []
+    data.push_bytes(s)
+    data
+}
+
+priv fn compare_link(plan: Portable, mut state: models.Owner, action: models.Setup, link: str,
+                     earlier: Vec<u8>, managed: Vec<u8>, other: Vec<u8>) -> bool
+    needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError, ink.Error } {
+    let (next,allowed) = models.setup(state,action)
+    let p = plan.clone()
+    if (try planned(mut p,action == .Unlink)).is_ok() != allowed { return false }
+    state = next
+    match next {
+        .Absent => !exists(link)?
+        .Owned => std.sys.Fs.read(link)? == managed
+        .Earlier => std.sys.Fs.read(link)? == earlier
+        .Foreign => std.sys.Fs.read(link)? == other
+    }
+}
+
+priv fn ownership(mut t: std.Tape) -> bool needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError, ink.Error } {
+    let project = "/user/a project"
+    let settings = join(project,"opencode.jsonc")
+    let unchanged = "// Unrelated settings\n{}\n"
+    store.ensure_dir(join(project,".opencode/plugins"))?
+    std.sys.Fs.write_atomic(settings,unchanged)?
+    let path = project_path(project,"/user",false)?
+    let target = "linux/amd64"
+    let exe = "inkmosphere"
+    let prior = "0.2.0-alpha.3"
+    let stub = "old program, never executed"
+    let hash = std.crypto.sha256(stub)
+    let dir = join("/user/.inkmosphere/versions",version_id(prior,target,std.enc.hex_str(hash[0..32])))
+    store.ensure_dir(dir)?
+    std.sys.Fs.write_atomic(join(dir,exe),stub)?
+    std.sys.Fs.write_atomic(join(dir,"version.json"),std.json.encode(Release { version: prior, build: 5 }))?
+    let plan = Portable {
+        flags: Flags { project }, home: "/user", source: "/stage",
+        dest: "/user/.inkmosphere/versions/current", target, exe: exe.clone(),
+        bundle: Bundle { release: Release { version: "0.6.0", build: 13 }, files: [] }, programs: []
+    }
+    let managed = bytes(plugin(plan.dest))
+    let earlier = bytes(plugin(dir))
+    let other = managed.clone()
+    let index = t.pick(other.len())
+    other[index] = other[index] ^ t.uint_span(1,255).to_u8()
+    let state = models.Owner.Absent
+    // Deterministic pairs guarantee coverage even for a shrunk trace.
+    for initial in [models.Owner.Absent,.Owned,.Earlier,.Foreign] {
+        for action in [models.Setup.Install,.Unlink] {
+            match initial {
+                .Absent => remove(path)
+                .Owned => std.sys.Fs.write(path,managed)?
+                .Earlier => std.sys.Fs.write(path,earlier)?
+                .Foreign => std.sys.Fs.write(path,other)?
+            }
+            state = initial
+            if !compare_link(plan,mut state,action,path,earlier,managed,other)? { return false }
+        }
+    }
+    for _ in 0..t.uint_span(1,24) {
+        match t.pick(6) {
+            0 => { std.sys.Fs.write(path,managed)?; state = .Owned }
+            1 => { std.sys.Fs.write(path,other)?; state = .Foreign }
+            2 => { std.sys.Fs.write(path,earlier)?; state = .Earlier }
+            n => {
+                let action = if n == 3 { models.Setup.Unlink } else { models.Setup.Install }
+                if !compare_link(plan,mut state,action,path,earlier,managed,other)? { return false }
+            }
+        }
+    }
+    required(settings)? == unchanged && required(join(dir,exe))? == stub
+}
+
+test "Project ownership agrees with the link model after edits, restores, upgrades and retries" {
+    verify.property(seed: 58045, trials: 1000) { mut t =>
+        provide { std.sys.Host } {
+            provide { std.sys.MemFs } {
+                try { ownership(mut t)? } catch { std.sys.IoError { .. } => false, ink.Error { .. } => false }
+            }
+        }
+    }
+}

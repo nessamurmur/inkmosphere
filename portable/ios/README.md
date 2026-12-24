@@ -1,7 +1,7 @@
 # iPhone and iPad handoff
 
 The Xcode project targets iOS 17 and newer. The handoff includes the generated
-folder with the same Rust WebAssembly paper, gesture logic and drawing example
+folder with the same Blood WebAssembly paper, gesture logic and drawing example
 as the desktop app. Keep that folder beside the project. In a source checkout
 run the portable asset build first and use esbuild 0.25.12 to regenerate it.
 
@@ -17,6 +17,10 @@ an authorized device. There is no certificate, signed IPA or Apple account in
 the handoff. Linux checks parsed the project and Swift syntax and exercised the
 bundled JS against a simulated bridge. Xcode compilation and device tests are
 open.
+
+If **Save failed** appears, keep the paper open and take a private
+screenshot. The editor stops dictation and further edits. The latest
+marks may still be visible without having reached storage.
 
 The sheet starts blank. Long-press the app icon for **Example diagram** or
 **My paper**. Draw a one-stroke arrow and tap with three fingers to play.

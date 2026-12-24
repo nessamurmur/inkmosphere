@@ -1,0 +1,28 @@
+/// The two legs of a review check must be drawn in sequence. Keep the
+/// prefix separate from the last sample so release can recheck the mark.
+namespace browser
+
+@derive(Copy,Eq,std.Show)
+pub enum Verdict { Pending, Keep, Discard }
+
+@derive(Copy)
+pub struct Mark {
+    pub right: f64 = 0.0
+    pub bottom: f64 = 0.0
+    pub corner: bool = false
+    pub possible: bool = true
+    pub left: bool = true
+}
+
+pub fn Mark.trace(mut m: Mark, p: ink.Screen) -> Verdict {
+    let x = p.x
+    let y = p.y
+    m.left = m.left && x <= 12.0 && y.abs() <= 32.0
+    m.possible = m.possible && x >= m.right-16.0 && y <= 104.0 &&
+        (m.corner || (x <= 96.0 && y >= m.bottom-16.0))
+    m.corner = m.corner || (x >= 36.0 && x <= 96.0 && y >= 40.0 && y <= 96.0 && (x-y).abs() <= 28.0)
+    if x > m.right { m.right = x }
+    if y > m.bottom { m.bottom = y }
+    if m.possible && m.corner && x >= 152.0 && y <= -48.0 { return .Keep }
+    if m.left && x <= -96.0 { .Discard } else { .Pending }
+}

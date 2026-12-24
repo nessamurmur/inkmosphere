@@ -1,0 +1,84 @@
+namespace ink
+
+@derive(Copy, std.Show, std.Json)
+pub struct Screen { pub x: f64 = 0.0, pub y: f64 = 0.0 }
+
+pub fn xy(x: f64, y: f64) -> Screen { Screen { x, y } }
+
+pub fn Screen.minus(p: Screen, q: Screen) -> Screen { xy(p.x-q.x, p.y-q.y) }
+
+pub fn Screen.distance(p: Screen, q: Screen) -> f64 {
+    let d = p.minus(q)
+    (d.x*d.x + d.y*d.y).sqrt()
+}
+
+pub fn Screen.point(p: Screen) -> Point {
+    pt(p.x.round().clamp(-2147483648.0,2147483647.0).to_i64(),
+       p.y.round().clamp(-2147483648.0,2147483647.0).to_i64())
+}
+
+@derive(Copy, std.Show)
+pub struct Camera { pub offset: Screen = Screen {}, pub scale: f64 = 1.0 }
+
+pub fn Camera.screen(c: Camera, p: Point) -> Screen {
+    xy(p.x.to_f64()*c.scale+c.offset.x, p.y.to_f64()*c.scale+c.offset.y)
+}
+
+pub fn Camera.world(c: Camera, at: Screen) -> Point {
+    let d = at.minus(c.offset)
+    xy(d.x/c.scale,d.y/c.scale).point()
+}
+
+pub fn Camera.pan(mut c: Camera, delta: Screen) {
+    c.offset.x += delta.x
+    c.offset.y += delta.y
+}
+
+pub fn Camera.zoom(mut c: Camera, at: Screen, factor: f64) {
+    if !factor.is_finite() || factor <= 0.0 { return }
+    let next = (c.scale*factor).clamp(0.00001,8.0)
+    let ratio = next/c.scale
+    c.offset = xy(at.x-(at.x-c.offset.x)*ratio, at.y-(at.y-c.offset.y)*ratio)
+    c.scale = next
+}
+
+pub fn Camera.pinch(mut c: Camera, start: Screen, end: Screen, factor: f64) {
+    c.zoom(start,factor)
+    c.pan(end.minus(start))
+}
+
+pub fn Camera.fit(mut c: Camera, p: Page, size: Screen) {
+    let .Some(r) = p.bounds() else { return }
+    let sx = (size.x-72.0)/std.num.max(r.width(),1).to_f64()
+    let sy = (size.y-72.0)/std.num.max(r.height(),1).to_f64()
+    c.scale = sx.min(sy).clamp(0.00001,1.0)
+    c.offset = xy((size.x-(r.min.x+r.max.x).to_f64()*c.scale)*0.5,
+                  (size.y-(r.min.y+r.max.y).to_f64()*c.scale)*0.5)
+}
+
+/// Project onto each segment, giving three display units of leeway. Visit
+/// strokes in paint order so the most recent stroke wins an exact tie.
+pub fn Camera.erase(c: Camera, p: Page, at: Screen) -> Option<Change> {
+    let x = (at.x-c.offset.x)/c.scale
+    let y = (at.y-c.offset.y)/c.scale
+    let radius = 1.75+3.0/c.scale
+    let best = radius*radius
+    let hit: u32 = 0
+    for id in p.strokes() {
+        let points = p.points(id)
+        let a = points[0]
+        for b in points {
+            let ax = x-a.x.to_f64()
+            let ay = y-a.y.to_f64()
+            let dx = (b.x-a.x).to_f64()
+            let dy = (b.y-a.y).to_f64()
+            let t = ((ax*dx+ay*dy)/(dx*dx+dy*dy).max(1.0)).clamp(0.0,1.0)
+            let ex = ax-t*dx
+            let ey = ay-t*dy
+            let d = ex*ex+ey*ey
+            if d <= best { best = d; hit = id }
+            a = b
+        }
+    }
+    if hit == 0 { .None } else { .Some(.Erase { stroke_id: hit }) }
+}

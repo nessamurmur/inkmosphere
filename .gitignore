@@ -31,3 +31,5 @@ xcuserdata/
 /quint/node_modules/
 *.itf.json
 _apalache-out/
+
+/.blood/

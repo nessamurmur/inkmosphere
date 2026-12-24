@@ -1,20 +1,13 @@
-// All accepted edits and outgoing pixels come from inkmosphere-core.
-export async function engine() {
+import {initialize, service} from "./runtime.js"
+
+// All accepted edits and outgoing pixels come from the shared Blood engine.
+export async function engine(name="paper") {
   const bytes = window.inkResources
     ? Uint8Array.from(atob(window.inkResources.wasm),c=>c.charCodeAt(0))
     : await (await fetch("./paper.wasm")).arrayBuffer()
   const {instance} = await WebAssembly.instantiate(bytes)
-  const {memory,input,output,run} = instance.exports
-  const encoder = new TextEncoder(), decoder = new TextDecoder()
-  return command => {
-    const bytes = encoder.encode(JSON.stringify(command))
-    const start = input(bytes.length)
-    new Uint8Array(memory.buffer,start,bytes.length).set(bytes)
-    const length = run()
-    const answer = JSON.parse(decoder.decode(new Uint8Array(memory.buffer,output(),length)))
-    if (answer?.error) throw Error(answer.error)
-    return answer
-  }
+  initialize(instance.exports)
+  return service(name)
 }
 
 export function newID() {
@@ -84,17 +77,9 @@ async function phoneOpen() {
   const events=await request(store("readonly").objectStore(name).getAll())
   return events
 }
-export async function save(event) {
-  if(apple) return window.webkit.messageHandlers.journal.postMessage({op:"save",sample,event})
-  if(linkedPhone)return api("save",{event})
-  if (!mobile) {
-    try{return await api("save",{event})}
-    catch(err){
-      // A dropped transport acknowledgement must use the same event ID.
-      if(!(err instanceof TypeError))throw err
-      return api("save",{event})
-    }
-  }
+export async function save({event,contents}) {
+  if(apple) return window.webkit.messageHandlers.journal.postMessage({op:"replace",sample,contents})
+  if(linkedPhone || !mobile) return api("save",{event})
   const tx=store("readwrite")
   return new Promise((resolve,reject)=>{
     tx.oncomplete=resolve
@@ -107,7 +92,7 @@ export async function open() {
   let events
   if (apple) {
     sample=Boolean(window.inkExample)
-    events=await window.webkit.messageHandlers.journal.postMessage({op:"open",sample})
+    events=JSON.parse(await window.webkit.messageHandlers.journal.postMessage({op:"open",sample}))
   } else if (mobile && !linkedPhone) {
     sample=new URLSearchParams(location.search).has("sample")
     events=await phoneOpen()
@@ -118,17 +103,8 @@ export async function open() {
     events=initial.events
     sample=initial.sample
   }
-  if (sample) {
-    const seed=window.inkResources?.example || await (await fetch("./sample.json")).json()
-    // An interrupted first launch can only resume an exact sample prefix.
-    if (events.length<seed.length && events.every((e,i)=>e.id===seed[i].id)) {
-      for (const event of seed.slice(events.length)) {
-        await save(event)
-        events.push(event)
-      }
-    }
-  }
-  return events
+  const seed = sample ? window.inkResources?.example || await (await fetch("./sample.json")).json() : []
+  return {events,seed}
 }
 
 export async function imageWithNote(picture) {
@@ -137,24 +113,28 @@ export async function imageWithNote(picture) {
   if (!picture.voice) return png
   const image=await createImageBitmap(png)
   const canvas=document.createElement("canvas")
-  canvas.width=Math.max(image.width,740)
   const c=canvas.getContext("2d")
-  c.font="30px sans-serif"
-  const lines=[]
-  for(const word of picture.voice.split(/\s+/)) {
-    if(!lines.length || c.measureText(lines.at(-1)+" "+word).width>canvas.width-72) lines.push(word)
-    else lines[lines.length-1]+=" "+word
+  const layout=service("paper_caption")
+  try {
+    let frame=layout({op:"begin",text:picture.voice,width:image.width,height:image.height})
+    while(frame.op==="measure"){
+      c.font=frame.font
+      frame=layout({op:"width",pixels:c.measureText(frame.text).width})
+    }
+    canvas.width=frame.width
+    canvas.height=frame.height
+    c.fillStyle="white"
+    c.fillRect(0,0,canvas.width,canvas.height)
+    c.drawImage(image,frame.offset,0)
+    for(const label of frame.labels){
+      c.font=label.font
+      c.fillStyle=label.color
+      c.fillText(label.text,label.x,label.y,frame.limit)
+    }
+  } finally {
+    layout.close()
+    image.close()
   }
-  canvas.height=image.height+108+42*lines.length
-  c.fillStyle="white"
-  c.fillRect(0,0,canvas.width,canvas.height)
-  c.drawImage(image,(canvas.width-image.width)/2,0)
-  image.close()
-  const y=canvas.height-108-lines.length*42
-  c.fillStyle="#0d756c";c.font="bold 22px sans-serif"
-  c.fillText("VOICE NOTE",36,y+48)
-  c.font="30px sans-serif";c.fillStyle="#202d3b"
-  lines.forEach((line,i)=>c.fillText(line,36,y+92+i*42))
   return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("No image")),"image/png"))
 }
 

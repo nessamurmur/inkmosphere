@@ -1,0 +1,93 @@
+namespace ink
+
+priv fn fine_image(a: Point, b: Point) -> image.Image fails { Error, Rejection } {
+    let p = Page {}
+    let _ = p.apply(Event { id: "line", base: 0, change: .Draw { points: [a,b] } })?
+    p.capture(.None)?.render()?
+}
+
+test "A stroke remains visible on a one-pixel high or wide export" {
+    for wide in [true,false] {
+        for length in [100000i64,1000000,LIMIT] {
+            let a = if wide { pt(-length,0) } else { pt(0,-length) }
+            let b = if wide { pt(length,0) } else { pt(0,length) }
+            let .Some(pic) = (try fine_image(a,b)).ok() else { assert false; return }
+            let .Some(back) = (try fine_image(b,a)).ok() else { assert false; return }
+            assert pic.pixels == back.pixels
+            if wide { assert pic.w >= 1599 && pic.h == 1 } else { assert pic.h >= 1599 && pic.w == 1 }
+            let count = pic.pixels.len()/4
+            for i in 1..count-1 {
+                assert pic.pixels[i*4] < 190 && pic.pixels[i*4+3] == 255
+            }
+        }
+    }
+}
+
+// Reconstruct the starting foreground opacity of every reachable pixel.
+// The independent model tracks how much of the background is still white.
+test "Coverage composes every split of one pixel in either direction and along both axes" {
+    let m = models.Coverage.new()
+    let graph = verify.spec<models.Coverage,models.Pixel,u64>(m)
+        .explore(.{ name: "Coverage", deadlock: true })
+    let r = Raster {
+        bitmap: image.Image { w: 2, h: 2, pixels: Vec.filled(16,255u8) }
+        mask: Vec.filled(4,0u16), origin: Point {}, scale: 1.0
+    }
+    let edges: u64 = 0
+    for i in 0..graph.states_len() {
+        let before = graph.get_cloned(i) ?? models.Pixel {}
+        if before.position == 64 { continue }
+        for span in 1..=(64-before.position) {
+            let want = m.paint(before,span)
+            let x = before.position.to_f64()/64.0
+            let y = want.position.to_f64()/64.0
+            for vertical in [false,true] {
+                let low = if vertical { xy(0.5,x) } else { xy(x,0.5) }
+                let high = if vertical { xy(0.5,y) } else { xy(y,0.5) }
+                for reverse in [true,false] {
+                    r.dirty.clear()
+                    r.mask[0] = (255-before.white).to_u16()
+                    if reverse { stroke_segment(mut r,high,low,0.5,false,false) }
+                    else { stroke_segment(mut r,low,high,0.5,false,false) }
+                    assert r.mask[0].to_u64()+want.white == 255
+                    assert r.mask[1] == 0 && r.mask[2] == 0 && r.mask[3] == 0
+                    edges += 1
+                }
+            }
+        }
+    }
+    assert edges == 4*59920
+}
+
+// Force a scale of exactly 1/64. The middle pixel receives just the
+// generated samples. Its neighbors contain both end caps.
+test "A sampled hairline reaches the same final RGB through Document.render" {
+    verify.property(seed: 6638, trials: 800) { mut t =>
+        let m = models.Coverage.new()
+        let pixel = models.Pixel {}
+        let vertical = t.bool()
+        let dots: Vec<Point> = [pt(0,32),pt(64,32)]
+        let dense = t.bool()
+        while pixel.position < 64 {
+            let span = if dense { 1u64 } else { t.pick(64-pixel.position)+1 }
+            pixel = m.paint(pixel,span)
+            let next = pt(64+pixel.position.to_i64(),32)
+            dots.push(next)
+            if t.bool() { dots.push(next) }
+        }
+        dots.push(pt(192,32))
+        if t.bool() { dots.push(pt(192,32)) }
+        if vertical {
+            for i in 0..dots.len() { dots[i] = pt(dots[i].y,dots[i].x) }
+        }
+        let size = if vertical { pt(64,102400) } else { pt(102400,64) }
+        let doc = Document { scope: .Sheet, revision: 1, size, strokes: [Stroke { id: 1, points: dots }] }
+        let .Some(pic) = (try doc.render()).ok() else { return false }
+        let color: [u64;3] = [31,42,58]
+        for i: u64 in 0..3 {
+            let expected = pixel.white + ((255-pixel.white)*color[i]+127)/255
+            if pic.pixels[4+i].to_u64() != expected { return false }
+        }
+        pic.pixels[7] == 255
+    }
+}

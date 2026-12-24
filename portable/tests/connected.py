@@ -16,7 +16,7 @@ import sys
 import tempfile
 import time
 
-from desktop import sync_playwright, title, speak, gesture
+from desktop import clocked_audio, gesture, speak, sync_playwright, title, wait_for_audio
 from phone import Fingers
 
 
@@ -180,6 +180,8 @@ def check(opts, home, pw):
         discovery.append("--switch")
     audio=home/"test.wav"
     shutil.copyfile(opts.audio/"voice.wav",audio)
+    # Each turn can replace the contents of the same file.
+    fixture=audio if opts.recorder_clock else None
     browser = pw.chromium.launch(executable_path="/usr/bin/chromium", chromium_sandbox=True, headless=False,
         args=["--disable-background-networking", "--use-fake-device-for-media-stream",
               "--use-file-for-fake-audio-capture="+str(audio)+"%noloop"])
@@ -261,13 +263,14 @@ def check(opts, home, pw):
                 page.keyboard.up("v")
                 page.keyboard.up("Shift")
                 title(page,"Recording cancelled")
-                speak(page)
+                speak(page,fixture)
                 page.wait_for_timeout(400)
             elif step=="speak":
+                clip=clocked_audio(page,fixture)
                 page.keyboard.down("Shift")
                 page.keyboard.down("v")
                 title(page,"Listening")
-                page.wait_for_timeout(4250)
+                wait_for_audio(page,clip)
                 page.keyboard.up("v")
                 page.keyboard.up("Shift")
                 title(page,"Queued in the linked chat",65000)
@@ -289,11 +292,12 @@ def check(opts, home, pw):
                 fingers.stroke([(393,155),(981,585)])
                 title(page,"Region selected")
                 shutil.copyfile(opts.audio/"return.wav",audio)
+                clip=clocked_audio(page,fixture)
                 page.mouse.move(294,388)
                 page.mouse.down(button="right")
                 page.mouse.move(294,492,steps=6)
                 title(page,"Listening")
-                page.wait_for_timeout(4250)
+                wait_for_audio(page,clip)
                 page.mouse.move(436,492,steps=6)
                 page.mouse.up(button="right")
                 title(page,"Ink preview",65000)
@@ -333,7 +337,7 @@ def check(opts, home, pw):
                 page.keyboard.press("r")
                 gesture(page,[(393,155),(981,585)])
                 title(page,"Region selected")
-                speak(page)
+                speak(page,fixture)
                 page.keyboard.press("Control+Enter")
                 title(page,"Queued in the linked chat")
             elif step=="correct":
@@ -344,7 +348,7 @@ def check(opts, home, pw):
             elif step=="fresh":
                 page.keyboard.press("Control+k")
                 assert frame("after-late-reply")==corrected and book.read_bytes()==revised
-                speak(page)
+                speak(page,fixture)
                 page.keyboard.press("Control+Enter")
                 title(page,"Ink preview",16000)
                 assert frame("corrected-preview") not in (preview,corrected)
@@ -363,9 +367,10 @@ def check(opts, home, pw):
                 title(page,"Circle a connector")
                 fingers.stroke([(681+53*math.cos(i*math.pi/18),239+37*math.sin(i*math.pi/18)) for i in range(37)])
                 title(page,"Write or dictate")
+                clip=clocked_audio(page,fixture)
                 fingers.chord(3,dy=100,hold=True)
                 title(page,"Listening")
-                page.wait_for_timeout(4250)
+                wait_for_audio(page,clip)
                 fingers.move([(x+144,y) for x,y in fingers.positions])
                 fingers.up()
                 title(page,"Preview only",65000)
@@ -419,6 +424,7 @@ if __name__=="__main__":
     parser.add_argument("--switch",action="store_true",help="Switch between two conversations without sending")
     parser.add_argument("--installed",action="store_true",help="Test automatic project discovery from a fresh native installation")
     parser.add_argument("--properties",action="store_true",help="Also run the worker's Hypothesis and Z3 checks")
+    parser.add_argument("--recorder-clock",action="store_true",help="Schedule each WAV on the recorder's Web Audio clock")
     for name in ("package","tools","audio","output"):
         parser.add_argument(name,type=Path)
     opts=parser.parse_args()

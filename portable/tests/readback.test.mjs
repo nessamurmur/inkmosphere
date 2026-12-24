@@ -1,6 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import {spokenText} from "../english.js"
+import "./runtime.mjs"
+import {service} from "../web/runtime.js"
+const reader=service("paper_english")
+const spokenText=text=>reader({op:"spoken",text}).text
 
 test("readback preserves signs, delays and version digits from technical replies",()=>{
   for(const [text,spoken] of [

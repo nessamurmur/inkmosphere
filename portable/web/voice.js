@@ -4,7 +4,7 @@ let context, model, current
 const localSpeech=window.webkit?.messageHandlers?.offlineSpeech
 export function tone(hz) {
   try {
-    context ||= new AudioContext({sampleRate:16000})
+    if (!context) context = new AudioContext({sampleRate:16000})
     if (context.state==="suspended") context.resume().catch(()=>{})
     const o=context.createOscillator(), v=context.createGain()
     o.frequency.value=hz
@@ -34,7 +34,7 @@ async function loadModel() {
 
 async function decode(chunks,rate) {
   try {
-    model ||= loadModel()
+    if (!model) model = loadModel()
     const engine=await timeout(model,45000)
     const recognizer=new engine.KaldiRecognizer(rate)
     try {
@@ -67,18 +67,19 @@ function close(capture) {
 }
 let worklet
 export function listening() {return Boolean(current)}
-export async function start(onNote,notify) {
-  cancel()
-  const capture={chunks:[],onNote,notify}
+export async function start(job,emit) {
+  const capture={chunks:[],job}
+  const ready = () => {
+    capture.limit=setTimeout(()=>emit({op:"timeout",job}),30000)
+    emit({op:"listening",job})
+  }
   current=capture
   try {
-    tone(440)
     if(localSpeech) {
       capture.native=true
       await localSpeech.postMessage("start")
       if(current!==capture||capture.done)return
-      capture.limit=setTimeout(()=>{if(current===capture)stop()},30000)
-      notify("Listening")
+      ready()
       return
     }
     if(!navigator.mediaDevices?.getUserMedia)throw Error("No microphone available")
@@ -99,7 +100,7 @@ export async function start(onNote,notify) {
       })
       recorder.start()
     }else{
-      worklet ||= context.audioWorklet.addModule("./record.js")
+      if (!worklet) worklet = context.audioWorklet.addModule("./record.js")
       await worklet
       if(current!==capture){close(capture);return}
       capture.node=new AudioWorkletNode(context,"ink-recorder")
@@ -107,21 +108,22 @@ export async function start(onNote,notify) {
       capture.input=context.createMediaStreamSource(mic)
       capture.input.connect(capture.node).connect(context.destination)
     }
-    capture.limit=setTimeout(()=>{if(current===capture)stop()},30000)
-    notify("Listening")
+    ready()
   } catch {
     close(capture)
-    if(current===capture){current=null;notify("Microphone unavailable. Check permission and try again",true)}
+    if(current===capture)current=null
+    emit({op:"transcript",job,words:"",error:"permission"})
   }
 }
-export async function stop() {
+
+export async function stop(job,emit) {
   const c=current
-  if(!c || c.done)return
+  if(!c || c.job!==job || c.done)return
   c.done=true
   close(c)
-  if(!c.native&&!c.clip&&!c.chunks.length) {current=null;c.notify("Hold to talk after permission",true);return}
-  c.notify("Transcribing locally")
-  try{
+  const result={op:"transcript",job,words:"",error:""}
+  try {
+    if(!c.native&&!c.clip&&!c.chunks.length) {result.error="early";return}
     if(c.clip){
       const clip=await timeout(c.clip,5000)
       if(current!==c)return
@@ -130,21 +132,20 @@ export async function stop() {
       if(current!==c)return
       c.chunks.push(sound.getChannelData(0))
     }
-    const words=c.native ? await timeout(localSpeech.postMessage("stop"),10000) :
-      await decode(c.chunks,context.sampleRate)
-    if(current!==c)return
-    if(!words)throw Error("Nothing heard")
-    c.onNote(words)
-    c.notify("Voice note ready");tone(840)
-    return true
-  }catch{
-    if(current===c)c.notify("No voice note. Try again",true)
-  }finally{
+    result.words=(c.native ? await timeout(localSpeech.postMessage("stop"),10000) :
+      await decode(c.chunks,context.sampleRate)) || ""
+  } catch { result.error="decode" }
+  finally {
     c.chunks.length=0
     if(current===c)current=null
+    emit(result)
   }
 }
-export function cancel(){
-  if(current?.native)localSpeech.postMessage("cancel").catch(()=>{})
-  if(current){close(current);current.chunks.length=0;current=null}
+
+export function cancel(job) {
+  if(current?.job!==job)return
+  if(current.native)localSpeech.postMessage("cancel").catch(()=>{})
+  close(current)
+  current.chunks.length=0
+  current=null
 }

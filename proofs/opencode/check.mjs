@@ -195,7 +195,7 @@ async function check(label, to, other, expected) {
   }
   const [sheet, ink, edit] = await run(to, text, calls, true)
   assert.deepEqual(await host.session.context({ sessionID: other }), otherBefore)
-  const native = existsSync(join(pkg, "runtime/sheet.sh"))
+  const native = existsSync(join(pkg, "native.json")) || existsSync(join(pkg, "runtime/sheet.sh"))
   if (native) {
     assert.match(sheet.result.read_id, /^[0-9a-f-]{36}$/)
     assert.match(edit.result.error.message, /Read this exact picture first/)
@@ -307,13 +307,13 @@ const problems = {
     context: "Two prompts can overlap. Preserve the original five-minute deadline and chat.",
     question: "I see the check mark before the cross. Should the second send still work if the first fails later?",
     decision: "Keep the second send in this chat. I would test both reply orders against that same deadline.",
-    words: [/first one fails/, /second one should work fix it and run the tests/],
+    words: ["what happens when the first one fails", "the second one should work fix it and run the tests"],
   },
   undo: {
     context: "The desktop journal must open existing drawings without a format change.",
     question: "The stroke reached disk but the reply got lost. If you undo it before the retry, should it stay gone?",
     decision: "Keep the undo. I would reopen the file and check that replaying the first stroke leaves every byte alone.",
-    words: [/same message comes back twice/, /just once fix it and run the tests/],
+    words: ["what if the same message comes back twice", "just once fix it and run the tests"],
   },
 }
 
@@ -335,7 +335,7 @@ async function dialogue(to, other, problem) {
     assert.equal(picture.png.length, 1)
     assert.deepEqual(strokes.result, ink)
     const { voice_note, ...meta } = picture.result
-    assert.match(voice_note, words[i])
+    assert.equal(voice_note, words[i])
     assert.ok(text.includes(voice_note))
     assert.deepEqual(meta, { revision: ink.revision, paths: ink.strokes.length, size: ink.size, scope: ink.scope })
     writeFileSync(join(out, label + ".png"), picture.png[0])
@@ -354,7 +354,7 @@ async function dialogue(to, other, problem) {
         const { read_id, voice_note, ...target } = result
         assert.deepEqual(target, { scope: "line", revision: 14, stroke_id: 7 })
         assert.ok(read_id && text.includes(voice_note))
-        assert.match(voice_note, /arrow.*right/)
+        assert.equal(voice_note, "move this arrow to the right")
         return { name: "propose_edit", args: { ...args, read_id, revision: target.revision,
           stroke_id: target.stroke_id, action: "animate_arrow_right" } }
       },

@@ -1,0 +1,154 @@
+/// Crop.qnt. Use an integer time grid with a tick on each boundary crossing
+/// and at least one tick strictly between any two distinct crossings.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Segment { pub a: XY, pub b: XY }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Box2 { pub lo: XY, pub hi: XY }
+
+@derive(Copy, Eq, Hash)
+pub struct ClipCase { pub line: Segment, pub bounds: Box2 }
+
+@derive(Copy)
+priv struct Interval { priv lo: i64, priv hi: i64 }
+
+@derive(Copy)
+pub struct Crop { priv truncate: bool = false }
+pub fn Crop.new() -> Crop { Crop {} }
+
+pub fn Segment.reverse(s: Segment) -> Segment { Segment { a: s.b, b: s.a } }
+
+priv fn span(a: i64, b: i64) -> i64 { std.num.max(1, (a - b).abs()) }
+
+priv fn ticks(s: Segment) -> i64 { 2 * span(s.a.x, s.b.x) * span(s.a.y, s.b.y) }
+
+priv fn axis(a: i64, b: i64, lo: i64, hi: i64, d: i64) -> Interval {
+    let unit = d / span(a, b)
+    if a < b { return Interval { lo: (lo - a) * unit, hi: (hi - a) * unit } }
+    if a > b { return Interval { lo: (a - hi) * unit, hi: (a - lo) * unit } }
+    if lo <= a && a <= hi { Interval { lo: 0, hi: d } } else { Interval { lo: d, hi: 0 } }
+}
+
+priv fn Interval.includes(i: Interval, t: i64) -> bool { i.lo <= t && t <= i.hi }
+
+priv fn visible_range(s: Segment, b: Box2) -> Interval {
+    let d = ticks(s)
+    let x = axis(s.a.x, s.b.x, b.lo.x, b.hi.x, d)
+    let y = axis(s.a.y, s.b.y, b.lo.y, b.hi.y, d)
+    Interval { lo: std.num.max(0, std.num.max(x.lo, y.lo)), hi: std.num.min(d, std.num.min(x.hi, y.hi)) }
+}
+
+priv fn Crop.round(m: Crop, n: i64, d: i64) -> i64 {
+    if m.truncate { return n / d }
+    if n >= 0 { (2 * n + d) / (2 * d) } else { -((d - 2 * n - 1) / (2 * d)) }
+}
+
+// Divide both numerator and denominator by |delta| before multiplying.
+// The quotient is exact because ticks is a multiple of each nonzero delta.
+// This makes the same model usable at the full ±4,000,000 paper limits.
+priv fn Crop.at(m: Crop, a: i64, b: i64, origin: i64, t: i64, d: i64) -> i64 {
+    if a == b { return a - origin }
+    let unit = d / span(a, b)
+    m.round((a - origin) * unit + (if b > a { t } else { -t }), unit)
+}
+
+priv fn Crop.local(m: Crop, s: Segment, b: Box2, t: i64) -> XY {
+    let d = ticks(s)
+    xy(m.at(s.a.x, s.b.x, b.lo.x, t, d), m.at(s.a.y, s.b.y, b.lo.y, t, d))
+}
+
+pub fn Crop.clip(m: Crop, s: Segment, b: Box2) -> Option<Segment> {
+    let i = visible_range(s, b)
+    if i.lo > i.hi { return .None }
+    .Some(Segment { a: m.local(s, b, i.lo), b: m.local(s, b, i.hi) })
+}
+
+priv fn rounded(n: i64, q: i64, d: i64) -> bool {
+    (2 * q - 1) * d <= 2 * n && 2 * n < (2 * q + 1) * d && (n < 0 || q == (n + d / 2) / d)
+}
+
+priv fn bounded(p: XY, b: Box2) -> bool {
+    p.x >= 0 && p.x <= b.hi.x - b.lo.x && p.y >= 0 && p.y <= b.hi.y - b.lo.y
+}
+
+impl verify.Model<ClipCase, bool> for Crop {
+    fn init(_m: Self, mut out: Vec<ClipCase>) {
+        let grid: Vec<XY> = []
+        for x: i64 in -1..=3 { for y: i64 in -1..=3 { grid.push(xy(x,y)) } }
+        for a in grid {
+            for b in grid {
+                for bounds in [Box2 { lo: xy(0,0), hi: xy(2,2) }, Box2 { lo: xy(-1,1), hi: xy(1,2) }] {
+                    out.push(ClipCase { line: Segment { a, b }, bounds })
+                }
+            }
+        }
+    }
+    fn actions(_m: Self, _s: ClipCase, mut out: Vec<bool>) { out.push(true) }
+    fn step(_m: Self, s: ClipCase, _a: bool) -> Option<ClipCase> {
+        .Some(ClipCase { line: s.line.reverse(), ..s })
+    }
+    fn check(m: Self, c: ClipCase, mut broken: Vec<verify.FailureId>) {
+        let s = c.line
+        let b = c.bounds
+        let d = ticks(s)
+        let i = visible_range(s,b)
+        let x = axis(s.a.x, s.b.x, b.lo.x, b.hi.x, d)
+        let y = axis(s.a.y, s.b.y, b.lo.y, b.hi.y, d)
+        let found = false
+        for t: i64 in -1..=(d+1) {
+            let px = (s.a.x - b.lo.x)*d + (s.b.x - s.a.x)*t
+            let py = (s.a.y - b.lo.y)*d + (s.b.y - s.a.y)*t
+            let in_x = px >= 0 && px <= (b.hi.x - b.lo.x)*d
+            let in_y = py >= 0 && py <= (b.hi.y - b.lo.y)*d
+            if t >= 0 && t <= d {
+                law(mut broken, "axisExact", x.includes(t) == in_x && y.includes(t) == in_y)
+            }
+            let inside = t >= 0 && t <= d && in_x && in_y
+            found = found || inside
+            law(mut broken, "exactRange", i.includes(t) == inside)
+            let q = m.local(s, b, t)
+            law(mut broken, "integerRound", rounded(px, q.x, d) && rounded(py, q.y, d))
+            law(mut broken, "reversePoint", i.includes(t) == visible_range(s.reverse(), b).includes(d-t) &&
+                q == m.local(s.reverse(), b, d-t))
+        }
+        let piece = m.clip(s, b)
+        let opposite = m.clip(s.reverse(), b)
+        law(mut broken, "privateCrop", found == piece.is_some())
+        if piece is .Some(line) {
+            law(mut broken, "privateCrop", bounded(line.a, b) && bounded(line.b, b) &&
+                line.a == m.local(s, b, i.lo) && line.b == m.local(s, b, i.hi))
+            law(mut broken, "reverseCrop", opposite == .Some(line.reverse()))
+        } else { law(mut broken, "reverseCrop", opposite.is_none()) }
+    }
+}
+
+test "Crop exact grid, point contact, parallel rejection and half-up boundaries" {
+    let m = Crop {}
+    let spec = verify.spec<Crop, ClipCase, bool>(m)
+    assert spec.explore(.{ name: "Crop", deadlock: true }).states_len() == 1250
+    let bad = verify.spec<Crop, ClipCase, bool>(Crop { truncate: true })
+    assert caught(bad.try_explore(.{}).verdict, "integerRound")
+    let b = Box2 { lo: xy(0,0), hi: xy(2,2) }
+    assert m.clip(Segment { a: xy(-1,0), b: xy(3,2) }, b) == .Some(Segment { a: xy(0,1), b: xy(2,2) })
+    assert m.clip(Segment { a: xy(-1,1), b: xy(1,-1) }, b) == .Some(Segment { a: xy(0,0), b: xy(0,0) })
+    assert m.clip(Segment { a: xy(-1,3), b: xy(3,3) }, b).is_none()
+    for d: i64 in 1..=9 { for n: i64 in -20..=20 { assert rounded(n, m.round(n,d), d) } }
+}
+
+test "Crop reversal holds at world scale" {
+    verify.property(seed: 1307, trials: 2000) { mut t =>
+        let m = Crop {}
+        let s = Segment {
+            a: xy(t.int_span(-4000000,4000000), t.int_span(-4000000,4000000)),
+            b: xy(t.int_span(-4000000,4000000), t.int_span(-4000000,4000000))
+        }
+        let b = Box2 { lo: xy(-1500000,-1200000), hi: xy(650000,2800000) }
+        let r = m.clip(s.reverse(),b)
+        match m.clip(s,b) {
+            .None => r.is_none(),
+            .Some(p) => bounded(p.a,b) && bounded(p.b,b) && r == .Some(p.reverse())
+        }
+    }
+}

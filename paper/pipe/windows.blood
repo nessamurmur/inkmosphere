@@ -1,0 +1,56 @@
+/// Anonymous pipes from a Windows launcher are byte-mode named pipes.
+/// Put their child ends in PIPE_NOWAIT mode. Keep unsent bytes in the
+/// same bounded queue as Unix when the chat cannot receive more input.
+namespace pipe
+
+@target(os: "windows")
+pub extern service WinPipe {
+    fn handle(which: i32) -> Option<std.ffi.Ptr<u8>> = "GetStdHandle"
+    fn kind(file: u64) -> u32 = "GetFileType"
+    fn mode(file: std.ffi.Ptr<u8>, mut state: u32, limit: u64, timeout: u64) -> i32 = "SetNamedPipeHandleState"
+    fn error() -> u32 = "GetLastError"
+    fn write(file: std.ffi.Ptr<u8>, @ptr data: [u8], length: u32, mut n: u32, extra: Option<std.ffi.Ptr<u8>>) -> i32 = "WriteFile"
+    fn read(file: std.ffi.Ptr<u8>, @ptr mut data: [u8], length: u32, mut n: u32, extra: Option<std.ffi.Ptr<u8>>) -> i32 = "ReadFile"
+}
+
+priv fn windows_mode(fd: i32) -> bool needs { WinPipe } {
+    if std.os.target() is .Windows {
+        let .Some(h) = WinPipe.handle(-10-fd) else { return false }
+        let mode: u32 = 1
+        return WinPipe.kind(h.raw()) == 3 && WinPipe.mode(h,mut mode,0,0) != 0
+    }
+    false
+}
+
+priv fn write_bytes(data: [u8]) -> i64 needs { std.os.Libc, WinPipe } {
+    if std.os.target() is .Windows {
+        let .Some(h) = WinPipe.handle(-11) else { return 0 }
+        let count: u32 = 0
+        let n = std.num.min(4096,data.len).to_u32()
+        if WinPipe.write(h,data,n,mut count,.None) == 0 {
+            let error = WinPipe.error()
+            return if error == 232 || error == 231 { -1i64 } else { 0i64 }
+        }
+        return if count == 0 { -1i64 } else { count.to_i64() }
+    } else {
+        try { std.os.Libc.write(1,data)? } catch {
+            std.os.Errno { code } => if code == std.os.EAGAIN || code == std.os.EINTR { -1i64 } else { 0i64 }
+        }
+    }
+}
+
+priv fn read_bytes(mut data: [u8]) -> i64 needs { std.os.Libc, WinPipe } {
+    if std.os.target() is .Windows {
+        let .Some(h) = WinPipe.handle(-10) else { return 0 }
+        let n = data.len.to_u32()
+        let count: u32 = 0
+        if WinPipe.read(h,mut data,n,mut count,.None) == 0 {
+            return if WinPipe.error() == 232 { -1i64 } else { 0i64 }
+        }
+        return count.to_i64()
+    } else {
+        try { std.os.Libc.read(0,mut data)? } catch {
+            std.os.Errno { code } => if code == std.os.EAGAIN || code == std.os.EINTR { -1i64 } else { 0i64 }
+        }
+    }
+}

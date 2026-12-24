@@ -1,0 +1,153 @@
+namespace browser
+
+priv fn change_scope(mut b: Board, mut out: Update) {
+    withdraw(mut b,mut out)
+    cancel_voice(mut b,true,mut out)
+    b.preview = .None
+    b.playing = false
+    out.refresh = true
+}
+
+priv fn finish_stroke(mut b: Board, nonce: str, mut out: Update) {
+    let points = std.mem.take(mut b.pending)
+    out.refresh = true
+    if points.is_empty() || b.failed { return }
+    if b.choosing == .Region {
+        let .Some(crop) = ink.Region.new(points[0],points[points.len()-1]) else {
+            out.warn("Select a larger region")
+            return
+        }
+        b.crop = .Some(crop)
+        b.choosing = .None
+        out.notify("Region selected")
+        out.effects.push(.Tone { hz: 630 })
+    } else if b.choosing == .Line {
+        let .Selected(draft) = b.page.interpret(points.view_of()) else {
+            out.warn("Circle one complete line")
+            return
+        }
+        b.line = .Some(move draft)
+        b.choosing = .None
+        out.notify("Write or dictate a request for this line")
+    } else if b.line.is_some() && !waiting(b) && b.preview.is_none() {
+        change_scope(mut b,mut out)
+        if std.mem.take(mut b.line) is .Some(draft) {
+            let fresh = draft.clone()
+            fresh.note.push(move points)
+            b.line = .Some(move fresh)
+        }
+    } else { let _ = commit(mut b,.Draw { points },nonce,mut out) }
+}
+
+priv fn waiting(b: Board) -> bool {
+    b.delivery.phase != .Idle && b.delivery.phase != .Answered
+}
+
+priv fn escape(mut b: Board, speaking: bool, mut out: Update) {
+    if speaking { out.effects.push(.StopAudio { announce: true }); return }
+    if !b.voice.ready() { cancel_voice(mut b,false,mut out); return }
+    if waiting(b) { withdraw(mut b,mut out); out.notify("Withdrawn. Selection retained"); return }
+    if b.preview is .Some(v) && v.target == 0 {
+        b.preview = .None
+        out.notify("Ink preview discarded")
+    } else if b.preview.is_some() || b.line.is_some() {
+        b.line = .None
+        change_scope(mut b,mut out)
+    } else if b.choosing != .None { b.choosing = .None }
+    else { change_scope(mut b,mut out); b.crop = .None }
+    out.refresh = true
+}
+
+priv fn select(mut b: Board, mut out: Update) {
+    if b.line.is_some() || b.preview.is_some() { return }
+    change_scope(mut b,mut out)
+    if b.choosing == .Region {
+        b.choosing = .None
+        b.crop = .None
+        out.notify("Selection cleared")
+        out.effects.push(.Tone { hz: 320 })
+    } else {
+        b.choosing = .Region
+        out.notify("Drag a rectangle")
+        out.effects.push(.Tone { hz: 530 })
+    }
+}
+
+priv fn line(mut b: Board, mut out: Update) {
+    if b.page.animation().is_some() || b.line.is_some() || b.preview.is_some() { return }
+    if b.crop.is_some() || b.choosing != .None { out.warn("Clear the selection first"); return }
+    change_scope(mut b,mut out)
+    b.choosing = .Line
+    out.notify("Circle a connector")
+}
+
+priv fn history(mut b: Board, nonce: str, speaking: bool, redo: bool, mut out: Update) {
+    if b.preview.is_some() || b.choosing != .None || (!redo && waiting(b)) {
+        if !redo { escape(mut b,speaking,mut out) }
+        return
+    }
+    if b.line.is_some() {
+        if !redo {
+            change_scope(mut b,mut out)
+            let .Some(draft) = std.mem.take(mut b.line) else { return }
+            if !draft.note.is_empty() {
+                let _ = draft.note.pop() ?? []
+                b.line = .Some(move draft)
+            }
+        }
+        return
+    }
+    let edit = if redo { b.page.redo() } else { b.page.undo() }
+    if edit is .Some(e) { let _ = commit(mut b,e.clone(),nonce,mut out) }
+}
+
+priv fn playback(mut b: Board, now: f64, mut out: Update) {
+    if b.line.is_some() || b.preview.is_some() || b.choosing != .None { return }
+    if !b.playing && routes(b).is_empty() { out.warn("Draw an arrow in a single stroke"); return }
+    b.playing = !b.playing
+    b.started = now
+    out.refresh = true
+    out.notify(if b.playing { "Playing the arrows" } else { "Playback stopped" })
+}
+
+priv fn act(mut b: Board, action: Action, nonce: str, now: f64, speaking: bool, mut out: Update) {
+    if b.seeding || !b.opened || b.closed { return }
+    // Let the user inspect visible ink for recovery without starting
+    // another stroke, recording or handoff after storage failed.
+    if b.failed && !(action is .Pinch || action is .Fit || action is .Home) { return }
+    match action {
+        .Capture { .. } => {}
+        .Begin { at } => { b.pending = [world(b.camera,at)]; out.refresh = true }
+        .Extend { at } => {
+            if !b.pending.is_empty() { ink.sample(mut b.pending,world(b.camera,at)); out.refresh = true }
+        }
+        .End => finish_stroke(mut b,nonce,mut out)
+        .CancelStroke => { b.pending.clear(); out.refresh = true }
+        .Erase { at } => {
+            if b.line.is_none() && b.choosing == .None && b.preview.is_none() &&
+               b.camera.erase(b.page,at) is .Some(change) {
+                let _ = commit(mut b,change.clone(),nonce,mut out)
+            }
+        }
+        .Pinch { origin,target,scale } => { b.camera.pinch(origin,target,scale); out.refresh = true }
+        .Select => select(mut b,mut out)
+        .Line => line(mut b,mut out)
+        .Escape => escape(mut b,speaking,mut out)
+        .Keep => keep(mut b,nonce,now,mut out)
+        .Undo => history(mut b,nonce,speaking,false,mut out)
+        .Redo => history(mut b,nonce,speaking,true,mut out)
+        .Share => share(mut b,false,mut out)
+        .Copy => share(mut b,true,mut out)
+        .StartVoice => start_voice(mut b,mut out)
+        .StopVoice { send } => stop_voice(mut b,send,mut out)
+        .CancelVoice => cancel_voice(mut b,false,mut out)
+        .Listen => listen(b,mut out)
+        .ReadBack { prefer } => {
+            if prefer && b.delivery.phase == .Answered { listen(b,mut out) }
+            else if b.voice.ready() { out.effects.push(.Speak { text: b.voice.words.clone() }) }
+        }
+        .Play => playback(mut b,now,mut out)
+        .Fit => { fit(mut b); out.refresh = true }
+        .Home => { b.camera = ink.Camera {}; out.refresh = true }
+    }
+}

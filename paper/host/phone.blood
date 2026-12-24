@@ -1,0 +1,53 @@
+/// The only page-key substitute is the already authenticated descriptor.
+/// Requests and responses use newline-delimited JSON and the same journal
+/// and sharing decisions as the browser. No framing bytes enter the page.
+namespace host
+
+priv const PHONE: u64 = LISTENER+1
+
+priv struct Mobile {
+    lines: protocol.Lines = protocol.Lines { limit: MAX_BODY }
+    output: std.bytes.Bytes = std.bytes.Bytes.new()
+    sent: u64 = 0
+}
+
+priv fn mobile_response(mut s: Server, mut book: store.Journal, body: [u8], now: u64) -> str
+    needs { std.sys.Fs, std.sys.Random } {
+    try {
+        let work = paper(mut s,mut book,body,now)?
+        match move work {
+            .Done(value) => move value
+            .Listen(job) => s.window.rendered(job,"",book.page.revision(),now)?
+            .Save(_) => fail ink.err("Unfinished save")
+        }
+    } catch { ink.Error { message } => error_response(message) }
+}
+
+priv fn phone_io(mut stream: Mobile, fd: std.os.Fd, mut poller: std.sys.Poller,
+    mut s: Server, mut book: store.Journal, now: u64) -> bool
+    needs { std.sys.Net, std.sys.Poll, std.sys.Fs, std.sys.Random } fails { std.sys.IoError, ink.Error } {
+    let token = std.sys.Token { raw: PHONE }
+    if stream.output.is_empty() {
+        let bytes = std.bytes.Bytes.new()
+        if std.sys.Net.recv_upto(fd,mut bytes,65536)? == 0 { return false }
+        let rows = stream.lines.push(bytes.view_of(),false)?
+        if rows.len() > 256 { return false }
+        for row in rows {
+            let text = mobile_response(mut s,mut book,row.view_of(),now)
+            if stream.output.len()+text.len() > 2*MAX_BODY { return false }
+            stream.output.push_bytes(text)
+            stream.output.push_bytes("\n")
+        }
+        if stream.output.is_empty() { return true }
+        std.sys.Poll.modify_fd(mut poller,fd.borrow(),token,std.sys.Interest.of(.Writable))?
+    }
+    let n = std.sys.Net.send_from(fd,stream.output,stream.sent)?
+    if n == 0 { return false }
+    stream.sent += n
+    if stream.sent == stream.output.len() {
+        stream.sent = 0
+        stream.output.clear()
+        std.sys.Poll.modify_fd(mut poller,fd.borrow(),token,std.sys.Interest.of(.Readable))?
+    }
+    true
+}

@@ -1,0 +1,96 @@
+/// One authorized adb transport. Pin its numeric ID through removal of the
+/// single-use reverse mapping, even on an unsuccessful or timed-out start.
+namespace host
+
+priv fn phone_transport(list: str) -> str {
+    let parts = try { std.text.split_once(list,"\n")? } catch { std.NotFound { .. } => return "" }
+    let device = parts.after.trim()
+    if parts.before.trim() != "List of devices attached" || device.contains("\r") || device.contains("\n") { return "" }
+    let fields = std.text.split_whitespace(device)
+    if fields.len() < 3 || fields[1] != "device" { return "" }
+    let id = std.text.strip_prefix(fields[fields.len()-1],"transport_id:") ?? ""
+    let bytes: [u8] = id
+    for b in bytes { if b < '0' || b > '9' { return "" } }
+    if (std.text.parse_u64(id) ?? 0) == 0 { "" } else { id }
+}
+
+priv fn bridge(args: Vec<str>, input: str, deadline: u64) -> str
+    needs { std.sys.Clock, std.sys.Process } fails { ink.Error } {
+    let now = millis()
+    if now >= deadline { fail ink.err("Android did not connect in time") }
+    pipe.execute("adb",args,input,(deadline-now)*1_000_000)?
+}
+
+priv fn undo_bridge(id: str, socket: str) needs { std.sys.Process } {
+    let _ = pipe.execute("adb",["-t",id.clone(),"reverse","--remove",socket.clone()],"",1_000_000_000) ?? ""
+}
+
+priv fn device_fd(listener: std.os.Fd, deadline: u64) -> std.os.Fd from {}
+    needs { std.sys.Net, std.sys.Unix, std.sys.Clock } fails { std.sys.IoError, ink.Error } {
+    std.sys.Net.set_nonblocking(listener,true)?
+    while millis() < deadline {
+        try {
+            let fd = std.sys.Unix.accept(listener)?
+            try { std.sys.Net.set_nonblocking(fd,true)? } catch { e => { std.sys.Net.close_quiet(move fd); fail e } }
+            return move fd
+        } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => std.sys.Clock.sleep(std.time.millis(3))
+            e => fail e
+        }
+    }
+    fail ink.err("Android did not connect in time")
+}
+
+priv fn authenticated(fd: std.os.Fd, ticket: str, deadline: u64) -> bool needs { std.sys.Net, std.sys.Clock } {
+    let proof = std.bytes.Bytes.new()
+    // Read exactly the proof. The next bytes may already be an open command.
+    while millis() < deadline && proof.len() < ticket.len() {
+        let remaining = ticket.len()-proof.len()
+        try {
+            if std.sys.Net.recv_upto(fd,mut proof,remaining)? == 0 { return false }
+        } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => std.sys.Clock.sleep(std.time.millis(3))
+            std.sys.IoError { .. } => return false
+        }
+    }
+    proof.len() == ticket.len() && millis() < deadline && std.crypto.ct_eq(proof.view_of(),ticket)
+}
+
+priv fn pair() -> std.os.Fd from {}
+    needs { std.sys.Net, std.sys.Unix, std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Process }
+    fails { ink.Error, std.sys.IoError } {
+    let deadline = millis()+8000
+    let id = phone_transport(bridge(["devices","-l"],"",deadline) ?? "")
+    if id == "" { fail ink.err("connect exactly one authorized Android device with adb") }
+    let random = try { std.sys.Random.bytes(64)? } catch { _ => fail ink.err("Cannot prepare phone pairing.") }
+    let bytes = random.view_of()
+    let sub = std.enc.hex_str(bytes[0..16])
+    let temp = std.sys.temp_dir()
+    let base = if temp.len() < 60 && std.path.is_abs(temp) { temp } else { "/tmp" }
+    let folder = store.join(base,"ink-$sub")
+    std.sys.Fs.create_dir_mode(folder,0o700)?
+    defer { let _ = (try std.sys.Fs.remove(folder)).ok() }
+    let path = store.join(folder,"paper")
+    let listener = std.sys.Unix.listen(path,1)?
+    defer { let _ = (try std.sys.Fs.remove(path)).ok() }
+    defer std.sys.Net.close_quiet(move listener)
+    let nonce = std.enc.hex_str(bytes[16..32])
+    let secret = std.enc.hex_str(bytes[32..64])
+    let name = "inkmosphere-$nonce"
+    let socket = "localabstract:$name"
+    let ticket = "$secret\n"
+    defer undo_bridge(id,socket)
+    let route: Vec<str> = ["-t",id.clone(),"reverse","--no-rebind",socket.clone(),"localfilesystem:$path"]
+    if (try bridge(route,"",deadline)).is_err() { fail ink.err("could not link the Android device") }
+    // Only the random socket name appears in the local command line.
+    let command = "read -r ticket && am start -n dev.inkmosphere.project/dev.inkmosphere.LinkedActivity --es socket $name --es ticket \"$$ticket\""
+    if (try bridge(["-t",id.clone(),"shell","-T",command],ticket,deadline)).is_err() {
+        fail ink.err("open Inkmosphere on the paired Android device")
+    }
+    let fd = device_fd(listener,deadline)?
+    if !authenticated(fd,ticket,deadline) {
+        std.sys.Net.close_quiet(move fd)
+        fail ink.err("Android pairing failed")
+    }
+    fd
+}

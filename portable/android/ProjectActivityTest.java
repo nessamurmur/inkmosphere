@@ -8,10 +8,14 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import android.util.Base64;
 import android.webkit.PermissionRequest;
+import android.webkit.WebViewClient;
 import java.io.FileNotFoundException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Set;
+import org.json.JSONArray;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -147,6 +151,92 @@ public class ProjectActivityTest {
         assertNull(app.pending);
     }
 
+    @Test public void replayEveryBloodWebViewTransition() throws Exception {
+        var file = Path.of(System.getProperty("inkmosphere.lifecycle"));
+        var edges = new JSONArray(Files.readString(file));
+        assertEquals(90, edges.length());
+        for (int i = 0; i < edges.length(); ++i) {
+            var edge = edges.getJSONObject(i);
+            var before = edge.getJSONObject("before");
+            var after = edge.getJSONObject("after");
+            String trace = edge.toString();
+            boolean linked = before.getBoolean("linked");
+            try (var ctl = linked ? Robolectric.buildActivity(LinkedActivity.class)
+                                  : Robolectric.buildActivity(ProjectActivity.class)) {
+                ProjectActivity page = ctl.setup().get();
+                shadowOf(page.getApplication()).denyPermissions(Manifest.permission.RECORD_AUDIO);
+                var web = page.paper;
+                WebViewClient client = web.getWebViewClient();
+                var chrome = web.getWebChromeClient();
+                var prompt = new Request(HOME, AUDIO);
+                if (before.getBoolean("pending")) {
+                    page.ask(prompt);
+                    assertSame(trace, prompt, page.pending);
+                    permissionDialog(page, trace);
+                }
+                switch (before.getString("phase")) {
+                    case "Hidden" -> page.onPause();
+                    case "Stopped" -> assertTrue(trace, client.onRenderProcessGone(web, null));
+                }
+                String observed = "Silent";
+                switch (edge.getString("input")) {
+                    case "Pause" -> page.onPause();
+                    case "Resume" -> page.onResume();
+                    case "Ask" -> {
+                        var next = new Request(HOME, AUDIO);
+                        chrome.onPermissionRequest(next);
+                        if (next.denied) observed = "Denied";
+                        if (page.pending == next) {
+                            permissionDialog(page, trace);
+                            observed = "Waiting";
+                        }
+                        assertNull(trace, next.granted);
+                    }
+                    case "Allow", "Refuse" -> {
+                        boolean grant = edge.getString("input").equals("Allow");
+                        if (grant) shadowOf(page.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO);
+                        page.onRequestPermissionsResult(21, new String[]{Manifest.permission.RECORD_AUDIO},
+                            new int[]{grant ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED});
+                        if (prompt.granted != null) observed = "Granted";
+                        if (prompt.denied) observed = "Denied";
+                    }
+                    case "Cancel" -> chrome.onPermissionRequestCanceled(prompt);
+                    case "Command" -> {
+                        if (page.surface.performAccessibilityAction(ProjectActivity.FIRST_ACTION, null)) observed = "Dispatch";
+                    }
+                    case "Offer" -> {
+                        page.new Device().offer(PNG);
+                        var chooser = shadowOf(page).getNextStartedActivity();
+                        if (chooser != null) {
+                            assertEquals(trace, Intent.ACTION_CHOOSER, chooser.getAction());
+                            observed = "Chooser";
+                        }
+                    }
+                    case "Gone" -> {
+                        boolean closed = page.isFinishing();
+                        assertTrue(trace, client.onRenderProcessGone(web, null));
+                        if (!closed && page.isFinishing()) observed = "Finish";
+                    }
+                    default -> fail(trace);
+                }
+                assertEquals(trace, edge.getString("result"), observed);
+                assertNull(trace, shadowOf(page).peekNextStartedActivity());
+                assertEquals(trace, after.getBoolean("pending"), page.pending != null);
+                boolean stopped = after.getString("phase").equals("Stopped");
+                assertEquals(trace, stopped, page.isFinishing());
+                assertEquals(trace, stopped, web.getParent() == null);
+                assertEquals(trace, after.getString("phase").equals("Visible"),
+                    page.surface.performAccessibilityAction(ProjectActivity.FIRST_ACTION, null));
+            }
+        }
+    }
+
+    private static void permissionDialog(ProjectActivity page, String trace) {
+        var intent = shadowOf(page).getNextStartedActivity();
+        assertNotNull(trace, intent);
+        assertEquals(trace, "android.content.pm.action.REQUEST_PERMISSIONS", intent.getAction());
+    }
+
     private Voice installVoice(String name, int quality) {
         var voice = new Voice(name, Locale.US, quality, Voice.LATENCY_NORMAL, false, Set.of());
         ShadowTextToSpeech.addVoice(voice);
@@ -162,7 +252,7 @@ public class ProjectActivityTest {
         var basic = installVoice("basic", Voice.QUALITY_NORMAL);
         var clear = installVoice("clear", Voice.QUALITY_HIGH);
         var device = app.new Device();
-        device.readBack("first note");
+        device.readBack("first note", 1);
         var engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
         engine.setVoice(basic);
         ready(engine);
@@ -170,7 +260,7 @@ public class ProjectActivityTest {
         assertEquals("first note", shadowOf(engine).getLastSpokenText());
 
         var preferred = installVoice("preferred", Voice.QUALITY_HIGH);
-        device.readBack("second note");
+        device.readBack("second note", 2);
         engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
         engine.setVoice(preferred);
         ready(engine);
@@ -187,10 +277,67 @@ public class ProjectActivityTest {
                 Voice.LATENCY_NORMAL, false, null));
         ShadowTextToSpeech.addVoice(new Voice("french", Locale.FRANCE, Voice.QUALITY_HIGH,
                 Voice.LATENCY_NORMAL, false, Set.of()));
-        app.new Device().readBack("private draft");
+        app.new Device().readBack("private draft", 1);
         var engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
         ready(engine);
         assertNull(shadowOf(engine).getLastSpokenText());
+        assertTrue(shadowOf(engine).isShutdown());
+        assertTrue(shadowOf(app.paper).getLastEvaluatedJavascript().contains("job:1,warning:true"));
+    }
+
+    @Test public void readbackReportsCompletionWithoutTheTextAndReleasesTheVoice() {
+        installVoice("local", Voice.QUALITY_HIGH);
+        var device = app.new Device();
+        assertFalse(device.readBack("", 1));
+        assertFalse(device.readBack("private", 0));
+        assertTrue(device.readBack("private", 12));
+        var first = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        ready(first);
+        var done = shadowOf(app.paper).getLastEvaluatedJavascript();
+        assertEquals("window.dispatchEvent(new CustomEvent('inkreadend',{detail:{job:12,warning:false}}))", done);
+        assertTrue(shadowOf(first).isShutdown());
+        assertTrue(device.readBack("second", 13));
+        var second = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        shadowOf(second).getOnInitListener().onInit(TextToSpeech.ERROR);
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        var failed = shadowOf(app.paper).getLastEvaluatedJavascript();
+        assertEquals("window.dispatchEvent(new CustomEvent('inkreadend',{detail:{job:13,warning:true}}))", failed);
+        assertTrue(shadowOf(second).isShutdown());
+        shadowOf(first).getUtteranceProgressListener().onError("12");
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals(failed, shadowOf(app.paper).getLastEvaluatedJavascript());
+    }
+
+    @Implements(TextToSpeech.class)
+    public static class DelayedSpeech extends ShadowTextToSpeech {
+        @Implementation @Override protected int speak(CharSequence text, int mode, android.os.Bundle params, String id) {
+            return TextToSpeech.SUCCESS;
+        }
+    }
+
+    @Test @Config(shadows = DelayedSpeech.class)
+    public void delayedSpeechCannotEndAnotherJobEvenIfTheWebViewReusesItsNumber() {
+        installVoice("local", Voice.QUALITY_HIGH);
+        var device = app.new Device();
+        device.readBack("previous page", 1);
+        var old = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        ready(old);
+        var late = shadowOf(old).getUtteranceProgressListener();
+        device.readBack("new page", 1);
+        var current = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        ready(current);
+        var active = shadowOf(current).getUtteranceProgressListener();
+        var initial = shadowOf(app.paper).getLastEvaluatedJavascript();
+        late.onDone("1");
+        active.onDone("2");
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals(initial, shadowOf(app.paper).getLastEvaluatedJavascript());
+        assertFalse(shadowOf(current).isShutdown());
+        active.onError("1");
+        active.onDone("1");
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertTrue(shadowOf(app.paper).getLastEvaluatedJavascript().contains("job:1,warning:true"));
+        assertTrue(shadowOf(current).isShutdown());
     }
 
     @Implements(TextToSpeech.class)
@@ -204,7 +351,7 @@ public class ProjectActivityTest {
     public void readbackFallsBackWhenTheEngineRejectsItsBestVoice() {
         installVoice("unavailable", Voice.QUALITY_VERY_HIGH);
         var local = installVoice("local", Voice.QUALITY_NORMAL);
-        app.new Device().readBack("try again");
+        app.new Device().readBack("try again", 1);
         var engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
         ready(engine);
         assertEquals(local, engine.getVoice());
@@ -214,9 +361,9 @@ public class ProjectActivityTest {
     @Test public void lateVoiceStartupCannotPlayAReplacedOrBackgroundedNote() {
         installVoice("local", Voice.QUALITY_HIGH);
         var device = app.new Device();
-        device.readBack("old");
+        device.readBack("old", 1);
         var old = ShadowTextToSpeech.getLastTextToSpeechInstance();
-        device.readBack("new");
+        device.readBack("new", 2);
         var current = ShadowTextToSpeech.getLastTextToSpeechInstance();
         ready(old);
         assertNull(shadowOf(current).getLastSpokenText());
@@ -226,15 +373,43 @@ public class ProjectActivityTest {
         assertNull(shadowOf(current).getLastSpokenText());
     }
 
+    @Test public void rendererLossClosesTheViewAndIgnoresPendingCallbacks() {
+        installVoice("local", Voice.QUALITY_HIGH);
+        var device = app.new Device();
+        device.readBack("private draft", 1);
+        var engine = ShadowTextToSpeech.getLastTextToSpeechInstance();
+        shadowOf(app.getApplication()).denyPermissions(Manifest.permission.RECORD_AUDIO);
+        var mic = new Request(HOME, AUDIO);
+        app.ask(mic);
+        permissionDialog(app, "audio requested");
+        var web = app.paper;
+        assertTrue(web.getWebViewClient().onRenderProcessGone(web, null));
+        assertTrue(app.isFinishing());
+        assertNull(app.paper);
+        assertNull(web.getParent());
+        assertTrue(mic.denied);
+        assertTrue(shadowOf(engine).isShutdown());
+        app.onPause();
+        app.onResume();
+        shadowOf(app.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO);
+        app.onRequestPermissionsResult(21, new String[]{Manifest.permission.RECORD_AUDIO},
+                                       new int[]{PackageManager.PERMISSION_GRANTED});
+        assertNull(mic.granted);
+        ready(engine);
+        assertNull(shadowOf(engine).getLastSpokenText());
+        device.offer(PNG);
+        assertNull(shadowOf(app).peekNextStartedActivity());
+    }
+
     @Test public void stopReadBackCancelsStartupAndStopsPlayingSpeech() {
         installVoice("local", Voice.QUALITY_HIGH);
         var device = app.new Device();
-        device.readBack("cancel");
+        device.readBack("cancel", 1);
         var pending = ShadowTextToSpeech.getLastTextToSpeechInstance();
         device.stopReadBack();
         ready(pending);
         assertNull(shadowOf(pending).getLastSpokenText());
-        device.readBack("play");
+        device.readBack("play", 2);
         var playing = ShadowTextToSpeech.getLastTextToSpeechInstance();
         ready(playing);
         assertEquals("play", shadowOf(playing).getLastSpokenText());

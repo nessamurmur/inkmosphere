@@ -1,0 +1,199 @@
+namespace app
+
+priv const MUTED: u32 = 0x656f73
+priv const EDGE: u32 = 0xdee1db
+priv const PALE: u32 = 0xf2f3ee
+priv const ALERT: u32 = 0x9a3434
+
+priv fn rounded(cr: u64, r: Box, radius: f64, color: u32, border: u32) needs { Gtk } {
+    let q = 1.5707963267948966
+    let right = r.x+r.w-radius
+    let bottom = r.y+r.h-radius
+    Gtk.begin(cr,r.x+radius,r.y)
+    Gtk.arc(cr,right,r.y+radius,radius,-q,0.0)
+    Gtk.arc(cr,right,bottom,radius,0.0,q)
+    Gtk.arc(cr,r.x+radius,bottom,radius,q,2.0*q)
+    Gtk.arc(cr,r.x+radius,r.y+radius,radius,2.0*q,3.0*q)
+    tint(cr,color,1.0)
+    if border != 0 {
+        Gtk.fill_keep(cr)
+        tint(cr,border,1.0)
+        Gtk.pen(cr,1.0)
+        Gtk.stroke(cr)
+    } else { Gtk.fill(cr) }
+}
+
+priv fn layout(cr: u64, text: str, size: f64) -> u64 needs { Gtk } {
+    let value = Gtk.layout(cr)
+    let font = Gtk.font(c"Open Sans, Sans")
+    Gtk.font_size(font,size*1024.0)
+    Gtk.set_font(value,font)
+    Gtk.free_font(font)
+    provide { std.mem.Arena } {
+        Gtk.set_text(value,std.ffi.CStr.from_str(text) ?? c"",-1)
+    }
+    value
+}
+
+priv fn measure(layout: u64) -> ink.Screen needs { Gtk } {
+    let w: i32 = 0
+    let h: i32 = 0
+    Gtk.measure(layout,mut w,mut h)
+    ink.xy(w.to_f64(),h.to_f64())
+}
+
+priv fn show(cr: u64, layout: u64, x: f64, y: f64, color: u32) needs { Gtk, Gio } {
+    tint(cr,color,1.0)
+    Gtk.begin(cr,x.round(),y.round())
+    Gtk.show_layout(cr,layout)
+    Gio.release(layout)
+}
+
+priv fn label(cr: u64, text: str, x: f64, y: f64, size: f64, color: u32, width: f64) needs { Gtk, Gio } {
+    let value = layout(cr,text,size)
+    if width > 0.0 {
+        Gtk.set_width(value,(width*1024.0).to_i32())
+        Gtk.ellipsize(value,3)
+    }
+    show(cr,value,x,y,color)
+}
+
+priv fn keycap(cr: u64, key: str, right: f64, y: f64) -> f64 needs { Gtk, Gio } {
+    let value = layout(cr,key,13.0)
+    let size = measure(value)
+    let x = right-size.x-12.0
+    rounded(cr,rect(x+0.5,y+0.5,size.x+12.0,21.0),5.0,PAPER,EDGE)
+    show(cr,value,x+6.0,y+(21.0-size.y)*0.5,MUTED)
+    x
+}
+
+priv fn Desk.feedback(a: Desk) -> str {
+    if a.mic.busy() { return a.mic.hint(a.connection.active) }
+    if a.connection.sending() { return "Sending to chat…" }
+    if a.notice != "" { return a.notice.clone() }
+    if a.mic.gate.words != "" { let words = a.mic.gate.words.clone(); return "$words    ·    Ctrl+Enter to share" }
+    match a.surface.stage {
+        .Selecting => "Drag a box to share only that area   ·   Esc cancels"
+        .Lasso => "Circle one complete line   ·   Esc cancels"
+        .Writing(_,true) => "Clarify the note   ·   Ctrl+Z removes a stroke"
+        .Writing(_,false) => "Write in blue or hold V   ·   Ctrl+Enter to share"
+        .Waiting(_) => "Waiting for a preview   ·   Esc cancels"
+        .Preview(_,_) | .InkPreview(_) => "Preview   ·   Ctrl+K to keep   ·   Esc to discard"
+        .Published => "Shared snapshot   ·   Esc withdraws access"
+        _ => {
+            if a.surface.crop.is_some() { "Only this area will be shared   ·   Esc clears" }
+            else if a.connection.active && a.launch.mode == .Receive { "Chat is waiting   ·   Ctrl+Enter sends once   ·   Esc closes" }
+            else if a.connection.active { "OpenCode   ·   Ctrl+Enter to send" }
+            else { "" }
+        }
+    }
+}
+
+priv fn footer(cr: u64, a: Desk) needs { Gtk, Gio } {
+    let r = a.hint()
+    let left = keycap(cr,"H",r.x+r.w-77.0,r.y+6.0)
+    let _ = keycap(cr,"Shift",left-4.0,r.y+6.0)
+    label(cr,"Shortcuts",r.x+r.w-70.0,r.y+7.0,13.0,MUTED,0.0)
+    let hint = a.feedback()
+    if hint == "" { return }
+    let value = layout(cr,hint,14.0)
+    let limit = a.surface.size.x-224.0
+    if measure(value).x > limit {
+        Gtk.set_width(value,(limit*1024.0).to_i32())
+        Gtk.wrap(value,2)
+    }
+    let size = measure(value)
+    let top = a.surface.size.y-26.0-size.y
+    rounded(cr,rect(15.0,top,size.x+24.0,size.y+14.0),9.0,PALE,0)
+    show(cr,value,27.0,top+7.0,if a.mic.stage == .Recording { ALERT } else { TEAL })
+}
+
+priv fn item(cr: u64, r: Box, text: str, key: str) needs { Gtk, Gio } {
+    let left = keycap(cr,key,r.x+r.w,r.y)
+    label(cr,text,r.x,r.y,15.0,INK,left-r.x-5.0)
+}
+
+priv fn shortcuts(cr: u64, a: Desk, width: f64) needs { Gtk, Gio } {
+    let wide = a.surface.size.x > 640.0
+    let col = if wide { (width-100.0)*0.5 } else { width-64.0 }
+    label(cr,"On the paper",27.0,81.0,14.0,TEAL,0.0)
+    let local = a.launch.mode != .Conversation
+    let tools: Vec<str> = ["Draw","Erase a stroke","Undo","Redo","Zoom","Center all ink","Reset view",
+        if local { "Open or name a paper" } else { "Cancel" }]
+    let keys: Vec<str> = ["Tip / drag","Shift + click","Ctrl + Z","Ctrl + Shift + Z","Scroll / pinch","F","Home",
+        if local { "Ctrl + O" } else { "Esc" }]
+    let x = if wide { 27.0+col+36.0 } else { 27.0 }
+    let top = if wide { 81.0 } else { 385.0 }
+    label(cr,"With a chat",x,top,14.0,TEAL,0.0)
+    let send = if !a.connection.active { "Copy chat request" }
+        else if a.launch.mode == .Receive { "Send to requesting chat" } else { "Send to OpenCode" }
+    let chat: Vec<str> = ["Select area","Mark a line","Dictate privately",if a.connection.active { "Talk and send" } else { "Talk and copy" },
+        send,"Copy PNG","Keep preview","Copy voice note"]
+    let hints: Vec<str> = ["R + drag","L + circle","Hold V","Shift + V","Ctrl + Enter","Ctrl + Shift + C","Ctrl + K","Ctrl + Shift + V"]
+    for i in 0..tools.len() {
+        let y = 32.0+i.to_f64()*34.0
+        item(cr,rect(27.0,81.0+y,col,22.0),tools[i],keys[i])
+        item(cr,rect(x,top+y,col,22.0),chat[i],hints[i])
+    }
+    let y = a.help_height()-184.0
+    rounded(cr,rect(27.0,y,width-64.0,111.0),12.0,PALE,0)
+    label(cr,"Wacom One",44.0,y+12.0,14.0,TEAL,0.0)
+    label(cr,"Swap buttons",width-155.0,y+12.0,13.0,MUTED,0.0)
+    item(cr,rect(44.0,y+42.0,width-98.0,22.0),"Near button   ·   Hold and move to pan",if a.swapped { "Right" } else { "Middle" })
+    let far = if a.connection.active { "Far button   ·   Hold to talk, release to send" } else { "Far button   ·   Hold to talk, release to copy" }
+    item(cr,rect(44.0,y+74.0,width-98.0,22.0),far,if a.swapped { "Middle" } else { "Right" })
+    label(cr,"Esc cancels. Release Shift before V to cancel a voice message.",27.0,y+132.0,14.0,MUTED,width-54.0)
+}
+
+priv fn local_papers(cr: u64, a: Desk, r: Box) needs { Gtk, Gio } {
+    let width = r.w
+    if r.compact() == 0.0 {
+        let info = layout(cr,"A new name opens a blank paper. Save a copy to keep your current ink and its history under a new name.",14.0)
+        Gtk.set_width(info,((width-50.0)*1024.0).to_i32())
+        show(cr,info,25.0,70.0,MUTED)
+    }
+    Gtk.translate(cr,0.0,-r.compact())
+    label(cr,"Save a copy",35.0,185.0,15.0,MUTED,0.0)
+    rounded(cr,rect(width-108.0,176.0,83.0,39.0),8.0,TEAL,0)
+    label(cr,"Open",width-86.0,185.0,15.0,0xffffff,0.0)
+    if a.papers.error != "" { label(cr,a.papers.error,26.0,220.0,14.0,ALERT,width-52.0) }
+    let scroll = a.scroll.min(a.scroll_limit())
+    Gtk.rect(cr,24.0,242.0,width-48.0,r.h+r.compact()-260.0)
+    Gtk.clip(cr)
+    Gtk.translate(cr,0.0,-scroll)
+    for i in 0..(a.papers.list.len()+1) {
+        let y = 242.0+i.to_f64()*36.0
+        if y < scroll+30.0 || y > a.surface.size.y+scroll { continue }
+        if a.papers.selected == i.to_i64() { rounded(cr,rect(25.0,y,width-50.0,34.0),7.0,PALE,0) }
+        if i == 0 { label(cr,"Personal paper",35.0,y+5.0,15.0,TEAL,width-70.0) }
+        else { label(cr,a.papers.list[i-1],35.0,y+5.0,15.0,INK,width-70.0) }
+    }
+}
+
+priv fn overlay(cr: u64, a: Desk) needs { Gtk, Gio } {
+    if a.launch.title is .Some(title) { label(cr,title,24.0,19.0,15.0,MUTED,a.surface.size.x-48.0) }
+    if a.panel == .Canvas { footer(cr,a); return }
+    tint(cr,0x303e3a,0.1)
+    Gtk.paint(cr)
+    let help = a.panel == .Help
+    let r = if help { a.help_box() } else { a.papers_box() }
+    Gtk.translate(cr,r.x,r.y)
+    rounded(cr,rect(0.5,0.5,r.w-1.0,r.h-1.0),18.0,PAPER,EDGE)
+    label(cr,if help { "Keyboard & pen" } else { "Open a paper" },26.0,21.0,24.0,INK,r.w-144.0)
+    let left = keycap(cr,"Esc",r.w-30.0,28.0)
+    if help { label(cr,"Close",left-50.0,29.0,14.0,MUTED,0.0) }
+    let limit = a.scroll_limit()
+    let scroll = a.scroll.min(limit)
+    if limit > 0.0 {
+        let top = if help { 68.0 } else { 242.0-r.compact() }
+        let travel = r.h-top-16.0
+        let thumb = (travel*travel/(travel+limit)).max(12.0)
+        rounded(cr,rect(r.w-16.0,top+(travel-thumb)*scroll/limit,5.0,thumb),2.5,EDGE,0)
+    }
+    Gtk.rect(cr,14.0,66.0,r.w-30.0,r.h-84.0)
+    Gtk.clip(cr)
+    if help {
+        Gtk.translate(cr,0.0,-scroll)
+        shortcuts(cr,a,r.w)
+    } else { local_papers(cr,a,r) }
+}

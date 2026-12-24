@@ -1,0 +1,181 @@
+/// One chord has one terminal action. Extra fingers, later proposal changes
+/// and lost capture cannot turn the remaining contacts into individual taps.
+namespace browser
+
+priv fn chord(g: Gestures) -> Chord {
+    let first = g.contacts[0].at
+    let other = g.contacts[1].at
+    Chord { center: ink.xy((first.x+other.x)*0.5,(first.y+other.y)*0.5), span: first.distance(other) }
+}
+
+priv fn lifted(g: Gestures) -> bool {
+    for f in g.contacts { if f.up { return true } }
+    false
+}
+
+priv fn within(g: Gestures, distance: f64) -> bool {
+    for f in g.contacts { if f.moved > distance { return false } }
+    true
+}
+
+priv fn direction(g: Gestures, vertical: bool, sign: f64) -> bool {
+    for f in g.contacts {
+        let d = f.at.minus(f.down)
+        if vertical {
+            if d.y*sign < 76.0 || d.x.abs() > 42.0 { return false }
+        } else if d.x*sign < 76.0 || d.y.abs() > 42.0 { return false }
+    }
+    true
+}
+
+priv fn single(mods: Modifiers, device: str, button: i32) -> Mode {
+    if device == "mouse" && button == 2 && !mods.shift && !mods.ctrl { return .Secondary }
+    if button == 1 { return .Pan }
+    if button == 5 || mods.shift { return .Erase }
+    if button != 0 { return .Cancel }
+    if device == "pen" { .Pen } else { .Draw }
+}
+
+priv fn combine(mut g: Gestures, now: f64) -> Mode {
+    if g.mode == .Cancel || g.mode == .Review { return .Cancel }
+    for f in g.contacts { if f.device != "touch" || f.up { return .Cancel } }
+    if g.contacts.len() == 2 {
+        g.base = chord(g)
+        g.joined = now-g.began
+        return .Pinch
+    }
+    if g.contacts.len() > 4 || now-g.began > 230.0 || !within(g,12.0) { return .Cancel }
+    if g.contacts.len() == 3 { .Three } else { .Four }
+}
+
+priv fn down(mut g: Gestures, input: Input, id: i64, device: str, button: i32, at: ink.Screen, mut out: Output) {
+    if g.exploring && device == "touch" { return }
+    if g.direct { cancel(mut g,mut out) }
+    if device == "touch" && g.mode == .Pen { return }
+    if device == "pen" && !g.contacts.is_empty() { cancel(mut g,mut out) }
+    if g.contacts.is_empty() {
+        g.began = input.now
+        g.joined = 0.0
+        g.line_hold = false
+        g.reviewing = input.shown
+    }
+    let f = Finger { id, at, down: at, device: device.clone() }
+    if contact(g,id) is .Some(i) { g.contacts[i] = move f }
+    else { g.contacts.push(move f) }
+    out.actions.push(.Capture { id })
+    out.prevent = true
+    if g.contacts.len() == 1 {
+        g.mode = single(input.mods,device,button)
+        if g.mode == .Draw || g.mode == .Pen { out.actions.push(.Begin { at }) }
+    } else {
+        out.actions.push(.CancelStroke)
+        if g.mode == .Talk { out.actions.push(.CancelVoice) }
+        let mode = combine(mut g,input.now)
+        g.mode = mode
+    }
+    if g.reviewing != 0 && (g.mode == .Secondary || g.mode == .Three) {
+        g.mode = if any_key(input.mods) { .Cancel } else { .Review }
+        for f in mut g.contacts { f.mark = Mark {} }
+    }
+}
+
+priv fn motion(mut g: Gestures, input: Input, id: i64, button: i32, at: ink.Screen, ending: bool, mut out: Output) {
+    let .Some(i) = contact(g,id) else { return }
+    if g.contacts[i].up { return }
+    let last = g.contacts[i].at
+    let start = g.contacts[i].down
+    g.contacts[i].at = at
+    let moved = g.contacts[i].moved.max(at.distance(start))
+    g.contacts[i].moved = moved
+    if (g.mode == .Secondary || g.mode == .Three || g.mode == .Review) && input.shown != g.reviewing {
+        g.mode = .Cancel
+        return
+    }
+    if g.mode == .Review {
+        if input.hidden || any_key(input.mods) || (g.contacts[i].device == "mouse" && button != 2) {
+            g.mode = .Cancel
+            return
+        }
+        let vote = g.contacts[i].mark.trace(at.minus(start))
+        g.contacts[i].verdict = vote
+        return
+    }
+    if g.mode == .Draw || g.mode == .Pen { out.actions.push(.Extend { at }) }
+    if g.mode == .Pan { out.actions.push(.Pinch { origin: last,target: at,scale: 1.0 }) }
+    if g.mode == .Pinch && !lifted(g) {
+        let next = chord(g)
+        if g.base.span > 4.0 && next.span > 4.0 {
+            out.actions.push(.Pinch { origin: g.base.center, target: next.center, scale: next.span/g.base.span })
+        }
+        g.base = next
+    }
+    if !ending && (g.mode == .Three || g.mode == .Secondary) && input.now-g.began < 1240.0 &&
+       !lifted(g) && direction(g,true,1.0) {
+        out.actions.push(.StartVoice)
+        g.mode = .Talk
+    }
+}
+
+priv fn unanimous(g: Gestures) -> Verdict {
+    let first = g.contacts[0].verdict
+    for f in g.contacts { if f.verdict != first { return .Pending } }
+    first
+}
+
+priv fn deliberate(g: Gestures) -> bool {
+    for f in g.contacts {
+        let d = f.at.minus(f.down)
+        if d.x < 116.0 || d.y < 76.0 { return false }
+    }
+    true
+}
+
+priv fn finish(g: Gestures, input: Input, i: u64, elapsed: f64, mut out: Output) {
+    let tap = elapsed < 350.0 && within(g,10.0)
+    if g.mode == .Review {
+        if elapsed < 1800.0 && g.reviewing == input.shown && !input.hidden {
+            match unanimous(g) {
+                .Keep => out.actions.push(.Keep)
+                .Discard => out.actions.push(.Escape)
+                .Pending => {}
+            }
+        }
+    } else if g.mode == .Draw || g.mode == .Pen { out.actions.push(.End) }
+    else if g.mode == .Secondary && elapsed < 1240.0 {
+        if tap && g.contacts[i].moved <= 5.0 { out.actions.push(.Share) }
+        else if input.connected && direction(g,true,-1.0) { out.actions.push(.Listen) }
+        else if direction(g,false,1.0) { out.actions.push(.Play) }
+        else if direction(g,false,-1.0) { out.actions.push(.Select) }
+    } else if g.mode == .Erase { out.actions.push(.Erase { at: g.contacts[i].down }) }
+    else if g.mode == .Pinch && tap { out.actions.push(.Select) }
+    else if g.line_hold && (g.mode == .Pinch || g.mode == .Pan) && input.shown == 0 &&
+        !input.hidden && elapsed < 1800.0 && within(g,8.0) { out.actions.push(.Line) }
+    else if g.mode == .Four && tap { out.actions.push(.ReadBack { prefer: input.connected }) }
+    else if g.mode == .Three && elapsed < 1240.0 {
+        if direction(g,true,-1.0) { out.actions.push(.Share) }
+        else if direction(g,false,-1.0) { out.actions.push(.Undo) }
+        else if direction(g,false,1.0) { out.actions.push(.Redo) }
+        else if tap { out.actions.push(.Play) }
+    }
+}
+
+priv fn up(mut g: Gestures, input: Input, id: i64, button: i32, at: ink.Screen, mut out: Output) {
+    let .Some(i) = contact(g,id) else { return }
+    if g.contacts[i].up { return }
+    motion(mut g,input,id,button,at,true,mut out)
+    let elapsed = input.now-g.began
+    if !lifted(g) {
+        g.line_hold = input.connected && g.reviewing == 0 && g.joined <= 230.0 && elapsed-g.joined >= 600.0
+    }
+    g.contacts[i].up = true
+    if g.mode == .Review && unanimous(g) == .Pending { g.mode = .Cancel }
+    if g.mode == .Talk {
+        g.mode = .Cancel
+        out.actions.push(.StopVoice { send: input.connected && deliberate(g) })
+    }
+    for f in g.contacts { if !f.up { return } }
+    finish(g,input,i,elapsed,mut out)
+    g.contacts.clear()
+    g.mode = .Idle
+    g.reviewing = 0
+}

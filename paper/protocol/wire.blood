@@ -1,0 +1,48 @@
+/// JSON-RPC framing and MCP results shared by both transports.
+namespace protocol
+
+pub fn field(v: std.json.Value, key: str) -> std.json.Value { v.get(key) ?? std.json.Value.Null }
+
+pub fn string_field(v: std.json.Value, key: str) -> str {
+    let .Some(item) = v.get_view(key) else { return "" }
+    item.as_str() ?? ""
+}
+
+pub fn quoted(text: str) -> str { std.json.encode(text) }
+
+pub fn success(id: str, result: str) -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$result}"
+}
+
+pub fn error_response(id: str, code: i32, detail: str) -> str {
+    let text = quoted(detail)
+    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":$code,\"message\":$text}}"
+}
+
+pub fn message(text: str, failed: bool) -> str {
+    let body = quoted(text)
+    "{\"content\":[{\"type\":\"text\",\"text\":$body}],\"isError\":$failed}"
+}
+
+pub fn structured(text: str, data: str) -> str {
+    let body = quoted(text)
+    "{\"content\":[{\"type\":\"text\",\"text\":$body}],\"isError\":false,\"structuredContent\":$data}"
+}
+
+pub fn image_result(info: str, png: str, desktop: bool) -> str {
+    let meta = quoted(info)
+    let data = quoted(png)
+    let extra = if desktop { "" } else { ",\"structuredContent\":$info" }
+    "{\"content\":[{\"type\":\"text\",\"text\":$meta},{\"type\":\"image\",\"mimeType\":\"image/png\",\"data\":$data}],\"isError\":false$extra}"
+}
+
+pub fn tool_args(args: std.json.Value) -> str {
+    let out = std.json.object()
+    if args is .Object { keys,values } {
+        for i in 0..keys.len() {
+            let k = keys.get(i)
+            if k != "share_id" && k != "read_id" { out.push(k,values.get(i)) }
+        }
+    }
+    std.json.ObjectBuilder.finish(move out).encode()
+}

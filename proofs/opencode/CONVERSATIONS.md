@@ -36,7 +36,7 @@ Each review copies one proposed source file into a new project alongside
 the reference tests. It leaves your own tests in the exercise directory.
 Read the code before running the printed command in the new test directory.
 To check both exercises against the included solutions without an agent,
-run `python3 -B proofs/opencode/practice.py --verify` (Node 26 and Go 1.24+).
+run `python3 -B proofs/opencode/practice.py --verify` with Blood 0.0.20 and Clang.
 
 ## The second send
 
@@ -49,8 +49,8 @@ run `python3 -B proofs/opencode/practice.py --verify` (Node 26 and Go 1.24+).
    successful second attempt should stay usable after the late failure.
 3. Circle the check mark in ordinary ink. Make a separate selection around
    the second attempt, then tell the agent to keep that one working and
-   test the fix. Inspect the changes in `scripts/opencode/index.js`.
-   Run `node --test tests/opencode.test.mjs` with Node 26. Both completion
+   test the fix. Inspect the changes in `paper/client/binding.blood`.
+   Run `blood test --engine native` in the practice project. Both completion
    orders must respect the latest submission, owner and original deadline.
 4. For a visual reply, use the [MCP connection](../../portable/PROJECT.md).
    Withdraw the request and clear the region. Press L, circle only the
@@ -68,8 +68,8 @@ run `python3 -B proofs/opencode/practice.py --verify` (Node 26 and Go 1.24+).
    save only, a fix and tests. A retry with the original event ID, contents
    and position must leave the file untouched. A repeated ID at a different
    position must fail. New drawing must still work.
-3. Inspect `portable/host/journal.go`. Run `go test -count=1 -v .` from
-   `portable/host` in the practice project. The regression exercises a
+3. Inspect `paper/ink/page.blood`. Run `blood test --engine native` from
+   the practice project. The regression exercises a
    second stroke, Undo, reopen, exact retry, conflicting retry and a new edit.
 
 ## Reproduce the transport part offline
@@ -82,6 +82,11 @@ root with a new output directory.
 bash portable/tests/dialogue.sh ../Inkmosphere \
   ../Inkmosphere-Android/Inkmosphere-Android.apk ../audio ../tools ../conversations
 ```
+
+To schedule the desktop WAVs on the recorder's own Web Audio clock,
+place `--recorder-clock` just after `dialogue.sh` and choose another
+output directory. The simulated tablet still captures the files through
+MediaRecorder. Both modes check every dictated word.
 
 For each problem, the installed OpenCode SDK starts two isolated test
 histories with a local scripted provider. It receives the earlier requirement

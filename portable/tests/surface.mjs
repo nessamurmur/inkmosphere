@@ -1,6 +1,9 @@
-import {bind} from "../web/input.js"
+import "./runtime.mjs"
+import {bind} from "./bind.mjs"
 
+let release
 export function surface(connected=false,admit=true,shown=()=>null) {
+  release?.()
   const canvas = new EventTarget()
   globalThis.window = new EventTarget()
   globalThis.document = Object.assign(new EventTarget(), {
@@ -9,7 +12,7 @@ export function surface(connected=false,admit=true,shown=()=>null) {
   canvas.style = {}
   canvas.setPointerCapture = () => {}
   const calls = []
-  bind(canvas, new Proxy({}, {get:(_,method) => arg => {
+  release = bind(canvas, new Proxy({}, {get:(_,method) => arg => {
     calls.push(method==="stopVoice" && arg ? "talkToChat" : method)
     return admit
   }}),connected,shown)

@@ -1,6 +1,7 @@
 """Build a local site folder and an optional self-contained HTML preview."""
 import argparse
 from base64 import b64encode
+from functools import cache
 import hashlib
 from html import escape
 import json
@@ -8,6 +9,7 @@ from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 HERE = Path(__file__).resolve().parent
@@ -67,6 +69,17 @@ def transcript(captions):
     return escape(" ".join(s.strip() for s in lines[1:] if s.strip() and "-->" not in s and not s.isdigit()))
 
 
+@cache
+def practice():
+    """Build once, with no WASI or host imports."""
+    subprocess.run(["blood", "pkg", "fetch"], cwd=ROOT, check=True)
+    with tempfile.TemporaryDirectory() as directory:
+        output = Path(directory) / "practice.wasm"
+        subprocess.run(["blood", "build", "practice.root", "--emit", "cdylib",
+                        "--target", "wasm32-unknown-unknown", "-o", output], cwd=ROOT, check=True)
+        return b64encode(output.read_bytes()).decode("ascii")
+
+
 def content(film, captions, source, project=None):
     template = read(HERE / "index.html")
     target = "my existing Inkmosphere checkout"
@@ -101,12 +114,12 @@ def content(film, captions, source, project=None):
     if source:
         files["source.zip"] = source_files(source)
 
-    # Include the production renderer and review geometry without a
-    # module fetch so the offline page works too.
+    # Both variants run the same in-memory Blood desk, including when offline.
     paths = [[(x, y - 72) for x, y in e["change"]["points"]] for e in example_events()]
-    shared = [re.sub(r"^export ", "", read(ROOT / "portable/web" / file), flags=re.M)
-              for file in ("motion.js", "review.js")]
-    js = "\n".join(['(() => {', '"use strict"', *shared,
+    abi = re.sub(r"^export ", "", read(ROOT / "scripts/opencode/abi.mjs"), flags=re.M)
+    js = "\n".join(['(() => {', '"use strict"', abi,
+                    'const bytes = Uint8Array.from(atob("' + practice() + '"), c => c.charCodeAt(0))',
+                    'const practice = session(new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports, "practice")',
                     "const sample = " + json.dumps(paths, separators=(",", ":")),
                     read(HERE / "page.js"), "})()"])
     digest = b64encode(hashlib.sha256(js.encode()).digest()).decode()
@@ -114,6 +127,7 @@ def content(film, captions, source, project=None):
                 .replace("@@CSS@@", read(HERE / "paper.css"))
                 .replace("@@WORKER@@", worker_log())
                 .replace("@@LICENSE@@", escape(read(ROOT / "LICENSE")))
+                .replace("@@BLOOD@@", escape(read(ROOT / "notices/Blood.txt")))
                 .replace("@@JS@@", js))
     needed = set(re.findall(r"@@([\w.-]+)@@", template))
     return template, {key: files[key] for key in sorted(needed) if key != "LINKS"}, links

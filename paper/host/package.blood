@@ -1,0 +1,15 @@
+Package {
+    name: "host"
+    entry: "host.main"
+    ffi: Ffi { symbols: ["fcntl", "fstat", "read", "write"] }
+    deps: [
+        Dep { name: "portal" }
+        Dep { name: "protocol" }
+        Dep { name: "pipe", allow_ffi: true }
+        Dep { name: "ink" }
+        Dep { name: "store", caps: [.Fs, .Env, .Random] }
+        Dep { name: "setup", caps: [.Fs, .Env, .Random] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+    test_deps: [Dep { name: "verify", source: .Blood, caps: [] }]
+}

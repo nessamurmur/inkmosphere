@@ -1,0 +1,35 @@
+namespace host
+
+test "The authorized adb transport is unique and the last field is a positive decimal ID" {
+    let start = "List of devices attached\n"
+    for line in ["", "x offline transport_id:17", "x unauthorized transport_id:17", "x device",
+                 "x device transport_id:17\ny device transport_id:20","x device transport_id:17 extra",
+                 "x device transport_id:0","x device transport_id:-2","x device transport_id:17.5",
+                 "x device transport_id:18446744073709551616", "x device transport_id:7;echo"] {
+        assert phone_transport("$start$line\n\n") == ""
+    }
+    assert phone_transport("Bad list\nx device transport_id:4") == ""
+    verify.property(seed: 609, trials: 1200) { mut t =>
+        let id = t.uint_span(1,4294967295)
+        let entry = "device1\tdevice   product:test transport_id:$id"
+        let other = "device2 device transport_id:$id"
+        phone_transport("$start$entry\r\n\r\n") == std.json.encode(id) &&
+            phone_transport("$start$entry\n$other\n") == "" &&
+            phone_transport("$start$entry\r$other\n") == ""
+    }
+}
+
+test "Partial and coalesced phone messages preserve frame boundaries, including a split at every byte" {
+    let data: [u8] = "{\"op\":\"open\"}\n{\"op\":\"save\",\"tab\":\"x\"}\n"
+    for cut in 0..=data.len {
+        let l = protocol.Lines { limit: 63 }
+        let out = l.push(data[0..cut],false)?
+        for line in l.push(data[cut..data.len],false)? { out.push(line.clone()) }
+        assert out.len() == 2
+        assert std.bytes.eq(out[0].view_of(),"{\"op\":\"open\"}")
+        assert std.bytes.eq(out[1].view_of(),"{\"op\":\"save\",\"tab\":\"x\"}")
+    }
+    let small = protocol.Lines { limit: 3 }
+    let _ = small.push("ab",false)?
+    assert (try small.push("cd",false)).is_err()
+}

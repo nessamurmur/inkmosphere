@@ -1,110 +1,118 @@
 import {narrate} from "./narrator.js"
+import {service} from "./runtime.js"
 
-// Replies require a current share. A private note only enters the local player.
+// Browser handles never cross into linear memory. The player in Blood
+// decides which job can fetch, synthesize, speak, interrupt or finish.
 export function player(api, notify) {
-  let active=null
-  function stop(announce=false) {
-    const run=active
-    if(!run)return false
-    active=null
+  const jobs = new Map()
+  let call
+  const apple = () => window.webkit?.messageHandlers?.offlineSpeech
+  function step(event) {
+    if (!call) call = service("paper_audio")
+    return call({hidden:Boolean(document.hidden), audio:Boolean(window.AudioContext),
+      worker:Boolean(window.Worker), apple:Boolean(apple()), event})
+  }
+  function release(job) {
+    const run = jobs.get(job)
+    if (!run) return
+    jobs.delete(job)
     run.abort.abort()
     run.cancel?.()
     run.audio?.close().catch(()=>{})
-    if(announce)notify(run.id?"Reply stopped":"Voice note stopped")
-    return true
   }
-  function device(text,run,finish) {
-    const apple=window.webkit?.messageHandlers?.offlineSpeech
-    if(apple){
-      run.cancel=()=>apple.postMessage("cancel").catch(()=>{})
-      apple.postMessage({read:text}).catch(()=>finish(true))
+  function device(text, job, run, finish) {
+    function ended(warning) {
+      if (run.abort.signal.aborted) return
+      // The device already stopped. A second cancel can interrupt a
+      // recording that started while its completion was in flight.
+      run.cancel = null
+      finish(warning)
+    }
+    const local = apple()
+    if (local) {
+      run.cancel = () => local.postMessage("cancel").catch(()=>{})
+      local.postMessage({read:text}).then(ok=>ended(ok!==true),()=>ended(true))
       return
     }
-    if(window.InkAndroid?.readBack){
-      run.cancel=()=>window.InkAndroid.stopReadBack?.()
-      window.InkAndroid.readBack(text)
+    if (window.InkAndroid?.readBack) {
+      window.addEventListener("inkreadend",event=>{
+        if (event.detail?.job === job) ended(event.detail.warning !== false)
+      },{signal:run.abort.signal})
+      run.cancel = () => window.InkAndroid.stopReadBack?.()
+      if (window.InkAndroid.readBack(text,job) === false) ended(true)
       return
     }
-    const synth=window.speechSynthesis
-    const choices=synth?.getVoices().filter(v=>v.localService===true&&/^en(-|$)/i.test(v.lang))
-    const voice=choices?.find(v=>v.default)||choices?.[0]
-    if(!voice)throw Error("No installed voice")
-    const msg=new SpeechSynthesisUtterance(text)
-    msg.voice=voice
-    msg.lang=voice.lang
-    msg.onend=()=>finish()
-    msg.onerror=()=>finish(true)
-    run.cancel=()=>synth.cancel()
+    const synth = window.speechSynthesis
+    const list = synth?.getVoices() ?? []
+    const voices = list.map(v=>({lang:v.lang, local:v.localService===true, preferred:Boolean(v.default)}))
+    const voice = list[step({op:"choose", voices}).voice]
+    if (!voice) throw Error("No installed voice")
+    const msg = new SpeechSynthesisUtterance(text)
+    msg.voice = voice
+    msg.lang = voice.lang
+    msg.onend = () => finish(false)
+    msg.onerror = () => finish(true)
+    run.cancel = () => synth.cancel()
     synth.speak(msg)
   }
-  async function speak(id,note) {
-    const run=active={id,abort:new AbortController()}
-    const signal=run.abort.signal
-    const ready=()=>active===run&&!document.hidden
-    function finish(warning=false){
-      if(active!==run)return
-      stop()
-      if(document.hidden)return
-      if(id)notify(warning?"Read the reply in the original chat":"Reply ready",warning)
-      else notify(warning?"No offline voice available":"Voice note ready",warning)
-    }
+  async function perform(task, data) {
+    const {job, op, text} = task
+    if (!jobs.has(job)) jobs.set(job, {abort:new AbortController()})
+    const run = jobs.get(job)
+    const finish = warning => dispatch({op:"finish", job, warning})
     try {
-      if(note&&window.webkit?.messageHandlers?.offlineSpeech){
-        device(note,run,finish)
-        return
-      }
-      if(window.AudioContext){
-        // Resume in the user gesture, before waiting on a reply or the model.
-        try{
-          run.audio=new AudioContext()
+      if (op === "resume") {
+        try {
+          run.audio = new AudioContext()
           await run.audio.resume()
-        }catch{
+        } catch {
           run.audio?.close().catch(()=>{})
-          run.audio=null
+          run.audio = null
         }
-        if(!ready())return
+        return dispatch({op:"resumed", job, ok:Boolean(run.audio)})
       }
-      notify(id?"Preparing reply":"Preparing voice note")
-      const reply=id?await api("listen",{id,device:!run.audio},signal):{text:note}
-      if(!ready())return
-      let buffer
-      if(reply.wav){
-        const wav=Uint8Array.from(atob(reply.wav),c=>c.charCodeAt(0))
-        buffer=await run.audio.decodeAudioData(wav.buffer)
-      }else{
-        if(!reply.text)throw Error("Empty reply")
-        if(run.audio&&window.Worker){
-          try {
-            const samples=await narrate(reply.text,signal)
-            if(!ready())return
-            buffer=run.audio.createBuffer(1,samples.length,24000)
+      if (op === "fetch") {
+        const reply = await api("listen", {id:task.id, device:task.device}, run.abort.signal)
+        return dispatch({op:"answer", job, text:reply.text ?? "", wav:Boolean(reply.wav)}, reply.wav)
+      }
+      if (op === "decode" || op === "synthesize") {
+        let buffer
+        try {
+          if (op === "decode") {
+            const wav = Uint8Array.from(atob(data),c=>c.charCodeAt(0))
+            buffer = await run.audio.decodeAudioData(wav.buffer)
+          } else {
+            const samples = await narrate(text,run.abort.signal)
+            buffer = run.audio.createBuffer(1,samples.length,24000)
             buffer.copyToChannel(samples,0)
-          }catch{
-            if(!ready())return
           }
-        }
-        if(!buffer)device(reply.text,run,finish)
+        } catch { buffer = null }
+        return dispatch({op:"rendered", job, ok:Boolean(buffer)}, buffer)
       }
-      if(!ready())return
-      if(buffer){
-        const src=run.audio.createBufferSource()
-        src.buffer=buffer
+      if (op === "device") device(text,job,run,finish)
+      if (op === "buffer") {
+        const src = run.audio.createBufferSource()
+        src.buffer = data
         src.connect(run.audio.destination)
-        src.onended=()=>finish()
+        src.onended = () => finish(false)
         src.start()
       }
-      notify(id?"Playing reply":"Reading voice note")
-    }catch{finish(true)}
+    } catch { finish(true) }
   }
-  function play(id) {
-    if(stop(true))return
-    if(id&&!document.hidden)return speak(id)
+  function dispatch(event,data) {
+    const task = step(event)
+    if (task.stop) release(task.stop)
+    if (task.notice) notify(task.notice,task.warning)
+    if (task.op !== "idle") return perform(task,data)
+    return Boolean(task.stop)
   }
-  function read(note) {
-    if(active?.audio&&!active.id&&!active.cancel){stop(true);return}
+  const stop = (announce=false) => dispatch({op:"stop", announce})
+  const play = id => dispatch({op:"listen", id:id || ""})
+  const read = text => dispatch({op:"read", text:text || ""})
+  function close() {
     stop()
-    if(note&&!document.hidden)return speak(null,note)
-    notify("Record a voice note first",true)
+    call?.close()
+    call = null
   }
-  return {stop,play,read}
+  return {stop,play,read,close,playing:()=>jobs.size !== 0}
 }

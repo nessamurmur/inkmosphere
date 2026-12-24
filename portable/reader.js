@@ -1,34 +1,31 @@
 // Runs in a dedicated worker. WebView can only read packaged files on
 // the page, so the page transfers the model and runtime once, on demand.
 import * as ort from "./ort.wasm.bundle.min.mjs"
-import {pronounce} from "./english.js"
+import {session as bridge} from "./abi.mjs"
 
-let session,words,vocab,styles
+let session,reader,styles
 async function load(files) {
   ort.env.wasm.numThreads=1
   ort.env.wasm.wasmBinary=files.runtime
   const json=bytes=>JSON.parse(new TextDecoder().decode(bytes))
-  words=json(files.words)
-  vocab=json(files.vocab)
+  const {instance}=await WebAssembly.instantiate(files.paper)
+  reader=bridge(instance.exports,"paper_english")
+  const setup=reader({op:"load",words:json(files.words),vocab:json(files.vocab)})
+  if(setup.error)throw Error(setup.error)
   styles=new Float32Array(files.style)
-  Object.assign(words,{
-    inkmosphere:"ˈɪŋkməsfˌɪɹ",opencode:"ˈOpən kˈOd",datastore:"dˈAtə stˌɔɹ",
-    to:"tə",and:"ənd",of:"əv"
-  })
   session=await ort.InferenceSession.create(new Uint8Array(files.english),{executionProviders:["wasm"]})
 }
 
 self.onmessage=async({data:{files,text}})=>{
   try{
     if(files)await load(files)
-    const phones=pronounce(text,words)
-    const ids=[0,...Array.from(phones,c=>vocab[c]),10,0]
-    // One 256-float voice vector per sequence length, including pause tokens.
-    const end=ids.length*256
-    if(!phones||end>styles.length)throw Error("Unsupported utterance")
+    const speech=reader({op:"spoken",text})
+    const clean=speech.text.normalize("NFKD").replace(/\p{M}/gu,"")
+    const {ids,style,error}=reader({op:"pronounce",clean})
+    if(error)throw Error(error)
     const output=await session.run({
       input_ids:new ort.Tensor("int64",BigInt64Array.from(ids,BigInt),[1,ids.length]),
-      style:new ort.Tensor("float32",styles.subarray(end-256,end),[1,256]),
+      style:new ort.Tensor("float32",styles.subarray(style,style+256),[1,256]),
       speed:new ort.Tensor("float32",[1],[1])
     })
     const samples=output[session.outputNames[0]].data

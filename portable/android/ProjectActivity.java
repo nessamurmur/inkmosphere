@@ -11,6 +11,7 @@ import android.content.pm.ShortcutManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.util.Base64;
 import android.view.View;
@@ -19,8 +20,10 @@ import android.view.WindowInsetsController;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -54,9 +57,10 @@ public class ProjectActivity extends Activity {
     private int speechRequest;
     private boolean sample, foreground;
     private AccessibilityManager accessibility;
-    private final AccessibilityManager.TouchExplorationStateChangeListener exploration =
-        enabled -> paper.evaluateJavascript("window.dispatchEvent(new CustomEvent('inkexplore',{detail:"
-                                            + enabled + "}))", null);
+    private final AccessibilityManager.TouchExplorationStateChangeListener exploration = enabled -> {
+        if (paper != null) paper.evaluateJavascript(
+            "window.dispatchEvent(new CustomEvent('inkexplore',{detail:" + enabled + "}))", null);
+    };
     static final int FIRST_ACTION = 0x7f0b0100;
     private static final String[][] ACTIONS = {
         {"Start recording", "start"}, {"Stop recording", "stop"}, {"Cancel recording", "cancel"},
@@ -77,8 +81,24 @@ public class ProjectActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setGeolocationEnabled(false);
         paper.setWebViewClient(new WebViewClient() {
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // A dead renderer cannot be reused. In particular, a new page
+                // must never inherit its pending grant or linked session.
+                if (paper == view) {
+                    boolean notify = foreground;
+                    closePaper();
+                    if (notify) {
+                        String text = ProjectActivity.this instanceof LinkedActivity
+                            ? "Paper stopped. Reconnect from the original chat."
+                            : "Paper stopped. Reopen it and check your last stroke.";
+                        Toast.makeText(ProjectActivity.this, text, Toast.LENGTH_LONG).show();
+                    }
+                    finish();
+                }
+                return true;
+            }
             @Override public void onPageFinished(WebView view, String url) {
-                if (ProjectActivity.this instanceof LinkedActivity linked && url.equals(ORIGIN+"/index.html")) {
+                if (view == paper && ProjectActivity.this instanceof LinkedActivity linked && url.equals(ORIGIN+"/index.html")) {
                     linked.connect();
                 }
             }
@@ -145,7 +165,7 @@ public class ProjectActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (sample != isSample(intent)) {
+        if (paper != null && sample != isSample(intent)) {
             stopSpeaking();
             showPage(!sample);
         }
@@ -202,9 +222,18 @@ public class ProjectActivity extends Activity {
         speaker = null;
     }
 
-    private void speak(String text) {
+    private void readEnded(int request, long job, boolean warning) {
+        if (request != speechRequest) return;
+        stopSpeaking();
+        if (paper != null && foreground) {
+            paper.evaluateJavascript("window.dispatchEvent(new CustomEvent('inkreadend',{detail:{job:"
+                + job + ",warning:" + warning + "}}))", null);
+        }
+    }
+
+    private boolean speak(String text, int request, long job) {
         var available = speaker.getVoices();
-        if (available == null) return;
+        if (available == null) return false;
         var voices = new ArrayList<>(available);
         voices.removeIf(v -> v.isNetworkConnectionRequired() || !"en".equals(v.getLocale().getLanguage())
                 || v.getFeatures() == null || v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED));
@@ -213,11 +242,24 @@ public class ProjectActivity extends Activity {
                 .thenComparing(v -> !v.equals(preferred))
                 .thenComparing(v -> !v.getLocale().equals(Locale.getDefault()))
                 .thenComparing(Voice::getName));
+        // The engine may report an old job after stop() or deliver more
+        // than one terminal callback. Match both its instance and the ID.
+        String token = Long.toString(job);
+        var listener = new UtteranceProgressListener() {
+            private void ended(String id, boolean warning) {
+                if (token.equals(id)) surface.post(() -> readEnded(request, job, warning));
+            }
+            @Override public void onStart(String id) { }
+            @Override public void onDone(String id) { ended(id, false); }
+            @Override public void onError(String id) { ended(id, true); }
+            @Override public void onStop(String id, boolean interrupted) { ended(id, true); }
+        };
+        if (speaker.setOnUtteranceProgressListener(listener) != TextToSpeech.SUCCESS) return false;
         for (Voice voice : voices) {
             if (speaker.setVoice(voice) != TextToSpeech.SUCCESS) continue;
-            speaker.speak(text, TextToSpeech.QUEUE_FLUSH, null, "request");
-            return;
+            return speaker.speak(text, TextToSpeech.QUEUE_FLUSH, null, token) == TextToSpeech.SUCCESS;
         }
+        return false;
     }
 
     final class Device {
@@ -242,16 +284,19 @@ public class ProjectActivity extends Activity {
             return true;
         }
 
-        @JavascriptInterface public void readBack(String text) {
-            if (text == null || text.isEmpty() || text.length() > 4000) return;
+        @JavascriptInterface public boolean readBack(String text, long job) {
+            if (job <= 0 || text == null || text.isEmpty() || text.length() > 4000) return false;
             runOnUiThread(() -> {
                 if (!foreground) return;
                 stopSpeaking();
                 int request = speechRequest;
-                speaker = new TextToSpeech(ProjectActivity.this, result -> paper.post(() -> {
-                    if (result == TextToSpeech.SUCCESS && request == speechRequest) speak(text);
+                speaker = new TextToSpeech(ProjectActivity.this, result -> surface.post(() -> {
+                    if (!foreground || request != speechRequest) return;
+                    if (result != TextToSpeech.SUCCESS || !speak(text, request, job))
+                        readEnded(request, job, true);
                 }));
             });
+            return true;
         }
 
         @JavascriptInterface public void stopReadBack() {
@@ -270,6 +315,7 @@ public class ProjectActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        if (paper == null) return;
         foreground = true;
         paper.onResume();
         WindowInsetsController controller = getWindow().getInsetsController();
@@ -281,16 +327,26 @@ public class ProjectActivity extends Activity {
     @Override protected void onPause() {
         foreground = false;
         stopSpeaking();
-        paper.evaluateJavascript("window.dispatchEvent(new Event('blur'))", null);
-        paper.onPause();
+        if (paper != null) {
+            paper.evaluateJavascript("window.dispatchEvent(new Event('blur'))", null);
+            paper.onPause();
+        }
         super.onPause();
     }
-    @Override protected void onDestroy() {
-        accessibility.removeTouchExplorationStateChangeListener(exploration);
+    void closePaper() {
+        if (paper == null) return;
+        foreground = false;
+        WebView retired = paper;
+        paper = null;
         if (pending != null) pending.deny();
         pending = null;
         stopSpeaking();
-        paper.destroy();
+        surface.removeView(retired);
+        retired.destroy();
+    }
+    @Override protected void onDestroy() {
+        accessibility.removeTouchExplorationStateChangeListener(exploration);
+        closePaper();
         super.onDestroy();
     }
 }

@@ -1,0 +1,151 @@
+/// The extracted package includes a file inventory. Verify both the
+/// source and the private staging directory before publishing a version.
+namespace setup
+
+@derive(Eq,std.Json)
+@std.Json(deny_unknown_fields)
+pub struct Release { pub version: str, pub build: u32 }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct Entry { name: str, sha256: str }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct Bundle {
+    release: Release
+    files: Vec<Entry>
+}
+
+priv fn asset_name(name: str) -> bool {
+    if name.is_empty() || name.len() > 256 || name == "files.json" { return false }
+    for part in name.split("/") {
+        if part.is_empty() || part == "." || part == ".." { return false }
+        let bytes: [u8] = part
+        for b in bytes {
+            if !std.text.is_ascii_alnum(b) && b != '.' && b != '_' && b != '-' && b != ' ' && b != '@' {
+                return false
+            }
+        }
+    }
+    true
+}
+
+priv fn digest(path: str) -> str needs { std.sys.Fs } fails { ink.Error } {
+    check_path(path)?
+    try {
+        let data = std.sys.Fs.read_regular_bounded_nofollow(path,134_217_728)?
+        let hash = std.crypto.sha256(data.view_of())
+        std.enc.hex_str(hash[0..32])
+    } catch { _ => fail ink.err("Cannot verify $path.") }
+}
+
+priv fn release(dir: str) -> Release needs { std.sys.Fs } fails { ink.Error } {
+    let text = required(join(dir,"version.json"))?
+    try { std.json.decode<Release>(text)? } catch { _ => fail ink.err("Check the package version.") }
+}
+
+priv fn load_bundle(dir: str, version: str) -> Bundle needs { std.sys.Fs } fails { ink.Error } {
+    let text = required(join(dir,"files.json"))?
+    let b = try { std.json.decode<Bundle>(text)? } catch { _ => fail ink.err("Invalid file inventory.") }
+    if b.files.len() > 512 || b.release.version != version || release(dir)? != b.release {
+        fail ink.err("Use the matching Inkmosphere package.")
+    }
+    let seen: Vec<str> = []
+    for f in b.files {
+        if !asset_name(f.name) || !store.valid_key(f.sha256) || seen.contains(f.name) {
+            fail ink.err("Unexpected package entry.")
+        }
+        seen.push(f.name.clone())
+    }
+    for name in ["native.json","version.json","inkmosphere","planet.svg","opencode/index.js","opencode/connected.mjs",
+                 "opencode/client.wasm","opencode/abi.mjs",
+                 "paper/SKILL.md","paper/agents/openai.yaml"] {
+        if !seen.contains(name) { fail ink.err("Use the complete package. Missing $name.") }
+    }
+    b.files.push(Entry { name: "files.json", sha256: digest(join(dir,"files.json"))? })
+    b
+}
+
+pub fn Bundle.verify(b: Bundle, dir: str) needs { std.sys.Fs } fails { ink.Error } {
+    for file in b.files {
+        let path = join(dir,file.name)
+        if digest(path)? != file.sha256 { fail ink.err("Different contents in $path. Use the complete matching package.") }
+    }
+}
+
+priv fn bundle_folder(b: Bundle, home: str) -> str fails { ink.Error } {
+    for f in b.files {
+        if f.name == "inkmosphere" {
+            let version = b.release.version.clone()
+            let tag = f.sha256[0..16].clone()
+            return join(home,".inkmosphere/versions/$version-linux-amd64-$tag")
+        }
+    }
+    fail ink.err("No executable in package.")
+}
+
+priv fn earlier(folder: str, current: Release) -> bool needs { std.sys.Fs } {
+    try {
+        let prior = release(folder)?
+        if prior.build == 0 || prior.build >= current.build || prior.version == current.version { return false }
+        let v = prior.version.clone()
+        let hash = digest(join(folder,"inkmosphere"))?
+        let tag = hash[0..16].clone()
+        (store.leaf(folder)) == "$v-linux-amd64-$tag"
+    } catch { ink.Error { .. } => false }
+}
+
+priv fn old_versions(destination: str, current: Release) -> Vec<str> needs { std.sys.Fs } fails { ink.Error } {
+    let dir = parent(destination)
+    if !exists(dir)? { return [] }
+    let list = try { std.sys.Fs.list(dir)? } catch { _ => fail ink.err("Cannot list $dir.") }
+    let versions: Vec<str> = []
+    for entry in list {
+        if entry.kind != .Dir || !entry.name.contains("-linux-amd64-") { continue }
+        let folder = join(dir,entry.name)
+        if earlier(folder,current) { versions.push(move folder) }
+    }
+    versions
+}
+
+priv fn copy_files(b: Bundle, source: str, dest: str, executables: Vec<str>)
+    needs { std.sys.Fs, std.sys.Random } fails { ink.Error, std.sys.IoError } {
+    let versions = parent(dest)
+    store.ensure_dir(versions)?
+    let id = store.uuid()?
+    let dir = join(versions,".install-$id")
+    std.sys.Fs.create_dir_mode(dir,0o700)?
+    errdefer { let _ = (try std.sys.Fs.remove_tree(dir)).ok() }
+    for file in b.files {
+        let target = join(dir,file.name)
+        store.ensure_dir(parent(target))?
+        let bytes = std.sys.Fs.read_regular_bounded_nofollow(join(source,file.name),134_217_728)?
+        stage(target,bytes.view_of(),if executables.contains(file.name) { 0o700 } else { 0o600 })?
+    }
+    b.verify(dir)?
+    if exists(dest)? { fail changed(dest) }
+    std.sys.Fs.rename(dir,dest)?
+    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(versions))?
+}
+
+pub fn Bundle.deploy(b: Bundle, source: str, dest: str, dry_run: bool)
+    needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    deploy_files(b,source,dest,dry_run,["inkmosphere"])?
+}
+
+priv fn deploy_files(b: Bundle, source: str, dest: str, dry_run: bool, executables: Vec<str>)
+    needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    b.verify(source)?
+    if exists(dest)? {
+        if source != dest { b.verify(dest)? }
+    } else if !dry_run {
+        try { copy_files(b,source,dest,executables)? } catch {
+            std.sys.IoError { kind, .. } => {
+                let reason = kind.message()
+                fail ink.err("Cannot install in $dest. $reason")
+            }
+            other => fail other
+        }
+    }
+}

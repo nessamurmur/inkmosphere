@@ -1,0 +1,28 @@
+namespace setup
+
+priv fn rollback() -> bool needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError, ink.Error } {
+    let config = "/home/links.json"
+    store.ensure_dir("/home")?
+    std.sys.Fs.write_atomic(config,"unrelated")?
+    let setting = edit(config,.Some("updated"))?
+    let plug = edit("/home/.plugins/paper",.Some("plugin"))?
+    let skill = edit("/home/skill",.Some("managed"))?
+    let edits: Vec<Edit> = [setting.clone(),plug,skill]
+    std.sys.Fs.write_atomic("/home/skill","edited elsewhere")?
+    if (try install_edits(edits)).is_ok() { return false }
+    if required(config)? != "unrelated" || exists("/home/.plugins/paper")? { return false }
+    if required("/home/skill")? != "edited elsewhere" { return false }
+    install_edits([setting.clone()])?
+    if required(config)? != "updated" { return false }
+    apply(setting,true)?
+    required(config)? == "unrelated"
+}
+
+test "A competing change aborts setup, restores earlier settings and leaves the competitor alone" {
+    let ok = provide { std.sys.Host } {
+        provide { std.sys.MemFs } {
+            try { rollback()? } catch { ink.Error { .. } => false, std.sys.IoError { .. } => false }
+        }
+    }
+    assert ok
+}

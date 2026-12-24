@@ -51,8 +51,8 @@ def checksums(folder):
 
 
 def verify_desktop(archive):
-    for entry in ("inkmosphere", "install.py", "paper/SKILL.md", "paper/agents/openai.yaml", "paper.zip",
-                  "runtime/sheet.sh", "speech/libvosk.so",
+    for entry in ("inkmosphere", "files.json", "paper/SKILL.md", "paper/agents/openai.yaml", "paper.zip",
+                  "native.json", "opencode/client.wasm", "opencode/abi.mjs", "speech/libvosk.so",
                   "THIRD-PARTY.txt", "speech/NOTICE.txt", "speech/model/am/final.mdl"):
         check(archive.getinfo("Inkmosphere/" + entry).file_size, "Incomplete native Linux app")
     check(not any(name.endswith(".paper") for name in archive.namelist()), "Unexpected paper in package")
@@ -194,6 +194,11 @@ def prepare(folder):
         run(*PYTHON, "scripts/test_offline.py")
         run(*PYTHON, "proofs/opencode/practice.py", "--verify")
         run(*PYTHON, "site/test_build.py")
+        # Exercise the actual download. The site rejects private checkout
+        # files that a small synthetic archive may not contain.
+        run(*PYTHON, "site/build.py", "--source", assets / filename("source"), "--out", base / "site")
+        check(sha(base / "site/assets/source.zip") == sha(assets / filename("source")),
+              "The site download differs from the release source")
         run("bash", "portable/build.sh", "all")
         run("bash", "portable/android/build.sh", dist / "speech", dist / "android")
         run(*PYTHON, "portable/ios/prepare.py")

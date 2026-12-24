@@ -1,0 +1,136 @@
+/// Android can stop a renderer before the Activity has paused or a
+/// permission prompt has returned. A terminated page must stay inert.
+/// Each state carries one observable edge for replay on the Android SDK.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show, std.Json)
+pub enum ViewPhase { Visible, Hidden, Stopped }
+
+@derive(Copy, Eq, Hash, std.Show, std.Json)
+pub enum ViewInput { Start, Pause, Resume, Ask, Allow, Refuse, Cancel, Command, Offer, Gone }
+
+@derive(Copy, Eq, Hash, std.Show, std.Json)
+pub enum ViewReply { Silent, Waiting, Denied, Granted, Dispatch, Chooser, Finish }
+
+@derive(Copy, Eq, Hash, std.Json)
+pub struct ViewSession {
+    pub linked: bool = false
+    pub phase: ViewPhase = .Visible
+    pub pending: bool = false
+}
+
+@derive(Copy, Eq, Hash, std.Json)
+pub struct ViewEdge {
+    pub before: ViewSession
+    pub after: ViewSession
+    pub input: ViewInput = .Start
+    pub result: ViewReply = .Silent
+}
+
+@derive(Copy, Eq)
+priv enum ViewFault { None, Late, Disclose, Background, Revive, Ignore, Replace }
+
+@derive(Copy)
+pub struct WebView { priv fault: ViewFault = .None }
+
+pub fn WebView.new() -> WebView { WebView {} }
+
+priv fn WebView.advance(m: WebView, current: ViewSession, input: ViewInput) -> ViewEdge {
+    let n = ViewEdge { before: current, after: current, input }
+    let live = current.phase != .Stopped
+    let visible = current.phase == .Visible
+    match input {
+        .Start => {}
+        .Pause => { if live { n.after.phase = .Hidden } }
+        .Resume => { if live || m.fault == .Revive { n.after.phase = .Visible } }
+        .Ask => {
+            // A microphone request from the local page, with no existing OS grant.
+            if visible && (!current.pending || m.fault == .Replace) {
+                n.after.pending = true
+                n.result = .Waiting
+            } else { n.result = .Denied }
+        }
+        .Allow | .Refuse => {
+            if current.pending || m.fault == .Late {
+                n.after.pending = false
+                n.result = if visible && input == .Allow { .Granted } else { .Denied }
+            }
+        }
+        .Cancel => n.after.pending = false
+        .Command => { if visible || m.fault == .Background { n.result = .Dispatch } }
+        .Offer => { if visible && (!current.linked || m.fault == .Disclose) { n.result = .Chooser } }
+        .Gone => {
+            if live && m.fault != .Ignore {
+                n.after.phase = .Stopped
+                n.after.pending = false
+                n.result = .Finish
+            }
+        }
+    }
+    n
+}
+
+impl verify.Model<ViewEdge, ViewInput> for WebView {
+    fn init(_m: Self, mut out: Vec<ViewEdge>) {
+        for linked in [false,true] {
+            let view = ViewSession { linked }
+            out.push(ViewEdge { before: view, after: view })
+        }
+    }
+    fn actions(_m: Self, _s: ViewEdge, mut out: Vec<ViewInput>) {
+        out = [.Pause,.Resume,.Ask,.Allow,.Refuse,.Cancel,.Command,.Offer,.Gone]
+    }
+    fn step(m: Self, s: ViewEdge, a: ViewInput) -> Option<ViewEdge> {
+        .Some(m.advance(s.after,a))
+    }
+    fn check(_m: Self, s: ViewEdge, mut broken: Vec<verify.FailureId>) {
+        let visible = s.before.phase == .Visible
+        law(mut broken,"currentAudioPermission",s.result != .Granted ||
+            (visible && s.before.pending && s.input == .Allow && !s.after.pending))
+        law(mut broken,"localChooser",s.result != .Chooser ||
+            (visible && !s.before.linked && s.input == .Offer))
+        law(mut broken,"visibleCommands",s.result != .Dispatch || (visible && s.input == .Command))
+        law(mut broken,"terminalRenderer",s.before.phase != .Stopped ||
+            (s.after == s.before && s.result != .Finish))
+        law(mut broken,"stopAndRevoke",s.input != .Gone || s.before.phase == .Stopped ||
+            (s.after.phase == .Stopped && !s.after.pending && s.result == .Finish))
+        law(mut broken,"oneAudioPrompt",s.result != .Waiting ||
+            (visible && !s.before.pending && s.input == .Ask && s.after.pending))
+    }
+}
+
+/// Return every distinct control transition for the Activity driver.
+/// No device, SDK or filesystem dependencies enter the model.
+pub fn webview_edges() -> Vec<ViewEdge> {
+    let proof = verify.spec<WebView,ViewEdge,ViewInput>(WebView.new())
+        .try_explore(.{ name: "WebView", deadlock: true })
+    let .Proved { .. } = proof.verdict else { return [] }
+    let graph = proof.space
+    if graph.states_len() != 92 { return [] }
+    let transitions: Vec<ViewEdge> = []
+    for i in 0..graph.states_len() {
+        if graph.get_cloned(i) is .Some(e) {
+            if e.input != .Start { transitions.push(e) }
+        }
+    }
+    transitions
+}
+
+test "WebView covers two initial pages and every input from all ten control states" {
+    let edges = webview_edges()
+    assert edges.len() == 90
+    for e in edges {
+        assert e.before.linked == e.after.linked
+        assert e.after.phase != .Stopped || !e.after.pending
+    }
+}
+
+test "WebView catches stale permission, linked disclosure, background commands and renderer loss" {
+    let faults = [ViewFault.Late,.Disclose,.Background,.Revive,.Ignore,.Replace]
+    let laws = ["currentAudioPermission","localChooser","visibleCommands","terminalRenderer","stopAndRevoke","oneAudioPrompt"]
+    for i in 0..faults.len() {
+        let m = WebView { fault: faults[i] }
+        let spec = verify.spec<WebView,ViewEdge,ViewInput>(m)
+        assert caught(spec.try_explore(.{}).verdict,laws[i])
+    }
+}

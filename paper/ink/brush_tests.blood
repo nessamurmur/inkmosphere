@@ -1,0 +1,66 @@
+namespace ink
+
+priv fn brush_point(p: models.XY) -> Screen { xy(0.5+p.x.to_f64()/8.0,0.5+p.y.to_f64()/8.0) }
+
+priv fn brush_matches(mut r: Raster, s: models.Segment, radius: i64) -> bool {
+    r.mask[0] = 0
+    r.dirty.clear()
+    stroke_segment(mut r,brush_point(s.a),brush_point(s.b),radius.to_f64()/8.0,true,true)
+    let mask = s.brush(radius)
+    r.mask[0] == mask && r.dirty.is_empty() == (mask == 0)
+}
+
+priv fn brush_pixel() -> Raster {
+    Raster { bitmap: image.Image { w: 1, h: 1, pixels: Vec.filled(4,255u8) },
+        mask: [0u16], origin: Point {}, scale: 1.0 }
+}
+
+test "Wide brush masks match integer geometry for every local segment and radius" {
+    let r = brush_pixel()
+    for i: i64 in 0..81 {
+        let a = models.xy(4*(i%9)-16,4*(i/9)-16)
+        for j: i64 in 0..81 {
+            let s = models.Segment { a, b: models.xy(4*(j%9)-16,4*(j/9)-16) }
+            for k: i64 in 3..=14 { assert brush_matches(mut r,s,2*k) }
+        }
+    }
+}
+
+test "Long, short, reversed and degenerate wide strokes have the exact sample mask" {
+    verify.property(seed: 6639, trials: 12000) { mut t =>
+        // Sample centers lie at odd eighths. Even endpoints and radii
+        // keep the generated tests off ambiguous floating-point tangencies.
+        let a = models.xy(2*t.int_span(-20,20),2*t.int_span(-20,20))
+        let reach = if t.bool() { 6400i64 } else { 20i64 }
+        let b = if t.pick(12) == 0 { a } else {
+            models.xy(2*t.int_span(-reach,reach),2*t.int_span(-reach,reach))
+        }
+        let s = models.Segment { a,b }
+        let radius = 2*t.int_span(3,14)
+        let r = brush_pixel()
+        brush_matches(mut r,s,radius) && brush_matches(mut r,s.reverse(),radius)
+    }
+}
+
+priv fn brush_picture(move points: Vec<Point>) -> Vec<u8> fails { Error } {
+    let doc = Document {
+        scope: .Region, revision: 1, size: pt(4403,800)
+        strokes: [Stroke { id: 1, points: move points }]
+    }
+    doc.render()?.pixels
+}
+
+test "Extra pen samples cannot change the shape of a straight wide stroke" {
+    // At this scale, rounding a separately projected midpoint changes
+    // the sample at (277.875,275.375), despite the paper being identical.
+    let a = pt(760,760)
+    let mid = pt(764,756)
+    let b = pt(768,752)
+    let .Some(line) = (try brush_picture([a,b])).ok() else { assert false; return }
+    let .Some(split) = (try brush_picture([a,mid,b])).ok() else { assert false; return }
+    let .Some(held) = (try brush_picture([a,a,mid,mid,b,b])).ok() else { assert false; return }
+    let .Some(turn) = (try brush_picture([a,mid,b,mid,a])).ok() else { assert false; return }
+    let .Some(bent) = (try brush_picture([a,pt(765,756),b])).ok() else { assert false; return }
+    assert line == split && line == held
+    assert line == turn && line != bent
+}

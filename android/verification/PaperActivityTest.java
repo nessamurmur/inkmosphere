@@ -218,8 +218,9 @@ public class PaperActivityTest {
             image = read(takeImage());
             Files.write(evidence.resolve("android-share.png"), image);
             String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(image));
-            // PNG returned by read_sheet on Linux for these same 47 paths.
-            assertEquals("70152f6114d1cc48c2635c5f9d4395a577dfc83899b3dc4470220b1b07eaa8b4", digest);
+            // Blood read_sheet on Linux. tests/blood/android.py also compares
+            // these bytes with the live MCP and the pinned 119eba2 picture.
+            assertEquals("70b0910e24890063fb4a0d8dcf6349ffd0c03a44569d1c127f3b5a526e0bafbe", digest);
             assertTrue(frame("after-share").sameAs(blank));
             pan(678);
             pan(678);

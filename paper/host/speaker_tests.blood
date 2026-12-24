@@ -1,0 +1,69 @@
+namespace host
+
+priv fn example_wav(rate: u32, samples: u32) -> Vec<u8> {
+    let w = std.bytes.Writer.new()
+    w.push_bytes("RIFF")
+    w.push_u32_le(samples*2+36)
+    w.push_bytes("WAVEfmt ")
+    w.push_u32_le(16)
+    w.push_u16_le(1)
+    w.push_u16_le(1)
+    w.push_u32_le(rate)
+    w.push_u32_le(2*rate)
+    w.push_u16_le(2)
+    w.push_u16_le(16)
+    w.push_bytes("data")
+    w.push_u32_le(2*samples)
+    let bytes = w.into_vec()
+    bytes.push_bytes(Vec.filled<u8>(2*samples.to_u64(),0).view_of())
+    bytes
+}
+
+test "Only mono 16-bit PCM voices of up to thirty seconds can cross back into the page" {
+    for rate in [8000u32,11025,24000,44100,48000] {
+        assert valid_wave(example_wav(rate,30*rate).view_of())
+        assert !valid_wave(example_wav(rate,30*rate+1).view_of())
+        assert !valid_wave(example_wav(rate,0).view_of())
+    }
+    verify.property(seed: 704, trials: 2000) { mut t =>
+        let rate = t.uint_span(4000,55000).to_u32()
+        let bytes = example_wav(rate,125)
+        if valid_wave(bytes.view_of()) != (rate >= 8000 && rate <= 48000) { return false }
+        let i = t.uint_span(0,43)
+        bytes[i] = bytes[i] ^ t.uint_span(1,255).to_u8()
+        !valid_wave(bytes.view_of())
+    }
+}
+
+test "Invalid and remote voice addresses cannot choose a renderer. Only configuration controls the options" {
+    let local = [std.sys.Ipv4Addr.from_bits(0x0a000002)]
+    let settings = "{\"model\":\"kokoro\",\"address\":\"127.0.0.1:8080\",\"voice\":\"af_heart\",\"options\":{\"name\":\"A\"}}"
+    for bad in ["","bad:1","127.0.0.1:0","[::]:1","[::2]:5","[::1%eth0]:1","[ff02::1]:1",
+        "0.0.0.0:80","10.0.0.1:1","224.0.0.1:90","1.2.3.4:90","127.0.0.1:80/path"] {
+        assert configured(settings.replace("127.0.0.1:8080",bad),local).is_none()
+    }
+    for good in ["127.0.0.1:8080","10.0.0.2:9000","[::1]:5000"] {
+        assert configured(settings.replace("127.0.0.1:8080",good),local).is_some()
+    }
+    assert configured(settings.replace("kokoro"," "),local).is_none()
+    let .Some(config) = configured(settings,local) else { assert false; return }
+    let raw = speech_request(config,"Should I draw it?")
+    let scanned: u64 = 0
+    let .Whole { req } = parse(raw,mut scanned) else { assert false; return }
+    assert http.path(raw.view_of(),req.head) == "/v1/audio/speech"
+    let item = std.json.decode_bytes<std.json.Value>(raw.view_span(req.body))?
+    assert item.len() == 5 && protocol.string_field(item,"input") == "Should I draw it?"
+    assert protocol.string_field(item,"model") == "kokoro" && protocol.string_field(item,"voice") == "af_heart"
+    assert protocol.string_field(item,"response_format") == "wav"
+    assert protocol.string_field(protocol.field(item,"options"),"name") == "A"
+}
+
+test "Redirects, errors, invalid and incomplete audio fall back to reading on the device" {
+    let valid = example_wav(24000,240)
+    let ok = packet(200,"audio/wav",valid.view_of())
+    assert wav_response(ok.view_of()) == std.enc.base64_str(valid.view_of(),.Standard)
+    assert wav_response(packet(302,"audio/wav",valid.view_of()).view_of()) == ""
+    assert wav_response(packet(409,"audio/wav",valid.view_of()).view_of()) == ""
+    assert wav_response(packet(200,"audio/wav","RIFF").view_of()) == ""
+    assert wav_response(ok.view_of()[0..ok.len()-1]) == ""
+}

@@ -1,0 +1,27 @@
+namespace web
+
+@export("paper_motion_new")
+pub fn new_motion() -> u64 { std.hot.box_new("") }
+
+@export("paper_motion_run")
+pub fn motion(handle: u64, input: [u8]) -> u32 {
+    let _ = std.hot.box_take<str>(handle)
+    let result = try {
+        let query = std.json.decode_bytes<browser.MotionQuery>(input)?
+        query.render()
+    } catch { std.json.Bad { .. } => std.json.encode(ink.Failure { error: "Invalid motion request" }) }
+    let n = result.len().to_u32()
+    std.hot.box_put(handle,move result)
+    n
+}
+
+@export("paper_motion_copy")
+pub fn motion_copy(handle: u64, mut dest: [u8]) -> u32 {
+    let result = std.hot.box_take<str>(handle)
+    let n = abi.transfer(mut result,mut dest)
+    std.hot.box_put(handle,move result)
+    n
+}
+
+@export("paper_motion_drop")
+pub fn drop_motion(handle: u64) { let _ = std.hot.box_into_inner<str>(handle) }

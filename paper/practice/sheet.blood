@@ -1,0 +1,131 @@
+/// In-memory example on the landing page. No paths, accounts, speech or
+/// storage capabilities. An unfinished stroke never becomes a download.
+namespace practice
+
+priv struct Stroke {
+    path: browser.Path
+    tip: Option<u64>
+}
+
+priv fn stroke(move points: Vec<ink.Screen>, blue: bool) -> Stroke {
+    let tip = browser.tip_at(points.view_of())
+    let color = if blue { "#244bdd" } else { "#202d3b" }
+    Stroke { path: browser.Path { points, color }, tip }
+}
+
+priv fn example_arrow() -> Stroke {
+    let points: Vec<ink.Point> = [ink.pt(610,389),ink.pt(587,385),ink.pt(571,378),ink.pt(558,364),ink.pt(554,346),
+        ink.pt(558,333),ink.pt(568,323),ink.pt(583,317),ink.pt(610,314),ink.pt(725,312),ink.pt(749,306),
+        ink.pt(765,296),ink.pt(775,277),ink.pt(777,249),ink.pt(764,265),ink.pt(777,249),ink.pt(789,267)]
+    stroke(browser.screens(points.view_of()),false)
+}
+
+@derive(Copy,Eq)
+priv enum Source { Original, WithReply, Changed }
+
+priv struct Sheet {
+    ink: Vec<Stroke> = []
+    routes: Vec<u64> = []
+    source: Source = .Changed
+}
+
+priv fn Sheet.add(mut s: Sheet, move item: Stroke) {
+    if item.tip.is_some() { s.routes.push(s.ink.len()) }
+    s.ink.push(move item)
+}
+
+priv enum Undo {
+    Remove(Source)
+    Restore(Sheet)
+}
+
+priv struct Desk {
+    original: Sheet = Sheet {}
+    page: Sheet = Sheet {}
+    reply: Stroke = example_arrow()
+    undo: Vec<Undo> = []
+    limit: u64 = 100
+    preview: bool = false
+    playing: bool = false
+    start: f64 = 0.0
+    path: Vec<ink.Screen> = []
+    pointer: i64 = 0
+    check: Option<Check> = .None
+    message: str = ""
+    focus: str = ""
+    download: bool = false
+    capture: bool = false
+}
+
+priv fn load(mut d: Desk, example: Vec<Vec<ink.Point>>) {
+    d = Desk { limit: d.limit }
+    d.original.source = .Original
+    for points in example { d.original.add(stroke(browser.screens(points.view_of()),false)) }
+    d.page = d.original.clone()
+}
+
+priv fn push(mut d: Desk, move saved: Undo) {
+    if d.undo.len() == d.limit { let _ = (try d.undo.remove(0)).ok() }
+    d.undo.push(move saved)
+}
+
+priv fn replace(mut d: Desk, move page: Sheet) {
+    let old = std.mem.replace(mut d.page,move page)
+    push(mut d,.Restore(move old))
+}
+
+priv fn append(mut d: Desk, move item: Stroke, kind: Source) {
+    let old = d.page.source
+    push(mut d,.Remove(old))
+    d.page.source = kind
+    d.page.add(move item)
+}
+
+priv fn back(mut d: Desk) {
+    let saved: Option<Undo> = try d.undo.pop()
+    match move saved {
+        .None => return
+        .Some(.Restore(page)) => d.page = move page
+        .Some(.Remove(source)) => {
+            let value: Option<Stroke> = try d.page.ink.pop()
+            let .Some(last) = value else { return }
+            if last.tip.is_some() { let _ = d.page.routes.pop() ?? 0 }
+            d.page.source = source
+        }
+    }
+    d.message = "Undid your last change."
+}
+
+priv fn stop(mut d: Desk) {
+    if d.playing { d.playing = false; d.message = "" }
+}
+
+priv fn play(mut d: Desk, now: f64) {
+    if d.playing { stop(mut d); return }
+    let count = d.page.routes.len()
+    if count == 0 {
+        d.message = "Try drawing an arrow in one stroke. Go from tail to tip, draw one wing, return to the tip and draw the other."
+        return
+    }
+    d.playing = true
+    d.start = now
+    d.message = if count == 1 { "Playing 1 arrow." } else { "Playing $count arrows in drawing order." }
+}
+
+priv fn dismiss(mut d: Desk) {
+    if !d.preview { return }
+    d.check = .None
+    d.preview = false
+    d.message = "Preview discarded. The drawing is unchanged."
+    d.focus = "suggest"
+}
+
+priv fn accept(mut d: Desk) {
+    if !d.preview { return }
+    d.check = .None
+    d.preview = false
+    let reply = d.reply.clone()
+    append(mut d,move reply,.WithReply)
+    d.message = "Return arrow kept. Play the four arrows or undo that change."
+    d.focus = "run"
+}

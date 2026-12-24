@@ -1,0 +1,112 @@
+namespace client
+
+priv const ID: str = "11111111-2222-4333-a444-555555555555"
+priv const SECOND: str = "11111111-2222-4333-a444-555555555556"
+priv const TEXT: str = "Read my Inkmosphere image with the inkmosphere read_sheet MCP tool (share_id=11111111-2222-4333-a444-555555555555). A question?"
+priv const TOOL: str = "inkmosphere_read_sheet"
+
+priv fn begin() -> Client {
+    let c = Client.new()
+    let _ = c.step(.Configure { enabled: true,native: true },0)
+    let _ = c.step(.Paste { session: "1",text: TEXT },0)
+    c
+}
+
+priv fn reserved(b: models.Reservation) -> Client {
+    let c = begin()
+    for _ in 0..b.attempt { let _ = c.step(.Submit { id: ID, ticket: 1, online: true },0) }
+    if b.attempt > 0 && !b.active {
+        let _ = c.step(.Settled { id: ID, ticket: 1, attempt: b.attempt, success: false },0)
+    }
+    c
+}
+
+priv fn agrees(c: Client, b: models.Reservation, m: models.Binding) -> bool {
+    if c.grants.len() != 1 { return false }
+    let g = c.grants[0].clone()
+    if g.attempt != b.attempt || g.expires != b.expires || g.active != b.active || g.session != std.json.encode(b.owner) { return false }
+    let direct = c.clone()
+    direct.link.id = ID
+    direct.link.session = g.session.clone()
+    direct.grants[0].turn = if b.attempt == 0 { "" } else { std.json.encode(b.attempt) }
+    direct.grants[0].scope = "sheet"
+    for chat: u64 in 1..=2 {
+        let session = std.json.encode(chat)
+        for age: u64 in [0u64,299999,300000] {
+            if (guard(c,session,TOOL,ID,age) == .Idle) != b.permits(chat,age) { return false }
+            for marker: u64 in 0..=3 {
+                for read in [false,true] {
+                    let op = Command.Context { session: session.clone(), turn: std.json.encode(marker), read }
+                    let visible = direct.step(op,age) is .Describe { .. }
+                    if visible != m.reference(b,chat,age,marker,read) { return false }
+                }
+            }
+        }
+    }
+    true
+}
+
+test "Every reachable Binding edge agrees on ownership, disclosure, deadline and current failure" {
+    let m = models.Binding.new()
+    let graph = verify.spec<models.Binding,models.BindingState,models.Turn>(m)
+        .explore(.{ name: "Binding", deadlock: true })
+    let choices: Vec<models.Turn> = []
+    let edges: u64 = 0
+    for i in 0..graph.states_len() {
+        let before = graph.get_cloned(i) ?? models.BindingState {}
+        let c = reserved(before.state)
+        assert agrees(c,before.state,m)
+        choices.clear()
+        verify.Model.actions(m,before,mut choices)
+        for action in choices {
+            let after = verify.Model.step(m,before,action) ?? models.BindingState {}
+            let next = c.clone()
+            let op: Command = match action {
+                .Submit => .Submit { id: ID,ticket: 1, online: true }
+                .Received { reply, .. } => .Settled { id: ID,ticket: 1, attempt: reply.attempt, success: reply.success }
+            }
+            let _ = next.step(op,299999)
+            assert agrees(next,after.state,m)
+            edges += 1
+        }
+    }
+    assert graph.states_len() == 31 && edges == graph.generated_edges()
+}
+
+test "An expired discovery and late acknowledgements cannot attach to a new reservation" {
+    verify.property(seed: 98123, trials: 1000) { mut t =>
+        let c = begin()
+        let age = t.uint_span(300000,700000)
+        let a = c.step(.Paste { session: "other", text: TEXT },age)
+        let stale = c.step(.Submit { id: ID, ticket: 1, online: true },age)
+        let posted = c.step(.Submit { id: ID, ticket: 2, online: true },age)
+        let _ = c.step(.Settled { id: ID, ticket: 1, attempt: 1, success: false },age)
+        a == Effect.Reserve { ticket: 2, id: ID } && stale is .Error { .. } &&
+            posted == Effect.Submit { session: "other", attempt: 1 } &&
+            guard(c,"other",TOOL,ID,age+299999) == .Idle && guard(c,"1",TOOL,ID,age) != .Idle &&
+            guard(c,"other",TOOL,ID,age+300000) != .Idle
+    }
+}
+
+test "Cancellation separates reused IDs, including outstanding offers from earlier windows" {
+    let c = Client.new()
+    let _ = c.step(.Configure { enabled: true,native: false },0)
+    let _ = c.step(.Open { session: "owner", text: "", attached: false },0)
+    let _ = c.step(.Launch { window: 1, chat: "owner", online: true },0)
+    let offer = Command.Offer { window: 1, id: ID }
+    assert c.step(offer,0) == Effect.Check { ticket: 2, session: "owner" }
+    let _ = c.step(.Cancel { window: 1, id: ID },0)
+    assert c.step(offer,1) == Effect.Check { ticket: 3, session: "owner" }
+    assert c.step(.Claim { ticket: 2,chat: "owner",online: true },1) == .Idle
+    assert c.step(.Claim { ticket: 3,chat: "owner",online: true },1) == receipt(ID,.Claim)
+    let op = Command.Prompt { window: 1, id: ID, scope: "region", voice: .Some("hi"), turn: SECOND,
+                              image: .Some(Header { prefix: "iVBORw0KGgo",length: 1000 }) }
+    assert c.step(op,1) is .Post { ticket: 3, .. }
+    assert c.step(op,1) == .Idle
+    let _ = c.step(.Exit { window: 1 },1)
+    let _ = c.step(.Open { session: "other", text: "", attached: false },1)
+    let _ = c.step(.Launch { window: 4, chat: "other", online: true },1)
+    assert c.step(offer,2) == .Idle && c.step(op,2) == .Idle
+    assert c.step(.Sent { ticket: 3,success: true },2) == .Idle
+    assert guard(c,"owner",TOOL,ID,2) != .Idle && guard(c,"other",TOOL,ID,2) != .Idle
+}

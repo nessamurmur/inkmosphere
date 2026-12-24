@@ -17,6 +17,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import install  # noqa: E402
+from inventory import inventory  # noqa: E402
 
 
 def example(*extras, version=None, launcher="inkmosphere"):
@@ -38,21 +39,20 @@ class Installer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
                 patch.object(install.platform, "system", return_value="Linux"), \
                 patch.object(install.platform, "machine", return_value="x86_64"), \
-                patch.object(install.shutil, "which", side_effect=lambda tool: None if tool in {"go", "esbuild"} else tool), \
+                patch.object(install.shutil, "which", side_effect=lambda tool: None if tool in {"zig", "esbuild"} else tool), \
                 patch.object(install.subprocess, "run") as run, contextlib.redirect_stdout(io.StringIO()) as output:
             opts = argparse.Namespace(project=Path(tmp), archive=None, sha256=None, dry_run=True, portable=False)
             install.install(opts)
             run.assert_not_called()
-            self.assertIn("Rust", output.getvalue())
-            self.assertIn("Gleam", output.getvalue())
+            self.assertIn("Blood", output.getvalue())
             self.assertNotIn("sample", output.getvalue())
             self.assertEqual(list(Path(tmp).iterdir()), [])
             opts.dry_run = False
             install.install(opts)
             build, link = run.call_args_list
             self.assertEqual(build.args[0][:2], ["bash", "scripts/package-linux.sh"])
-            self.assertEqual(Path(link.args[0][2]), Path(build.args[0][2]) / "install.py")
-            self.assertEqual(link.args[0][3:], ["--project", str(Path(tmp).resolve())])
+            self.assertEqual(Path(link.args[0][0]), Path(build.args[0][2]) / "inkmosphere")
+            self.assertEqual(link.args[0][1:], ["install", "--project", str(Path(tmp).resolve())])
 
     def test_portable_source_install_for_each_desktop_target(self):
         # Simulate each OS identity and intercept just the two subprocesses.
@@ -91,7 +91,7 @@ class Installer(unittest.TestCase):
 
                 with patch.object(install.platform,"system",return_value=system), \
                         patch.object(install.platform,"machine",return_value=cpu), \
-                        patch.object(install.shutil,"which",side_effect=lambda n:n if n in {"go","cargo","rustc","esbuild"} else None), \
+                        patch.object(install.shutil,"which",side_effect=lambda n:n if n in {"blood","clang","wasm-ld","zig","esbuild"} else None), \
                         patch.object(install.subprocess,"run",side_effect=intercept), \
                         contextlib.redirect_stdout(io.StringIO()) as output:
                     install.install(opts)
@@ -107,7 +107,7 @@ class Installer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(install.subprocess, "run") as run, \
                 patch.object(install.shutil,"which",return_value=None):
             opts=argparse.Namespace(project=Path(tmp),archive=None,sha256=None,dry_run=False,portable=True)
-            with self.assertRaisesRegex(ValueError,"cargo, rustc, go, esbuild"):
+            with self.assertRaisesRegex(ValueError,"blood, clang, wasm-ld, zig, esbuild"):
                 install.install(opts)
             self.assertEqual(list(Path(tmp).iterdir()),[])
             run.assert_not_called()
@@ -119,9 +119,8 @@ class Installer(unittest.TestCase):
                 patch.object(install.shutil, "which", return_value=None), \
                 patch.object(install.subprocess, "run") as run, contextlib.redirect_stdout(io.StringIO()) as output:
             archive = Path(tmp) / "Linux.zip"
-            beams = [(f"Inkmosphere/runtime/sheet/gleam@{n}.beam", b"beam") for n in range(270)]
-            data = example(("Inkmosphere/install.py", b"installer"),
-                           ("Inkmosphere/runtime/sheet.sh", b"worker"), *beams).read()
+            data = example(("Inkmosphere/native.json", b'{"edition":"native"}'),
+                           ("Inkmosphere/files.json", b"{}")).read()
             archive.write_bytes(data)
             opts = argparse.Namespace(project=None, archive=archive, sha256=hashlib.sha256(data).hexdigest(), dry_run=True)
             install.install(opts)
@@ -133,8 +132,8 @@ class Installer(unittest.TestCase):
             run.assert_not_called()
             install.install(opts)
             run.assert_called_once()
-            self.assertEqual(run.call_args.args[0][:2], [sys.executable, "-IB"])
-            self.assertEqual(Path(run.call_args.args[0][2]).name, "install.py")
+            self.assertEqual(Path(run.call_args.args[0][0]).name, "inkmosphere")
+            self.assertEqual(run.call_args.args[0][1:], ["install"])
 
     def test_native_client_options_are_explicit_and_forwarded(self):
         with patch.object(install.platform, "system", return_value="Linux"), \
@@ -150,7 +149,7 @@ class Installer(unittest.TestCase):
             self.assertNotIn("OpenCode", output.getvalue())
             opts.dry_run = False
             install.install(opts)
-            self.assertEqual(run.call_args.args[0][3:], ["--codex", "--claude-code", "--claude-desktop"])
+            self.assertEqual(run.call_args.args[0][2:], ["--codex", "--claude-code", "--claude-desktop"])
             opts.portable = True
             opts.codex = False
             with self.assertRaisesRegex(ValueError, "native Linux x64"):
@@ -210,6 +209,11 @@ class Installer(unittest.TestCase):
 @unittest.skipUnless(sys.platform == "linux" and install.platform.machine().lower() in ("x86_64", "amd64"),
                      "Linux x64 application installer")
 class NativePackage(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.run(["bash", "scripts/build.sh", "target/blood/setupfixture", "--dev", "setupfixture.main"],
+                       cwd=install.ROOT, check=True)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -245,26 +249,29 @@ print(json.dumps(dict(id=1,result=dict(serverInfo=info))))
 print(json.dumps(dict(id=2,result=dict(tools=tools))))
 """,
             "version.json": json.dumps(dict(version=version, build=build)),
-            "runtime/sheet.sh": "#!/bin/sh",
+            "native.json": '{"edition":"native"}',
+            "opencode/connected.mjs": "export function connection() {}",
             "planet.svg": "<svg/>",
             "opencode/index.js": "export default {}",
+            "opencode/abi.mjs": "export function session() {}",
+            "opencode/client.wasm": "module",
             "paper/SKILL.md": f"---\nname: paper\ndescription: Open Inkmosphere {version}\n---\nUse open_paper.",
             "paper/agents/openai.yaml": 'interface:\n  display_name: "Paper"\n',
         }
-        hashes = {}
         for name, contents in data.items():
             out = package / name
             out.parent.mkdir(exist_ok=True)
             out.write_bytes(contents.encode())
-            hashes[name] = hashlib.sha256(out.read_bytes()).hexdigest()
-        script = (install.ROOT / "scripts/native_install.py").read_text()
-        (package / "install.py").write_text(script.replace("PINS = None", "PINS = " + repr(hashes)))
+        inventory(package)
         (package / "untouched.paper").write_bytes(b"local drawing")
-        return package / "install.py"
+        return package / "inkmosphere"
 
     def invoke(self, *args, ok=True, script=None, project=True, **env):
         link = ["--project", self.project] if project else []
-        result = subprocess.run([sys.executable, "-IB", script or self.install, *link, *args],
+        binary = script or self.install
+        fixture = install.ROOT / "target/blood/setupfixture"
+        version = json.loads((binary.parent / "version.json").read_bytes())["version"]
+        result = subprocess.run([fixture, binary, version, "install", *link, *args],
                                 env=dict(PATH=os.environ["PATH"], HOME=str(self.home),
                                          XDG_DATA_HOME=str(self.home / "local"), **env),
                                 capture_output=True, text=True, timeout=10)
@@ -295,6 +302,35 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
         self.assertTrue(self.menu.is_file())
         self.assertFalse(list(self.home.rglob("*.paper")))
         self.assertEqual(len(list(self.home.rglob("inkmosphere"))), 2)
+
+    def test_migrate_original_desktop_layout_once(self):
+        options = ("--codex", "--claude-code", "--claude-desktop")
+        self.invoke(*options)
+        old, = self.home.rglob("inkmosphere")
+        original = self.link.read_bytes()
+        app = self.install
+        app.write_bytes(app.read_bytes() + b"\n# new executable\n")
+        (app.parent/"files.json").unlink()
+        inventory(app.parent)
+        self.invoke(*options, ok=False)
+        self.assertEqual(original, self.link.read_bytes())
+        (old.parent/"native.json").unlink()
+        (old.parent/"runtime").mkdir()
+        (old.parent/"runtime/sheet.sh").write_text("#!/bin/sh")
+        (old.parent/"install.py").write_text("# previous installer")
+        # A layout alone cannot prove an upgrade. Keep refusing a changed
+        # executable at the same version even with the old runtime present.
+        self.invoke(*options, ok=False)
+        self.assertEqual(original, self.link.read_bytes())
+        new = self.package("0.6.0", 13)
+        self.invoke(*options, script=new)
+        self.assertNotEqual(original, self.link.read_bytes())
+        self.assertTrue(old.is_file())
+        migrated = self.link.read_bytes()
+        self.invoke(*options, ok=False)
+        self.assertEqual(migrated, self.link.read_bytes())
+        self.invoke(*options, "--unlink", script=new)
+        self.assertFalse(self.link.exists())
 
     def test_codex_opt_in_keeps_other_settings_and_forwards_the_display(self):
         import tomllib
@@ -417,6 +453,32 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
                 self.assertEqual(path.read_text(), content)
                 path.unlink()
 
+    def test_invalid_or_duplicate_configuration_is_untouched(self):
+        for name, option, document in [
+            (".claude.json", "--claude-code", '{"x":{"q":1,"q":2}}'),
+            (".claude.json", "--claude-code", '{"mcpServers":{},"mcpServers":{}}'),
+            (".claude.json", "--claude-code", '{"mcpServers":[]}'),
+            (".codex/config.toml", "--codex", 'x=1\nx=2'),
+            (".codex/config.toml", "--codex", 'mcp_servers = []'),
+        ]:
+            with self.subTest(name=name, document=document):
+                path = self.home / name
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(document)
+                self.invoke(option, ok=False)
+                self.assertEqual(path.read_text(), document)
+                self.assertFalse(self.link.exists())
+                self.assertFalse(self.menu.exists())
+                path.unlink()
+
+    def test_conflicting_and_encoded_plugin_references(self):
+        config = self.project / "opencode.json"
+        for plugin in ["inkmosphere", "./old/Inkmosphere%2Fopencode/", {"package": "INKMOSPHERE.js"}]:
+            config.write_text(json.dumps({"plugins": [plugin]}))
+            self.invoke(ok=False)
+            self.assertFalse(self.link.exists())
+            self.assertFalse(self.menu.exists())
+
     def test_unwritable_skill_directory_restores_earlier_links(self):
         locked = self.home / ".claude/skills"
         locked.mkdir(parents=True, mode=0o500)
@@ -467,7 +529,7 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
         self.invoke("--unlink", ok=False)
         self.assertEqual(self.link.read_text(), "custom")
         self.link.unlink()
-        runtime, = self.home.rglob("sheet.sh")
+        runtime, = self.home.rglob("connected.mjs")
         runtime.write_text("changed")
         self.invoke(ok=False)
         self.assertFalse(self.link.exists())

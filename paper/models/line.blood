@@ -1,0 +1,100 @@
+/// A single circled line. The read receipt grants a preview, never a save.
+/// These are observational classes of callers and proposal envelopes. A
+/// changed revision on a tool call is stale even before the host observes
+/// a save and revokes the share.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum Fault { Exact, Share, Read, Revision, Target, Extra, NewerPage }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum Query { Read, WrongId, Structured, Expire, Withdraw, Save, Poll, Suggest(u64,Fault) }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Grant {
+    pub active: bool = true
+    pub read: bool = false
+    pub pending: u64 = 0
+}
+
+@derive(Eq, Hash, std.Show)
+pub struct Decision {
+    pub before: Grant = Grant {}
+    pub query: Query = .WrongId
+    pub after: Grant = Grant {}
+    pub allowed: bool = false
+    pub released: u64 = 0
+}
+
+@derive(Copy)
+pub struct Line {
+    priv skip_read: bool = false
+    priv retarget: bool = false
+    priv replace: bool = false
+    priv repeat: bool = false
+}
+
+pub fn Line.new() -> Line { Line {} }
+
+pub fn Line.decide(m: Line, g: Grant, q: Query) -> Decision {
+    let d = Decision { before: g, query: q, after: g }
+    if !g.active { return d }
+    let closed = Grant { active: false }
+    match q {
+        .Read => { d.allowed = true; d.after.read = true }
+        .WrongId | .Structured => {}
+        .Expire | .Withdraw | .Save => { d.after = closed }
+        .Poll => if g.pending != 0 {
+            d.released = g.pending
+            if !m.repeat { d.after = closed }
+        }
+        .Suggest(action,fault) => {
+            if action > 0 && action <= 4 && (g.read || m.skip_read) &&
+                (fault == .Exact || (m.retarget && fault == .Target)) &&
+                (m.replace || g.pending == 0 || g.pending == action) {
+                d.allowed = true
+                d.after.pending = action
+            }
+        }
+    }
+    d
+}
+
+impl verify.Model<Decision,Query> for Line {
+    fn init(_m: Self, mut out: Vec<Decision>) { out.push(Decision {}) }
+    fn actions(_m: Self, _s: Decision, mut out: Vec<Query>) {
+        for q in [Query.Read,.WrongId,.Structured,.Expire,.Withdraw,.Save,.Poll] { out.push(q) }
+        // Four legal answers and an invented action that attempts to save.
+        for a in 1..=5 {
+            for f in [Fault.Exact,.Share,.Read,.Revision,.Target,.Extra,.NewerPage] {
+                out.push(.Suggest(a,f))
+            }
+        }
+    }
+    fn step(m: Self, s: Decision, q: Query) -> Option<Decision> { .Some(m.decide(s.after,q)) }
+    fn check(_m: Self, d: Decision, mut broken: Vec<verify.FailureId>) {
+        let g = d.before
+        let n = d.after
+        law(mut broken,"receiptBeforePreview", n.pending == 0 || n.read)
+        law(mut broken,"exactLineOnly", !d.allowed || (g.active && (d.query == .Read ||
+            (d.query is .Suggest(a,.Exact) && a >= 1 && a <= 4))))
+        law(mut broken,"onePendingAction", !n.active || g.pending == 0 || n.pending == g.pending)
+        law(mut broken,"consumeOnce", d.released == 0 || (d.query == .Poll && d.released == g.pending && !n.active))
+        law(mut broken,"withdrawalIsFinal", (g.active || (!n.active && !d.allowed)) &&
+            (n.active || (!n.read && n.pending == 0)))
+    }
+}
+
+test "Line exhausts image reads, invalid tool envelopes, proposal retries and revocation" {
+    let graph = verify.spec<Line,Decision,Query>(Line.new()).explore(.{ name: "Line", deadlock: true })
+    assert graph.states_len() == 294 && graph.generated_edges() == 12348
+}
+
+test "Line detects unchecked reads, retargeting, replacement and replay" {
+    let bad = [Line { skip_read: true }, Line { retarget: true }, Line { replace: true }, Line { repeat: true }]
+    let laws = ["receiptBeforePreview","exactLineOnly","onePendingAction","consumeOnce"]
+    for i in 0..bad.len() {
+        let spec = verify.spec<Line,Decision,Query>(bad[i])
+        assert caught(spec.try_explore(.{}).verdict,laws[i])
+    }
+}

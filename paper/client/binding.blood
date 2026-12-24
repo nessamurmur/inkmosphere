@@ -1,0 +1,95 @@
+/// A reservation belongs to its first chat until expiry. Retry attempts
+/// within a reservation own their own acknowledgements.
+namespace client
+
+priv const EXPIRED: str = "No prompt submitted. Copy a fresh request from the paper."
+priv const OFFLINE: str = "No prompt submitted. Check /mcps and retry /ink in this chat, or paste a PNG from Ctrl+Shift+C."
+
+@derive(Eq, std.Show)
+priv struct Grant {
+    id: str
+    session: str
+    ticket: u64
+    expires: u64
+    attempt: u64 = 0
+    active: bool = false
+    turn: str = ""
+    scope: str = ""
+}
+
+priv fn Grant.permits(g: Grant, session: str, now: u64) -> bool {
+    g.active && g.session == session && now < g.expires
+}
+
+priv fn Grant.matches(g: Grant, session: str, now: u64, turn: str, read: bool) -> bool {
+    read && turn != "" && g.turn == turn && g.permits(session,now)
+}
+
+priv fn resolve(mut g: Grant, attempt: u64, success: bool) {
+    if g.attempt == attempt && !success { g.active = false }
+}
+
+priv fn issue(mut g: Grant) -> Effect {
+    g.attempt += 1
+    g.active = true
+    .Submit { session: g.session.clone(), attempt: g.attempt }
+}
+
+priv fn find(c: Client, id: str) -> Option<u64> {
+    for i in 0..c.grants.len() { if c.grants[i].id == id { return .Some(i) } }
+    .None
+}
+
+priv fn guard(c: Client, session: str, tool: str, id: str, now: u64) -> Effect {
+    if !guarded(tool) { return .Idle }
+    if c.enabled && find(c,id) is .Some(i) && c.grants[i].permits(session,now) { return .Idle }
+    denied("No matching share in this chat. This picture is unavailable. Use /ink with a fresh Inkmosphere request.")
+}
+
+priv fn paste(mut c: Client, session: str, text: str, now: u64) -> Effect {
+    if !c.enabled { return denied("Check /mcps. Use the Inkmosphere plugin without a separate inkmosphere server entry.") }
+    let id = copied_request(text)
+    if session == "" || id == "" { return denied("After /ink paste one request copied with Ctrl+Enter on the paper.") }
+    if find(c,id) is .Some(i) {
+        let g = c.grants[i]
+        if g.session != session {
+            return denied("That share belongs to another chat. Press Ctrl+Enter on the paper for a new request.")
+        }
+        if g.turn != "" { return denied("This turn came from the linked sheet. Retry there.") }
+        return .Reserve { ticket: g.ticket, id }
+    }
+    if c.link.id == id { return denied("This turn came from the linked sheet. Retry there.") }
+    c.sequence += 1
+    c.grants.push(Grant { id: id.clone(), session: session.clone(), ticket: c.sequence, expires: now+300_000 })
+    .Reserve { ticket: c.sequence, id }
+}
+
+priv fn submit(mut c: Client, id: str, ticket: u64, online: bool) -> Effect {
+    if !online { return denied(OFFLINE) }
+    if c.enabled && find(c,id) is .Some(i) && c.grants[i].ticket == ticket && c.grants[i].turn == "" {
+        return issue(mut c.grants[i])
+    }
+    denied(EXPIRED)
+}
+
+priv fn settled(mut c: Client, id: str, ticket: u64, attempt: u64, success: bool) -> Effect {
+    if find(c,id) is .Some(i) && c.grants[i].ticket == ticket && c.grants[i].turn == "" {
+        resolve(mut c.grants[i],attempt,success)
+    }
+    if success { .Idle } else { denied("OpenCode could not confirm submission. Check this chat before retrying /ink here.") }
+}
+
+priv fn context(c: Client, session: str, turn: str, read: bool, now: u64) -> Effect {
+    if !c.enabled || c.link.session != session { return .Idle }
+    let id = c.link.id.clone()
+    let .Some(i) = find(c,id) else { return .Idle }
+    let entry = c.grants[i]
+    if !entry.matches(session,now,turn,read) { return .Idle }
+    let scope = entry.scope.clone()
+    let note = if scope == "line" {
+        "For requested motion, read this line first and propose_edit on that line."
+    } else {
+        "For requested ink, read this picture and read_ink before using propose_ink."
+    }
+    .Describe { prefix: "Attached Inkmosphere $scope (share_id=$id). $note The user reviews canvas proposals. If no paper edit is needed, use reply_on_paper after reading to offer a short answer or ask one specific question. Answer in chat too. " }
+}

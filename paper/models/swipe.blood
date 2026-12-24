@@ -1,0 +1,102 @@
+/// Three-finger commands in the native Android editor. Travel and lift
+/// classify the whole frame, including the departing finger. A frame in
+/// which just one finger misses the threshold counts as Short or Drift.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum Direction { None, Up, Left, Right }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum SwipeInput { Down, Late, Travel(Direction), Drift, Lift(Direction), Short, Cancel }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct SwipeState {
+    pub held: u64 = 0
+    pub arrivals: u64 = 0
+    pub axis: Direction = .None
+    pub revoked: bool = false
+    pub out: Direction = .None
+    // Independent witnesses for the command. Count qualifying releases
+    // even if the recognizer would mistakenly accept a broken gesture.
+    pub votes: u64 = 0
+    pub invalid: bool = false
+}
+
+@derive(Copy)
+pub struct Swipe {
+    pub too_soon: bool = false
+    pub forgive: bool = false
+    pub forget_cancel: bool = false
+}
+
+pub fn Swipe.send(m: Swipe, s: SwipeState, a: SwipeInput) -> SwipeState {
+    let n = if s.held == 0 { SwipeState {} } else { s }
+    n.out = .None
+    if a is .Cancel {
+        if m.forget_cancel { n.invalid = true; return n }
+        return SwipeState {}
+    }
+    if a is .Down || a is .Late {
+        n.held += 1
+        n.arrivals = std.num.min(n.arrivals+1,4)
+        if n.arrivals > 3 || n.held != n.arrivals || a is .Late {
+            n.invalid = true
+            n.revoked = true
+        }
+        return n
+    }
+    if n.held == 0 { return n }
+    let d: Direction = match a { .Travel(dir) | .Lift(dir) => dir, _ => .None }
+    if n.arrivals != 3 || d == .None || (n.axis != .None && d != n.axis) {
+        n.revoked = true
+        n.invalid = true
+    } else {
+        n.axis = d
+        if m.forgive { n.revoked = false }
+    }
+    if a is .Short || a is .Lift(_) {
+        n.held -= 1
+        if a is .Lift(_) { n.votes = std.num.min(4,n.votes+1) }
+        if !n.revoked && (n.held == 0 || m.too_soon) { n.out = n.axis }
+    }
+    n
+}
+
+impl verify.Model<SwipeState,SwipeInput> for Swipe {
+    fn init(_m: Self, mut out: Vec<SwipeState>) { out.push(SwipeState {}) }
+    fn actions(_m: Self, s: SwipeState, mut out: Vec<SwipeInput>) {
+        if s.held < 4 { out.push(.Down); if s.held > 0 { out.push(.Late) } }
+        out.push(.Cancel)
+        if s.held == 0 { return }
+        out.push(.Drift)
+        out.push(.Short)
+        for d in [Direction.Up, Direction.Left, Direction.Right] {
+            out.push(.Travel(d))
+            out.push(.Lift(d))
+        }
+    }
+    fn step(m: Self, s: SwipeState, a: SwipeInput) -> Option<SwipeState> { .Some(m.send(s,a)) }
+    fn check(_m: Self, s: SwipeState, mut broken: Vec<verify.FailureId>) {
+        let sent = s.out != .None
+        law(mut broken,"afterLastLift",!sent || s.held == 0)
+        law(mut broken,"unanimous",!sent || (s.votes == 3 && s.arrivals == 3 && s.axis == s.out))
+        law(mut broken,"revocationSticks",!sent || !s.invalid)
+        law(mut broken,"deliverSwipe",s.held != 0 || s.votes != 3 || s.invalid || sent)
+    }
+}
+
+test "Swipe requires three timely fingers, agreement through every lift and no cancellation" {
+    let spec = verify.spec<Swipe,SwipeState,SwipeInput>(Swipe {})
+    let graph = spec.explore(.{ name: "Swipe", deadlock: true })
+    assert graph.states_len() == 162
+    assert graph.generated_edges() == 1355
+}
+
+test "Swipe detects a premature command, a forgiven error and a stale release after cancel" {
+    let bad = [Swipe { too_soon: true }, Swipe { forgive: true }, Swipe { forget_cancel: true }]
+    let laws = ["afterLastLift","unanimous","revocationSticks"]
+    for i in 0..bad.len() {
+        let spec = verify.spec<Swipe,SwipeState,SwipeInput>(bad[i])
+        assert caught(spec.try_explore(.{}).verdict,laws[i])
+    }
+}

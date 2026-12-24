@@ -10,7 +10,7 @@ log=$work/check.log
 models=0 invariants=0 temporal=0 scenarios=0 witnesses=0 states=0 mutants=0 controls=0
 
 check_model() {
-    local model=$1 minimum=$2 samples=$3 steps=$4 spec="quint/$1.qnt" tests="quint/${1}_test.qnt"
+    local model=$1 expected=$2 samples=$3 steps=$4 spec="quint/$1.qnt" tests="quint/${1}_test.qnt"
     local witness count props
     shift 4
     echo "Checking $model"
@@ -50,8 +50,8 @@ check_model() {
         "$quint" verify "$spec" --backend tlc < /dev/null | tee "$log"
     fi
     count=$(awk '/^[0-9]+ states generated, .* distinct states found, 0 states left/ {print $4}' "$log")
-    if ((count < minimum)); then
-        echo "$model expected at least $minimum distinct TLC states, got ${count:-none}" >&2
+    if [[ $count != "$expected" ]]; then
+        echo "$model expected $expected distinct TLC states, got ${count:-none}" >&2
         exit 1
     fi
     ((states += count))
@@ -97,7 +97,7 @@ mutate_temporal() {
     reject_temporal "$work/$1.qnt" "$2"
 }
 
-# Model, minimum distinct TLC states, simulation traces, steps per trace.
+# Model, exact distinct TLC states, simulation traces, steps per trace.
 history() {
     check_model History 28196 10000 20 --step sample --hide paper before view
     reject quint/History_test.qnt retryUnchanged --step bumpRetry
@@ -109,7 +109,7 @@ history() {
 }
 
 journal() {
-    check_model Journal 4704 10000 20 --hide state before
+    check_model Journal 9719 10000 20 --hide state before
     reject quint/Journal_test.qnt recoveredIsCommitted --step truncatePastFrame
     reject quint/Journal_test.qnt reopenSame --step cutOneSymbol
     reject quint/Journal_test.qnt damageNeverDropped --step refusalCutsFrame
@@ -118,6 +118,12 @@ journal() {
     reject quint/Journal_test.qnt failsOnlyOnDamage --step headerByPaper
     reject quint/Journal_test.qnt failsOnlyOnDamage --step writeAfterFailure
     mutate_temporal Journal recoveryAlwaysEnds 's/else if (not(r.ok)) { seen: Refused,/else if (not(r.ok)) { seen: Damaged,/'
+}
+
+delivery() {
+    check_model Delivery 773 1000 30
+    mutate Delivery claimBeforeDisclosure 's/s.id == 0 or s.id != e.id/s.id == 0/'
+    mutate Delivery neverTwice 's/e.kind == "claim" and s.phase == "offered"/e.kind == "claim" and Set("offered", "sending").contains(s.phase)/'
 }
 
 frontend() {
@@ -153,9 +159,8 @@ frontend() {
     controls=$((mutants - before))
     mutants=$before
 
-    cargo build --locked -p inkmosphere-web --release --target wasm32-unknown-unknown
-    target_dir=$(cargo metadata --locked --no-deps --format-version=1 | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).target_directory')
-    export INK_QUINT=1 INK_WASM="$target_dir/wasm32-unknown-unknown/release/inkmosphere_web.wasm"
+    bash portable/build.sh wasm
+    export INK_QUINT=1 INK_WASM="$PWD/target/blood/paper.wasm"
     node --test --test-concurrency=1 --test-reporter=tap --test-name-pattern=Quint \
         proofs/hegel/{review,ink,mark,voice,linked,answers,binding,crop,motion}.test.mjs | tee "$log"
     grep -Fxq '# pass 10' "$log"
@@ -175,7 +180,8 @@ totals() {
 case "$*" in
     history) history; totals 2 16 0 18 35 5 0 ;;
     journal) journal; totals 1 5 1 12 16 8 0 ;;
+    delivery) delivery; totals 1 6 0 3 6 2 0 ;;
     frontend) frontend; totals 8 31 3 26 53 12 6 ;;
-    "") history; journal; frontend; totals 11 52 4 56 104 25 6 ;;
-    *) echo "Usage: bash quint/check.sh [history|journal|frontend]" >&2; exit 2 ;;
+    "") history; journal; delivery; frontend; totals 12 58 4 59 110 27 6 ;;
+    *) echo "Usage: bash quint/check.sh [history|journal|delivery|frontend]" >&2; exit 2 ;;
 esac

@@ -1,0 +1,138 @@
+namespace setup
+
+priv fn plugin(folder: str) -> str {
+    let name = std.json.encode(store.leaf(folder))
+    let source = """
+// Managed by Inkmosphere. To remove, run the same launcher's unlink --project PATH.
+import { homedir } from "node:os"
+import { existsSync } from "node:fs"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
+
+export default {
+  id: "inkmosphere",
+  async setup(ctx) {
+    const entry = join(homedir(), ".inkmosphere", "versions", $name, "opencode", "index.js")
+    if (!existsSync(entry)) return
+    const plugin = await import(pathToFileURL(entry).href)
+    return plugin.default.setup(ctx)
+  },
+}
+"""
+    if source.ends_with("\n") { source } else { "$source\n" }
+}
+
+priv fn desktop(folder: str) -> str fails { ink.Error } {
+    let binary = join(folder,"inkmosphere")
+    let quoted = ""
+    for c: u32 in binary.chars() {
+        if c == 61 || c < 32 || (c >= 127 && c <= 159) || c == 0x2028 || c == 0x2029 {
+            fail ink.err("The home path cannot be used in an applications menu entry.")
+        }
+        if c == 34 || c == 36 || c == 96 || c == 92 { quoted.push("\\") }
+        std.text.push_scalar(mut quoted,c)
+    }
+    // Desktop entries unescape backslashes once before parsing the Exec field.
+    let exec = quoted.replace("\\","\\\\").replace("%","%%")
+    let icon = join(folder,"planet.svg").replace("\\","\\\\")
+    "[Desktop Entry]\nType=Application\nName=Inkmosphere\nExec=/usr/bin/env -- \"$exec\"\nIcon=$icon\nTerminal=false\nCategories=Graphics;2DGraphics;\n"
+}
+
+priv fn project_path(root: str, home: str, unlink: bool) -> str needs { std.sys.Fs } fails { ink.Error } {
+    if root == home || store.root_path(root) || !exists(root)? {
+        fail ink.err("Choose an existing project other than your home or filesystem root.")
+    }
+    try {
+        if std.sys.Fs.lstat(root)?.kind != .Dir { fail ink.err("Expected a project directory.") }
+    } catch { _ => fail ink.err("Expected a project directory.") }
+    let plugins = join(root,".opencode/plugins")
+    if !unlink {
+        for dir in [root.clone(),join(root,".opencode")] {
+            for file in ["opencode.json","opencode.jsonc"] {
+                let path = join(dir,file)
+                if read(path)? is .Some(text) && configured(text) {
+                    fail ink.err("Review the existing Inkmosphere reference in $path.")
+                }
+            }
+        }
+        for name in ["inkmosphere","inkmosphere.ts"] {
+            let path = join(plugins,name)
+            if exists(path)? { fail ink.err("Check the existing plugin at $path first.") }
+        }
+    }
+    join(plugins,"inkmosphere.js")
+}
+
+priv enum File { Desktop, Plugin, Skill(str) }
+
+priv fn content(kind: File, folder: str) -> str needs { std.sys.Fs } fails { ink.Error } {
+    match kind {
+        .Desktop => desktop(folder)?
+        .Plugin => plugin(folder)
+        .Skill(name) => required(join(folder,name))?
+    }
+}
+
+priv fn managed(p: Plan, path: str, kind: File) -> Edit needs { std.sys.Fs } fails { ink.Error } {
+    let folder = if kind is .Skill(_) { p.source.clone() } else { p.dest.clone() }
+    let desired = content(kind,folder)?
+    let out = edit(path,if p.flags.unlink { .None } else { .Some(desired.clone()) })?
+    if out.prior is .Some(v) && v != desired {
+        if p.flags.unlink { fail unmanaged(path) }
+        let valid = for old in p.old {
+            if v == (content(kind,old) ?? "") && v != "" { break true }
+        } else { false }
+        if !valid { fail unmanaged(path) }
+    }
+    out
+}
+
+priv fn config_home(variable: str, fallback: str) -> str needs { std.sys.Env } fails { ink.Error } {
+    let value = store.env(variable)
+    if value.is_empty() { return fallback.clone() }
+    if !std.path.OsPath.from_str(value).is_absolute() { fail ink.err("Use an absolute path for $variable.") }
+    store.clean(value)
+}
+
+priv fn settings(p: Plan) -> Vec<Edit> needs { std.sys.Fs, std.sys.Env } fails { ink.Error } {
+    let out: Vec<Edit> = []
+    let flags = p.flags.clone()
+    let unlink = flags.unlink
+    if !unlink {
+        let data = store.directory("XDG_DATA_HOME",".local/share")?
+        out.push(managed(p,join(data,"applications/inkmosphere.desktop"),.Desktop)?)
+    }
+    if flags.project != "" {
+        let path = project_path(flags.project,p.home,unlink)?
+        out.push(managed(p,path,.Plugin)?)
+    }
+    if flags.codex {
+        let root = config_home("CODEX_HOME",join(p.home,".codex"))?
+        let alternate = join(p.home,".agents/skills/paper/SKILL.md")
+        if !unlink && alternate != join(root,"skills/paper/SKILL.md") && exists(alternate)? {
+            fail ink.err("Check the existing paper skill at $alternate first.")
+        }
+        out.push(codex_settings(join(root,"config.toml"),p.dest,p.old,unlink)?)
+        for name in ["paper/SKILL.md","paper/agents/openai.yaml"] {
+            out.push(managed(p,join(root,"skills/$name"),.Skill(name.clone()))?)
+        }
+    }
+    if flags.code {
+        let root = config_home("CLAUDE_CONFIG_DIR",join(p.home,".claude"))?
+        let command = join(root,"commands/paper.md")
+        if !unlink && exists(command)? { fail ink.err("Check the existing command at $command first.") }
+        let base = if store.env("CLAUDE_CONFIG_DIR") == "" { p.home.clone() } else { root.clone() }
+        out.push(claude_settings(join(base,".claude.json"),p.dest,p.old,unlink,true)?)
+        out.push(managed(p,join(root,"skills/paper/SKILL.md"),.Skill("paper/SKILL.md"))?)
+    }
+    if flags.claude {
+        let root = config_home("XDG_CONFIG_HOME",join(p.home,".config"))?
+        out.push(claude_settings(join(root,"Claude/claude_desktop_config.json"),p.dest,p.old,unlink,false)?)
+    }
+    for i in 0..out.len() {
+        for j in 0..i {
+            if out[i].path == out[j].path { fail ink.err("Choose separate settings directories for each client.") }
+        }
+    }
+    out
+}

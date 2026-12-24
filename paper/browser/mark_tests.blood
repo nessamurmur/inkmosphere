@@ -1,0 +1,44 @@
+namespace browser
+
+priv fn from_trace(t: models.CheckTrace) -> Mark {
+    Mark { right: t.right.to_f64(), bottom: t.bottom.to_f64(), corner: t.turned, possible: t.valid, left: t.left }
+}
+
+priv fn verdict(s: Verdict) -> u64 {
+    match s { .Pending => 0, .Keep => 1, .Discard => 2 }
+}
+
+priv fn matches_mark(s: models.MarkState, spec: models.Mark) -> bool {
+    let m = from_trace(s.prefix)
+    let found = m.trace(ink.xy(s.point.x.to_f64(),s.point.y.to_f64()))
+    let next = s.prefix.trace(s.point)
+    verdict(found) == spec.end(s.prefix,s.point) && m.right == next.right.to_f64() &&
+        m.bottom == next.bottom.to_f64() && m.left == next.left && m.possible == next.valid && m.corner == next.turned
+}
+
+test "The production recognizer refines every prefix and release in Mark" {
+    let m = models.Mark.new()
+    let graph = verify.spec<models.Mark,models.MarkState,Option<models.XY>>(m)
+        .explore(.{name: "Mark", deadlock: true})
+    for i in 0..graph.states_len() {
+        let s = graph.get_cloned(i) ?? models.MarkState {}
+        assert matches_mark(s,m)
+    }
+    assert graph.states_len() == 169
+}
+
+test "Generated relative motion and button release match the integer specification" {
+    verify.property(seed: 8821, trials: 5000) { mut t =>
+        let spec = models.Mark.new()
+        let m = Mark {}
+        let prefix = models.CheckTrace {}
+        let n = t.uint_span(1,16)
+        for _ in 0..n {
+            let p = models.XY { x: t.pick(340).to_i64()-130, y: t.pick(201).to_i64()-80 }
+            let end = m.trace(ink.xy(p.x.to_f64(),p.y.to_f64()))
+            if verdict(end) != spec.end(prefix,p) { return false }
+            prefix = prefix.trace(p)
+        }
+        true
+    }
+}

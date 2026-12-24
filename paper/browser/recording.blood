@@ -1,0 +1,52 @@
+/// A microphone result is accepted only by the recording that produced it.
+/// The user chooses between a private note and a deliberate linked send.
+namespace browser
+
+priv fn cancel_voice(mut b: Board, clear: bool, mut out: Update) {
+    out.effects.push(.StopAudio { announce: true })
+    if !b.voice.ready() {
+        out.notify("Recording cancelled")
+        out.effects.push(.AbortVoice { job: b.voice.ticket })
+    }
+    b.voice.cancel(clear)
+    if b.delivery.phase == .Staged { withdraw(mut b,mut out) }
+}
+
+priv fn start_voice(mut b: Board, mut out: Update) {
+    if b.choosing != .None || b.preview.is_some() || b.failed || !b.voice.ready() { return }
+    withdraw(mut b,mut out)
+    let job = b.voice.start()
+    out.admitted = true
+    out.effects.push(.Tone { hz: 440 })
+    out.effects.push(.Record { job })
+}
+
+priv fn stop_voice(mut b: Board, send: bool, mut out: Update) {
+    if b.voice.state != .Listening { return }
+    b.voice.stop(send && b.host.connected)
+    out.notify("Transcribing locally")
+    out.effects.push(.Transcribe { job: b.voice.ticket })
+}
+
+priv fn transcript(mut b: Board, job: u64, words: str, error: str, hidden: bool, mut out: Update) {
+    if job != b.voice.ticket || b.voice.ready() { return }
+    if error == "" && b.voice.state == .Listening { return }
+    if error != "" {
+        b.voice.cancel(true)
+        if error == "early" { out.warn("Hold to talk after permission") }
+        else if error == "permission" { out.warn("Microphone unavailable. Check permission and try again") }
+        else { out.warn("No voice note. Try again") }
+        return
+    }
+    let send = b.voice.complete(job,words)
+    if b.voice.words == "" { out.warn("No voice note. Try again"); return }
+    out.notify("Voice note ready")
+    out.effects.push(.Tone { hz: 840 })
+    if send && !hidden { share(mut b,false,mut out) }
+}
+
+priv fn listen(b: Board, mut out: Update) {
+    if b.host.connected && b.delivery.phase == .Answered && b.voice.ready() && b.pending.is_empty() {
+        out.effects.push(.Listen { id: b.delivery.id.clone() })
+    }
+}

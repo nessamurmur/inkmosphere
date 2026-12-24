@@ -1,0 +1,19 @@
+namespace app
+
+pub fn install(source: str, version: str, args: [str])
+    needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Stdio, std.sys.Process }
+    fails { std.sys.IoError,ink.Error } {
+    let plan = setup.plan(source,version,args)?
+    plan.deploy()?
+    if !plan.flags.unlink && !plan.flags.dry_run {
+        let binary = plan.binary()
+        if pipe.probe(binary,["--version"],"")?.trim() != "Inkmosphere $version" {
+            fail ink.err("Unexpected version in the installed package.")
+        }
+        let _ = pipe.probe(binary,["--check"],"")?
+        if plan.flags.project != "" || !plan.flags.linked() { pipe.verify_tools(binary,false,version)? }
+        if plan.flags.linked() { pipe.verify_tools(binary,true,version)? }
+    }
+    plan.publish()?
+    std.sys.Stdio.write_out(plan.report())?
+}

@@ -29,14 +29,11 @@ Target `main` with your pull request. Keep accepted changes on `main` and
 
 A pull request is ready to merge when all of these are true:
 
-- CI is green, including the Quint history, Quint journal, and Quint front-end
-  workflows plus any other checks on the pull request.
-- `python3 -B scripts/check.py` passes to verify local guide links and the
-  example project.
-- `bash quint/check.sh` passes when the change touches verified behavior or
-  models. `bash proofs/check-revision.sh` passes when the change touches the
-  Gleam sheet or its Lynx laws. These apply only when those parts change and
-  are not needed for docs-only changes.
+- The Blood and Quint CI jobs and any other checks on the pull request pass.
+- Run `python3 -B scripts/check.py` to check the guides and example project.
+- For verified behavior, start with the [models](paper/models/README.md)
+  and `bash proofs/verify.sh --blood`. Run `bash quint/check.sh` for shared
+  rules and the relevant end-to-end tests before merging.
 - The diff, commits, and pull request text pass a public-safety check with no
   secrets, local paths, private URLs, or personal data.
 - Review findings are fixed or answered with a reason.
@@ -49,29 +46,26 @@ A pull request is ready to merge when all of these are true:
 | I want to work on… | Start here | A focused check |
 | --- | --- | --- |
 | The example project | [worker](examples/worker/README.md) | `python3 -B scripts/check.py` |
-| Arrow motion or input | [motion](portable/web/motion.js) and [gestures](portable/web/input.js) | `node --test portable/tests/*.test.mjs` with Node 24+ |
-| Cropping, revisions, Undo | [shared core](core/src/lib.rs) and [Wasm adapter](portable/engine/src/lib.rs) | `cargo test --locked -p inkmosphere-core -p inkmosphere-web` |
-| Linux x64, pen input or local chat tools | [Rust window](src/ui.rs), [MCP](src/mcp.rs) and [Linux guide](NATIVE.md) | `ICED_TEST_BACKEND=tiny-skia cargo test --locked -p digital-paper` and an extracted package |
-| Portable browser launcher or MCP | [host](portable/host) and [connection guide](portable/PROJECT.md) | `bash portable/build.sh linux/amd64` then `(cd portable/host && go test -race ./...)` on Linux |
-| Conversation binding | [OpenCode adapter](scripts/opencode/index.js) | `node --test tests/opencode.test.mjs` |
-| Native Linux and Gleam | [native guide](NATIVE.md) | `(cd sheet && gleam format --check src test && gleam test)` |
-| Device inputs | [Android](portable/android/README.md) or [iOS](portable/ios/README.md) | Follow the platform checklist. Record the device and input source. |
-| The website | [site guide](site/README.md) | `python3 -B site/build.py` and open the generated page |
+| Pen, touch, playback or dictation | [browser](paper/browser) and [input](paper/ink/surface.blood) | `blood test --engine native paper/browser` |
+| Cropping, revisions, Undo | [paper](paper/ink) and [Wasm](paper/web) | `blood test --engine native paper/ink` |
+| Storage and recovery | [journal](paper/store) | `blood test --engine native paper/store` |
+| Linux desktop and MCP | [app](paper/app) and [native guide](NATIVE.md) | Build with `bash scripts/build.sh`, then run `python3 -B tests/blood/session.py target/blood/inkmosphere` |
+| Portable launcher and tools | [host](paper/host), [session](paper/portal) and [connection guide](portable/PROJECT.md) | `blood test --engine native paper/portal` then `bash portable/build.sh linux/amd64` |
+| Conversation binding | [client](paper/client) and [OpenCode adapter](scripts/opencode/index.js) | `blood test --engine native paper/client` then `bash proofs/verify.sh --logic` |
+| Installation | [setup](paper/setup) | `python3 -IB scripts/test_install.py` |
+| Device inputs | [Native Android](android/README.md), [Android WebView](portable/android/README.md) or [iOS](portable/ios/README.md) | Follow the platform checklist. Record the device and input source. |
+| Practice paper | [desk](paper/practice) and [site](site/README.md) | `blood test --engine native paper/practice` and `python3 -B site/test_build.py` |
 
-The [build guide](portable/VERIFY.md) lists exact tools, heavier tests, crash recovery
-and speech fixtures. For complex decisions, describe the invariant and how a test
-can break it. The [verification guide](proofs/README.md) explains how Lynx checks
-compiled Gleam decisions, Hegel compares implementations with models, and Bombadil
-exercises the packaged browser app. Run the relevant subset and give a reproducible
-seed or minimized trace when a generated test finds a failure.
+Use Blood 0.0.20 and run `blood pkg fetch` before the first check. The
+[verification guide](proofs/README.md) explains the full run, fault injection,
+device tests and the comparison against the prior release. See also the
+[portable build guide](portable/VERIFY.md) and [Quint commands](quint/README.md).
 
-Follow the [Quint setup](quint/README.md), then run `bash quint/check.sh` to check
-undo and redo history, tablet input, journal recovery, and all front-end models
-(Review, Ink, Mark, Voice, Answer, Binding, Crop, and Motion). When editing
-verified code, follow the
-[formal-verification skill](.claude/skills/formal-verify-inkmosphere/SKILL.md)
-to see which Quint models or Lynx laws cover the change, read counterexamples,
-and keep the models, laws, and coverage record in step with the code.
+When editing verified code, follow the
+[formal verification workflow](proofs/WORKFLOW.md).
+Start by describing an observable failure. Extend the model and demonstrate
+a counterexample on a broken implementation. Keep a regression test with a
+reproducible seed or minimal trace.
 
 ## What to preserve
 

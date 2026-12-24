@@ -1,0 +1,154 @@
+/// Binding.qnt. A visible prompt may carry a reference only in the chat
+/// that requested it. Retries replace the marker without extending expiry.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Reservation {
+    pub owner: u64 = 1
+    pub expires: u64 = 300000
+    pub attempt: u64 = 0
+    pub active: bool = false
+}
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Reply { pub attempt: u64 = 0, pub success: bool = false }
+
+@derive(Eq, Hash)
+pub struct BindingState {
+    pub state: Reservation = Reservation {}
+    pub submitted: Reservation = Reservation {}
+    pub failed: bool = false
+    pub replied: bool = false
+    pub last: Reply = Reply {}
+}
+
+@derive(Copy)
+pub enum Turn { Submit, Received { reply: Reply, current: bool } }
+
+@derive(Copy)
+pub struct Binding {
+    priv no_tool: bool = false
+    priv any_failure: bool = false
+    priv drop_current: bool = false
+}
+
+pub fn Binding.new() -> Binding { Binding {} }
+
+pub fn Reservation.permits(b: Reservation, chat: u64, now: u64) -> bool {
+    b.active && b.owner == chat && now < b.expires
+}
+
+pub fn Binding.reference(m: Binding, b: Reservation, chat: u64, now: u64, marker: u64, tool: bool) -> bool {
+    b.permits(chat, now) && marker != 0 && marker == b.attempt && (m.no_tool || tool)
+}
+
+pub fn Reservation.submit(b: Reservation, chat: u64, now: u64) -> Reservation {
+    if chat == b.owner && now < b.expires {
+        Reservation { attempt: b.attempt + 1, active: true, ..b }
+    } else { b }
+}
+
+pub fn Binding.settle(m: Binding, b: Reservation, r: Reply) -> Reservation {
+    if !r.success && (m.any_failure || r.attempt == b.attempt) { Reservation { active: false, ..b } } else { b }
+}
+
+impl verify.Model<BindingState, Turn> for Binding {
+    fn init(_m: Self, mut out: Vec<BindingState>) { out.push(BindingState {}) }
+    fn actions(m: Self, s: BindingState, mut out: Vec<Turn>) {
+        if s.state.attempt < 3 { out.push(.Submit) }
+        for id: u64 in 1..=s.state.attempt {
+            let current = id == s.state.attempt
+            if current && m.drop_current { continue }
+            for success in [false, true] {
+                out.push(.Received { reply: Reply { attempt: id, success }, current: current && s.state.active && !s.replied })
+            }
+        }
+    }
+    fn step(m: Self, s: BindingState, a: Turn) -> Option<BindingState> {
+        match a {
+            .Submit => {
+                let b = s.state.submit(1, 0)
+                .Some(BindingState { state: b, submitted: b })
+            }
+            .Received { reply, .. } => .Some(BindingState {
+                state: m.settle(s.state, reply), last: reply, submitted: s.submitted,
+                failed: s.failed || (!reply.success && reply.attempt == s.submitted.attempt),
+                replied: s.replied || reply.attempt == s.state.attempt
+            })
+        }
+    }
+    fn check(m: Self, s: BindingState, mut broken: Vec<verify.FailureId>) {
+        let b = s.state
+        let times: Vec<u64> = [0, 299999, 300000]
+        for now in times {
+            if now < b.expires {
+                for later in times {
+                    law(mut broken, "freshTurnRetiresReference",
+                        !m.reference(b.submit(b.owner, now), b.owner, later, b.attempt, true))
+                }
+                if s.submitted.attempt > 0 && !s.failed {
+                    law(mut broken, "earlierFailureCannotRevokeRetry", b.permits(s.submitted.owner, now))
+                }
+            }
+            for chat: u64 in 1..=2 {
+                for marker: u64 in 0..=3 {
+                    for tool in [false, true] {
+                        law(mut broken, "referenceNeedsMatchingTurn",
+                            m.reference(b, chat, now, marker, tool) ==
+                            (b.active && chat == b.owner && now < b.expires && marker > 0 && marker == b.attempt && tool))
+                    }
+                }
+                let sent = b.submit(chat, now)
+                law(mut broken, "sameChatAndExpiry", sent.owner == b.owner && sent.expires == b.expires &&
+                    ((chat == b.owner && now < b.expires) || sent == b))
+                for other: u64 in 1..=2 {
+                    if other != b.owner || now >= b.expires {
+                        law(mut broken, "sameChatAndExpiry", !m.settle(sent, s.last).permits(other, now))
+                    }
+                }
+            }
+        }
+        law(mut broken, "latestAttemptOwnsTools", b == Reservation { active: s.submitted.active && !s.failed, ..s.submitted })
+    }
+}
+
+impl verify.Temporal<BindingState, Turn, Progress, bool> for Binding {
+    fn law(_m: Self, a: Turn) -> Option<bool> {
+        if a is .Received { current: true, .. } { .Some(true) } else { .None }
+    }
+    fn holds(_m: Self, p: Progress, s: BindingState) -> bool {
+        (p == .Pending) == (s.state.active && !s.replied)
+    }
+    fn properties(_m: Self, mut props: Vec<verify.Property<Progress>>, mut fair: Vec<verify.Fairness<bool>>) {
+        props.push(.LeadsTo { trigger: .Pending, response: .Settled })
+        fair.push(.Weak { law: true })
+    }
+}
+
+test "Binding fresh prompt owns its tools and receives its own reply" {
+    let spec = verify.spec<Binding, BindingState, Turn>(Binding {})
+    let graph = spec.explore(.{ name: "Binding", deadlock: true })
+    assert graph.states_len() == 31
+    spec.liveness(graph, .{})
+    let dropped = verify.spec<Binding, BindingState, Turn>(Binding { drop_current: true })
+    assert stalled(dropped.try_liveness(dropped.explore(.{}), .{}))
+}
+
+test "Binding catches missing tools and failures applied to a newer turn" {
+    let tools = verify.spec<Binding, BindingState, Turn>(Binding { no_tool: true })
+    assert caught(tools.try_explore(.{}).verdict, "referenceNeedsMatchingTurn")
+    let late = verify.spec<Binding, BindingState, Turn>(Binding { any_failure: true })
+    assert caught(late.try_explore(.{}).verdict, "earlierFailureCannotRevokeRetry")
+}
+
+test "Binding expires at the original deadline even across arbitrarily timed retries" {
+    verify.property(seed: 578, trials: 500) { mut t =>
+        let m = Binding {}
+        let b = Reservation {}
+        let time = t.pick(300000)
+        let first = b.submit(1, time)
+        let next = first.submit(1, t.uint_span(time, 299999))
+        m.settle(next, Reply { attempt: 1 }) == next && !next.permits(1, 300000) &&
+            !m.reference(next, 1, time, 1, true) && m.reference(next, 1, 299999, 2, true)
+    }
+}

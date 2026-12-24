@@ -4,7 +4,7 @@ let reader
 export async function narrate(text,signal) {
   let files
   if(!reader){
-    const assets=["reader.js","runtime.wasm","english.bin","style.bin","words.json","vocab.json"]
+    const assets=["reader.js","paper.wasm","runtime.wasm","english.bin","style.bin","words.json","vocab.json"]
     files=Object.fromEntries(await Promise.all(assets.map(async name=>{
       const response=await fetch("./"+name,{signal})
       if(!response.ok)throw Error("Missing voice file")

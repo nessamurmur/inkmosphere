@@ -1,0 +1,103 @@
+/// JNI 1.6 primitive arrays and exception support. A local FFI
+/// package owns the raw access. All handles are borrowed for the duration of the callback.
+/// The VM owns the arrays. No pinned buffers cross calls.
+namespace android
+
+@derive(Copy)
+priv struct JniFailure {}
+
+extern service Arrays {
+    @indirect priv fn pending(fp: u64, env: u64) -> u8
+    @indirect priv fn class_for(fp: u64, env: u64, @ptr name: [u8]) -> u64
+    @indirect priv fn length(fp: u64, env: u64, array: u64) -> i32
+    @indirect priv fn read_bytes(fp: u64, env: u64, array: u64, start: i32, size: i32, @ptr mut dst: [u8])
+    @indirect priv fn write_bytes(fp: u64, env: u64, array: u64, start: i32, size: i32, @ptr data: [u8])
+    @indirect priv fn allocate(fp: u64, env: u64, size: i32) -> u64
+    @indirect priv fn read(fp: u64, env: u64, array: u64, start: i32, size: i32, @ptr mut dst: [f32])
+    @indirect priv fn write(fp: u64, env: u64, array: u64, start: i32, size: i32, @ptr data: [f32])
+    @indirect priv fn raise(fp: u64, env: u64, cls: u64, @ptr message: [u8]) -> i32
+}
+
+priv const FIND_CLASS: u64 = 6
+priv const EXCEPTION_CHECK: u64 = 228
+priv const GET_ARRAY_LENGTH: u64 = 171
+priv const NEW_BYTE_ARRAY: u64 = 176
+priv const GET_BYTE_ARRAY_REGION: u64 = 200
+priv const SET_BYTE_ARRAY_REGION: u64 = 208
+priv const THROW_NEW: u64 = 14
+priv const NEW_FLOAT_ARRAY: u64 = 181
+priv const GET_FLOAT_ARRAY_REGION: u64 = 205
+priv const SET_FLOAT_ARRAY_REGION: u64 = 213
+
+priv fn slot(env: u64, index: u64) -> u64 needs { std.Unsafe } fails { JniFailure } {
+    if env == 0 { fail JniFailure {} }
+    let table = std.ffi.Ptr.from_raw<u64>(env).read()
+    if table == 0 { fail JniFailure {} }
+    let fp = std.ffi.Ptr.from_raw<u64>(table).read_at(index)
+    if fp == 0 { fail JniFailure {} }
+    fp
+}
+
+priv fn check(env: u64) needs { std.Unsafe, Arrays } fails { JniFailure } {
+    if Arrays.pending(slot(env,EXCEPTION_CHECK)?,env) != 0 { fail JniFailure {} }
+}
+
+priv fn signal(env: u64) needs { std.Unsafe, Arrays } {
+    // Leave an exception from the VM intact. A generic ASCII message
+    // keeps private paths and drawing data out of logcat.
+    try {
+        check(env)?
+        let cls = Arrays.class_for(slot(env,FIND_CLASS)?,env,"java/lang/RuntimeException\0")
+        check(env)?
+        if cls == 0 { fail JniFailure {} }
+        let _ = Arrays.raise(slot(env,THROW_NEW)?,env,cls,"Cannot access this sheet. Reopen the drawing.\0")
+    } catch { JniFailure {} => return }
+}
+
+priv fn path(env: u64, raw: u64) -> str needs { std.Unsafe, Arrays } fails { JniFailure } {
+    if raw == 0 { fail JniFailure {} }
+    let size = Arrays.length(slot(env,GET_ARRAY_LENGTH)?,env,raw)
+    check(env)?
+    if size < 1 || size > 4096 { fail JniFailure {} }
+    let bytes: Vec<u8> = Vec.filled(size.to_u64(),0)
+    Arrays.read_bytes(slot(env,GET_BYTE_ARRAY_REGION)?,env,raw,0,size,mut bytes.view_of_mut())
+    check(env)?
+    let name = std.bytes.to_str(bytes.view_of()) ?? ""
+    if name == "" || name.contains("\0") { fail JniFailure {} }
+    name.clone()
+}
+
+priv fn samples(env: u64, raw: u64) -> Vec<f32> needs { std.Unsafe, Arrays } fails { JniFailure } {
+    // GetArrayLength takes jarray for all primitive element types.
+    if raw == 0 { fail JniFailure {} }
+    let n = Arrays.length(slot(env,GET_ARRAY_LENGTH)?,env,raw)
+    check(env)?
+    if n < 0 || n > 128 || n%4 != 0 { fail JniFailure {} }
+    if n == 0 { return [] }
+    let data: Vec<f32> = Vec.filled(n.to_u64(),0.0)
+    Arrays.read(slot(env,GET_FLOAT_ARRAY_REGION)?,env,raw,0,n,mut data.view_of_mut())
+    check(env)?
+    data
+}
+
+priv fn floats(env: u64, data: [f32]) -> u64 needs { std.Unsafe, Arrays } fails { JniFailure } {
+    if data.len > std.i32.MAX.to_u64() { fail JniFailure {} }
+    let n = data.len.to_i32()
+    let array = Arrays.allocate(slot(env,NEW_FLOAT_ARRAY)?,env,n)
+    check(env)?
+    if array == 0 { fail JniFailure {} }
+    Arrays.write(slot(env,SET_FLOAT_ARRAY_REGION)?,env,array,0,n,data)
+    check(env)?
+    array
+}
+
+priv fn picture(env: u64, data: [u8]) -> u64 needs { std.Unsafe, Arrays } fails { JniFailure } {
+    if data.len == 0 { return 0 }
+    if data.len > std.i32.MAX.to_u64() { fail JniFailure {} }
+    let array = Arrays.allocate(slot(env,NEW_BYTE_ARRAY)?,env,data.len.to_i32())
+    check(env)?
+    if array == 0 { fail JniFailure {} }
+    Arrays.write_bytes(slot(env,SET_BYTE_ARRAY_REGION)?,env,array,0,data.len.to_i32(),data)
+    check(env)?
+    array
+}

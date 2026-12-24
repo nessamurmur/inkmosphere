@@ -14,7 +14,8 @@ local paper when given the same name. A named OpenCode
 paper uses a hash of its name and the chat key. A first launch can copy
 your corresponding earlier journal. The original remains in place.
 
-The local app talks to the Gleam worker and coding clients through pipes.
+The app holds an exclusive lock on the open journal. Local speech decoding
+runs in a child process. Speech samples and responses travel through pipes.
 A chat can request a window through the opt-in `open_paper` tool. It
 receives nothing until you share. That request ends on one send, client
 cancellation, window close or timeout. In OpenCode, `/paper` stays linked
@@ -69,7 +70,13 @@ transcript and a PNG directly to the chosen OpenCode chat. A short
 right-click or Ctrl+Enter also sends. The provider can retain the text
 and image, including the speech caption. Use **V** alone to dictate a
 private draft. Raw audio and the conversation history stay on their own
-sides of the link. Check the conversation before retrying an uncertain send.
+sides of the link.
+
+Esc asks the launcher to withdraw the request, even while the browser is
+waiting for a share ID. When the launcher receives the withdrawal, it
+rejects later claims and delayed submissions for that request. It cannot
+recall data already sent to a client. If the connection drops, check the
+original conversation before sending anything again.
 
 The visible turn contains the words you dictated and one PNG. With no
 words, the app asks to discuss the drawing first. The plugin marks the turn

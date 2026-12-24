@@ -1,0 +1,46 @@
+/// The editor supplies complete title revisions. Button actions use the
+/// current draft. Only an unmodified Enter follows a highlighted row.
+namespace store
+
+@derive(Copy, Eq)
+pub enum Submit { Open, Enter, Save, Row(u64) }
+
+pub struct Picker {
+    pub name: str = ""
+    pub list: Vec<str> = []
+    pub error: str = ""
+    pub selected: i64 = -1
+}
+
+pub fn Picker.edit(mut p: Picker, text: str) {
+    p.name = text.clone()
+    p.selected = -1
+    p.error = ""
+}
+
+pub fn Picker.step(mut p: Picker, down: bool) {
+    let delta: i64 = if down { 1 } else { -1 }
+    p.selected = std.num.clamp(p.selected+delta,-1,p.list.len().to_i64())
+    p.error = ""
+}
+
+pub fn Picker.destination(p: Picker, action: Submit) -> Option<str> fails { ink.Error } {
+    let row = match action {
+        .Row(n) => {
+            if n > p.list.len() { fail ink.err("Choose a paper in this list.") }
+            n.to_i64()
+        }
+        .Enter => p.selected
+        .Open | .Save => -1
+    }
+    if row == 0 { return .None }
+    if row > 0 {
+        if row.to_u64() > p.list.len() { fail ink.err("Choose a paper in this list.") }
+        return .Some(local_title(p.list[row.to_u64()-1])?)
+    }
+    if std.text.trim_view(p.name) == "" {
+        if action == .Save { fail ink.err("Choose a new name for the copy.") }
+        return .None
+    }
+    .Some(local_title(p.name)?)
+}

@@ -1,0 +1,234 @@
+/// The desktop, clipboard and web client use the same round-capped
+/// rasterization. Wide strokes use a union of subpixel masks. Single-pixel
+/// strokes use fractional coverage along the path.
+namespace ink
+
+priv struct Raster {
+    bitmap: image.Image
+    mask: Vec<u16>
+    dirty: Vec<u32> = []
+    origin: Point
+    scale: f32
+}
+
+priv fn Raster.new(width: i64, height: i64, origin: Point) -> Raster fails { Error } {
+    if width <= 0 || height <= 0 { fail err("Cannot render ink.") }
+    let scale = std.f32.min(2.0,1600.0/std.num.max(width,height).to_f32())
+    let w = (width.to_f32()*scale).ceil().to_u32()
+    let h = (height.to_f32()*scale).ceil().to_u32()
+    let n = w.to_u64()*h.to_u64()
+    Raster {
+        bitmap: image.Image { w,h, pixels: Vec.filled(n*4,255u8) }
+        mask: Vec.filled(n,0u16)
+        origin, scale
+    }
+}
+
+priv fn Raster.map(r: Raster, q: Point) -> Screen {
+    xy(((q.x-r.origin.x).to_f32()*r.scale).to_f64(), ((q.y-r.origin.y).to_f32()*r.scale).to_f64())
+}
+
+@derive(Copy)
+priv struct Line { a: Screen, d: Screen, inv: f64 }
+
+@inline
+priv fn Line.distance2(l: Line, x: f64, y: f64) -> f64 {
+    let sx = x-l.a.x
+    let sy = y-l.a.y
+    let t = ((sx*l.d.x+sy*l.d.y)*l.inv).clamp(0.0,1.0)
+    let dx = sx-t*l.d.x
+    let dy = sy-t*l.d.y
+    dx*dx+dy*dy
+}
+
+priv fn Line.cover(l: Line, x: f64, y: f64, radius: f64) -> u16 {
+    let d = l.distance2(x,y)
+    if d > (radius+0.54)*(radius+0.54) { return 0 }
+    if radius > 0.54 && d < (radius-0.54)*(radius-0.54) { return 65535 }
+    // bitmask places lane zero in the least significant bit. Evaluate
+    // each row from right to left to preserve the 4 by 4 sample layout.
+    let offsets = std.simd.f64x4.from_array([0.375,0.125,-0.125,-0.375])
+    let sx = offsets+x-l.a.x
+    let bits: u16 = 0
+    for j: i64 in 0..4 {
+        let sy = std.simd.f64x4.splat(y+j.to_f64()*0.25-0.375-l.a.y)
+        let t = ((sx*l.d.x+sy*l.d.y)*l.inv).clamp(0.0,1.0)
+        let dx = sx-t*l.d.x
+        let dy = sy-t*l.d.y
+        let row = (dx*dx+dy*dy <= radius*radius).bitmask()
+        bits = (bits << 4) | row.to_u16()
+    }
+    bits
+}
+
+// Successive pieces of a hairline can contribute to the same pixel.
+// Accumulate source-over alpha in the array used for wider brushes.
+priv fn Raster.tint(mut r: Raster, vertical: bool, x: i64, y: i64, alpha: i64) {
+    if alpha <= 0 || x < 0 || y < 0 { return }
+    let w = r.bitmap.w.to_i64()
+    let h = r.bitmap.h.to_i64()
+    let u = if vertical { y } else { x }
+    let v = if vertical { x } else { y }
+    if u >= w || v >= h { return }
+    let i = (v*w+u).to_u64()
+    if r.mask[i] == 0 { r.dirty.push(i.to_u32()) }
+    let added = (alpha*(255-r.mask[i].to_i64())+127)/255
+    r.mask[i] += added.to_u16()
+}
+
+// Match tiny-skia's endpoint and slope precision (notices/tiny-skia.txt).
+// Use a 1/64 pixel endpoint grid and a 16-bit fractional slope. Subdivide
+// long lines so the error in that slope cannot accumulate across the page.
+priv fn Raster.span(mut r: Raster, vertical: bool, x: i64, y: i64, end: i64, bottom: i64) {
+    let length = end-x
+    if length > 511*64 {
+        let mid = (x >> 1)+(end >> 1)
+        let row = (y >> 1)+(bottom >> 1)
+        r.span(vertical,x,y,mid,row)
+        r.span(vertical,mid,row,end,bottom)
+        return
+    }
+    if length <= 0 { return }
+    let slope = (bottom-y)*65536/length
+    let first = std.num.max(0i64,x >> 6)
+    let last = (end+63) >> 6
+    let space = if vertical { r.bitmap.w } else { r.bitmap.h }
+    for i in first..last {
+        let offset = i*64-x
+        let run = std.num.min(64i64,end-i*64)+std.num.min(0i64,offset)
+        let center = y*1024+((slope*(offset+32)+32) >> 6)+32768
+        // Keep the two samples of an oblique line together when its
+        // upper neighbor would be outside the picture. A one-row
+        // export has room for only the actual on-page sample.
+        let row = if space > 1 && slope != 0 { std.num.max(1i64,center >> 16) } else { center >> 16 }
+        let lower = (center >> 8) & 255
+        r.tint(vertical,i,row,lower*run/64)
+        let upper = if vertical && row == 0 && space > 1 { 0i64 } else { row-1 }
+        r.tint(vertical,i,upper,(255-lower)*run/64)
+    }
+}
+
+priv fn Raster.hairline(mut r: Raster, a: Screen, b: Screen, start: bool, end: bool) {
+    // A round cap has the area of a half disk of radius 0.5.
+    let factor = 0.39269908169872414/a.distance(b)
+    let d = b.minus(a)
+    let left = if start { -factor } else { 0.0 }
+    let right = if end { factor } else { 0.0 }
+    let x = ((a.x+d.x*left)*64.0).to_i64()
+    let y = ((a.y+d.y*left)*64.0).to_i64()
+    let u = ((b.x+d.x*right)*64.0).to_i64()
+    let v = ((b.y+d.y*right)*64.0).to_i64()
+    if (x-u).to_f64().abs() > (y-v).to_f64().abs() {
+        if x <= u { r.span(false,x,y,u,v) } else { r.span(false,u,v,x,y) }
+    } else {
+        if y <= v { r.span(true,y,x,v,u) } else { r.span(true,v,u,y,x) }
+    }
+}
+
+// Walk the longer axis to bound the work to a narrow band around the ink.
+priv fn stroke_segment(mut r: Raster, p: Screen, q: Screen, radius: f64, start: bool, end: bool) {
+    if radius == 0.5 {
+        if p.x != q.x || p.y != q.y { r.hairline(p,q,start,end) }
+        return
+    }
+    let vertical = (p.x-q.x).abs() < (p.y-q.y).abs()
+    let a = if vertical { xy(p.y,p.x) } else { p }
+    let b = if vertical { xy(q.y,q.x) } else { q }
+    let delta = b.minus(a)
+    let len2 = delta.x*delta.x+delta.y*delta.y
+    let line = Line { a, d: delta, inv: if len2 > 0.0 { 1.0/len2 } else { 0.0 } }
+    let w = r.bitmap.w.to_u64()
+    let h = r.bitmap.h.to_u64()
+    let major = if vertical { h } else { w }
+    let minor = if vertical { w } else { h }
+    let from_x = (a.x.min(b.x)-radius).floor().max(0.0).to_u64()
+    let to_x = (a.x.max(b.x)+radius).ceil().clamp(0.0,major.to_f64()).to_u64()
+    let band = (radius+0.54)*1.415
+    for x in from_x..to_x {
+        let center = x.to_f64()+0.5
+        let phase = if delta.x == 0.0 { 0.0 } else { ((center-a.x)/delta.x).clamp(0.0,1.0) }
+        let row = a.y+phase*delta.y
+        let from_y = (row-band).floor().max(0.0).to_u64()
+        let to_y = (row+band).ceil().clamp(0.0,minor.to_f64()).to_u64()
+        for y in from_y..to_y {
+            let pixel = if vertical { x*w+y } else { y*w+x }
+            let old = r.mask[pixel]
+            if old == 65535 { continue }
+            let bits = if vertical {
+                let real = Line { a: p, d: q.minus(p), inv: line.inv }
+                real.cover(y.to_f64()+0.5,center,radius)
+            } else { line.cover(center,y.to_f64()+0.5,radius) }
+            if bits == 0 { continue }
+            if old == 0 { r.dirty.push(pixel.to_u32()) }
+            r.mask[pixel] = old | bits
+        }
+    }
+}
+
+// A wide brush takes the union of round-capped segments. Merge straight
+// runs before floating-point projection so extra samples cannot change
+// a pixel. Retain reversals, bends and all fractional hairline samples.
+priv fn between(a: Point, b: Point, c: Point) -> bool {
+    let x = b.x-a.x
+    let y = b.y-a.y
+    let u = c.x-b.x
+    let v = c.y-b.y
+    x*v == y*u && x*u+y*v > 0
+}
+
+priv fn Raster.paint(mut r: Raster, points: [Point], rgb: [u8; 3], weight: f32) {
+    if points.len == 0 { return }
+    let radius = (weight*r.scale).max(1.0).to_f64()*0.5
+    let p = r.map(points[0])
+    let last = points.len-1
+    while last > 0 && points[last] == points[last-1] { last -= 1 }
+    if last == 0 { stroke_segment(mut r,p,xy(p.x+0.1,p.y),radius,true,true) }
+    let anchor: u64 = 0
+    for i: u64 in 1..=last {
+        if points[i] == points[anchor] { continue }
+        if i < last {
+            if points[i] == points[i+1] { continue }
+            if radius > 0.5 && between(points[anchor],points[i],points[i+1]) { continue }
+        }
+        let q = r.map(points[i])
+        stroke_segment(mut r,p,q,radius,anchor == 0,i == last)
+        anchor = i
+        p = q
+    }
+    for pixel in r.dirty {
+        let i = pixel.to_u64()
+        let span: u32 = if radius == 0.5 { 255 } else { 16 }
+        let n = if radius == 0.5 { r.mask[i].to_u32() } else { r.mask[i].popcount().to_u32() }
+        for k: u64 in 0..3 {
+            let j = i*4+k
+            let blended = r.bitmap.pixels[j].to_u32()*(span-n)+rgb[k].to_u32()*n
+            r.bitmap.pixels[j] = ((blended+span/2)/span).to_u8()
+        }
+        r.mask[i] = 0
+    }
+    r.dirty.clear()
+}
+
+pub fn Document.render(d: Document) -> image.Image fails { Error } {
+    let r = Raster.new(d.size.x,d.size.y,Point {})?
+    for path in d.strokes { r.paint(path.points.view_of(),[31,42,58],3.5) }
+    r.bitmap
+}
+
+pub fn Draft.render(d: Draft, p: Page, voice: str) -> image.Image fails { Error } {
+    let bounds = draft_bounds(d,p,voice)?
+    let r = Raster.new(bounds.width()+36,bounds.height()+36,pt(bounds.min.x-18,bounds.min.y-18))?
+    r.paint(p.points(d.target),[31,42,58],3.5)
+    r.paint(d.circle.view_of(),[58,137,143],1.7)
+    for note in d.note { r.paint(note.view_of(),[28,71,119],2.6) }
+    r.bitmap
+}
+
+pub fn png(bitmap: image.Image) -> Vec<u8> fails { Error } {
+    try { image.png_encode(bitmap)? } catch { _ => fail err("Cannot encode the picture.") }
+}
+
+pub fn encoded(bitmap: image.Image) -> str fails { Error } {
+    let bytes = png(bitmap)?
+    std.enc.base64_str(bytes.view_of(),.Standard)
+}

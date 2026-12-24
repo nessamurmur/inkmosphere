@@ -1,0 +1,154 @@
+/// The portable program embeds its companion manifest. Stage only those
+/// files, probe the installed binary, then publish the managed link.
+namespace setup
+
+@derive(std.Json)
+pub struct Companion { pub sha256: str, pub executable: bool }
+
+pub struct Portable {
+    pub flags: Flags
+    pub dest: str
+    pub source: str
+    priv home: str
+    priv target: str
+    priv exe: str
+    priv bundle: Bundle
+    priv programs: Vec<str>
+    priv link: Option<Edit> = .None
+    priv previous: str = ""
+}
+
+priv fn version_id(version: str, target: str, digest: str) -> str {
+    let platform = target.replace("/","-")
+    let tag = digest[0..16].clone()
+    "$version-$platform-$tag"
+}
+
+priv fn match_prior(p: Portable, entry: str, bytes: str) -> bool needs { std.sys.Fs } {
+    let folder = join(parent(p.dest),entry)
+    if bytes != plugin(folder) { return false }
+    // Never run an old binary or evaluate JS to find a destination.
+    try {
+        let old = release(folder)?
+        let current = p.bundle.release
+        if old.version == current.version || old.version == "" || old.build < 1 ||
+           old.build >= current.build { return false }
+        if old.version == "0.5.1" {
+            // Require the known adapter from the last pre-Blood release.
+            if old.build != 12 || exists(join(folder,"opencode/client.wasm"))? ||
+               digest(join(folder,"opencode/connected.mjs"))? != "99270691b93b0152e6b42ad292a628526fe094028bb698a79bb5600872d87f96" {
+                return false
+            }
+        }
+        version_id(old.version,p.target,digest(join(folder,p.exe))?) == entry
+    } catch { ink.Error { .. } => false }
+}
+
+priv fn project_link(p: Portable) -> (Option<Edit>,str) needs { std.sys.Fs } fails { ink.Error } {
+    if p.flags.project == "" { return (.None,"") }
+    let path = project_path(p.flags.project,p.home,p.flags.unlink)?
+    let text = plugin(p.dest)
+    let change = edit(path,if p.flags.unlink { .None } else { .Some(text.clone()) })?
+    let .Some(prior) = change.prior else { return (.Some(change),"") }
+    if prior == text { return (.Some(change),"") }
+    if p.flags.unlink { fail unmanaged(path) }
+    let versions = parent(p.dest)
+    if exists(versions)? {
+        let children = try { std.sys.Fs.list(versions)? } catch { _ => fail unmanaged(path) }
+        for item in children {
+            if item.kind == .Dir && match_prior(p,item.name,prior) {
+                return (.Some(change),item.name.clone())
+            }
+        }
+    }
+    fail unmanaged(path)
+}
+
+priv fn check_target(target: str, exe: str) -> bool {
+    // Keep the installation ID in the same namespace as prior releases.
+    match target {
+        "linux/amd64" | "linux/arm64" | "linux/arm" | "linux/386" => exe == "inkmosphere"
+        "windows/amd64" | "windows/arm64" | "windows/386" => exe == "inkmosphere.exe"
+        "darwin/arm64" | "darwin/amd64" => exe == "Inkmosphere.app/Contents/MacOS/inkmosphere"
+        _ => false
+    }
+}
+
+pub fn portable(executable: str, target: str, exe: str, companions: Map<str,Companion>, current: Release, args: [str])
+    -> Portable needs { std.sys.Env, std.sys.Fs } fails { ink.Error } {
+    let flags = Flags.parse(args)?
+    if flags.linked() { fail ink.err("Use --project DIR to link this edition to OpenCode.") }
+    let user = store.env(if std.os.target() is .Windows { "USERPROFILE" } else { "HOME" })
+    if !std.path.OsPath.from_str(user).is_absolute() { fail ink.err("Set a valid user home directory.") }
+    let home = try { std.sys.Fs.resolve(user)? } catch { _ => fail ink.err("Check your home directory.") }
+    if !check_target(target,exe) || companions.len() > 512 || !asset_name(current.version) ||
+       current.version.contains("/") { fail ink.err("Check this installation package.") }
+    let source = executable.clone()
+    for _ in exe.split("/") { source = parent(source) }
+    if join(source,exe) != executable { fail ink.err("Run the launcher with its original extracted name.") }
+    let hash = digest(executable)?
+    let id = version_id(current.version,target,hash)
+    let dest = join(home,".inkmosphere/versions/$id")
+    check_path(dest)?
+    let files: Vec<Entry> = [Entry { name: exe.clone(), sha256: hash }]
+    let programs: Vec<str> = [exe.clone()]
+    for name in ["version.json","opencode/index.js","opencode/connected.mjs","opencode/client.wasm","opencode/abi.mjs"] {
+        if !companions.contains(name) { fail ink.err("Missing $name in package inventory.") }
+    }
+    for name in companions.keys() {
+        let .Some(file) = companions.lookup_str(name) else { fail ink.err("Incomplete inventory.") }
+        if name == exe || !asset_name(name) || !store.valid_key(file.sha256) {
+            fail ink.err("Unexpected package entry.")
+        }
+        if file.executable { programs.push(name.clone()) }
+        files.push(Entry { name: name.clone(), sha256: file.sha256.clone() })
+    }
+    let bundle = Bundle { release: current.clone(), files }
+    let p = Portable { flags,home,source,dest,target: target.clone(),exe: exe.clone(),bundle,programs }
+    let (link,previous) = project_link(p)?
+    p.link = move link
+    p.previous = move previous
+    p
+}
+
+pub fn Portable.deploy(p: Portable) needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    if p.flags.unlink { return }
+    if release(p.source)? != p.bundle.release { fail ink.err("Use the matching Inkmosphere version.") }
+    deploy_files(p.bundle,p.source,p.dest,p.flags.dry_run,p.programs)?
+}
+
+pub fn Portable.binary(p: Portable) -> str { join(p.dest,p.exe) }
+
+pub fn Portable.publish(p: Portable) needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    if p.flags.dry_run { return }
+    let (latest,previous) = project_link(p)?
+    if latest != p.link || previous != p.previous { fail ink.err("Project changed during setup. Check the link and retry.") }
+    if p.link is .Some(e) { apply(e,false)? }
+}
+
+pub fn Portable.report(p: Portable) -> str {
+    let path = if p.link is .Some(e) { e.path.clone() } else { "" }
+    let dest = p.dest.clone()
+    if p.flags.unlink {
+        if p.flags.dry_run { return "Would unlink $path\n" }
+        return "Unlinked $path · restart OpenCode. Papers and installations are unchanged.\n"
+    }
+    if p.flags.dry_run {
+        let result = "Would install $dest\n"
+        if p.previous != "" {
+            let prior = p.previous.clone()
+            result.push("Would upgrade the managed link at $path from $prior\n")
+        } else if path != "" { result.push("Would link $path\n") }
+        return result
+    }
+    let binary = p.binary()
+    let result = "Verified the package, sample data and local MCP tools at $binary\n"
+    if path == "" {
+        result.push("Open the installed launcher with --sample. To connect a project, run it with install --project PATH.\n")
+    } else {
+        if p.previous != "" { result.push("Upgraded $path · the previous app, settings and papers are unchanged.\n") }
+        else { result.push("Linked $path\n") }
+        result.push("Restart OpenCode in this project and reopen your intended chat. Run /paper sample. No prompt has been sent.\n")
+    }
+    result
+}

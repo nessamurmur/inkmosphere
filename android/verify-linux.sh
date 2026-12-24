@@ -3,7 +3,7 @@
 set -eu -o pipefail
 umask 077
 cd "$(dirname "$0")"
-target=$(cargo metadata --locked --no-deps --format-version=1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
+target="$(cd .. && pwd -P)/target"
 out="$target/android-check"
 deps="${PAPER_HOST_DEPS:-$out/dependencies}"
 if [[ -z "${PAPER_HOST_DEPS:-}" ]]; then
@@ -19,10 +19,10 @@ if [[ "$deps" =~ [^a-zA-Z0-9/_.-] ]]; then
 fi
 api="$deps/android-all-15-robolectric-14663667-2.jar"
 test -f "$api"
-cargo build --locked -p inkmosphere-android
 mkdir -p "$out"
 run=$(mktemp -d "$out/run.XXXXXXXX")
 mkdir -p "$run/classes/com/android/tools" "$run/home" "$run/evidence" "$run/dex"
+(cd .. && blood pkg fetch && blood build android.root --emit cdylib -o "$run/libinkmosphere_android.so")
 
 # Link the real manifest and let Android resolve the private provider itself.
 unzip -p "$deps"/aapt2-*-linux.jar aapt2 > "$run/aapt2"
@@ -51,10 +51,13 @@ for file in "$deps"/*.aar; do
   cp="$cp:$run/${file##*/}.jar"
 done
 "${compile[@]}" -classpath "$cp" verification/*.java
+java -Xcheck:jni -Djava.library.path="$run" -classpath "$cp" \
+  org.junit.runner.JUnitCore dev.inkmosphere.NativeTest
 for suite in PaperActivityTest PaperRestartTest; do
-  java --add-opens=java.base/java.io=ALL-UNNAMED -Djava.library.path="$target/debug" \
+  java --add-opens=java.base/java.io=ALL-UNNAMED -Djava.library.path="$run" \
     -Dpaper.record="${PAPER_RECORD:-false}" -Dpaper.evidence="$run/evidence" -Duser.home="$run/home" -Drobolectric.offline=true \
     -Drobolectric.usePreinstrumentedJars=false -Drobolectric.dependency.dir="$deps" \
     -classpath "$cp" org.junit.runner.JUnitCore "dev.inkmosphere.$suite"
 done
 printf 'Android simulation evidence in %s\n' "$run/evidence"
+if [[ "${1:-}" == --apk ]]; then bash test-apk.sh "$run" "$deps"; fi

@@ -1,0 +1,132 @@
+/// Every preview stays local until the user accepts it on the live page.
+namespace ink
+
+@derive(Eq,std.Show)
+pub enum Response {
+    Ink { revision: u32, points: Vec<Point> }
+    Reply(str)
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct DrawingOffer {
+    pub revision: u32
+    pub points: Vec<Point>
+    pub arrow: bool = false
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct AnswerOffer { pub revision: u32, pub text: str }
+
+pub const STALE_PICTURE: str = "Use the revision of the picture you read."
+pub const INVALID_INK: str = "Use one visible stroke inside the shared picture."
+pub const INVALID_TEXT: str = "Use a single line of plain text up to 240 characters."
+
+pub fn valid_reply(text: str) -> bool {
+    if text != std.text.trim_view(text) || std.text.char_count(text) > 240 { return false }
+    let letters = false
+    for c in text.chars() {
+        if c < 32 || (c >= 127 && c <= 159) || c == 60 || c == 62 { return false }
+        if std.text.is_alphanumeric(c) { letters = true }
+    }
+    letters
+}
+
+pub fn AnswerOffer.review(move a: AnswerOffer, revision: u32) -> Response fails { Error } {
+    if a.revision != revision { fail err(STALE_PICTURE) }
+    if !valid_reply(a.text) { fail err(INVALID_TEXT) }
+    .Reply(a.text)
+}
+
+priv fn outside(p: Point, size: Point) -> bool {
+    p.x < 0 || p.y < 0 || p.x > size.x || p.y > size.y
+}
+
+priv fn wing(tip: Point, dx: f64, dy: f64, scale: f64, side: f64) -> Point {
+    pt(tip.x-((dx+side*dy)*scale).round().to_i64(),tip.y-((dy-side*dx)*scale).round().to_i64())
+}
+
+pub fn DrawingOffer.review(move a: DrawingOffer, revision: u32, size: Point) -> Response fails { Error } {
+    if a.revision != revision { fail err(STALE_PICTURE) }
+    let n = a.points.len()
+    if n < 2 || n > 512 { fail err(INVALID_INK) }
+    let changed = false
+    let first = a.points[0]
+    for q in a.points {
+        if outside(q,size) { fail err(INVALID_INK) }
+        changed = changed || q != first
+    }
+    if !changed { fail err(INVALID_INK) }
+    if a.arrow {
+        if n != 2 { fail err("Give just the tail and tip.") }
+        let tip = a.points[1]
+        let dx = (tip.x-first.x).to_f64()
+        let dy = (tip.y-first.y).to_f64()
+        let length = (dx*dx+dy*dy).sqrt()
+        if length < 18.0 { fail err("Give an arrow at least 18 units long.") }
+        let scale = std.f64.min(0.22,18.0/length)
+        let left = wing(tip,dx,dy,scale,-0.7)
+        let right = wing(tip,dx,dy,scale,0.7)
+        if outside(left,size) || outside(right,size) { fail err("Leave room for both wings in the picture.") }
+        a.points.push(left)
+        a.points.push(tip)
+        a.points.push(right)
+    }
+    .Ink { revision, points: a.points }
+}
+
+pub struct Preview {
+    pub revision: u32
+    pub target: u32
+    pub change: Change
+}
+
+pub fn Page.preview_motion(p: Page, target: u32, proposal: Proposal) -> Preview fails { Error } {
+    proposal.check(p.revision(),target)?
+    let change = proposal.change()?
+    if target == 0 || !p.shows(target) || p.animation().is_some() || !has_width(p.points(target)) {
+        fail err("Circle a fresh line and try again.")
+    }
+    Preview { revision: proposal.revision, target, change }
+}
+
+pub fn Page.preview_response(p: Page, crop: Option<Region>, move response: Response) -> Preview fails { Error } {
+    let .Ink { revision,points } = move response else { fail err("There is no ink to keep.") }
+    let change = p.preview_ink(crop,revision,move points)?
+    Preview { revision, target: 0, change }
+}
+
+pub fn Preview.check(preview: Preview, p: Page, target: u32) fails { Error } {
+    if p.revision() != preview.revision || target != preview.target {
+        fail err("This selection is out of date. Send a fresh one.")
+    }
+}
+
+// The existing Reply variant is a scalar, not a nested positional record.
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct ReplyWire { @std.Json(rename: "Reply") text: str }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv enum InkWire { Ink { revision: u32, points: Vec<Point> } }
+
+pub fn Response.encode(r: Response) -> str {
+    match r {
+        .Ink { revision,points } => std.json.encode(InkWire.Ink { revision, points: points.clone() })
+        .Reply(text) => std.json.encode(ReplyWire { text: text.clone() })
+    }
+}
+
+pub fn Response.decode(data: [u8]) -> Response fails { std.json.Bad } {
+    try {
+        let answer = std.json.decode_bytes<ReplyWire>(data)?
+        .Reply(answer.text)
+    } catch {
+        std.json.Bad { .. } => {
+            let stroke = std.json.decode_bytes<InkWire>(data)?
+            match move stroke { .Ink { revision,points } => .Ink { revision,points } }
+        }
+    }
+}

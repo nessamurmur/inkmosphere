@@ -1,0 +1,204 @@
+namespace browser
+
+priv fn dispatch(mut b: Board, move event: Message) -> Update fails { ink.Error } {
+    b.update(BoardInput { event, now: 1.0, hidden: false })?
+}
+
+priv fn fixture(id: str, base: u32) -> ink.Event {
+    ink.Event { id: id.clone(), base, change: .Draw { points: [ink.pt(2,2),ink.pt(15,12)] } }
+}
+
+priv fn action(mut b: Board, op: Action, nonce: str) -> Update fails { ink.Error } {
+    dispatch(mut b,.Act { action: op, nonce: nonce.clone(), speaking: false })?
+}
+
+priv fn draw(mut b: Board, nonce: str) -> Update fails { ink.Error } {
+    let _ = action(mut b,.Begin { at: ink.xy(2.0,2.0) },"")?
+    let _ = action(mut b,.Extend { at: ink.xy(15.0,12.0) },"")?
+    action(mut b,.End,nonce)?
+}
+
+priv fn saving(out: Update, e: ink.Event) -> bool {
+    let saves: u64 = 0
+    for task in out.effects {
+        if task is .Save { event } {
+            if event != e { return false }
+            saves += 1
+        }
+    }
+    saves == 1
+}
+
+priv fn schedule(n: u32, misses: u64, crash: u32, close: bool) -> bool fails { ink.Error } {
+    let b = Board { opened: true }
+    for base: u32 in 0..n {
+        let nonce = std.json.encode(base)
+        let job = draw(mut b,nonce)?
+        if !job.unsaved || b.page.revision() != base+1 || saving(job,fixture(nonce,base)) != (base == 0) {
+            return false
+        }
+    }
+    if close {
+        let done = dispatch(mut b,.Close)?
+        for task in done.effects { if task is .Close { return false } }
+        let _ = draw(mut b,"after-close")?
+    }
+    let closed = false
+    for i: u32 in 1..=n {
+        let wrong = dispatch(mut b,.Saved { revision: i+1, ok: true, lost: false })?
+        if !wrong.effects.is_empty() || b.saved != i-1 { return false }
+        let first_loss = (misses & (1u64 << i)) != 0
+        if first_loss {
+            let lost = dispatch(mut b,.Saved { revision: i, ok: false, lost: true })?
+            if b.saved != i-1 || !saving(lost,fixture(std.json.encode(i-1),i-1)) { return false }
+        }
+        let receipt = dispatch(mut b,.Saved { revision: i, ok: i != crash, lost: first_loss })?
+        for task in receipt.effects {
+            if task is .Close {
+                if closed || !close || (i != n && i != crash) { return false }
+                closed = true
+            }
+        }
+        let duplicate = dispatch(mut b,.Saved { revision: i, ok: true, lost: false })?
+        if !duplicate.effects.is_empty() { return false }
+        if i == crash {
+            let _ = draw(mut b,"after-failure")?
+            return b.failed && b.saved == i-1 && b.page.revision() == n && closed == close && !receipt.unsaved
+        }
+        if b.failed || b.saved != i || receipt.unsaved != (i < n) { return false }
+        if saving(receipt,fixture(std.json.encode(i),i)) != (i < n) { return false }
+    }
+    durable(b) && closed == close && b.saved == n && !b.failed
+}
+
+test "Generated browser write queues serialize edits, retry only a lost receipt and drain before close" {
+    verify.property(seed: 364, trials: 5000) { mut t =>
+        let n = t.uint_span(1,10)
+        schedule(n.to_u32(),t.pick(2048),t.pick(n+1).to_u32(),t.bool()) ?? false
+    }
+}
+
+test "Example recovery checks the entire durable prefix and never overwrites a changed page" {
+    let b = Board.new()
+    let seed: Vec<ink.Event> = [fixture("first",0),fixture("second",1)]
+    let initial = dispatch(mut b,.Open { events: [fixture("first",0)], seed: seed.clone(),
+        host: Host {}, size: ink.xy(900.0,600.0) })?
+    assert b.seeding && initial.unsaved && saving(initial,seed[1])
+    let _ = draw(mut b,"not-yet")?
+    assert b.page.revision() == 2
+    let done = dispatch(mut b,.Saved { revision: 2, ok: true, lost: false })?
+    assert !done.unsaved && !b.seeding
+    let edited = Board.new()
+    let change = ink.Event { id: "first", base: 0, change: .Draw { points: [ink.pt(8,9)] } }
+    let open = dispatch(mut edited,.Open { events: [change], seed, host: Host {}, size: ink.xy(900.0,600.0) })?
+    assert !open.unsaved && edited.page.revision() == 1 && edited.page.points(1)[0] == ink.pt(8,9)
+}
+
+test "Share waits for durable ink and cancelled requests cannot deliver late proposals" {
+    let b = Board { opened: true, host: Host { connected: true }, size: ink.xy(900.0,600.0) }
+    let _ = draw(mut b,"first")?
+    let pending = action(mut b,.Share,"")?
+    assert pending.unsaved && b.delivery.phase == .Staged
+    let sent = dispatch(mut b,.Saved { revision: 1, ok: true, lost: false })?
+    assert sent.effects.len() == 1
+    assert sent.effects[0] is .Ask { epoch,ticket,picture } && ticket == 1 && epoch == pending.epoch &&
+        picture.ink.revision == 1 && picture.ink.scope == "sheet"
+    let current = sent.epoch
+    let _ = dispatch(mut b,.Offered { epoch: current, id: "secret" })?
+    let _ = dispatch(mut b,.Wake { epoch: current })?
+    assert b.delivery.phase == .Polling
+    let _ = action(mut b,.Escape,"")?
+    let proposal = std.json.decode<std.json.Value>("{\"action\":\"draw\",\"revision\":1,\"points\":[[2,2],[4,5]]}")?
+    let late = dispatch(mut b,.Poll { epoch: current, reply: Report { proposal: .Some(proposal) } })?
+    assert late.effects.is_empty() && b.preview.is_none()
+    let _ = action(mut b,.Keep,"second")?
+    assert durable(b) && b.page.revision() == 1
+    let old = action(mut b,.Share,"")?
+    let _ = action(mut b,.Select,"")?
+    let reply = dispatch(mut b,.Offered { epoch: old.epoch, id: "old" })?
+    assert reply.effects.len() == 1 && reply.effects[0] is .Withdraw { id,ticket } && id == "old" && ticket == 0
+}
+
+test "Only a released, still visible linked recording can initiate delivery" {
+    let b = Board { opened: true, host: Host { connected: true } }
+    let _ = draw(mut b,"first")?
+    let _ = dispatch(mut b,.Saved { revision: 1, ok: true, lost: false })?
+    for i in 0..3 {
+        let start = action(mut b,.StartVoice,"")?
+        let job = start.recording
+        let _ = dispatch(mut b,.Transcript { job, words: "early", error: "" })?
+        assert b.voice.state == .Listening
+        let _ = action(mut b,.StopVoice { send: true },"")?
+        if i == 0 { let _ = action(mut b,.CancelVoice,"")? }
+        let result = b.update(BoardInput { event: .Transcript { job, words: "ink", error: "" },
+            now: 100.0, hidden: i == 1 })?
+        assert result.recording == 0 && (b.delivery.phase == .Offered) == (i == 2)
+        let late = dispatch(mut b,.Transcript { job, words: "old", error: "" })?
+        assert late.effects.is_empty() && b.voice.words != "old"
+    }
+}
+
+priv fn replacement(out: Update, history: [ink.Event], revision: u32) -> bool {
+    let count: u64 = 0
+    for effect in out.effects {
+        if effect is .Save { .. } { return false }
+        if effect is .Replace { revision: r, contents } {
+            count += 1
+            let rows = std.json.decode<Vec<ink.Event>>(contents) ?? []
+            if r != revision || rows.len() != r.to_u64() { return false }
+            for i in 0..rows.len() { if rows[i] != history[i] { return false } }
+        }
+    }
+    count == (if revision == 0 { 0 } else { 1 })
+}
+
+priv fn protected_writes(n: u32, refused: u32) -> bool fails { ink.Error } {
+    let b = Board { opened: true, host: Host { mobile: true, apple: true, touch: true } }
+    for i: u32 in 0..n {
+        let initial = draw(mut b,std.json.encode(i))?
+        if !replacement(initial,b.page.history(),if i == 0 { 1 } else { 0 }) { return false }
+    }
+    for i: u32 in 1..=n {
+        let advanced = dispatch(mut b,.Saved { revision: i, ok: i != refused, lost: true })?
+        let duplicate = dispatch(mut b,.Saved { revision: i, ok: true, lost: false })?
+        if !replacement(duplicate,b.page.history(),0) { return false }
+        let done = i == refused || i == n
+        if !replacement(advanced,b.page.history(),if done { 0 } else { i+1 }) { return false }
+        if i == refused { return b.failed && b.saved == i-1 }
+    }
+    !b.failed && b.saved == n
+}
+
+test "Protected file storage replaces only the next acknowledged prefix, never outstanding edits" {
+    verify.property(seed: 223581,trials: 1000) { mut t =>
+        let n = 1+t.pick(24)
+        protected_writes(n.to_u32(),t.pick(n+1).to_u32()) ?? false
+    }
+}
+
+test "Transit cancels an in-flight offer before a share ID exists, but never a local copy" {
+    for connected in [true,false] {
+        let b = Board { opened: true, host: Host { connected } }
+        let _ = draw(mut b,"first")?
+        let _ = dispatch(mut b,.Saved { revision: 1, ok: true, lost: false })?
+        for n in 1..4 {
+            let out = action(mut b,.Share,"")?
+            assert b.delivery.phase == .Offered && b.delivery.id == ""
+            let end = if n == 1 { action(mut b,.Escape,"")? }
+                else if n == 2 { dispatch(mut b,.Failed { epoch: out.epoch, message: "", lost: true })? }
+                else { action(mut b,.Select,"")? }
+            let count: u64 = 0
+            for effect in end.effects {
+                if effect is .Withdraw { id,ticket } { assert id == "" && ticket == n; count += 1 }
+            }
+            assert count == 1
+            let late = dispatch(mut b,.Offered { epoch: out.epoch, id: "late" })?
+            assert late.effects.len() == 1 && late.effects[0] is .Withdraw { id,ticket } && id == "late" && ticket == 0
+        }
+        let _ = action(mut b,.Escape,"")?
+        let _ = action(mut b,.Copy,"")?
+        assert b.delivery.phase == .Offered && b.delivery.route == .Copy
+        let interrupted = action(mut b,.Escape,"")?
+        for effect in interrupted.effects { assert !(effect is .Withdraw { .. }) }
+    }
+}

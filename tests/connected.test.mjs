@@ -4,6 +4,15 @@ import { setImmediate as tick } from "node:timers/promises"
 import test from "node:test"
 import { linkedFixture as fixture } from "./linked-fixture.mjs"
 
+test("portable stop releases the fixed listener before another chat can open", async () => {
+  const {run,child,close}=fixture()
+  try {
+    await run()
+    await run("bound","stop")
+    assert.equal(child.exitCode,0)
+  } finally { close() }
+})
+
 test("phone opens only in the requesting chat and can neither pick a destination nor change it", async () => {
   for(const sample of [false,true]){
     const {run,offer,prompt,sent,close}=fixture(sample?["--phone","--sample"]:["--phone"])
@@ -26,7 +35,7 @@ test("phone opens only in the requesting chat and can neither pick a destination
 })
 
 test("only an accepted offer delivers text plus one image to the initiating chat", async () => {
-  const {run,offer,prompt,sent,replies,shares,close}=fixture()
+  const {run,offer,prompt,sent,replies,access,close}=fixture()
   await assert.rejects(run("bound","sample --data /tmp"),/Use \/paper/)
   await run()
   await assert.rejects(run("other"),/original chat/)
@@ -46,13 +55,16 @@ test("only an accepted offer delivers text plus one image to the initiating chat
   assert.ok(!JSON.stringify(sent[0]).includes(id))
   assert.deepEqual(sent[0].files,[{name:"Inkmosphere-region.png",uri:"data:image/png;base64,iVBORw0KGgo=",source:{type:"inline"}}])
   assert.deepEqual(replies.at(-1),{kind:"queued",id})
-  assert.equal(shares.get(id).sessionID,"bound")
+  access(id)
+  assert.throws(()=>access(id, "other"), /No matching share/)
   close()
-  assert.equal(shares.size,0)
+  assert.throws(()=>access(id), /No matching share/)
 })
 
-test("a paper reference appears only on its exact turn and permitted read tool", async () => {
-  const {run,offer,prompt,sent,context,shares,close}=fixture()
+test("a paper reference appears only on its exact turn and permitted read tool", async t => {
+  let now = 0
+  t.mock.method(Date, "now", () => now)
+  const {run,offer,prompt,sent,context,access,close}=fixture()
   const id=randomUUID()
   await run()
   await offer(id)
@@ -73,7 +85,7 @@ test("a paper reference appears only on its exact turn and permitted read tool",
   assert.equal(tools([{role:"user",metadata:{inkmosphereTurn:id}}]),"read only")
   assert.equal(tools([user],"bound",false),undefined)
   assert.ok(tools([user,{role:"assistant"},{role:"tool"}]).includes(id))
-  shares.get(id).expires=0
+  now = 300_000
   assert.equal(tools([user]),"read only")
   await offer(randomUUID())
   assert.equal(tools([user]),"read only")
@@ -101,7 +113,7 @@ test("a stale, missing or stopped conversation cannot inherit another offer", as
 })
 
 test("unconfirmed delivery is reported once and never silently retried", async () => {
-  const {run,offer,prompt,ctx,replies,shares,close}=fixture()
+  const {run,offer,prompt,ctx,replies,access,close}=fixture()
   let asked=0
   ctx.session.prompt=async ()=>{asked++;throw Error("connection lost")}
   await run()
@@ -111,6 +123,6 @@ test("unconfirmed delivery is reported once and never silently retried", async (
   await prompt(id)
   assert.deepEqual(replies,[{kind:"claim",id},{kind:"uncertain",id}])
   assert.equal(asked,1)
-  assert.equal(shares.size,0)
+  assert.throws(()=>access(id), /No matching share/)
   close()
 })

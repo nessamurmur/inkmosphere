@@ -1,0 +1,21 @@
+namespace host
+
+priv fn install(bundle: Resources, args: [str]) needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Process, std.sys.Stdio }
+    fails { ink.Error, std.sys.IoError } {
+    let plan = setup.portable(bundle.executable,bundle.index.target,bundle.index.exe,bundle.index.files,
+        setup.Release { version: VERSION, build: BUILD },args)?
+    plan.deploy()?
+    if !plan.flags.dry_run && !plan.flags.unlink {
+        let binary = plan.binary()
+        let check = package(binary)?
+        let data = asset(check,"sample.json")?
+        let events = try { std.json.decode_bytes<Vec<ink.Event>>(data.view_of())? }
+            catch { _ => fail ink.err("Cannot read the installed sample.") }
+        if events.is_empty() || (try ink.replay(move events)).is_err() {
+            fail ink.err("Cannot replay the installed sample.")
+        }
+        pipe.verify_tools(binary,false,VERSION)?
+    }
+    plan.publish()?
+    std.sys.Stdio.write_out(plan.report())?
+}

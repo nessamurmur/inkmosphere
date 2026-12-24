@@ -1,3 +1,4 @@
+import "../../portable/tests/runtime.mjs"
 import assert from "node:assert/strict"
 import test from "node:test"
 import {travel} from "../../portable/web/motion.js"

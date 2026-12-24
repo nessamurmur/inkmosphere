@@ -1,0 +1,59 @@
+namespace store
+
+priv fn spelling(title: models.PaperTitle) -> str {
+    match title {
+        .Personal => "   "
+        .Existing => "Listed"
+        .Fresh => "  Café 日本語   "
+        .Invalid => "../invalid"
+    }
+}
+
+priv fn resolve(p: Picker, submit: Submit) -> models.Destination {
+    let result = try { p.destination(submit)? } catch {
+        ink.Error { message } => { assert message != ""; return .Refused }
+    }
+    let title: models.PaperTitle = if result.is_none() { .Personal }
+        else if result == .Some("Listed") { .Existing }
+        else if result == .Some("Café 日本語") { .Fresh }
+        else { .Invalid }
+    if submit == .Save { .Copy(title) } else { .Open(title) }
+}
+
+test "Picker title, highlighted row, Enter and named copies refine every destination" {
+    let m = models.Picker.new()
+    let graph = verify.spec<models.Picker,models.PickerState,models.PickerInput>(m)
+        .explore(.{ name: "Picker", deadlock: true })
+    let choices: Vec<models.PickerInput> = []
+    let count: u64 = 0
+    for i in 0..graph.states_len() {
+        let s = graph.get_cloned(i) ?? models.PickerState {}
+        choices.clear()
+        verify.Model.actions(m,s,mut choices)
+        for a in choices {
+            let p = Picker { name: spelling(s.draft), list: ["Listed"], selected: s.row }
+            let output: models.Destination = match a {
+                .Edit(title) => { p.edit(spelling(title)); .Editing }
+                .Up | .Down => { p.step(a == .Down); .Editing }
+                .Enter => resolve(p,.Enter)
+                .Open => resolve(p,.Open)
+                .Save => resolve(p,.Save)
+                .Start => .Editing
+            }
+            let expected = m.send(s,a)
+            assert output == expected.out && p.selected == expected.row && p.name == spelling(expected.draft)
+            count += 1
+        }
+    }
+    assert count == 513
+}
+
+test "Direct picker rows stay separate from the edited title" {
+    let p = Picker { list: ["Listed","Café 日本語"] }
+    p.edit("../other")
+    assert resolve(p,.Row(0)) == .Open(.Personal)
+    assert resolve(p,.Row(1)) == .Open(.Existing)
+    assert resolve(p,.Row(2)) == .Open(.Fresh)
+    assert resolve(p,.Row(3)) == .Refused
+    assert resolve(p,.Save) == .Refused
+}

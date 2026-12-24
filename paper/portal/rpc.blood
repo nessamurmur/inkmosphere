@@ -1,0 +1,33 @@
+/// Discovery and ping are local, even with no running launcher. A call
+/// forwards only the supplied tool parameters to the private loopback port.
+namespace portal
+
+pub enum Dispatch { Ignore, Answer(str), Forward { id: str, params: str } }
+
+pub const OFFLINE: str = "Paper unavailable. Reopen it and share again in this chat."
+
+priv fn initialize(params: std.json.Value, release: str) -> str {
+    let asked = protocol.string_field(params,"protocolVersion")
+    let version = match asked {
+        "2024-11-05" | "2025-03-26" | "2025-06-18" | "2025-11-25" => asked
+        _ => "2025-06-18"
+    }
+    let build = protocol.quoted(release)
+    "{\"protocolVersion\":\"$version\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"inkmosphere\",\"version\":$build}}"
+}
+
+pub fn rpc(line: str, release: str) -> Dispatch {
+    let req = std.json.Value.parse(line) ?? std.json.Value.Null
+    let .Some(raw) = req.get_view("id") else { return .Ignore }
+    let id = raw.encode()
+    let method = protocol.string_field(req,"method")
+    let params = protocol.field(req,"params")
+    let result = match method {
+        "initialize" => initialize(params,release)
+        "ping" => "{}"
+        "tools/list" => TOOLS.replace("\n","")
+        "tools/call" => return .Forward { id, params: params.encode() }
+        _ => return .Answer(protocol.error_response(id,-32601,"Method not found"))
+    }
+    .Answer(protocol.success(id,result))
+}

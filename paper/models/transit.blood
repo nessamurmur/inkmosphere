@@ -1,0 +1,103 @@
+/// A browser can cancel before the server assigns an ID. Requests and
+/// withdrawals can overtake one another or be delivered twice. A tab
+/// numbers submissions in order, including two pictures of one revision.
+/// Only a claim processed before withdrawal can obtain the picture.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show)
+pub enum TransitOp { Start, Request, Withdraw, Claim }
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Arrival {
+    pub op: TransitOp = .Start
+    pub ticket: u64 = 0
+}
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Mailbox {
+    pub latest: u64 = 0
+    pub current: u64 = 0
+    pub sent: bool = false
+}
+
+@derive(Eq, Hash, std.Show)
+pub struct TransitEdge {
+    pub before: Mailbox = Mailbox {}
+    pub after: Mailbox = Mailbox {}
+    pub input: Arrival = Arrival {}
+    pub accepted: bool = false
+    pub disclosed: bool = false
+}
+
+@derive(Copy, Eq)
+priv enum TransitFault { None, Repeat, Forget, Ignore, Stale, Twice }
+
+@derive(Copy)
+pub struct Transit { priv fault: TransitFault = .None }
+
+pub fn Transit.new() -> Transit { Transit {} }
+
+priv fn arrive(m: Transit, box: Mailbox, a: Arrival) -> TransitEdge {
+    let e = TransitEdge { before: box, after: box, input: a }
+    let n = a.ticket
+    match a.op {
+        .Request => if n > box.latest || (m.fault == .Repeat && n == box.latest) {
+            e.after = Mailbox { latest: n, current: n }
+            e.accepted = true
+        }
+        .Withdraw => {
+            if n > box.latest || (n == box.latest && m.fault != .Ignore) {
+                e.after = Mailbox { latest: if m.fault == .Forget { box.latest } else { n } }
+            } else if m.fault == .Stale { e.after = Mailbox { latest: box.latest } }
+        }
+        .Claim => if box.current == n && (!box.sent || m.fault == .Twice) {
+            e.after.sent = true
+            e.disclosed = true
+        }
+        .Start => {}
+    }
+    e
+}
+
+impl verify.Model<TransitEdge,Arrival> for Transit {
+    fn init(_m: Self, mut out: Vec<TransitEdge>) { out.push(TransitEdge {}) }
+    fn actions(_m: Self, _e: TransitEdge, mut out: Vec<Arrival>) {
+        for ticket in 1..4 {
+            for op in [TransitOp.Request,.Withdraw,.Claim] { out.push(Arrival { op, ticket }) }
+        }
+    }
+    fn step(m: Self, e: TransitEdge, a: Arrival) -> Option<TransitEdge> {
+        .Some(arrive(m,e.after,a))
+    }
+    fn check(_m: Self, e: TransitEdge, mut broken: Vec<verify.FailureId>) {
+        let n = e.input.ticket
+        let op = e.input.op
+        let p = e.before
+        let q = e.after
+        let fresh = op == .Request && n > p.latest
+        law(mut broken,"newTicketOnly",e.accepted == fresh && (!fresh || (q.current == n && !q.sent)))
+        law(mut broken,"withdrawCurrent",op != .Withdraw || n < p.latest || (q.current == 0 && !q.sent))
+        let last = if op == .Request || op == .Withdraw { std.num.max(p.latest,n) } else { p.latest }
+        law(mut broken,"rememberTicket",q.latest == last && (q.current == 0 || q.current == last))
+        law(mut broken,"protectNewer",n >= p.latest || q == p)
+        let release = op == .Claim && p.current == n && !p.sent
+        law(mut broken,"oneLiveClaim",e.disclosed == release && (!release || (q.sent && q.current == n)))
+    }
+}
+
+test "Transit checks request, withdrawal and claim with all three tickets in any order" {
+    let graph = verify.spec<Transit,TransitEdge,Arrival>(Transit.new())
+        .explore(.{ name: "Transit", deadlock: true })
+    // Each of the three ticket numbers may be current, claimed or retired.
+    // Include the empty mailbox, all nine inputs and the initial state.
+    assert graph.states_len() == 91 && graph.generated_edges() == 819
+}
+
+test "Transit catches duplicate offers, forgotten or stale cancellations and double disclosure" {
+    let bugs = [TransitFault.Repeat,.Forget,.Ignore,.Stale,.Twice]
+    let names = ["newTicketOnly","rememberTicket","withdrawCurrent","protectNewer","oneLiveClaim"]
+    for i in 0..bugs.len() {
+        let spec = verify.spec<Transit,TransitEdge,Arrival>(Transit { fault: bugs[i] })
+        assert caught(spec.try_explore(.{}).verdict,names[i])
+    }
+}

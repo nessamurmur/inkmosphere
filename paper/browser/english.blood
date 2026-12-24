@@ -1,0 +1,117 @@
+/// The dictionary, pronunciation decisions and tensor indices live in the
+/// worker's own Wasm instance. Unicode decomposition uses the platform API.
+namespace browser
+
+pub struct English {
+    priv words: Map<str,str> = Map.new()
+    priv vocab: Map<str,u32> = Map.new()
+}
+
+pub fn English.new() -> English { English {} }
+
+@derive(std.Json)
+@std.Json(tag: "op", rename_all: "snake_case")
+pub enum Speech {
+    Load { words: Map<str,str>, vocab: Map<str,u32> }
+    Spoken { text: str }
+    Pronounce { clean: str }
+}
+
+@derive(std.Json)
+pub struct Reading {
+    pub text: str = ""
+    pub ids: Vec<u32> = []
+    pub style: u32 = 0
+}
+
+priv fn symbol(c: u32) -> str {
+    match c {
+        43 => "plus", 47 => "slash", 61 => "equals", 38 => "and", 37 => "percent",
+        64 => "at", 35 => "hash", 95 => "underscore", _ => ""
+    }
+}
+
+priv fn phonemes(e: English, key: str) -> str {
+    match key {
+        "inkmosphere" => return "ˈɪŋkməsfˌɪɹ"
+        "opencode" => return "ˈOpən kˈOd"
+        "datastore" => return "dˈAtə stˌɔɹ"
+        "to" => return "tə"
+        "and" => return "ənd"
+        "of" => return "əv"
+        _ => {}
+    }
+    if e.words.lookup_str(key) is .Some(entry) { return entry.clone() }
+    if key.ends_with("ies") {
+        let y = key[0..key.len()-3].clone()
+        y.push("y")
+        if e.words.lookup_str(y) is .Some(entry) { return "${entry}z" }
+    }
+    let letters = ["ˈA","bˈi","sˈi","dˈi","ˈi","ˈɛf","ʤˈi","ˈAʧ","ˈI","ʤˈA","kˈA","ˈɛl","ˈɛm",
+                   "ˈɛn","ˈO","pˈi","kjˈu","ˈɑɹ","ˈɛs","tˈi","jˈu","vˈi","dˈʌbəljˌu","ˈɛks","wˈI","zˈi"]
+    let spelling = ""
+    for c: u32 in key.chars() {
+        if lower(c) {
+            if !spelling.is_empty() { spelling.push(" ") }
+            spelling.push(letters[(c-97).to_u64()])
+        }
+    }
+    spelling
+}
+
+priv fn say(e: English, mut speech: str, word: str) {
+    if word.is_empty() { return }
+    if !speech.is_empty() { speech.push(" ") }
+    speech.push(phonemes(e,word))
+}
+
+pub fn English.pronounce(e: English, text: str) -> str fails { ink.Error } {
+    let output = ""
+    let word = ""
+    let apostrophe = false
+    let camel = false
+    for c: u32 in text.chars() {
+        if letter(c) {
+            if camel && upper(c) {
+                say(e,mut output,word)
+                word = ""
+            }
+            if apostrophe { word.push("'") }
+            std.text.push_scalar(mut word,if upper(c) { c+32 } else { c })
+        } else if (c == 39 || c == 0x2019) && !word.is_empty() && !apostrophe {
+            apostrophe = true
+            camel = false
+            continue
+        } else {
+            if c > 127 && std.text.is_alphabetic(std.text.Char(c)) { fail ink.err("English voice only") }
+            say(e,mut output,word)
+            word = ""
+            if punctuation(c) { std.text.push_scalar(mut output,c) }
+            else { say(e,mut output,symbol(c)) }
+        }
+        camel = lower(c)
+        apostrophe = false
+    }
+    say(e,mut output,word)
+    output
+}
+
+pub fn English.read(mut e: English, move input: Speech) -> Reading fails { ink.Error } {
+    match move input {
+        .Load { words,vocab } => { e.words = move words; e.vocab = move vocab; Reading {} }
+        .Spoken { text } => Reading { text: spoken(text) }
+        .Pronounce { clean } => {
+            let text = e.pronounce(clean)?
+            let ids: Vec<u32> = [0]
+            for c: u32 in text.chars() {
+                let .Some(id) = e.vocab.lookup_str(std.text.from_scalar(c)) else { fail ink.err("Unknown phoneme") }
+                ids.push(id)
+            }
+            ids.push(10)
+            ids.push(0)
+            if text.is_empty() || ids.len() > 510 { fail ink.err("Unsupported utterance") }
+            let style = (ids.len().to_u32()-1)*256
+            Reading { text, ids, style }
+        }
+    }
+}

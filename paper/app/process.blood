@@ -1,0 +1,111 @@
+/// Invoke children with a literal argument vector. GIO owns and reaps
+/// each process, even after its chat closes and the paper stays open.
+namespace app
+
+pub extern service Gio {
+    fn nonblocking(fd: i32, on: i32, error: u64) -> i32 = "g_unix_set_fd_nonblocking"
+    fn exited(p: u64) -> i32 = "g_subprocess_get_if_exited"
+    fn exit_code(p: u64) -> i32 = "g_subprocess_get_exit_status"
+    fn signaled(p: u64) -> i32 = "g_subprocess_get_if_signaled"
+    fn term_signal(p: u64) -> i32 = "g_subprocess_get_term_sig"
+    fn set_data(p: u64, key: std.ffi.CStr, value: u64) = "g_object_set_data"
+    fn get_data(p: u64, key: std.ffi.CStr) -> u64 = "g_object_get_data"
+    fn completed(p: u64, result: u64, error: u64) -> i32 = "g_subprocess_wait_check_finish"
+    fn watch(p: u64, cancel: u64, cb: Option<std.ffi.CFn<Callback>>, data: u64) = "g_subprocess_wait_check_async"
+    @c_symbol("paper_on_finished")
+    fn on_finished() -> std.ffi.CFn<Callback>
+    fn spawn(@ptr args: [u64], flags: i32, error: u64) -> u64 = "g_subprocess_newv"
+    fn input(p: u64) -> u64 = "g_subprocess_get_stdin_pipe"
+    fn output(p: u64) -> u64 = "g_subprocess_get_stdout_pipe"
+    fn read_fd(pipe: u64) -> i32 = "g_unix_input_stream_get_fd"
+    fn write_fd(pipe: u64) -> i32 = "g_unix_output_stream_get_fd"
+    fn close(pipe: u64, cancel: u64, error: u64) -> i32 = "g_output_stream_close"
+    fn signal(p: u64, sig: i32) = "g_subprocess_send_signal"
+    fn kill(p: u64) = "g_subprocess_force_exit"
+    fn wait(p: u64, cancel: u64, error: u64) -> i32 = "g_subprocess_wait_check"
+    fn release(p: u64) = "g_object_unref"
+}
+
+pub struct Child {
+    handle: u64 = 0
+    pub input: i32 = -1
+    pub output: i32 = -1
+    bytes: Vec<u8> = []
+}
+
+pub fn executable() -> str needs { std.sys.Fs } fails { ink.Error } {
+    try { std.sys.Fs.read_link("/proc/self/exe")? } catch { _ => fail ink.err("Cannot find the running program.") }
+}
+
+priv fn start_child(args: Vec<str>, flags: i32) -> u64 needs { Gio } fails { ink.Error } {
+    if args.is_empty() { fail ink.err("Missing command.") }
+    provide { std.mem.Arena } {
+        let argv: Vec<u64> = []
+        for a in args {
+            let s = try { std.ffi.CStr.from_str(a)? } catch { _ => fail ink.err("Invalid command argument.") }
+            argv.push(s.as_ptr())
+        }
+        argv.push(0)
+        let handle = Gio.spawn(argv.view_of(),flags,0)
+        if handle == 0 { fail ink.err("Cannot start the requested program.") }
+        handle
+    }
+}
+
+priv fn child(args: Vec<str>, input: bool, quiet: bool) -> Child needs { Gio } fails { ink.Error } {
+    // G_SUBPROCESS_FLAGS_STDOUT_PIPE | optional STDIN_PIPE, STDERR_SILENCE.
+    let flags: i32 = 4 + (if input { 1 } else { 0 }) + (if quiet { 32 } else { 0 })
+    let handle = start_child(args,flags)?
+    let output = Gio.read_fd(Gio.output(handle))
+    let write = if input { Gio.write_fd(Gio.input(handle)) } else { -1 }
+    Child { handle, input: write, output }
+}
+
+pub fn Child.active(c: Child) -> bool { c.handle != 0 }
+
+pub fn Child.detach(mut c: Child) needs { Gio } {
+    if c.handle != 0 {
+        if c.input >= 0 { let _ = Gio.close(Gio.input(c.handle),0,0) }
+        Gio.release(c.handle)
+        c = Child {}
+    }
+}
+
+pub fn Child.stop(mut c: Child) needs { Gio } {
+    if c.handle != 0 { Gio.kill(c.handle); c.detach() }
+}
+
+pub fn Child.signal(c: Child, sig: i32) needs { Gio } {
+    if c.handle != 0 { Gio.signal(c.handle,sig) }
+}
+
+pub fn Child.finish(mut c: Child) -> bool needs { Gio } {
+    if c.handle == 0 { return false }
+    let ok = Gio.wait(c.handle,0,0) != 0
+    c.detach()
+    ok
+}
+
+pub fn readable(a: i32, b: i32, timeout: i32) -> (bool,bool) needs { std.os.Libc } fails { ink.Error } {
+    let fds = std.os.poll_batch(a,std.os.POLLIN)
+    fds.items[1] = std.os.PollFd { fd: b, events: std.os.POLLIN, revents: 0 }
+    let _ = try { std.os.Libc.poll(mut fds,std.ffi.CNfds.from_u64(2),timeout)? } catch {
+        std.os.Errno { code } => {
+            if code == std.os.EINTR { return (false,false) }
+            fail ink.err("The input stream is unavailable.")
+        }
+    }
+    (fds.items[0].revents != 0,fds.items[1].revents != 0)
+}
+
+pub fn pipe_read(fd: i32, mut data: [u8]) -> i64 needs { std.os.Libc } {
+    try { std.os.Libc.read(fd,mut data)? } catch {
+        std.os.Errno { code } => if code == std.os.EAGAIN || code == std.os.EINTR { -1 } else { 0 }
+    }
+}
+
+pub fn write_receipt(fd: i32, kind: str, id: str) -> bool needs { std.os.Libc } {
+    let key = protocol.quoted(id)
+    let line = "{\"kind\":\"$kind\",\"id\":$key}\n"
+    (std.os.Libc.write(fd,line) ?? -1) == line.len().to_i64()
+}

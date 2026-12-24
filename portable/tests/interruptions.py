@@ -1,13 +1,14 @@
 """Trigger late mic setup and decoding in a private, sandboxed browser.
 
-The fake audio device is real Chromium media input fed a synthetic WAV.
-Only completion timing and one permission rejection are injected.
+Each request uses Chromium's fake microphone. For the late transcript,
+schedule the WAV on the recorder's own Web Audio clock. The separate
+desktop replay uses the Chromium capture clock end to end.
 """
 import argparse
 from pathlib import Path
 from time import monotonic
 
-from desktop import gesture, opened, request, stdio, sync_playwright, title
+from desktop import clocked_audio, gesture, opened, request, stdio, sync_playwright, title, wait_for_audio
 
 
 def exercise(args, browser):
@@ -86,12 +87,13 @@ def exercise(args, browser):
             idle()
         print("PASS late capture after Escape, key release or blur immediately stops the fake device")
 
+        clip = clocked_audio(page, None if args.device_clock else args.wav)
         page.evaluate("window.delay=false")
         page.keyboard.down("v")
         title(page,"Listening")
         page.keyboard.press("Control+Enter")
         title(page,"Wait until the voice note")
-        page.wait_for_timeout(4200)
+        wait_for_audio(page, clip)
         page.keyboard.up("v")
         title(page,"Transcribing locally")
         until("!!window.lateTranscript")
@@ -126,6 +128,7 @@ if __name__=="__main__":
     parser.add_argument("output",type=Path)
     parser.add_argument("--chromium")
     parser.add_argument("--wav",required=True,type=Path)
+    parser.add_argument("--device-clock",action="store_true",help="Use Chromium's live capture timing throughout")
     args=parser.parse_args()
     args.output.mkdir(exist_ok=False)
     args.binary=args.binary.resolve()

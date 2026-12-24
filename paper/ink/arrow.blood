@@ -1,0 +1,103 @@
+namespace ink
+
+pub const TRAVEL_SECONDS: f64 = 1.8
+pub const PERIOD_SECONDS: f64 = 2.65
+
+@derive(Copy, Eq)
+pub struct DrawnArrow { pub pivot: u64, pub reversed: bool }
+
+priv fn index_at(n: u64, i: u64, reversed: bool) -> u64 {
+    if reversed { n-1-i } else { i }
+}
+
+priv fn magnitude(n: i64) -> i64 { if n >= 0 { n } else { -n } }
+
+/// Recognize a hand-drawn tip in either pen direction. Require a turn,
+/// a return to the tip and a final wing on the other side of the shaft.
+pub fn drawn_arrow(points: [Point]) -> Option<DrawnArrow> {
+    let n = points.len
+    if n < 5 { return .None }
+    let r = Region.span(points[0],points[n-1])
+    r.include(points)
+    let span = r.width()
+    let limit = std.num.clamp(span/100,1,5)
+    let reversed = points[0].x > points[n-1].x
+    let start: u64 = 1
+    while start < n-3 {
+        let p = points[index_at(n,start,reversed)]
+        if r.max.x-p.x <= limit && points[index_at(n,start+1,reversed)].x < p.x { break }
+        start += 1
+    }
+    if start == n-3 { return .None }
+    let pivot = index_at(n,start,reversed)
+    let tip = points[pivot]
+    let end = points[index_at(n,n-1,reversed)]
+    if tip.x-end.x <= limit || magnitude(end.y-tip.y) <= limit { return .None }
+    let first = false
+    let returned = false
+    for i in (start+1)..n {
+        let p = points[index_at(n,i,reversed)]
+        let back = tip.x-p.x
+        let dy = if end.y > tip.y { p.y-tip.y } else { tip.y-p.y }
+        if back > span/3 || magnitude(dy) > span/3 { return .None }
+        if back > limit && dy < -limit { first = true }
+        if first && magnitude(back) <= limit && magnitude(dy) <= limit { returned = true }
+    }
+    if returned { .Some(DrawnArrow { pivot, reversed }) } else { .None }
+}
+
+pub fn DrawnArrow.shaft(a: DrawnArrow, points: [Point]) -> [Point] from { points } {
+    if a.reversed { points[a.pivot..points.len] } else { points[0..a.pivot+1] }
+}
+
+pub fn DrawnArrow.head(a: DrawnArrow, points: [Point]) -> [Point] from { points } {
+    if a.reversed { points[0..a.pivot+1] } else { points[a.pivot..points.len] }
+}
+
+priv fn height(points: [Point], x: f64) -> Option<f64> {
+    let n = points.len
+    let first = points[0]
+    let end = points[n-1]
+    let reversed = first.x > end.x || (first.x == end.x && first.y > end.y)
+    for i: u64 in 1..n {
+        let a = points[index_at(n,i-1,reversed)]
+        let b = points[index_at(n,i,reversed)]
+        if a.x == b.x { continue }
+        let lo = if a.x < b.x { a } else { b }
+        let hi = if a.x < b.x { b } else { a }
+        if x >= lo.x.to_f64() && x <= hi.x.to_f64() {
+            let f = (x-lo.x.to_f64())/(hi.x-lo.x).to_f64()
+            return .Some(lo.y.to_f64()+f*(hi.y-lo.y).to_f64())
+        }
+    }
+    .None
+}
+
+@derive(Copy)
+pub struct Arrow { pub tip: Screen, pub upper: Screen, pub lower: Screen }
+
+priv fn narrow(x: f64, y: f64) -> Screen { xy(x.to_f32().to_f64(),y.to_f32().to_f64()) }
+
+/// Travel along the first crossing from the left. A short chord limits
+/// jitter and keeps the wings pointing right around steep bends.
+pub fn arrow(points: [Point], progress: f64) -> Option<Arrow> {
+    if points.len < 2 || !progress.is_finite() { return .None }
+    let r = Region.span(points[0],points[1])
+    r.include(points)
+    if r.width() == 0 { return .None }
+    let span = r.width().to_f64()
+    let length = (span*0.25).min(21.0)
+    let t = progress.clamp(0.0,1.0)
+    let travel = t + 0.55*t*(1.0-t)*(2.0*t-1.0)
+    let x = r.max.x.to_f64()-(span-length*1.25)*(1.0-travel)
+    let .Some(y) = height(points,x) else { return .None }
+    let .Some(y0) = height(points,x-length) else { return .None }
+    let slope = ((y-y0)/length).clamp(-0.45,0.45)
+    let dx = length/(1.0+slope*slope).sqrt()
+    let dy = dx*slope
+    .Some(Arrow {
+        tip: narrow(x,y)
+        upper: narrow(x-dx+0.55*dy,y-dy-0.55*dx)
+        lower: narrow(x-dx-0.55*dy,y-dy+0.55*dx)
+    })
+}

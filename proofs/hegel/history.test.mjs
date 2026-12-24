@@ -1,6 +1,5 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import {readdirSync} from "node:fs"
 import {cases, int, pick, wasm, withOracle} from "./driver.mjs"
 
 globalThis.window = {inkResources:{wasm:wasm()}}
@@ -11,14 +10,9 @@ const draw = points => ({kind:"draw",points})
 const ink = (base,points) => ({id:"stroke-"+base,base,change:draw(points)})
 const editID = change => change?.edit ?? change?.animation ?? null
 
-function withSheet(testCase) {
-  const root = "sheet/build/erlang-shipment"
-  const beams = readdirSync(root,{withFileTypes:true}).filter(d => d.isDirectory()).map(d=>root+"/"+d.name+"/ebin")
-  const args = ["-noshell","-pa",process.env.INK_EBIN,...beams,"-s","history_oracle","main","-s","init","stop"]
-  return withOracle("erl",args,testCase)
-}
+const withSheet = testCase => withOracle(process.env.INK_HISTORY ?? "target/blood/oracle", [], testCase)
 
-test("Hegel cuts a native journal and retries every event through the supervised Gleam actor", async () => {
+test("Hegel cuts a native journal and retries every event through the Blood store", async () => {
   await withSheet(oracle => cases(7109, async tc => {
     const events = Array.from({length:int(tc,2,5)},(_,i) => {
       const x = int(tc,-3999000,3999000), y = int(tc,-3999000,3999000)
@@ -34,21 +28,21 @@ test("Hegel cuts a native journal and retries every event through the supervised
     add({kind:"erase",stroke_id:target})
     add({kind:"undo_ink",edit:events.length})
     const cut = pick(tc,[0,1000,int(tc,1,999),int(tc,1,999)])
-    const count = await oracle("recover",events,cut)
+    const count = await oracle({events,cut})
     if (cut === 0) assert.equal(count,0)
     if (cut === 1000) assert.equal(count,events.length)
     tc.event(!count ? "empty" : count === events.length ? "all synced" : "partial")
   }))
 })
 
-test("Hegel compares compiled Gleam and Rust Wasm after every operation, including rejection and retry", async () => {
+test("Hegel compares the Blood history model with Wasm after every operation, including rejection and retry", async () => {
   const run = await engine()
   const apply = event => run({op:"apply",event})
   const observed = new Set()
   await withSheet(oracle => cases(7104, async tc => {
     const first = ink(0,[[-42,0],[65,0]])
     let view = run({op:"load",events:[]})
-    const accepted = [], trace = [], rust = []
+    const accepted = [], trace = [], actual = []
     function step(event) {
       trace.push(event)
       const before = view
@@ -60,13 +54,13 @@ test("Hegel compares compiled Gleam and Rust Wasm after every operation, includi
         assert.deepEqual(apply(first),before)
       }
       const appended = got && got.revision !== before.revision
-      const result = !got ? "rejected" : appended ? "append" : event.base+1
+      const result = !got ? "rejected" : appended ? "append" : String(event.base+1)
       if (appended) {
         accepted.push(event)
         view = got
         observed.add(event.change.kind)
       } else if (got) assert.deepEqual(got,before)
-      rust.push({result,revision:view.revision,visible:view.strokes.map(s=>s.id),
+      actual.push({result,revision:view.revision,visible:view.strokes.map(s=>s.id),
         undo:editID(run({op:"undo"})),redo:editID(run({op:"redo"}))})
     }
     step(first)
@@ -98,7 +92,7 @@ test("Hegel compares compiled Gleam and Rust Wasm after every operation, includi
       step({id,base,change})
     }
     step(first)
-    assert.deepEqual(await oracle(trace),rust)
+    assert.deepEqual(await oracle({events:trace}),actual)
     assert.deepEqual(run({op:"load",events:accepted}),view)
     if (view.animation) tc.event("active motion")
     if (view.strokes.length === 0) tc.event("empty after edits")

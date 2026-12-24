@@ -1,0 +1,121 @@
+/// Motion.qnt. Fixed point scale accounts for 1/1024 frames, an 11/50
+/// length ratio, and two products in fifths. The incoming leg owns a joint.
+namespace models
+
+pub const SCALE: i64 = 1024 * 50 * 5 * 5
+
+@derive(Copy, Eq, Hash, std.Show)
+pub struct Route { pub unit: XY, pub length: i64, pub time: i64 }
+
+@derive(Copy, Eq, std.Show)
+pub struct Head { pub left: XY, pub tip: XY, pub right: XY }
+
+@derive(Copy)
+priv struct Leg { priv start: i64, priv origin: XY, priv unit: XY }
+
+@derive(Copy)
+pub struct Motion { priv backwards: bool = false }
+
+pub fn Motion.new() -> Motion { Motion {} }
+
+priv fn normal(u: XY) -> XY { xy(u.y, -u.x) }
+
+priv fn advance(p: XY, u: XY, d: i64) -> XY { xy(p.x + d*u.x/5, p.y + d*u.y/5) }
+
+priv fn projection(a: XY, b: XY, u: XY) -> i64 { (b.x - a.x)*u.x + (b.y - a.y)*u.y }
+
+priv fn Route.distance(r: Route) -> i64 { 2*r.length*std.num.clamp(r.time, 0, 1024)*(SCALE/1024) }
+
+priv fn Route.leg(r: Route, second: bool) -> Leg {
+    let start = xy(-2*SCALE, SCALE)
+    if second {
+        Leg { start: r.length*SCALE, origin: advance(start, r.unit, r.length*SCALE), unit: normal(r.unit) }
+    } else { Leg { start: 0, origin: start, unit: r.unit } }
+}
+
+priv fn Route.width(r: Route) -> i64 {
+    std.num.min(r.distance(), std.num.min(18*SCALE, 2*r.length*11*(SCALE/50)))
+}
+
+priv fn Motion.arrow(m: Motion, r: Route, leg: Leg) -> Head {
+    let tip = advance(leg.origin, leg.unit, r.distance() - leg.start)
+    let w = r.width()
+    let back = advance(tip, leg.unit, if m.backwards { w } else { -w })
+    let n = normal(leg.unit)
+    Head { left: advance(back,n,3*w/5), tip, right: advance(back,n,-3*w/5) }
+}
+
+pub fn Motion.frame(m: Motion, r: Route) -> Head {
+    m.arrow(r, r.leg(r.distance() > r.length*SCALE))
+}
+
+priv fn forward(h: Head, u: XY, w: i64) -> bool {
+    projection(h.left, h.tip, u) == 5*w && projection(h.right, h.tip, u) == 5*w &&
+        projection(h.right, h.left, normal(u)) == 6*w
+}
+
+priv fn times() -> Vec<i64> { [-1,0,1,128,512,513,900,1024,1536] }
+
+priv fn directions() -> Vec<XY> {
+    [xy(5,0), xy(-5,0), xy(0,5), xy(0,-5), xy(3,4), xy(-4,3), xy(4,-3), xy(-3,-4)]
+}
+
+impl verify.Model<Route, i64> for Motion {
+    fn init(_m: Self, mut out: Vec<Route>) {
+        let lengths: Vec<i64> = [5,25,50]
+        for unit in directions() {
+            for length in lengths {
+                for time in times() { out.push(Route { unit, length, time }) }
+            }
+        }
+    }
+    fn actions(_m: Self, _s: Route, mut out: Vec<i64>) { out = times() }
+    fn step(_m: Self, r: Route, time: i64) -> Option<Route> { .Some(Route { time, ..r }) }
+    fn check(m: Self, r: Route, mut broken: Vec<verify.FailureId>) {
+        let d = r.distance()
+        let len = r.length*SCALE
+        let leg = r.leg(d > len)
+        let u = leg.unit
+        let along = d - leg.start
+        let arrow = m.frame(r)
+        law(mut broken, "travelAlongLeg", u.x*u.x + u.y*u.y == 25 && along >= 0 &&
+            along <= len && arrow.tip == advance(leg.origin, u, along))
+        let from: Vec<i64> = [0, along, len]
+        for a in from {
+            for b in [along,len] {
+                if a < b {
+                    let first = advance(leg.origin, u, a)
+                    let last = advance(leg.origin, u, b)
+                    law(mut broken, "travelAlongLeg", projection(first,last,u) == 5*(b-a) && (u.x <= 0 || first.x < last.x))
+                }
+            }
+        }
+        let w = r.width()
+        law(mut broken, "headFacesForward", (d > 0) == (w > 0) && w >= 0 && w <= d && w <= 18*SCALE &&
+            forward(arrow,u,w) && (d != len || forward(m.arrow(r, r.leg(true)), r.leg(true).unit,w)))
+    }
+}
+
+test "Motion exhausts eight directions, three lengths and nine times" {
+    let spec = verify.spec<Motion, Route, i64>(Motion {})
+    let graph = spec.explore(.{ name: "Motion", deadlock: true })
+    assert graph.states_len() == 216 && graph.generated_edges() == 1944
+    let bad = verify.spec<Motion, Route, i64>(Motion { backwards: true })
+    assert caught(bad.try_explore(.{}).verdict, "headFacesForward")
+    let m = Motion {}
+    let joint = Route { unit: xy(5,0), length: 50, time: 512 }
+    assert m.frame(joint).left == xy(30*SCALE, SCALE - 54*SCALE/5)
+    let after = m.frame(Route { time: 513, ..joint })
+    assert after.tip.y < SCALE && after.left.y > after.tip.y
+    assert m.frame(Route { time: 1536, ..joint }).tip == xy(48*SCALE, -49*SCALE)
+    let start = m.frame(Route { time: -1, ..joint })
+    assert start.left == start.tip && start.right == start.tip
+    assert m.frame(Route { unit: xy(3,4), length: 5, time: 512 }).tip == xy(SCALE, 5*SCALE)
+}
+
+test "Motion all integral fifths stay forward for long bends" {
+    verify.property(seed: 451, trials: 1000) { mut t =>
+        let r = Route { unit: directions()[t.pick(8)], length: t.int_span(1, 8000000), time: t.int_span(-20,1050) }
+        forward(Motion {}.frame(r), r.leg(r.time > 512).unit, r.width())
+    }
+}

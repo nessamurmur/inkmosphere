@@ -31,6 +31,7 @@ public final class LinkedActivity extends ProjectActivity {
         port = channel[0];
         port.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
             @Override public void onMessage(WebMessagePort from, WebMessage message) {
+                if (paper == null || isFinishing()) return;
                 writer.execute(() -> {
                     try { write(message.getData()); }
                     catch (IOException e) { disconnected(); }
@@ -44,13 +45,13 @@ public final class LinkedActivity extends ProjectActivity {
                 if (uid != 2000 && uid != 0) throw new IOException("Expected adb");
                 write(ticket);
                 runOnUiThread(() -> {
-                    if (!isDestroyed()) paper.postWebMessage(
+                    if (paper != null && !isFinishing()) paper.postWebMessage(
                         new WebMessage("paper", new WebMessagePort[]{channel[1]}), Uri.parse(ORIGIN));
                 });
                 var reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
                 for (String line; (line = reader.readLine()) != null;) {
                     WebMessage response = new WebMessage(line);
-                    runOnUiThread(() -> { if (!isDestroyed()) port.postMessage(response); });
+                    runOnUiThread(() -> { if (paper != null && !isFinishing()) port.postMessage(response); });
                 }
             } catch (IOException ignored) {
             } finally {
@@ -65,19 +66,20 @@ public final class LinkedActivity extends ProjectActivity {
 
     private void disconnected() {
         runOnUiThread(() -> {
-            if (isDestroyed() || isFinishing()) return;
+            if (paper == null || isFinishing()) return;
             Toast.makeText(this, "Paper disconnected. Check the original chat before retrying.", Toast.LENGTH_LONG).show();
             finish();
         });
     }
 
-    @Override protected void onDestroy() {
+    @Override void closePaper() {
+        if (paper == null) return;
         if (port != null) port.close();
         writer.shutdownNow();
         // A blocked LocalSocket read can outlive close() on Android.
         try { socket.shutdownInput(); } catch (IOException ignored) {}
         try { socket.shutdownOutput(); } catch (IOException ignored) {}
         try { socket.close(); } catch (IOException ignored) {}
-        super.onDestroy();
+        super.closePaper();
     }
 }

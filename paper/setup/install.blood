@@ -1,0 +1,102 @@
+namespace setup
+
+@derive(Eq)
+pub struct Flags {
+    pub project: str = ""
+    pub codex: bool = false
+    pub code: bool = false
+    pub claude: bool = false
+    pub unlink: bool = false
+    pub dry_run: bool = false
+}
+
+pub fn Flags.linked(f: Flags) -> bool { f.codex || f.code || f.claude }
+
+pub fn Flags.parse(args: [str]) -> Flags needs { std.sys.Fs } fails { ink.Error } {
+    let f = Flags {}
+    let i: u64 = 0
+    while i < args.len {
+        let flag = args[i]
+        if i == 0 && flag == "install" {}
+        else if i == 0 && flag == "unlink" || flag == "--unlink" { f.unlink = true }
+        else if flag == "--dry-run" { f.dry_run = true }
+        else if flag == "--codex" { f.codex = true }
+        else if flag == "--claude-code" { f.code = true }
+        else if flag == "--claude-desktop" { f.claude = true }
+        else if flag == "--project" {
+            i += 1
+            if i == args.len || args[i] == "" || f.project != "" { fail ink.err("Give --project one existing project directory.") }
+            f.project = try { std.sys.Fs.resolve(args[i])? } catch {
+                std.sys.IoError { .. } => fail ink.err("Choose an existing project directory.")
+            }
+        } else { fail ink.err("Unknown setup option $flag. See inkmosphere --help.") }
+        i += 1
+    }
+    if f.unlink && !f.linked() && f.project == "" { fail ink.err("Specify which links to remove.") }
+    f
+}
+
+pub struct Plan {
+    pub source: str
+    pub dest: str
+    pub home: str
+    pub flags: Flags
+    old: Vec<str>
+    bundle: Bundle
+    edits: Vec<Edit> = []
+}
+
+pub fn plan(executable: str, version: str, args: [str]) -> Plan
+    needs { std.sys.Fs, std.sys.Env } fails { ink.Error } {
+    let flags = Flags.parse(args)?
+    let home = store.clean(store.env("HOME"))
+    if home == "/" || !std.path.OsPath.from_str(home).is_absolute() { fail ink.err("Set HOME to an absolute home directory.") }
+    let source = parent(executable)
+    check_path(source)?
+    let bundle = load_bundle(source,version)?
+    let dest = bundle_folder(bundle,home)?
+    check_path(dest)?
+    let old = if flags.unlink { [] } else { old_versions(dest,bundle.release)? }
+    let p = Plan { flags,source,dest,home,old,bundle }
+    p.edits = settings(p)?
+    p
+}
+
+pub fn Plan.deploy(p: Plan) needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    if p.flags.unlink { p.bundle.verify(p.source)? }
+    else { p.bundle.deploy(p.source,p.dest,p.flags.dry_run)? }
+}
+
+pub fn Plan.binary(p: Plan) -> str { join(p.dest,"inkmosphere") }
+
+pub fn Plan.publish(p: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Random } fails { ink.Error } {
+    if p.flags.dry_run { return }
+    if p.edits != settings(p)? { fail ink.err("Client settings changed during setup. Review them and retry.") }
+    install_edits(p.edits)?
+}
+
+pub fn Plan.report(p: Plan) -> str {
+    let dir = p.dest.clone()
+    let flags = p.flags.clone()
+    let result = ""
+    if flags.dry_run || flags.unlink {
+        if !flags.unlink { result.push("Would install $dir\n") }
+        let text = if !flags.dry_run { "Unlinked" } else if flags.unlink { "Would unlink" } else { "Would update" }
+        for e in p.edits {
+            if e.prior != e.desired { let path = e.path.clone(); result.push("$text $path\n") }
+        }
+        return result
+    }
+    let version = p.bundle.release.version.clone()
+    result.push("Verified Inkmosphere $version, the Blood journal and local MCP tools at $dir/inkmosphere\n")
+    result.push("Open Inkmosphere from the applications menu. Shift+H shows the controls.\n")
+    if flags.project != "" {
+        let project = flags.project.clone()
+        result.push("Restart OpenCode in $project and enter /paper in your chat.\n")
+    }
+    if flags.linked() { result.push("Verified the open_paper tool. Restart the linked client.\n") }
+    if flags.codex { result.push("In ChatGPT Desktop, select @paper in a local Codex workspace. In Codex CLI, enter $$paper.\n") }
+    if flags.code { result.push("In Claude Code, enter /paper.\n") }
+    if flags.claude { result.push("In Claude Desktop, ask “Open an Inkmosphere paper.” The optional skill is in paper.zip.\n") }
+    result
+}
