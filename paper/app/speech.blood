@@ -3,8 +3,6 @@
 /// Killing the child cancels inference without persisting recorded samples.
 namespace app
 
-pub const AUDIO_LIMIT: u64 = 960_000
-
 pub extern service Speech {
     priv fn load(path: std.ffi.CStr, flags: i32) -> u64 = "dlopen"
     priv fn symbol(library: u64, name: std.ffi.CStr) -> u64 = "dlsym"
@@ -32,16 +30,6 @@ priv fn sym(lib: u64, name: std.ffi.CStr) -> u64 needs { Speech } fails { ink.Er
     address
 }
 
-@derive(std.Json)
-priv struct Transcript { text: str }
-
-priv fn transcript(data: str) -> str fails { ink.Error } {
-    let result = try { std.json.decode<Transcript>(data)? } catch { _ => fail ink.err("Invalid speech recognition result.") }
-    let text = std.text.trim(result.text)
-    if text == "" { fail ink.err("No speech heard. Try again.") }
-    text
-}
-
 priv fn recognize(lib: u64, model_path: std.ffi.CStr, pcm: [u8]) -> str needs { Speech } fails { ink.Error } {
     let log = sym(lib,c"vosk_set_log_level")?
     let load_model = sym(lib,c"vosk_model_new")?
@@ -61,17 +49,11 @@ priv fn recognize(lib: u64, model_path: std.ffi.CStr, pcm: [u8]) -> str needs { 
     let status = Speech.accept(accept,r,pcm,pcm.len.to_i32())
     if status != 0 && status != 1 { fail ink.err("Cannot recognize this recording.") }
     let .Some(text) = Speech.result(finish,r) else { fail ink.err("No recognition result.") }
-    transcript(text.to_str() ?? "")?
-}
-
-priv fn check_audio(pcm: [u8]) fails { ink.Error } {
-    if pcm.len >= AUDIO_LIMIT || pcm.len%2 != 0 { fail ink.err("Incomplete recording. Try again.") }
-    for b in pcm { if b != 0 { return } }
-    fail ink.err("No speech heard. Try again.")
+    protocol.transcript(text.to_str() ?? "")?
 }
 
 priv fn offline(dir: str, pcm: [u8]) -> str needs { Speech } fails { ink.Error } {
-    check_audio(pcm)?
+    protocol.check_audio(pcm)?
     provide { std.mem.Arena } {
         let path = std.ffi.CStr.from_str(std.path.join(dir,"libvosk.so")) ?? c""
         let model = std.ffi.CStr.from_str(std.path.join(dir,"model")) ?? c""
@@ -84,17 +66,7 @@ priv fn offline(dir: str, pcm: [u8]) -> str needs { Speech } fails { ink.Error }
 
 pub fn decode_voice() needs { std.sys.Fs, std.sys.Stdio, Speech } fails { ink.Error, std.sys.IoError } {
     let audio = std.bytes.Bytes.new()
-    while audio.len() < AUDIO_LIMIT && std.sys.Stdio.read_in(mut audio)? > 0 {}
+    while audio.len() < protocol.AUDIO_LIMIT && std.sys.Stdio.read_in(mut audio)? > 0 {}
     let text = offline(speech_dir()?,audio.view_of())?
     std.sys.Stdio.write_out(text)?
-}
-
-test "Privacy gate discards silence, partial samples, overlong audio and empty recognizer replies" {
-    assert (try check_audio([0,0])).is_err()
-    assert (try check_audio([1])).is_err()
-    assert (try check_audio([1,2])).is_ok()
-    let full: Vec<u8> = Vec.filled(AUDIO_LIMIT,1)
-    assert (try check_audio(full.view_of())).is_err()
-    assert (try transcript("{\"text\":\"   \"}")).is_err()
-    assert (transcript("{\"text\":\"  abc  \"}") ?? "") == "abc"
 }

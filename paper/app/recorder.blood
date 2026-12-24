@@ -100,7 +100,7 @@ priv fn Recorder.read(mut v: Recorder) needs { std.os.Libc } fails { ink.Error }
             if v.reply.len() > 65536 { fail ink.err("Invalid recognition result.") }
         } else {
             v.pcm.push_bytes(v.process.bytes.items.slice(0,n.to_u64()))
-            if v.pcm.len() >= AUDIO_LIMIT { fail ink.err("Voice timed out. Try a shorter note.") }
+            if v.pcm.len() >= protocol.AUDIO_LIMIT { fail ink.err("Voice timed out. Try a shorter note.") }
         }
     }
 }
@@ -147,7 +147,7 @@ priv fn Recorder.advance(mut v: Recorder, time: u64) -> bool
     if done == 0 || !v.eof { return false }
     if v.stage == .Stopping {
         if !normal_stop(v.process) { fail ink.err("Recording interrupted. Try again.") }
-        check_audio(v.pcm.view_of())?
+        protocol.check_audio(v.pcm.view_of())?
         v.process.detach()
         v.process = start_audio([executable()?,"--decode-voice"],true)?
         v.eof = false
