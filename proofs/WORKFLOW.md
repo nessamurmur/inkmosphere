@@ -99,6 +99,10 @@ blood lint
 blood test --engine native --timeout 300
 ```
 
+Run one `blood test` at a time per checkout. A second native run can
+supersede the first and refuse unfinished tests. A refused run is
+incomplete. Use separate workspaces for concurrent campaigns.
+
 For an implementation check, start from the shortest path to a reachable
 state or construct a corresponding real state. Apply each action to both
 sides and compare the reply, persisted state, and any disclosed data. See
@@ -113,6 +117,7 @@ domain. Preserve both accepted and refused examples.
 | `bash proofs/verify.sh --logic` | Also Node, Hegel, generated examples, installer and offline package checks |
 | `bash proofs/verify.sh` | Also Linux packages, X11, a private Wayland tablet, journals, offline speech, browser and link tests |
 | `bash proofs/verify.sh --recorder-clock` | Same full checks with the microphone fixture timed on the recorder clock for busy CI machines |
+| `python3 -IB proofs/properties.py` | All native tests with a new seed for each property and twelve times the usual trials in a temporary workspace |
 | `bash proofs/compare.sh --all` | Build the pinned original in scratch space and compare both products on the same scenarios |
 
 Use the tool and data prerequisites in `proofs/README.md`. Run the full
