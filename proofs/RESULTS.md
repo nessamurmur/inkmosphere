@@ -109,6 +109,22 @@ regression test now closes one of two real windows after listing both.
 The driver skips the vanished window, finds the surviving one and
 reports no match once both close.
 
+Two more timing assumptions failed under load at `97262c7`. In
+0.5.1 the X11 clipboard still offered a PNG when the session test
+asked for text. A separate selection owner reproduced the failure by
+refusing exactly one request. The test now waits up to four seconds
+for the requested format. The owner that never offers text still
+fails the check. Both desktop builds passed four rounds of copying
+text, replacing it with a PNG and copying fresh text.
+
+In the portable launch test two captures 300 ms apart could show the
+same frame. The test now looks for the paper and ink, checks for the
+teal playback arrow in two distinct positions, then checks that the
+arrow disappears when playback stops. Both replays passed while two
+image comparisons shared their CPU. The old timing check also passed
+twice on that repeat. Only one portable launcher ran at a time because
+each one needs the same loopback port.
+
 ## Linux desktop measurements
 
 We compared optimized Linux x64 packages from `119eba2` and `3783c86`
@@ -308,6 +324,15 @@ Firefox 153 and WebKit 26.5 and 17.4. Within each engine the two pages
 received the same 14 arrow inputs and produced 12 identical PNG files.
 A separate Firefox profile changed the `deBG` metadata. Its exported
 pixels and remaining PNG chunks were identical.
+
+We also checked the first painted practice frame in fresh WebKit
+contexts. For each engine we opened 12 pairs of release builds and
+then another 100 pairs. All 224 Blood pages opened. On WebKit 17.4
+one 0.5.1 page in the first 12 pairs reported an unreachable instruction
+at startup. The other 223 opened. Within each engine the first frames
+of all successful opens matched. With a separate Cargo build of 0.5.1,
+12 additional pairs per engine all opened. These repeats followed a
+similar failure with that Cargo build in an earlier practice session.
 
 We ran both iOS editor packages in WebKit 17.4 and 26.5 on Linux with
 simulated platform callbacks. Four canvas frames per engine matched

@@ -21,23 +21,63 @@ def clipboard(ui, mime="UTF8_STRING"):
     prop = d.intern_atom("PAPER_TEST_READ")
     w = ui.root.create_window(0, 0, 1, 1, 0, X.CopyFromParent)
     try:
-        assert d.get_selection_owner(owner) != X.NONE, "No clipboard owner"
-        w.convert_selection(owner, target, prop, X.CurrentTime)
-        d.flush()
+        pending = False
 
         def result():
+            nonlocal pending
             while d.pending_events():
                 event = d.next_event()
                 if event.type == X.SelectionNotify and event.requestor == w:
-                    assert event.property == prop, "Missing clipboard target " + mime
+                    assert event.target == target and event.selection == owner
+                    if event.property == X.NONE:
+                        # The previous PNG can still own the clipboard
+                        # just after we request the next text transfer.
+                        pending = False
+                        break
+                    assert event.property == prop
                     value = w.get_full_property(prop, X.AnyPropertyType)
                     assert value.format == 8
                     return bytes(value.value)
+            if not pending and d.get_selection_owner(owner) != X.NONE:
+                w.convert_selection(owner, target, prop, X.CurrentTime)
+                d.flush()
+                pending = True
 
         return wait_for(result, mime, 4)
     finally:
         w.destroy()
         d.sync()
+
+
+def selection_transition(env, ui):
+    """The old clipboard lacks text. The next request returns the new contents."""
+    from concurrent.futures import ThreadPoolExecutor
+    from Xlib import display, protocol
+
+    peer = display.Display(env["DISPLAY"])
+    try:
+        window = peer.screen().root.create_window(0, 0, 1, 1, 0, X.CopyFromParent)
+        owner = peer.intern_atom("CLIPBOARD")
+        window.set_selection_owner(owner, X.CurrentTime)
+        assert peer.get_selection_owner(owner) == window
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            read = pool.submit(clipboard, ui)
+            for ready in (False, True):
+                wait_for(lambda: peer.pending_events() or read.done(), "clipboard format request")
+                if read.done():
+                    raise AssertionError(("stopped early", read.result()))
+                e = peer.next_event()
+                assert e.type == X.SelectionRequest and e.target == peer.intern_atom("UTF8_STRING")
+                if ready:
+                    e.requestor.change_property(e.property, e.target, 8, b"new request")
+                e.requestor.send_event(protocol.event.SelectionNotify(
+                    requestor=e.requestor, selection=owner, time=e.time, target=e.target,
+                    property=e.property if ready else X.NONE))
+                peer.flush()
+            assert read.result(timeout=5) == b"new request"
+    finally:
+        peer.close()
+    print("PASS selection becomes available on the second format request", flush=True)
 
 
 def initialized(peer):
@@ -314,5 +354,6 @@ if __name__ == "__main__":
     parser.add_argument("--frames", type=Path)
     args = parser.parse_args()
     with isolated(args.frames) as fixture:
+        selection_transition(fixture[0], fixture[2])
         for check in (copied, waiting, handoff, held_keys, named, delayed_paste):
             check(args.exe.resolve(), *fixture)
