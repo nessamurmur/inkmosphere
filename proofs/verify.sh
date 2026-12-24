@@ -47,6 +47,7 @@ python3 -B tests/blood/installation.py "$work/native"
 for suite in mcp desktop journal volume session titles standalone voice tablet android; do
     python3 -B "tests/blood/$suite.py" "$native"
 done
+python3 -B tests/blood/clipboard.py "$native" "$INK_HISTORY"
 
 bash portable/build.sh linux/amd64
 unzip -q "$PAPER_DIST/Inkmosphere-Linux-x64.zip" -d "$work"

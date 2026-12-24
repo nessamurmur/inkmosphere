@@ -41,7 +41,8 @@ two implementations behave identically.
 | [WebView](webview.blood) | 92 | Foreground and background, one permission prompt, local and linked sessions, nine callbacks including renderer loss |
 | [Transit](transit.blood) | 91 | Three submissions in one tab, delivery and cancellation in any order, including repeated arrivals and late claims |
 | [Coverage](coverage.blood) | 3,110 | Every partition of a centered one-pixel line into samples on a 1/64 pixel grid |
-| Total | 70,611 | Separate graphs |
+| [Clipboard](clipboard.blood) | 31 | Two drawings, either saved image or another clipboard owner, five operations including refused copies |
+| Total | 70,642 | Separate graphs |
 
 History checks 398,406 edges. TLC's count of 454,593 includes the
 initial state and 56,186 overlapping branches of the disjunctive guard.
@@ -72,7 +73,7 @@ finite link, delivery and readback cases previously checked in Erlang.
 They sample the full 32-bit revision range with explicit overflow checks.
 
 The first twelve models have supplementary Quint specifications. The
-remaining ten were written directly in Blood. [Line tests](../portal/line_tests.blood)
+remaining eleven were written directly in Blood. [Line tests](../portal/line_tests.blood)
 replay the shortest sequence that reaches each state through the real
 window. They check all 12,348 outgoing transitions, then vary the page
 revision and target in 2,500 generated conversations. [Swipe tests](../mobile/swipe_tests.blood)
@@ -99,6 +100,10 @@ simulated Android and Apple callbacks, including late completions.
 [Transit tests](../portal/transit_tests.blood) replay 819 edges each in
 linked and clipboard mode. [Chromium](../../tests/blood/transit.py)
 holds requests and responses across Esc to check the real launcher.
+The [X11 clipboard driver](../../tests/blood/clipboard.py) uses
+`oracle.main --clipboard` to replay 30 transitions. It checks dimensions
+and pixel content on every readable snapshot and transfers ownership
+to another window on the same private display.
 
 `verify.property` uses deterministic tapes and shrinking for longer and
 larger cases. These tests add sampled evidence beyond the finite graphs.

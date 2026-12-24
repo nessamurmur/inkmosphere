@@ -42,6 +42,7 @@ if [[ $* != --all ]]; then exit 0; fi
 (cd "$old" && cargo build --locked -p digital-paper)
 bash scripts/package-linux.sh "$work/native"
 native=$work/native/inkmosphere
+blood build oracle.main -o "$work/oracle"
 reference=$CARGO_TARGET_DIR/debug/digital-paper
 ln -s "$work/native/speech" "$CARGO_TARGET_DIR/debug/speech"
 for exe in "$reference" "$native"; do
@@ -50,6 +51,7 @@ for exe in "$reference" "$native"; do
     for suite in desktop session standalone voice; do
         python3 -B "tests/blood/$suite.py" "$exe" --frames "$work/$side-frames/$suite"
     done
+    python3 -B tests/blood/clipboard.py "$exe" "$work/oracle"
 done
 python3 -B tests/blood/mcp.py "$native" --reference "$reference"
 python3 -B tests/blood/journal.py "$native" --reference "$reference"

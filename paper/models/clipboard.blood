@@ -1,0 +1,92 @@
+/// GTK can receive a paste request after further edits or lose the
+/// clipboard to another owner. The selection belongs to the last
+/// successful copy. No operation reads another application's pixels.
+namespace models
+
+@derive(Copy, Eq, Hash, std.Show, std.Json)
+pub enum ClipInput { Start, Edit, Copy, Refuse, Paste, Lose }
+
+@derive(Copy, Eq, Hash, std.Json)
+pub struct ClipState {
+    pub tall: bool = false
+    pub owned: Option<bool> = .None
+}
+
+@derive(Copy, Eq, Hash, std.Json)
+pub struct ClipEdge {
+    pub input: ClipInput
+    pub before: ClipState
+    pub after: ClipState
+    pub sent: Option<bool> = .None
+}
+
+@derive(Copy, Eq)
+priv enum ClipFault { None, Live, Consume, Clear, Stale, Retain }
+
+@derive(Copy)
+pub struct Clipboard { priv fault: ClipFault = .None }
+
+impl verify.Model<ClipEdge,ClipInput> for Clipboard {
+    fn init(_m: Self, mut out: Vec<ClipEdge>) {
+        out.push(ClipEdge { input: .Start, before: ClipState {}, after: ClipState {} })
+    }
+    fn actions(_m: Self, _s: ClipEdge, mut out: Vec<ClipInput>) {
+        out = [.Edit,.Copy,.Refuse,.Paste,.Lose]
+    }
+    fn step(m: Self, s: ClipEdge, input: ClipInput) -> Option<ClipEdge> {
+        let before = s.after
+        let e = ClipEdge { input, before, after: before }
+        match input {
+            .Start => {}
+            .Edit => e.after.tall = !before.tall
+            .Copy => {
+                if m.fault != .Stale || before.owned.is_none() { e.after.owned = .Some(before.tall) }
+            }
+            .Refuse => { if m.fault == .Clear { e.after.owned = .None } }
+            .Paste => {
+                e.sent = before.owned
+                if before.owned.is_some() && m.fault == .Live { e.sent = .Some(before.tall) }
+                if m.fault == .Consume { e.after.owned = .None }
+            }
+            .Lose => { if m.fault != .Retain { e.after.owned = .None } }
+        }
+        .Some(e)
+    }
+    fn check(_m: Self, e: ClipEdge, mut broken: Vec<verify.FailureId>) {
+        law(mut broken,"pasteSnapshot",e.sent == (if e.input == .Paste { e.before.owned } else { .None }))
+        law(mut broken,"pasteAgain",e.input != .Paste || e.before == e.after)
+        law(mut broken,"preserveCopy",!(e.input == .Refuse || e.input == .Edit) || e.before.owned == e.after.owned)
+        law(mut broken,"replaceCopy",e.input != .Copy || e.after.owned == .Some(e.before.tall))
+        law(mut broken,"releaseCopy",e.input != .Lose || e.after.owned.is_none())
+        law(mut broken,"copyNeverEdits",(e.before.tall != e.after.tall) == (e.input == .Edit))
+    }
+}
+
+pub fn clipboard_edges() -> Vec<ClipEdge> {
+    let proof = verify.spec<Clipboard,ClipEdge,ClipInput>(Clipboard {})
+        .try_explore(.{ name: "Clipboard", deadlock: true })
+    let .Proved { .. } = proof.verdict else { return [] }
+    let graph = proof.space
+    if graph.states_len() != 31 { return [] }
+    let out: Vec<ClipEdge> = []
+    for i in 0..graph.states_len() {
+        if graph.get_cloned(i) is .Some(e) {
+            if e.input != .Start { out.push(e) }
+        }
+    }
+    out
+}
+
+test "Clipboard covers five operations from two drawings with three ownership states" {
+    let edges = clipboard_edges()
+    assert edges.len() == 30
+}
+
+test "Clipboard catches late binding, consumed pixels, failed replacements, stale copies and retained ownership" {
+    let faults = [ClipFault.Live,.Consume,.Clear,.Stale,.Retain]
+    let names = ["pasteSnapshot","pasteAgain","preserveCopy","replaceCopy","releaseCopy"]
+    for i in 0..faults.len() {
+        let spec = verify.spec<Clipboard,ClipEdge,ClipInput>(Clipboard { fault: faults[i] })
+        assert caught(spec.try_explore(.{}).verdict,names[i])
+    }
+}
