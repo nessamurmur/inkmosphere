@@ -3,12 +3,13 @@ description: Install the compiler pinned in workspace.blood on Ubuntu x64.
 runs:
   using: composite
   steps:
-    - name: Install Clang and the Wasm linker
+    - name: Install Clang and LLD 19
       shell: bash
       run: |
+        # Blood 0.0.20 emits getelementptr nuw for Wasm32, which Clang 18 rejects.
         sudo apt-get update
-        sudo apt-get install -y clang-18 lld-18
-        echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+        sudo apt-get install -y clang-19 lld-19
+        echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
     - name: Verify the installer and install Blood
       shell: bash
       run: |
@@ -23,6 +24,8 @@ runs:
     - name: Verify the workspace lock
       shell: bash
       run: |
+        clang --version
+        wasm-ld --version
         blood --version
         blood pkg fetch
         git diff --exit-code -- package.lock

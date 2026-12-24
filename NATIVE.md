@@ -133,8 +133,11 @@ To enable dictation, run
 `python3 -IB scripts/package-speech.py target/blood/speech`.
 It verifies the Vosk library and English model before extraction.
 
-For a relocatable folder, install `wasm-ld` from LLVM's LLD package for
-the OpenCode client, and choose a new destination. The installer, journal
+For a relocatable folder, use Clang 19 and LLD 19 for the OpenCode
+WebAssembly client. Clang 18 rejects the `getelementptr nuw` instruction
+Blood emits for Wasm32. On Ubuntu 24.04, install `clang-19` and `lld-19`,
+then put `/usr/lib/llvm-19/bin` first on PATH so both `clang` and
+`wasm-ld` use that version. Choose a new destination. The installer, journal
 and offline speech decoder are entry points in the same native binary.
 
 ```sh

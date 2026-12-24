@@ -2,14 +2,15 @@
 
 Start with the [Blood models](../paper/models/README.md). These twelve
 Quint specifications give a second implementation of the shared rules.
-The application and its tests in Blood do not import Quint. The nine
+The application and its tests in Blood do not import Quint. The twelve
 additional Blood models cover phone pairing, Android swipes, granted
 line reads, the practice page, barrel-button release, pointer capture,
-local paper selection, WebView lifecycle and early withdrawal of a share.
+local paper selection, WebView lifecycle, early withdrawal of a share,
+thin-line coverage, clipboard ownership and recovery from storage failures.
 
 ## Run from the checkout root
 
-Use Node 24 or newer, npm, Java 21, Bash, Blood 0.0.20, Clang and wasm-ld.
+Use Node 24 or newer, npm, Java 21, Bash, Blood 0.0.20, Clang 19 and wasm-ld 19.
 First use fetches the pinned Quint 0.35.0 evaluator and the Java tools for
 TLC. See [install-evaluator.sh](install-evaluator.sh) and the
 [CI matrix](../.github/workflows/quint.yml).

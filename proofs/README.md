@@ -11,7 +11,7 @@ measured differences and defects that changed the implementation.
 ## Run the checks
 
 Use Linux x64, Bash, [Blood 0.0.20](../NATIVE.md#build-from-source),
-Clang, wasm-ld and Python 3.12. Run these commands from the checkout root.
+Clang 19, wasm-ld 19 and Python 3.12. Run these commands from the checkout root.
 Choose a row according to what changed. Each longer run includes the
 earlier checks.
 

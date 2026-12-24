@@ -1,7 +1,7 @@
 # Build the Inkmosphere landing page
 
-Use Python 3.12, [Blood 0.0.20](https://github.com/anomalyco/blood/releases/tag/v0.0.20)
-and wasm-ld. The first build fetches the locked Blood packages. Both the
+Use Python 3.12, [Blood 0.0.20](https://github.com/anomalyco/blood/releases/tag/v0.0.20),
+Clang 19 and wasm-ld 19. The first build fetches the locked Blood packages. Both the
 site and the single-file copy work offline after building.
 
 ```sh

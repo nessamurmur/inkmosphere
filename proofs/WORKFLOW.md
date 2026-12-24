@@ -90,7 +90,7 @@ editor test. Do not count those finite tables as state graphs.
 
 ## Run the gates
 
-Use Blood 0.0.20, Clang 16 or later and wasm-ld. Keep the pinned packages
+Use Blood 0.0.20, Clang 19 and wasm-ld 19. Keep the pinned packages
 in `package.lock`. Run the model tests first and inspect the executed
 count on every filtered run.
 

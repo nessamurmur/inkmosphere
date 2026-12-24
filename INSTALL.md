@@ -39,7 +39,7 @@ build it on the target system. See [Linux requirements](NATIVE.md).
 ## One command from a desktop checkout
 
 From a trusted checkout on Linux x64, use [Blood 0.0.20](NATIVE.md#build-from-source),
-Clang, wasm-ld, GTK 3, Bash and Python 3.12. Run from the repository root.
+Clang 19, wasm-ld 19, GTK 3, Bash and Python 3.12. Run from the repository root.
 The first build downloads the locked libraries and verified offline speech
 assets. Pick the same options as the ZIP installer.
 
@@ -133,7 +133,7 @@ The browser edition remains available on Linux x64 as `Linux-x64-Portable`
 for phone pairing and read-aloud. Other Linux architectures, Apple silicon
 macOS and Windows also use the [portable build](portable/VERIFY.md).
 Use `--portable` to choose it from a Linux x64 checkout. This route needs
-Blood, Clang, wasm-ld, Zig, esbuild and a supported browser. Build these
+Blood, Clang 19, wasm-ld 19, Zig, esbuild and a supported browser. Build these
 archives from Linux x64. Native Windows and macOS runs remain unverified.
 
 | Browser package | OpenCode command |
