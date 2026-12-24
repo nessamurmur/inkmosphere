@@ -8,7 +8,7 @@ import argparse
 from pathlib import Path
 from time import monotonic
 
-from desktop import clocked_audio, gesture, opened, request, stdio, sync_playwright, title
+from desktop import clocked_audio, gesture, opened, request, stdio, sync_playwright, title, wait_for_audio
 
 
 def exercise(args, browser):
@@ -87,17 +87,13 @@ def exercise(args, browser):
             idle()
         print("PASS late capture after Escape, key release or blur immediately stops the fake device")
 
-        if not args.device_clock:
-            clocked_audio(page, args.wav)
+        clip = clocked_audio(page, None if args.device_clock else args.wav)
         page.evaluate("window.delay=false")
         page.keyboard.down("v")
         title(page,"Listening")
         page.keyboard.press("Control+Enter")
         title(page,"Wait until the voice note")
-        if args.device_clock:
-            page.wait_for_timeout(4200)
-        else:
-            until("window.fixtureComplete === true")
+        wait_for_audio(page, clip)
         page.keyboard.up("v")
         title(page,"Transcribing locally")
         until("!!window.lateTranscript")

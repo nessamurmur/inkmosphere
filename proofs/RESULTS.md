@@ -160,10 +160,29 @@ and physical input still require integration checks. The microphone
 comparison fed the same WAV to each recorder on its Web Audio clock.
 No live conversation or personal drawing was used.
 
+During package checks, Chromium's file microphone produced “rich right”
+for “retry” and “just one it's” for “just once” on separate runs. Both
+passed on repeats with the same recordings and transcript checks. The
+timed replay had a separate problem when we extended it to a second
+recording on the same page. The test intercepted its own earlier input
+handler. It now restores the browser's method after one use and waits
+for the completion of that specific clip. Both 0.5.1 and Blood sent
+the second voice note with the selected nine paths and left the journal
+unchanged. The direct microphone path remains available.
+
+The 32-bit Windows package ran under Wine on an emulated x86 machine.
+Twice the simulated browser did not start within the test's four-second
+wait. We extended that wait to 40 seconds. The same executable passed
+the conversation and installation checks. The x64 Wine run passed with
+the original wait. Neither is a native Windows browser test.
+
 We tested native Android on disposable x86-64 emulators. On Android 11,
 a stroke from the virtual touchscreen wrote one record with 19 points.
 The journal bytes matched after a forced stop and reopen. Each capture
-contained 1,331 dark pixels. On Android 14 a system dialog intercepted
+contained 1,331 dark pixels. On Android 12L the system UI stalled at
+startup. We dismissed the system dialog and woke the emulator before
+the captures. A 40-point stroke survived process death with 1,282 dark
+pixels before and after restart. On Android 14 a system dialog intercepted
 the first gesture. We checked that the journal was empty, returned
 focus to the paper and repeated the swipe. One record with 20 points
 survived process death. Each capture contained 1,387 dark pixels.
@@ -173,7 +192,8 @@ The portable Android package uses WebView. On Android 11, WebView 83
 refused WebAssembly. The editor explained how to update it. With
 WebView 113 on the same emulator, the browser renderer stopped on a
 simple standalone HTML page and on the app. Android returned to the
-launcher while Inkmosphere's process stayed alive. The control page
-also failed to render on Android 13, 14, 15 and 16. On Android 11,
-14 and 16 the control and the app stopped at the same point in the
+launcher while Inkmosphere's process stayed alive. WebView 95 on
+Android 12L behaved the same way. The control page also failed to
+render on Android 13, 14, 15 and 16. On Android 11, 12L, 14 and 16
+the control and the app stopped at the same point in the
 WebView library. Rendering and drawing still need a device check.

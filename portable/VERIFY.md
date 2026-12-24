@@ -232,8 +232,18 @@ test WAV on the same audio clock as the recorder for the delayed result.
 This avoids losing input frames under scheduling pressure. The application
 worklet and the offline model must produce the exact expected transcript.
 Use `--device-clock` with `portable/tests/interruptions.py` to exercise
-Chromium's live timing throughout. `portable/tests/desktop.py` uses the
-file-backed device directly.
+Chromium's live timing throughout. The other desktop checks use the
+file-backed device directly by default.
+
+On a busy host, pass `--recorder-clock` as the first argument to
+`replay.sh` or `dialogue.sh`, or append it to the `connected.py`
+command above. The desktop checks still open a live test track and send
+the WAV through the worklet and offline recognizer. Each recording gets
+its own completion signal. The desktop replay also records a second
+note on the same page and checks that only the new words accompany the
+selected ink. The simulated Android checks still use MediaRecorder and
+the file-backed microphone. Run both modes in separate output directories
+to distinguish a capture timing difference from a change in the app.
 
 A separate disposable OpenCode SDK instance has two test conversations
 and a scripted provider. It checks image parity, permission denial,

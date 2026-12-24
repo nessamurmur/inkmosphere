@@ -83,6 +83,11 @@ bash portable/tests/dialogue.sh ../Inkmosphere \
   ../Inkmosphere-Android/Inkmosphere-Android.apk ../audio ../tools ../conversations
 ```
 
+To schedule the desktop WAVs on the recorder's own Web Audio clock,
+place `--recorder-clock` just after `dialogue.sh` and choose another
+output directory. The simulated tablet still captures the files through
+MediaRecorder. Both modes check every dictated word.
+
 For each problem, the installed OpenCode SDK starts two isolated test
 histories with a local scripted provider. It receives the earlier requirement
 in one chat before any ink. Browser input draws on the packaged Linux app.

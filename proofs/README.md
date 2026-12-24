@@ -115,6 +115,9 @@ from dropping intervals of the fixture between two audio clocks. The
 desktop run in `proofs/verify.sh` uses Chromium's file microphone directly.
 The [Blood CI job](../.github/workflows/blood.yml) uses `--recorder-clock`
 to match the comparison. Both require the full expected transcript.
+The clocked run records a follow-up without reloading the page, checks
+the new words and compares the selected paths. The [OpenCode and package
+replays](../portable/VERIFY.md) also accept this option for desktop turns.
 Run one at a time. Use disposable data. For separate native package
 upgrades, pass a trusted earlier package to
 `python3 -B tests/blood/installation.py NEW --previous OLD`.

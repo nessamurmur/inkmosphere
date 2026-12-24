@@ -49,7 +49,7 @@ def check(opts, home, audio, page, folder, _):
             if story:
                 assert next(story) == action
             elif action == "whole":
-                speak(page)
+                speak(page, opts.wav if opts.recorder_clock else None)
                 request(page)
             elif action == "region":
                 page.keyboard.press("r")
@@ -83,6 +83,8 @@ if __name__ == "__main__":
     parser.add_argument("--reply", type=Path)
     parser.add_argument("--motion", type=Path)
     parser.add_argument("--chromium")
+    parser.add_argument("--recorder-clock", action="store_true",
+                        help="Schedule each desktop WAV on the recorder's Web Audio clock")
     args = parser.parse_args()
     if bool(args.reply) != bool(args.case):
         parser.error("Give --case and --reply together")

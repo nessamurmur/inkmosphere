@@ -42,7 +42,7 @@ def check(opts, page, out, _):
     title(page,"Playback stopped")
     (out/"timing.json").write_text(json.dumps(timing))
     print(f"PASS captured {len(timing)} genuine playback frames over {timing[-1]:.2f}s")
-    speak(page)
+    speak(page, opts.wav if opts.recorder_clock else None)
     assert (out/"page.paper").read_bytes() == book
     assert page.evaluate("navigator.clipboard.readText()") == "unchanged"
     uid, prompt = request(page)
@@ -74,6 +74,8 @@ if __name__=="__main__":
     parser.add_argument("example", type=Path, help="Output example directory from desktop.py")
     parser.add_argument("output", type=Path)
     parser.add_argument("--chromium")
+    parser.add_argument("--recorder-clock", action="store_true",
+                        help="Schedule the desktop WAV on the recorder's Web Audio clock")
     parser.add_argument("--wav", type=Path, required=True)
     parser.add_argument("--mcporter", required=True)
     args = parser.parse_args()

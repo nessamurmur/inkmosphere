@@ -2,8 +2,13 @@
 # Drive only synthetic fixtures in a new directory.
 set -euo pipefail
 umask 077
+clock=()
+if [[ ${1:-} == --recorder-clock ]]; then
+  clock=(--recorder-clock)
+  shift
+fi
 if [[ $# != 5 ]]; then
-  echo 'Usage: bash portable/tests/replay.sh PACKAGE_DIR APK_FILE AUDIO_DIR TOOLS_DIR NEW_OUTPUT_DIR' >&2
+  echo 'Usage: bash portable/tests/replay.sh [--recorder-clock] PACKAGE_DIR APK_FILE AUDIO_DIR TOOLS_DIR NEW_OUTPUT_DIR' >&2
   exit 2
 fi
 pkg=$(realpath "$1")
@@ -22,12 +27,12 @@ talk=(--wav "$audio/voice.wav")
 export PYTHONDONTWRITEBYTECODE=1
 python3 portable/tests/linux_launch.py "$pkg" "$out/first"
 python3 portable/tests/desktop.py "$app" "$out/desktop" "${browser[@]}" "${talk[@]}" \
-    --mcporter "$client" --line-wav "$audio/line.wav"
+    --mcporter "$client" --line-wav "$audio/line.wav" "${clock[@]}"
 python3 portable/tests/interruptions.py "$app" "$out/interrupted" "${browser[@]}" "${talk[@]}"
 python3 portable/tests/draw.py "$app" "$apk" "$out/desktop/example" "$out/blank" \
-    "${browser[@]}" "${talk[@]}" --mcporter "$client"
+    "${browser[@]}" "${talk[@]}" --mcporter "$client" "${clock[@]}"
 xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp -noreset' \
-    python3 portable/tests/opencode.py "$app" "$tools" "$out/transport" "${browser[@]}" "${talk[@]}"
+    python3 portable/tests/opencode.py "$app" "$tools" "$out/transport" "${browser[@]}" "${talk[@]}" "${clock[@]}"
 python3 portable/tests/phone.py "$apk" "$out/touch" "${browser[@]}" "${talk[@]}"
 python3 portable/tests/phone.py "$apk" "$out/follow" "${browser[@]}" \
     --wav "$audio/follow.wav" --follow-up
