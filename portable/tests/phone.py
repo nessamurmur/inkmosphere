@@ -105,7 +105,62 @@ def readback(page, count=1):
     return page.evaluate("spoken.at(-1)")
 
 
-def run(page, output, voice):
+def schedule(page, wav):
+    """Feed one WAV to a real MediaRecorder on the Web Audio clock."""
+    if wav is None:
+        return None
+    return page.evaluate_handle("""async encoded => {
+        const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
+        const context = new AudioContext({sampleRate: 48000})
+        const source = context.createBufferSource()
+        source.buffer = await context.decodeAudioData(bytes.buffer)
+        const output = context.createMediaStreamDestination()
+        output.channelCount = 1
+        source.connect(output)
+        const clip = {complete: false, stopped: false}
+        source.onended = () => { clip.complete = true }
+        const Recorder = window.MediaRecorder
+        window.MediaRecorder = class extends Recorder {
+            constructor(mic, ...options) {
+                window.MediaRecorder = Recorder
+                super(output.stream, ...options)
+                clip.device = mic.getAudioTracks()[0]
+                if (clip.device.readyState !== "live") throw Error("Inactive test microphone")
+                this.addEventListener("stop", async () => {
+                    output.stream.getTracks().forEach(t => t.stop())
+                    await context.close()
+                    clip.stopped = true
+                }, {once: true})
+            }
+            start(...args) {
+                super.start(...args)
+                context.resume()
+                source.start(context.currentTime + 0.032)
+            }
+        }
+        return clip
+    }""", base64.b64encode(wav.read_bytes()).decode("ascii"))
+
+
+def wait_for_clip(page, clip, milliseconds):
+    if clip is None:
+        page.wait_for_timeout(milliseconds)
+    else:
+        page.wait_for_function("c => c.complete", arg=clip, polling=50, timeout=15000)
+
+
+def recorded(page, clip):
+    try:
+        title(page, "Voice note ready", 65000)
+        if clip is not None:
+            page.wait_for_function("c => c.stopped && c.device.readyState === 'ended'",
+                                   arg=clip, timeout=5000)
+    finally:
+        if clip is not None:
+            clip.dispose()
+
+
+def run(page, output, voice, clocked=None):
     page.goto(ORIGIN+"/index.html?sample")
     title(page, "Paper ready")
     tap = Fingers(page)
@@ -123,12 +178,13 @@ def run(page, output, voice):
     assert page.evaluate("files.length + tracks.length") == 0
     print("PASS touch play, stop, partial and diagonal gestures, pause. No recording or share.")
     if voice:
+        clip = schedule(page, clocked)
         tap.chord(3, dy=116, hold=True)
         title(page, "Listening")
-        page.wait_for_timeout(4300)
+        wait_for_clip(page, clip, 4300)
         assert page.evaluate("tracks.length===1 && tracks[0].readyState==='live'")
         tap.up()
-        title(page, "Voice note ready", 65000)
+        recorded(page, clip)
         assert page.evaluate("tracks[0].readyState==='ended' && files.length===0")
         with page.expect_request("**/reader.js"):
             tap.chord(4)
@@ -198,7 +254,7 @@ def run(page, output, voice):
     print("PASS separate blank sheet, hand arrow, three pans beyond viewport, undo/redo, exact reopen.")
 
 
-def named_commands(page, output):
+def named_commands(page, output, clocked=None):
     page.goto(ORIGIN+"/index.html?sample")
     title(page, "Paper ready")
     touch = Fingers(page)
@@ -212,18 +268,20 @@ def named_commands(page, output):
     page.wait_for_timeout(200)
     assert page.evaluate("!prevented && !files.length && !tracks.length")
     print("PASS simulated exploration active, neither three-finger gesture intercepted.")
+    clip = schedule(page, clocked)
     command("start")
     title(page, "Listening")
-    page.wait_for_timeout(4250)
+    wait_for_clip(page, clip, 4250)
     command("share")
     title(page, "Wait until")
     assert page.evaluate("!files.length && tracks.at(-1).readyState==='live'")
     command("stop")
     command("share")
     assert page.evaluate("!files.length && tracks.at(-1).readyState==='ended'")
-    title(page, "Voice note ready", 65000)
+    recorded(page, clip)
     command("read")
-    assert readback(page) == "please implement the retry policy and run the tests"
+    note = readback(page)
+    assert note == "please implement the retry policy and run the tests", note
     assert page.evaluate("!files.length")
     command("share")
     title(page, "Choose where to attach")
@@ -244,7 +302,7 @@ def named_commands(page, output):
     print("PASS separate cancellation and focus loss with no new offers or active microphones.")
 
 
-def follow_up(page, output):
+def follow_up(page, output, clocked=None):
     page.goto(ORIGIN+"/index.html?sample")
     title(page, "Paper ready")
     touch = Fingers(page)
@@ -252,11 +310,12 @@ def follow_up(page, output):
     title(page, "Drag a rectangle")
     touch.stroke([(154, 338), (294, 410), (401, 512)])
     title(page, "Region selected")
+    clip = schedule(page, clocked)
     touch.chord(3, dy=120, hold=True)
     title(page, "Listening")
-    page.wait_for_timeout(4400)
+    wait_for_clip(page, clip, 4400)
     touch.up()
-    title(page, "Voice note ready", 65000)
+    recorded(page, clip)
     assert page.evaluate("tracks[0].readyState==='ended' && !files.length")
     touch.chord(4)
     note = readback(page)
@@ -285,11 +344,12 @@ def conversation(page, args, mic):
             shutil.copyfile(args.reply, mic)
         page.wait_for_timeout(450)
         assert page.evaluate("files.length") == i
+        clip = schedule(page, mic if args.recorder_clock else None)
         tap.chord(3, dy=116, hold=True)
         title(page, "Listening")
-        page.wait_for_timeout(4300)
+        wait_for_clip(page, clip, 4300)
         tap.up()
-        title(page, "Voice note ready", 65000)
+        recorded(page, clip)
         tap.chord(4)
         assert page.evaluate("tracks.every(t=>t.readyState==='ended')")
         assert page.evaluate("files.length") == i
@@ -312,11 +372,16 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--chromium")
     parser.add_argument("--wav", type=Path, help="Synthetic test voice named in the instructions")
+    parser.add_argument("--recorder-clock", action="store_true",
+                        help="Schedule each test WAV into MediaRecorder using Web Audio")
     parser.add_argument("--follow-up", action="store_true", help="Replay a second, scoped request")
     parser.add_argument("--case", choices=["late","undo"])
     parser.add_argument("--reply", type=Path)
     parser.add_argument("--compare", type=Path, help="Desktop dialogue capture for this case")
     args = parser.parse_args()
+    if args.recorder_clock and not args.wav:
+        parser.error("--recorder-clock requires --wav")
+    clocked = args.wav if args.recorder_clock else None
     if args.case and (args.follow_up or not all([args.wav, args.reply, args.compare])):
         parser.error("Use --case with --wav, --reply and --compare")
     args.output.mkdir(exist_ok=False)
@@ -359,11 +424,11 @@ def main():
             elif args.follow_up:
                 if not args.wav:
                     parser.error("A follow-up needs a synthetic WAV")
-                follow_up(page, args.output)
+                follow_up(page, args.output, clocked)
             else:
-                run(page, args.output, args.wav)
+                run(page, args.output, args.wav, clocked)
                 if args.wav:
-                    named_commands(page, args.output)
+                    named_commands(page, args.output, clocked)
             assert not violations, violations
             print("PASS APK resource replay with no nonlocal request or unhandled page error.")
         finally:

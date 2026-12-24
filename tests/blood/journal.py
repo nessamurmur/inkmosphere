@@ -25,6 +25,11 @@ def encode(event):
 
 
 def cross_open(exe, reference, env, root, ui):
+    def recovered(name):
+        # Stroke 1 survives both operations. Use its apex and the paper
+        # above it to establish readiness independently of stroke 4.
+        return ui.painted(name, paper=(235, 144), ink=(235, 160))
+
     page = root.parent/"round trip.paper"
     with launch(reference, env, "--chat", page) as first:
         ui.focus()
@@ -61,13 +66,13 @@ def cross_open(exe, reference, env, root, ui):
         close(recovery, ui)
     with launch(reference, env, "--chat", page) as last:
         ui.focus()
-        assert ui.frame("roundtrip").getpixel((70, 325))[0] < 110
+        assert recovered("roundtrip").getpixel((70, 325))[0] < 110
         ui.press(CTRL, SHIFT, "z")
         assert expect(page, 7, "redo")["edit"] == 5
         close(last, ui)
     with launch(exe, env, "--chat", page) as last:
         ui.focus()
-        assert ui.frame("back-again").getpixel((70, 325))[0] > 244
+        assert recovered("back-again").getpixel((70, 325))[0] > 244
         close(last, ui)
     assert page.read_bytes().startswith(prefix)
     print("PASS alternating writers, exclusive file locks, SIGKILL recovery, prefix preservation, Undo and Redo", flush=True)

@@ -150,6 +150,19 @@ including repeat requests and their 95th percentiles, run
 `python3 -B proofs/measurements/check.py`. The [guide and example
 check](../scripts/check.py) also runs it.
 
+The [edit timing test](../tests/blood/edit_frames.py) measures when the
+change becomes visible. It draws a vertical stroke between two columns
+on the long paper. Each key press has two timings, one for a complete
+journal line and one for the stroke disappearing or reappearing. The
+test also requires the neighboring strip to show unmarked paper in
+the same frame. It checks the journal prefix, the checksum of each
+record and the target of every edit. There are six Undo/Redo pairs per
+launch. Each application summary uses the median of its launch medians.
+
+```sh
+ICED_TEST_BACKEND=tiny-skia python3 -B tests/blood/edit_frames.py OLD/inkmosphere NEW/inkmosphere --pairs 12 > edits.jsonl
+```
+
 The [PNG paste check](../tests/blood/clipboard_png.py) needs Xvfb and
 xclip. It uses Pillow to compare the entire clipboard picture with a fresh
 MCP export. Passing `--chromium` also opens a browser on each private X11

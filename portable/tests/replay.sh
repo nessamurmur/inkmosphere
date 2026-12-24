@@ -33,9 +33,9 @@ python3 portable/tests/draw.py "$app" "$apk" "$out/desktop/example" "$out/blank"
     "${browser[@]}" "${talk[@]}" --mcporter "$client" "${clock[@]}"
 xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp -noreset' \
     python3 portable/tests/opencode.py "$app" "$tools" "$out/transport" "${browser[@]}" "${talk[@]}" "${clock[@]}"
-python3 portable/tests/phone.py "$apk" "$out/touch" "${browser[@]}" "${talk[@]}"
+python3 portable/tests/phone.py "$apk" "$out/touch" "${browser[@]}" "${talk[@]}" "${clock[@]}"
 python3 portable/tests/phone.py "$apk" "$out/follow" "${browser[@]}" \
-    --wav "$audio/follow.wav" --follow-up
+    --wav "$audio/follow.wav" --follow-up "${clock[@]}"
 python3 - "$out" <<'PY'
 from pathlib import Path
 import sys

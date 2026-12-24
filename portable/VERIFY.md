@@ -275,9 +275,17 @@ command above. The desktop checks still open a live test track and send
 the WAV through the worklet and offline recognizer. Each recording gets
 its own completion signal. The desktop replay also records a second
 note on the same page and checks that only the new words accompany the
-selected ink. The simulated Android checks still use MediaRecorder and
-the file-backed microphone. Run both modes in separate output directories
-to distinguish a capture timing difference from a change in the app.
+selected ink.
+
+The same flag schedules each WAV into a new Web Audio stream for the
+simulated Android checks. The app still opens its test microphone.
+The test feeds the stream to Chromium's MediaRecorder, so the app still
+decodes a compressed clip and runs the same local recognizer. The test
+requires the original track to end and the replay context to close.
+This covers gestures, named commands, follow-ups and both turns on a
+tablet. Without the flag, MediaRecorder uses the file microphone directly.
+Run both modes in separate output directories to check for differences
+in capture timing. The expected words and images are the same in both.
 
 A separate disposable OpenCode SDK instance has two test conversations
 and a scripted provider. It checks image parity, permission denial,

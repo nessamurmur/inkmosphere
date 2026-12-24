@@ -27,5 +27,5 @@ for name in late undo; do
   if [[ "$name" == late ]]; then motion=(--motion "$audio/line.wav"); fi
   xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp -noreset' \
     python3 portable/tests/opencode.py "$app" "$tools" "$out/$name" "${voice[@]}" "${motion[@]}" "${clock[@]}"
-  python3 portable/tests/phone.py "$apk" "$out/$name-tablet" "${voice[@]}" --compare "$out/$name"
+  python3 portable/tests/phone.py "$apk" "$out/$name-tablet" "${voice[@]}" --compare "$out/$name" "${clock[@]}"
 done

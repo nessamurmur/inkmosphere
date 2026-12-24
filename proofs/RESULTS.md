@@ -16,13 +16,13 @@ The [verification guide](README.md) lists the tools and acceptance criteria.
 | Check | Result |
 | --- | --- |
 | `BLOOD_NO_VERDICT_CACHE=1 blood test --engine native --timeout 300` | Passed 153 of 153 tests at `3783c86` in a plain shell, with no skips or refusals |
-| `bash proofs/verify.sh --recorder-clock` at `e166874` | All 148 Blood and 52 Node tests passed in a clean checkout. All 17 Blood and two Hegel tests of deliberately faulty implementations detected the intended faults |
+| `bash proofs/verify.sh --recorder-clock` at `0856f2c` | All 153 Blood and 52 Node tests passed in a clean checkout. All 19 Blood and two Hegel tests of deliberately faulty implementations detected the intended faults |
 | `BLOOD_CPU=generic BLOOD_NO_VERDICT_CACHE=1 blood test --release --asan --engine native --timeout 900` | All 153 tests at `3783c86` passed with AddressSanitizer |
 | `python3 -IB proofs/properties.py` | Passed all 153 tests at `3783c86` with a fresh seed for each of the 35 properties and 1,236,000 scheduled trials in total |
 | `bash quint/check.sh && bash quint/replay.sh` | All twelve shared graphs checked. Detected 27 model mutations and six additional faults |
-| `bash proofs/compare.sh --all` at `e166874` | Independent builds of both applications exercised on matching fixtures. Open the generated `target/blood/comparison.html` to see the lowest scores and paired screenshots |
+| `bash proofs/compare.sh --all` at `0856f2c` | Independent builds of both applications exercised on matching fixtures. Open the generated `target/blood/comparison.html` to see the lowest scores and paired screenshots |
 
-At `e166874` Bombadil observed 443 ready states in a linked browser and 492 in
+At `0856f2c` Bombadil observed 170 ready states in a linked browser and 213 in
 standalone mode. Each run first detected an intentionally false property,
 then finished with zero violations. The counts vary with scheduling.
 
@@ -41,6 +41,14 @@ different WebAssembly bytes. A clean checkout and a second build with
 midpoint regression and the browser voice tests passed with both the
 cached and fresh builds. Release preparation uses an archive of the
 committed tree with a fresh local store.
+
+Build order also affected the Linux x64 portable launcher at `0856f2c`.
+Building the portable packages first reproduced the release executable
+from the source ZIP. Building after running the tests and other builds
+gave the same alternate executable in two directories. The alternate
+store emitted 61 LLVM files. Using a new store with `blood --db`
+reproduced all 60 files from the release build, even in the checkout
+with the earlier tests. Both binaries passed end-to-end checks.
 
 Two new Android builds from separate checkouts of `3783c86` produced
 identical ARM64 libraries and identical x86-64 libraries. Both differed
@@ -78,6 +86,22 @@ after recovery from an incomplete final record. The Android JNI and
 Linux MCP exports were byte-identical with 99.8418% overlap against the
 original picture.
 
+We reopened the same desktop journal with both applications, in both
+orders. Each kept the complete records and removed the short, unfinished
+record left by an interrupted write. One of the [damaged paper
+cases](../tests/blood/journal.py) adds a full MiB of bytes without a
+newline. On a disposable copy, 0.5.1 discarded those bytes and opened
+the remaining 799 bytes. The Blood reader detects the record size limit
+and refuses to open the file. All 1,049,375 bytes remained intact.
+
+With four journal tests sharing a single CPU under QEMU we saw black
+windows and blank backgrounds before the drawing appeared. Waiting a
+fixed time could pass the ink check on a black frame or fail it on an
+empty one. The recovery test now waits for the first stroke and the
+paper above it in the same frame. It then tests the fourth stroke
+independently. All eight captures matched the fully painted reference
+frames in the four concurrent runs.
+
 ## Linux desktop measurements
 
 We compared optimized Linux x64 packages from `119eba2` and `3783c86`
@@ -108,6 +132,31 @@ before it has synced to disk. Polling at roughly 3 ms makes differences
 of that size inconclusive. Memory is proportional resident size, including
 child processes, at two points in time. These measurements apply to this
 machine and fixture. They exclude physical display and stylus latency.
+
+### Undo and Redo on the screen
+
+The [separate study](measurements/0856f2c-frames.jsonl) used the optimized
+0.5.1 executable and the Linux desktop from `0856f2c`. The latter matched
+the executable in the first study byte for byte. Each run opened the long
+paper, added a vertical line and repeated Undo and Redo six times. The
+[driver](../tests/blood/edit_frames.py) timed the journal and display
+independently from the same key press. It checked that every edit targeted
+the new stroke. Both apps ran on CPUs 2–4. We alternated launch order.
+
+| Median across 12 launches per app | 0.5.1 | Blood |
+| --- | ---: | ---: |
+| Undo to visible change | 133.96 ms | 20.94 ms |
+| Redo to visible change | 138.62 ms | 20.94 ms |
+| Undo to complete journal line | 2.24 ms | 2.15 ms |
+| Redo to complete journal line | 2.41 ms | 3.07 ms |
+
+The visible change arrived sooner in Blood for both actions in every
+pair. Journal differences were smaller than the 1 ms polling delay.
+This test sampled a strip of the new stroke and an adjacent strip of
+paper in Xvfb. It excludes physical display and input latency. The
+[summary checker](measurements/check.py) recomputed all 288 observations.
+It rejected all 11 changes to the recorded data, including reversed
+actions, swapped executables, missing samples and incorrect medians.
 
 ### Clipboard performance
 
@@ -304,6 +353,23 @@ handler. It now restores the browser's method after one use and waits
 for the completion of that specific clip. Both 0.5.1 and Blood sent
 the second voice note with the selected nine paths and left the journal
 unchanged. The direct microphone path remains available.
+
+We inspected the samples the portable editor delivered to its local
+recognizer. Under load, one pair of file microphone runs delivered
+54,912 samples in 0.5.1 and 59,648 in Blood at 16 kHz. The phrase
+ended with “run the tests”. The first transcript ended at “the”, the
+second at “test”. With replay synchronized to the recorder clock, all
+four runs received the same 69,632 samples and recognized every word.
+In each case, the words in the request and in the MCP response matched
+what the worker returned.
+
+The [mobile replay](../portable/tests/phone.py) used to wait a fixed
+time for speech even when the desktop test used the recorder clock.
+A named command failed its transcript check. A separate desktop run
+heard “in” for “when”. The replay scripts now forward the clock option
+to the simulated phone too. It keeps the live test track, MediaRecorder,
+compressed audio decoding and local recognizer. Both modes check the
+same words and the same pixels.
 
 All three Windows executables ran under Wine. Each answered 13 stdio
 requests, exposed the same five tools and passed portable voice, consent

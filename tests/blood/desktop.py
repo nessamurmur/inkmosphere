@@ -195,6 +195,23 @@ class Screen:
         size = self.window.get_geometry()
         raw = self.window.get_image(0, 0, size.width, size.height, X.ZPixmap, 0xffffffff)
         im = Image.frombytes("RGB", (size.width, size.height), raw.data, "raw", "BGRX")
+        return self.capture(name, im)
+
+    def painted(self, name, *, paper, ink=None):
+        """Return the first frame containing the known paper and reference ink."""
+        # X11 can expose a black window and then an empty background before
+        # painting the journal. Check both landmarks in the same image.
+        def ready():
+            image = self.frame(None)
+            if image.getpixel(paper)[0] < 245:
+                return None
+            if ink is not None and image.getpixel(ink)[0] >= 100:
+                return None
+            return image
+
+        return self.capture(name, wait_for(ready, "painted " + name))
+
+    def capture(self, name, im):
         if self.frames and name:
             self.frames.mkdir(exist_ok=True, parents=True)
             im.save(self.frames / (name + ".png"))
@@ -242,19 +259,12 @@ def drawing(exe, env, root, ui):
     page = root/"page.paper"
 
     def check_ink(label):
-        # The X window and disk record can both be ready before the
-        # compositor has painted the first frame, especially under QEMU.
-        def painted():
-            frame = ui.frame(None)
-            return frame.getpixel((240, 250))[0] < 100 and frame.getpixel((240, 280))[0] >= 245
-
-        wait_for(painted, label)
-        assert ui.frame(label).getpixel((240, 250))[0] < 100
+        ui.painted(label, paper=(240, 280), ink=(240, 250))
 
     with launch(exe,env) as app:
         ui.focus()
         assert not events(page)
-        assert ui.frame("blank").getpixel((240, 250))[0] >= 245
+        ui.painted("blank", paper=(240, 250))
         ui.drag((120,250), (200,250), (360,250))
         path = expect(page,1,"draw")["points"]
         assert path[0] == [120,250] and path[-1] == [360,250], path

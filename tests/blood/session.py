@@ -117,7 +117,7 @@ def named(exe, env, root, ui):
         ui.panel("picker")
         ui.press("Return")
         ui.focus()
-        assert ui.frame("back").getpixel((100, 250))[0] < 100
+        ui.painted("back", paper=(100, 280), ink=(100, 250))
         close(app, ui)
     print("PASS visible panels, saved pen mapping, named copy, history isolation and refusal to overwrite", flush=True)
 
