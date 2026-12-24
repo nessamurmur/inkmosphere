@@ -5,34 +5,10 @@ schedule the WAV on the recorder's own Web Audio clock. The separate
 desktop replay uses the Chromium capture clock end to end.
 """
 import argparse
-import base64
 from pathlib import Path
 from time import monotonic
 
-from desktop import gesture, opened, request, stdio, sync_playwright, title
-
-
-def clocked_audio(page, wav):
-    # On a busy host Chromium can skip 10 ms frames between its file-backed
-    # input and the worklet. Isolate the cancellation race from those gaps.
-    # Keep the worklet, samples, Vosk and the application's result handling.
-    encoded = base64.b64encode(wav.read_bytes()).decode("ascii")
-    page.evaluate("""async encoded => {
-        const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
-        const offline = new OfflineAudioContext(1, 1, 16000)
-        const audio = await offline.decodeAudioData(bytes.buffer)
-        const original = AudioContext.prototype.createMediaStreamSource
-        AudioContext.prototype.createMediaStreamSource = function(stream) {
-            const device = original.call(this, stream)
-            if (device.mediaStream.getAudioTracks()[0].readyState !== "live")
-                throw Error("microphone not active")
-            const replay = this.createBufferSource()
-            replay.buffer = audio
-            replay.onended = () => { window.fixtureComplete = true }
-            replay.start(this.currentTime + 0.032)
-            return replay
-        }
-    }""", encoded)
+from desktop import clocked_audio, gesture, opened, request, stdio, sync_playwright, title
 
 
 def exercise(args, browser):

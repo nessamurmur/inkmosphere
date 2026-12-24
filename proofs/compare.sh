@@ -66,7 +66,7 @@ python3 -B portable/tests/voices.py "$work/audio"
 for dir in old-release release; do
     exe=$work/$dir/Inkmosphere/inkmosphere
     python3 -B portable/tests/desktop.py "$exe" "$work/$dir-web" --chromium "$browser" \
-        --wav "$work/audio/voice.wav" --line-wav "$work/audio/line.wav"
+        --recorder-clock --wav "$work/audio/voice.wav" --line-wav "$work/audio/line.wav"
     python3 -B portable/tests/interruptions.py "$exe" "$work/$dir-voice" --chromium "$browser" \
         --wav "$work/audio/voice.wav"
 done

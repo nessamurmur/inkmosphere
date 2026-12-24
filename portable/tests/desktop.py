@@ -57,10 +57,43 @@ def circle(page, mid=230, radius=68):
     gesture(page, points)
 
 
-def speak(page):
+def clocked_audio(page, wav):
+    # On a busy host Chromium can skip 10 ms frames between its file-backed
+    # input and the worklet. Give each comparison identical sample timing.
+    # Keep the worklet, samples, Vosk and the application's result handling.
+    encoded = base64.b64encode(wav.read_bytes()).decode("ascii")
+    page.evaluate("""async encoded => {
+        const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
+        const offline = new OfflineAudioContext(1, 1, 16000)
+        const audio = await offline.decodeAudioData(bytes.buffer)
+        const original = AudioContext.prototype.createMediaStreamSource
+        AudioContext.prototype.createMediaStreamSource = function(stream) {
+            const device = original.call(this, stream)
+            if (device.mediaStream.getAudioTracks()[0].readyState !== "live")
+                throw Error("microphone not active")
+            const replay = this.createBufferSource()
+            replay.buffer = audio
+            replay.onended = () => { window.fixtureComplete = true }
+            replay.start(this.currentTime + 0.032)
+            return replay
+        }
+    }""", encoded)
+
+
+def wait_for_audio(page, recorder_clock):
+    if recorder_clock:
+        deadline = time.monotonic() + 15
+        while not page.evaluate("window.fixtureComplete === true"):
+            assert time.monotonic() < deadline, "Audio fixture did not finish"
+            page.wait_for_timeout(50)
+    else:
+        page.wait_for_timeout(4250)
+
+
+def speak(page, recorder_clock=False):
     page.keyboard.down("v")
     title(page, "Listening")
-    page.wait_for_timeout(4250)
+    wait_for_audio(page, recorder_clock)
     page.keyboard.up("v")
     title(page, "Voice note ready", 65000)
 
@@ -137,11 +170,13 @@ def project(opts, page, folder, process):
         page.screenshot(path=folder/f"flow-{i}.png")
     page.keyboard.press("Space")
     if opts.wav:
+        if opts.recorder_clock:
+            clocked_audio(page, opts.wav)
         page.mouse.move(300,263)
         page.mouse.down(button="right")
         page.mouse.move(300,380,steps=6)
         title(page,"Listening")
-        page.wait_for_timeout(4250)
+        wait_for_audio(page, opts.recorder_clock)
         page.mouse.up(button="right")
         title(page,"Voice note ready",65000)
     assert page.evaluate("navigator.clipboard.readText()") == "unchanged"
@@ -154,7 +189,7 @@ def project(opts, page, folder, process):
     result = stdio(opts, "read_sheet", uid)
     info = result["structuredContent"]
     if opts.wav:
-        assert info["voice_note"] == "please implement the retry policy and run the tests"
+        assert info["voice_note"] == "please implement the retry policy and run the tests", repr(info["voice_note"])
         assert info["voice_note"] in prompt
     (folder/"metadata.json").write_text(json.dumps(info, indent=2))
     png = base64.b64decode(result["content"][1]["data"])
@@ -237,7 +272,9 @@ def line_flow(opts, page, folder, process):
     title(page, "Write or dictate")
     assert page.evaluate("navigator.clipboard.readText()") == "unchanged"
     if opts.line_wav:
-        speak(page)
+        if opts.recorder_clock:
+            clocked_audio(page, opts.line_wav)
+        speak(page, opts.recorder_clock)
     else:
         gesture(page, [(230,350),(380,350),(359,334),(380,350),(359,366)])
     old, prompt = request(page)
@@ -325,6 +362,8 @@ def main():
     parser.add_argument("--cpu", type=Path, help="Optional QEMU user-mode executable for a Linux target")
     parser.add_argument("--wav", type=Path)
     parser.add_argument("--line-wav", type=Path)
+    parser.add_argument("--recorder-clock", action="store_true",
+                        help="Schedule WAV samples on the recorder clock for cross-build comparisons")
     parser.add_argument("--mcporter")
     parser.add_argument("--only", choices=["sample","line"])
     opts = parser.parse_args()

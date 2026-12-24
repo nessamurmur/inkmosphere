@@ -88,6 +88,11 @@ bash proofs/compare.sh --all
 The short form compares the public engine, gestures, speech preparation,
 captions and offline practice. The full form adds both desktop packages,
 cross-version file access, linked sharing, speech, restart and setup.
+For matching dictation inputs, the comparison schedules each WAV on the
+recorder's Web Audio clock. Both builds still open a Chromium microphone
+and run the worklet and offline recognizer. This keeps a busy test host
+from dropping intervals of the fixture between two audio clocks. The
+desktop run in `proofs/verify.sh` uses Chromium's file microphone directly.
 Run one at a time. Use disposable data. For separate native package
 upgrades, pass a trusted earlier package to
 `python3 -B tests/blood/installation.py NEW --previous OLD`.
