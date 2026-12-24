@@ -50,7 +50,9 @@ def run(opts):
     opts.output.mkdir(parents=True, exist_ok=False)
 
     def adb(*args, timeout=160, check=True):
-        result = subprocess.run(["adb", "-s", opts.serial, *args], timeout=timeout,
+        # Slow software emulators may take longer to install the offline
+        # speech assets than to boot. Honor the requested wait here too.
+        result = subprocess.run(["adb", "-s", opts.serial, *args], timeout=max(timeout, opts.timeout),
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if check and result.returncode:
             raise RuntimeError(f"adb {args[0]} failed: {result.stdout[:2048]!r}")
@@ -140,6 +142,6 @@ if __name__ == "__main__":
     p.add_argument("kind", choices=TARGETS)
     p.add_argument("apk", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--timeout", type=int, default=120)
+    p.add_argument("--timeout", type=int, default=120, help="wait in seconds for boot, frames and slow ADB calls")
     p.add_argument("--start-delay", type=int, default=5)
     run(p.parse_args())
