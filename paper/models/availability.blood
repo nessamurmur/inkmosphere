@@ -1,0 +1,151 @@
+/// One outstanding browser write and a simultaneous voice note or
+/// unfinished pen stroke. The journal queue has its own longer tests.
+/// A failed write leaves the drawing visible but stops further input.
+namespace models
+
+@derive(Copy,Eq,Hash,std.Show)
+pub enum SheetState { Opening, Seeding, Ready, Saving, Unavailable, Failed }
+
+@derive(Copy,Eq,Hash,std.Show)
+pub enum NoteState { Empty, Recording, Decoding, Draft }
+
+@derive(Copy,Eq,Hash,std.Show)
+pub enum SheetStep { Start, Load, Example, Invalid, Begin, Cancel, Draw, Press, Release, Words, Saved, Reject, Stale }
+
+@derive(Copy,Eq,Hash,std.Show)
+pub struct Access {
+    pub sheet: SheetState = .Opening
+    pub note: NoteState = .Empty
+    pub pen: bool = false
+}
+
+@derive(Copy,Eq,Hash,std.Show)
+pub struct AccessEdge {
+    pub input: SheetStep = .Start
+    pub before: Access
+    pub after: Access
+    pub abort: bool = false
+    pub write: bool = false
+    pub record: bool = false
+}
+
+@derive(Copy,Eq)
+priv enum AccessFault { None, Early, Ignore, Resume, Leak, Foreign, Listen, Late, Extra }
+
+@derive(Copy)
+pub struct Availability { priv fault: AccessFault = .None }
+
+priv fn live(s: Access) -> bool { s.sheet == .Ready || s.sheet == .Saving }
+priv fn busy(s: Access) -> bool { s.note == .Recording || s.note == .Decoding }
+priv fn writing(s: Access) -> bool { s.sheet == .Saving || s.sheet == .Seeding }
+
+impl verify.Model<AccessEdge, SheetStep> for Availability {
+    fn init(_m: Self, mut out: Vec<AccessEdge>) {
+        out.push(AccessEdge { before: Access {}, after: Access {} })
+    }
+    fn actions(_m: Self, edge: AccessEdge, mut out: Vec<SheetStep>) {
+        let s = edge.after
+        if s.sheet == .Opening {
+            out.push(.Load)
+            out.push(.Example)
+            out.push(.Invalid)
+        }
+        // Starting another stroke is possible while saving. Completing
+        // it would take the queue beyond the one-write abstraction.
+        if s.sheet != .Saving { out.push(.Draw) }
+        for a in [SheetStep.Begin,.Cancel,.Press,.Release,.Words,.Saved,.Reject,.Stale] { out.push(a) }
+    }
+    fn step(m: Self, edge: AccessEdge, a: SheetStep) -> Option<AccessEdge> {
+        let s = edge.after
+        let e = AccessEdge { input: a, before: s, after: s }
+        match a {
+            .Start => {}
+            .Load => e.after.sheet = .Ready
+            .Invalid => e.after.sheet = .Unavailable
+            .Example => {
+                e.after.sheet = if m.fault == .Early { .Ready } else { .Seeding }
+                e.write = true
+            }
+            .Draw => {
+                if live(s) {
+                    e.abort = busy(s)
+                    e.write = true
+                    e.after = Access { sheet: .Saving }
+                }
+            }
+            .Begin => {
+                if live(s) || (s.sheet == .Failed && m.fault == .Resume) { e.after.pen = true }
+            }
+            .Cancel => e.after.pen = false
+            .Press => {
+                if live(s) && !busy(s) {
+                    e.after.note = .Recording
+                    e.record = true
+                }
+                if s.sheet == .Opening && m.fault == .Listen { e.record = true }
+            }
+            .Release => { if s.note == .Recording { e.after.note = .Decoding } }
+            .Words => {
+                if s.note == .Decoding || (live(s) && m.fault == .Late) { e.after.note = .Draft }
+            }
+            .Saved => { if writing(s) { e.after.sheet = .Ready } }
+            .Stale => { if writing(s) && m.fault == .Foreign { e.after.sheet = .Ready } }
+            .Reject => {
+                if writing(s) && m.fault != .Ignore {
+                    e.abort = busy(s) && m.fault != .Leak
+                    e.after = Access { sheet: .Failed }
+                }
+            }
+        }
+        if a == .Cancel && m.fault == .Extra { e.write = true }
+        .Some(e)
+    }
+    fn check(_m: Self, e: AccessEdge, mut broken: Vec<verify.FailureId>) {
+        let s = e.before
+        let a = e.input
+        let failed = a == .Reject && writing(s)
+        law(mut broken,"seedBeforeInput",a != .Example || e.after.sheet == .Seeding)
+        law(mut broken,"stopOnFailure",!failed || e.after == Access { sheet: .Failed })
+        law(mut broken,"inactivePaper",live(e.after) || (e.after.note == .Empty && !e.after.pen))
+        law(mut broken,"abortPendingAudio",e.abort == (busy(s) && (failed || (live(s) && a == .Draw))))
+        law(mut broken,"foreignReceipt",a != .Stale || e.after == s)
+        law(mut broken,"admitRecording",e.record == (live(s) && a == .Press && !busy(s)))
+        law(mut broken,"onlyMatchedWords",a != .Words || s.note == .Decoding || e.after == s)
+        law(mut broken,"onlyDeliberateWrite",e.write == (a == .Example || (live(s) && a == .Draw)))
+    }
+}
+
+pub fn availability_edges() -> Vec<AccessEdge> {
+    let proof = verify.spec<Availability,AccessEdge,SheetStep>(Availability {})
+        .try_explore(.{ name: "Availability", deadlock: true })
+    let .Proved { .. } = proof.verdict else { return [] }
+    let graph = proof.space
+    if graph.states_len() != 176 { return [] }
+    let edges: Vec<AccessEdge> = []
+    for i in 0..graph.states_len() {
+        if graph.get_cloned(i) is .Some(e) {
+            if e.input != .Start { edges.push(e) }
+        }
+    }
+    edges
+}
+
+test "Availability checks every input at all twenty reachable browser controls" {
+    let edges = availability_edges()
+    assert edges.len() == 175
+    for edge in edges {
+        if edge.before.sheet == .Failed || edge.before.sheet == .Unavailable {
+            assert edge.after == edge.before
+        }
+    }
+}
+
+test "Availability finds early readiness, ignored errors, stale input and unmatched recording" {
+    let faults = [AccessFault.Early,.Ignore,.Resume,.Leak,.Foreign,.Listen,.Late,.Extra]
+    let names = ["seedBeforeInput","stopOnFailure","inactivePaper","abortPendingAudio",
+        "foreignReceipt","admitRecording","onlyMatchedWords","onlyDeliberateWrite"]
+    for i in 0..faults.len() {
+        let spec = verify.spec<Availability,AccessEdge,SheetStep>(Availability { fault: faults[i] })
+        assert caught(spec.try_explore(.{}).verdict,names[i])
+    }
+}
