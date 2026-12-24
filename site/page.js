@@ -198,14 +198,24 @@ function desktopSetup() {
   const native = desktop.value === "linux"
   const windows = desktop.value === "windows"
   const path = windows ? ' "C:\\path\\to\\project"' : ' "/path/to/project"'
-  const args = flag ? " " + flag : project ? " --project" + path : ""
+  // Wrap before an option on small screens. Copy the exact command,
+  // including the two ordinary hyphens and spaces.
+  function command(selector, base) {
+    const block = $(selector)
+    block.textContent = base
+    if (!base || !(flag || project)) return
+    const option = document.createElement("span")
+    option.textContent = flag || "--project"
+    block.append(" ", option)
+    if (project) block.append(path)
+  }
   const exe = {
     linux: "./inkmosphere", portable: "./inkmosphere",
     windows: ".\\inkmosphere.exe", mac: "./Inkmosphere.app/Contents/MacOS/inkmosphere"
   }[desktop.value]
-  $("#commands code").textContent = exe + " install" + args
+  command("#commands code", exe + " install")
   $("#checkout").hidden = !native
-  $("#source-command code").textContent = native ? "python3 -IB scripts/install.py" + args : ""
+  command("#source-command code", native ? "python3 -IB scripts/install.py" : "")
   $("#coverage").textContent = {
     local: "The app works on its own. Skip the prompt and use the manual steps if you prefer.",
     codex: "Experimental · Native Linux x64 only. Local tool checks passed. Requires a local workspace. Each request waits for one send.",

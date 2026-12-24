@@ -39,9 +39,8 @@
   .finder-bar h3 {font-size:1.25rem}
   .finder-bar h3 svg {width:1.25rem}
   #plants small {display:none}
-  .replay {gap:.2rem}
+  .replay {gap:.25rem 1rem}
   .lookup-label {font-size:.82rem}
-  .finder-bar,.replay {justify-content:flex-start}
-  .finder-bar {column-gap:1.25rem}
+  .finder-bar {justify-content:flex-start;column-gap:1.25rem}
   .lookup {margin-top:1rem}
 }

@@ -191,7 +191,8 @@ select:disabled {opacity:1;color:var(--muted)}
 .manual {border-top:1px solid var(--rule);margin-top:1.3rem}
 .manual:not([open]) summary {padding-bottom:0}
 .manual label,.manual h3 {font-size:1.15rem;margin-top:1rem;margin-bottom:.7rem}
-.manual pre {font-size:.94rem;margin:1rem 0 .6rem;background:var(--paper);padding:1rem}
+.manual code span {white-space:nowrap}
+.manual pre {text-wrap:balance;font-size:.94rem;margin:1rem 0 .6rem;background:var(--paper);padding:1rem}
 .manual p {font-size:.94rem}
 .manual select+p {margin-top:.75rem;color:var(--muted)}
 .manual .text-btn {min-height:2.2rem;font-size:1rem}
@@ -246,7 +247,7 @@ body:has(dialog[open]) {overflow:hidden}
   .try-text {padding-top:0}
   .try {gap:2rem}
 }
-@media(max-width:60rem) {
+@media(max-width:62rem) {
   .mast nav {gap:.95rem;font-size:.9rem}
   .mast-end {gap:.7rem}
   .brand {font-size:1.5rem}

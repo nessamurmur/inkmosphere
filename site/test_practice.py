@@ -102,9 +102,14 @@ def garden(page):
     query.fill("rose")
     expect(result).to_have_text("3 results for “rose”", timeout=7500)
     expect(page.locator("#outcome")).to_have_text("Search complete")
-    for width in [320, 390, 768, 900, 1280]:
+    for width in [320, 390, 768, 900, 961, 1024, 1280]:
         page.set_viewport_size({"width": width, "height": 890})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        # Keep the two hero actions together across the tablet breakpoint.
+        if width >= 900:
+            actions = page.locator(".actions > a")
+            first, second = actions.nth(0).bounding_box(), actions.nth(1).bounding_box()
+            assert second["y"] < first["y"] + first["height"], width
     page.locator("#terms").click()
     expect(page.locator("#licenses")).to_be_visible()
     page.keyboard.press("Escape")
