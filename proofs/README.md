@@ -18,7 +18,7 @@ earlier checks.
 | Command | What runs |
 | --- | --- |
 | `blood pkg fetch` then `BLOOD_NO_VERDICT_CACHE=1 blood test --engine native paper/models --timeout 300` | Model exploration, progress, generated cases and named negative controls |
-| `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, seventeen faulty implementations in scratch copies |
+| `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, nineteen faulty implementations in scratch copies |
 | `bash proofs/verify.sh --logic` | Adds Node, Hegel, two more Wasm controls, example exercises, installer, offline delivery and site build tests |
 | `bash proofs/verify.sh` | Adds the standalone site, extracted Linux desktop and portable apps, subprocesses, forced restarts, GUI, local speech, Chromium and Bombadil |
 | `bash proofs/verify.sh --recorder-clock` | Same full suite with clocked WAV playback for busy CI machines |
@@ -58,6 +58,7 @@ OpenCode, Codex and Claude Code command-line checks below are separate.
 | A pen owns its stroke. A second finger navigates. Cancellation and erasing cannot add ink. | [All 432,454 Tablet and 520 Pointer edges](../paper/ink/input_tests.blood), [Android swipes](../paper/mobile/swipe_tests.blood), X11, Wayland and JNI tests |
 | Typing a new name clears any highlighted row. Saving a copy requires a name and keeps the original file intact. | [All 513 Picker transitions](../paper/store/picker_tests.blood), [Unicode clipboard, editing and rapid submit in GTK](../tests/blood/titles.py) |
 | Repeated pastes keep the exact selection until the clipboard changes owners or a new copy succeeds. | [All 30 Clipboard transitions](../tests/blood/clipboard.py) replayed on X11, [a delayed request after editing](../tests/blood/session.py), [successive reads of a long drawing](../tests/blood/repeated_paste.py) and [a Wayland paste](../tests/blood/wayland.py) |
+| Every pasted pixel matches the same drawing requested through MCP. Transparency or more than 256 colors uses the regular encoder. | [Palette model](../paper/models/palette.blood), [4,096 small drawings, generated cases and overflow checks](../paper/clip/encode_tests.blood) and [eight real X11 pastes into Chromium](../tests/blood/clipboard_png.py) |
 | Acknowledged edits survive loss of the writer. A failed write stops accepting new edits. A corrupt record cannot silently disappear. | [9,719 Journal states](../paper/store/journal_tests.blood), every final byte cut and single-bit corruption in a test frame, generated power loss, [real process kills and file locks](../tests/blood/journal.py) |
 | Loading errors stay visible. A failed save keeps the existing ink visible and stops pending recording. | [175 Availability transitions](../paper/browser/availability_tests.blood) and [four startup or storage failures in Chromium](../tests/blood/availability.py) |
 | A crop shares only in-bounds ink. The world origin stays private. An offer needs the right picture, target, revision and a deliberate Keep. | [Exact crop comparisons](../paper/ink/crop_tests.blood), [review gate](../paper/ink/review_tests.blood), [12,348 line transitions through MCP](../paper/portal/line_tests.blood), [desktop clipboard and chat](../tests/blood/session.py) |
@@ -144,7 +145,20 @@ for the app and its children after opening and after editing. These local
 observations vary with the host and do not decide whether a build passes.
 The [chart tool](measurements/report.py) reads the JSON lines, checks the
 pairing and recomputes every median before writing a new file. Use a
-fresh output path for each report.
+fresh output path for each report. To recompute all stored summaries,
+including repeat requests and their 95th percentiles, run
+`python3 -B proofs/measurements/check.py`. The [guide and example
+check](../scripts/check.py) also runs it.
+
+The [PNG paste check](../tests/blood/clipboard_png.py) needs Xvfb and
+xclip. It uses Pillow to compare the entire clipboard picture with a fresh
+MCP export. Passing `--chromium` also opens a browser on each private X11
+display and pastes into an offline tab. The recipient must get exactly
+one picture, no text and the same pixels. Use a new output directory.
+
+```sh
+python3 -B tests/blood/clipboard_png.py PACKAGE/inkmosphere --chromium chromium --save pngs
+```
 
 The [repeated paste test](../tests/blood/repeated_paste.py) isolates the
 clipboard portion. For each launch it times Ctrl+Shift+C through the first

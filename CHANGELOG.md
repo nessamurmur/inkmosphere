@@ -28,6 +28,9 @@ explains when a drawing or the editor could not open. See the
 [verification guide](proofs/README.md).
 
 The 64-bit Linux and Windows packages now target a generic CPU.
+The native desktop uses a lossless indexed PNG for clipboard pictures
+with up to 256 opaque colors. It keeps the original PNG path for other
+images, chat attachments and mobile exports.
 This build uses a new native renderer. Exported PNGs can differ at
 antialiased edges. Physical tablet input, Apple device builds, real
 Windows hardware and live provider conversations need independent checks.

@@ -4,8 +4,10 @@
 
 The Linux x64 package draws on a GTK 3 canvas and runs the Blood journal
 in the app process. The window, draw, Undo, Redo and clipboard checks ran
-on X11 and nested Wayland. The tests use disposable homes, scripted mouse
-and keyboard input, and synthetic English audio decoded with the bundled
+on X11 and nested Wayland. Eight [X11 clipboard PNGs](tests/blood/clipboard_png.py)
+also reached a separate Chromium window with every pixel preserved.
+The tests use disposable homes, scripted mouse and keyboard input,
+and synthetic English audio decoded with the bundled
 Vosk model. The [CPU checks](portable/VERIFY.md#test-the-linux-processor-requirements)
 also run both x64 Linux apps under QEMU's Nehalem profile. A physical
 pen, microphone and screen reader still need testing.

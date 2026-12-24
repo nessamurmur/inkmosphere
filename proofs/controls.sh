@@ -45,6 +45,10 @@ mutant ink/raster 'Wide brush masks match' \
     's/0.375,0.125,-0.125,-0.375/-0.375,-0.125,0.125,0.375/' 'reflected samples in a brush pixel'
 mutant ink/raster 'Extra pen samples' \
     's/radius > 0.5 && between/radius > 8.0 \&\& between/' 'a rounded midpoint bending a straight stroke'
+mutant clip/encode 'Clipboard colors follow first occurrence' \
+    's/id = ids\[slot\]/id = ids[slot] \& 254u8/' 'two colors sharing one clipboard index'
+mutant clip/encode 'Color indices include 255' \
+    's/if rgb.len() == 768/if rgb.len() > 768/' 'a 257th color wrapping to the first index'
 mutant browser/playback 'Private read taps alternate' \
     's/(!note || p.reply == "")/(!note || (p.reply == "" \&\& p.audio))/' 'a second tap restarting a device voice'
 mutant browser/saves 'Availability aborts the matching recording' \

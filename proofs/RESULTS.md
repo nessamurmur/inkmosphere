@@ -7,24 +7,30 @@ below used Blood 0.0.20 on Linux x64. The final renderer landed in
 `29c5454`. `809a51d` expanded the image comparison. The
 last editor change, `46d4115`, handles startup and write failures.
 Build `dc4369d` selects a generic CPU for the 64-bit Linux and Windows
-binaries. We repeated package and memory checks after that change.
+binaries. The desktop's indexed clipboard format (`3783c86`) follows
+its Blood reference (`96614b8`). We repeated the package and memory
+checks on that build.
+
 The [verification guide](README.md) lists the tools and acceptance criteria.
 
 | Check | Result |
 | --- | --- |
-| `BLOOD_NO_VERDICT_CACHE=1 blood test --engine native --timeout 300` | Passed 148 of 148 tests in a plain shell, with no skips or refusals |
-| `bash proofs/verify.sh --recorder-clock` at `a4d177f` | All 148 Blood and 52 Node tests passed in a clean checkout. All 17 Blood and two Hegel tests of deliberately faulty implementations detected the intended faults |
-| `BLOOD_NO_VERDICT_CACHE=1 blood test --release --asan --engine native --timeout 900` | All 148 tests passed with AddressSanitizer |
-| `python3 -IB proofs/properties.py` | Passed all 148 tests with a fresh seed for each property and 1,226,400 scheduled trials in total |
+| `BLOOD_NO_VERDICT_CACHE=1 blood test --engine native --timeout 300` | Passed 153 of 153 tests at `3783c86` in a plain shell, with no skips or refusals |
+| `bash proofs/verify.sh --recorder-clock` at `e166874` | All 148 Blood and 52 Node tests passed in a clean checkout. All 17 Blood and two Hegel tests of deliberately faulty implementations detected the intended faults |
+| `BLOOD_CPU=generic BLOOD_NO_VERDICT_CACHE=1 blood test --release --asan --engine native --timeout 900` | All 153 tests at `3783c86` passed with AddressSanitizer |
+| `python3 -IB proofs/properties.py` | Passed all 153 tests at `3783c86` with a fresh seed for each of the 35 properties and 1,236,000 scheduled trials in total |
 | `bash quint/check.sh && bash quint/replay.sh` | All twelve shared graphs checked. Detected 27 model mutations and six additional faults |
-| `bash proofs/compare.sh --all` at `a4d177f` | Independent builds of both applications exercised on matching fixtures. Open the generated `target/blood/comparison.html` to see the lowest scores and paired screenshots |
+| `bash proofs/compare.sh --all` at `e166874` | Independent builds of both applications exercised on matching fixtures. Open the generated `target/blood/comparison.html` to see the lowest scores and paired screenshots |
 
-Bombadil observed 348 ready states in a linked browser and 424 in
+At `e166874` Bombadil observed 443 ready states in a linked browser and 492 in
 standalone mode. Each run first detected an intentionally false property,
 then finished with zero violations. The counts vary with scheduling.
 
 We also ran the GTK application under AddressSanitizer on private X11
-displays. The desktop, clipboard, session and long-paper tests passed.
+displays. The desktop, clipboard, session and long-paper tests passed
+at `3783c86`. All eight clipboard images also passed the Chromium
+paste test with this build. The 16 PNG files from the clipboard and
+MCP matched their counterparts from the optimized build byte for byte.
 These GUI runs used `G_DEBUG=fatal-criticals` and
 `ASAN_OPTIONS=detect_leaks=0:abort_on_error=1`. They did not check for
 memory leaks.
@@ -35,6 +41,18 @@ different WebAssembly bytes. A clean checkout and a second build with
 midpoint regression and the browser voice tests passed with both the
 cached and fresh builds. Release preparation uses an archive of the
 committed tree with a fresh local store.
+
+Two new Android builds from separate checkouts of `3783c86` produced
+identical ARM64 libraries and identical x86-64 libraries. Both differed
+from the earlier test APK used for the Android version changes. The
+manifest, Java bytecode, resources and notices matched. We repeated all
+12 host tests including the comparison with the 47-path desktop export.
+
+The Linux desktop built with GNU ld 2.44 ran the journal check but
+differed from the timed package. In the same checkout, making
+`ld.lld-19` available to Blood reproduced the timed executable byte
+for byte. A second build from a plain shell matched as well. Both
+used Clang 19.1.7.
 
 ## Agreement with the original
 
@@ -62,12 +80,62 @@ original picture.
 
 ## Linux desktop measurements
 
-We compared optimized Linux x64 packages from `119eba2` and `8d249b0`
+We compared optimized Linux x64 packages from `119eba2` and `3783c86`
 on the same long journal. The Blood build used the generic CPU profile.
 Each value is the median of 12 runs per application. The
-[driver](../tests/blood/timing.py) alternated launch order. Each run started a fresh Xvfb display, copy of the journal and app.
-The [observations](measurements/8d249b0.jsonl) include all 24 launches,
+[driver](../tests/blood/timing.py) alternated launch order. Each run
+started a fresh Xvfb display, copy of the journal and app.
+The [observations](measurements/3783c86.jsonl) include all 24 launches,
 including the slowest ones. The last two records contain the medians.
+
+| Measurement | 0.5.1 | Blood at `3783c86` |
+| --- | ---: | ---: |
+| First frame with visible ink | 714.35 ms | 140.40 ms |
+| Pointer motion to visible ink | 115.35 ms | 17.95 ms |
+| Copy through first PNG paste | 82.15 ms | 60.00 ms |
+| Second paste of the same PNG | 12.30 ms | 4.75 ms |
+| Undo to a complete journal line | 3.80 ms | 4.05 ms |
+| Redo to a complete journal line | 3.95 ms | 4.05 ms |
+| Memory after opening | 148.85 MiB | 42.10 MiB |
+| Memory after editing | 144.25 MiB | 55.70 MiB |
+
+Both apps ran on CPUs 0–2. The original used tiny-skia and the Blood
+desktop used GTK 3. For drawing, the driver waited until each of 17
+mouse moves left visible ink and recorded the median delay. It read the
+whole PNG with `xclip` twice and checked for identical bytes. Undo and
+Redo each used three samples per run. A complete line can be visible
+before it has synced to disk. Polling at roughly 3 ms makes differences
+of that size inconclusive. Memory is proportional resident size, including
+child processes, at two points in time. These measurements apply to this
+machine and fixture. They exclude physical display and stylus latency.
+
+### Clipboard performance
+
+We repeated the [clipboard comparison](measurements/3783c86-clipboard.jsonl)
+with 48 alternating pairs, each with ten further paste requests per
+application. Median time to the first paste was 95.41 ms for
+0.5.1 and 55.34 ms for Blood. Blood reached the first paste sooner in
+39 pairs. The 95th percentile for an additional paste was
+21.03 ms for the original and 9.13 ms for Blood. All 960 repeat
+reads returned the original bytes. The journal never changed.
+
+The [reference](../paper/models/palette.blood) specifies an exact
+index for each opaque color. [Blood](../paper/clip/encode.blood)
+now packs a compact palette on the GTK clipboard. Transparency and
+a 257th color select the regular PNG encoder. The 2,049-stroke drawing
+went from 180,003 to 107,655 bytes. An [X11 paste test](../tests/blood/clipboard_png.py)
+sent eight drawings to Chromium, including a 254-color image, a
+268-color image and both one-pixel-thick exports. Pillow and Chromium
+matched every RGBA pixel against the Linux MCP picture. The 268-color
+PNG also matched the regular encoder byte for byte. On the previous
+build the size check for the long drawing failed. Two additional
+negative controls caught an implementation that merged pairs of indices
+and another that reused the first index for the 257th color.
+
+### Earlier measurements
+
+The [same experiment](measurements/8d249b0.jsonl) with generic CPU
+support and the earlier clipboard encoder used the same 12-pair design.
 
 | Measurement | 0.5.1 | Blood at `8d249b0` |
 | --- | ---: | ---: |
@@ -80,17 +148,7 @@ including the slowest ones. The last two records contain the medians.
 | Memory after opening | 148.30 MiB | 42.10 MiB |
 | Memory after editing | 144.25 MiB | 58.60 MiB |
 
-Both apps ran on CPUs 0–2. The original used tiny-skia and the Blood
-desktop used GTK 3. For drawing, the driver waited until each of 17
-mouse moves left visible ink and recorded the median delay. It read the
-whole PNG with `xclip` twice and checked for identical bytes. Undo and
-Redo each used three samples per run. A complete line can be visible
-before it has synced to disk. Polling at roughly 3 ms makes differences
-of that size inconclusive. Memory is proportional resident size, including
-child processes, at two points in time. These measurements apply to this
-machine and fixture. They exclude physical display and stylus latency.
-
-The generic build's first paste took 2.65 ms longer at the median in
+This build's first paste took 2.65 ms longer at the median in
 this sample. One repeat took 176.2 ms. We kept those observations and
 [requested the same PNG](measurements/8d249b0-pastes.jsonl) 100 more
 times per launch in four new pairs. Both versions took over 100 ms
@@ -133,17 +191,17 @@ python3 -IB proofs/measurements/report.py runs.jsonl --html runs.html
 
 The [chart tool](measurements/report.py) checks launch order and recomputes
 each median. To reproduce the first table, give it
-`proofs/measurements/8d249b0.jsonl` as input with `--original 119eba2`
-and `--blood 8d249b0`.
+`proofs/measurements/3783c86.jsonl` as input with `--original 119eba2`
+and `--blood 3783c86`.
 
 ## What the models checked
 
 The [24 Blood models](../paper/models/README.md) explored 70,818 states
 in separate graphs. Each test requires exhaustive exploration within its
 bounds. The models check 117 named safety conditions and four progress
-conditions with explicit fairness assumptions. The 34 calls to
+conditions with explicit fairness assumptions. The 35 calls to
 `verify.property` across the workspace use distinct fixed seeds and
-schedule 102,200 trials. The [larger run](properties.py) added 1,000,000
+schedule 103,000 trials. The [larger run](properties.py) added 1,000,000
 to each seed and multiplied each trial count by twelve in a temporary
 copy. Both sets of property trials are samples.
 
@@ -153,6 +211,9 @@ copy. Both sets of property trials are samples.
 - The [clipboard replay](../tests/blood/clipboard.py) exercised all 30
   transitions on a private display, including selection changes,
   delayed pastes and losing the clipboard to another owner.
+  The [palette tests](../paper/clip/encode_tests.blood) also enumerated
+  4,096 small drawings, checked the exact 255, 256 and 257 color
+  boundaries and sampled 800 drawings with repeated runs of color.
 - The line handoff matched 12,348 transitions. Each of the linked and
   clipboard launchers matched all 819 Transit transitions. Each
   simulated mobile voice bridge matched 3,361 Answer transitions.
@@ -175,6 +236,7 @@ copy. Both sets of property trials are samples.
 | Reproduction | Change and result |
 | --- | --- |
 | Launch both Linux x64 apps on Nehalem and the portable ARM64 build on Cortex-A72 | Build `e166874` stopped with an unsupported CPU instruction. Blood's generic CPU profile restored startup. The [CPU tests](../portable/VERIFY.md#test-the-linux-processor-requirements) exercise the older processors in CI (`dc4369d`) |
+| Copy a 2,049-stroke picture (`8d249b0`) | It used a full RGB PNG on the clipboard. The [regression](../tests/blood/clipboard_png.py) detected the larger payload. The new encoder reduces it by 40% with identical pixels. Separate faulty versions alias two colors or wrap the 257th index |
 | Start recording while a drawing is being saved, then refuse the write with HTTP 507 (`7a426c4`, `e95c5fd`) | The browser kept recording. The new editor stops the microphone, keeps the visible ink, explains the failure and ignores further marks. The saved journal stays unchanged (`46d4115`) |
 | Paste a picture again after editing (`0d67599`) | The first GTK version decoded the PNG, then compressed it again on each paste. Keeping a single immutable PNG reduced the delay and preserved the selection on repeated pastes (`81499dc`) |
 | Cancel a share before the request gets an ID (`260c16a`) | Withdrawal now follows the tab's submission number. Reordered requests and dropped replies no longer leave an active share |

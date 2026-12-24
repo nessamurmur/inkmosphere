@@ -1,4 +1,4 @@
-"""Check local guide links and the example project without installing dependencies."""
+"""Check versions, links, recorded measurements and the example without installing dependencies."""
 
 import json
 from pathlib import Path
@@ -55,6 +55,7 @@ def check_versions():
 if __name__ == "__main__":
     check_versions()
     check_links()
+    subprocess.run([sys.executable, "-B", "proofs/measurements/check.py"], check=True, cwd=ROOT)
     for command in (["-m", "unittest", "-v", "test_worker"], ["check_model.py"]):
         subprocess.run(
             [sys.executable, "-B", *command],

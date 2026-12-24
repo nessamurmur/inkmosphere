@@ -115,7 +115,11 @@ match [workspace.blood](workspace.blood). The Linux compiler distribution
 requires an x86-64-v3 processor. Clang 19 and Python 3.12 were used here.
 On Debian or Ubuntu install the GTK 3 development package or the matching
 runtime libraries. The build script can locate versioned libraries with
-`ldconfig`. Put `blood` and `clang` on PATH.
+`ldconfig`. Put `blood` and `clang` on PATH. To reproduce the tested
+Linux package, put `ld.lld-19` there too. We used Debian Clang and
+LLD 19.1.7. Linking with GNU ld produces a different executable.
+The packages select a generic CPU for the app so it can also run on
+older x64 processors.
 
 ```sh
 bash scripts/build.sh
