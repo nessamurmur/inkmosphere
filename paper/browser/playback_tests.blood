@@ -72,3 +72,51 @@ test "Audio and model callbacks cannot release a cancelled or backgrounded answe
         closed.stop == 1 && second.job == 2 && no.stop == 2 && no.op == .Idle && p.active == 0
     }
 }
+
+test "Private read taps alternate start and stop on native, synthesized and fallback voices" {
+    verify.property(seed: 2103, trials: 1200) { mut t =>
+        let m = models.Answer.new()
+        let expected = models.Player {}
+        let p = Player.new()
+        let n = 2 + t.pick(48)
+        let starts: u64 = 0
+        let resume: u64 = 0
+        let synthesize: u64 = 0
+        for _ in 0..n {
+            let before = expected
+            let action = t.pick(7)
+            let input = audio(.Read { text: "private note" })
+            if action < 3 {
+                input.apple = t.bool()
+                input.audio = t.bool()
+                let direct = input.apple || !input.audio
+                expected = m.tap_note(before,direct)
+                if !direct && expected.active != 0 { resume = expected.active }
+            } else if action == 3 {
+                let ok = t.bool()
+                input.worker = t.bool()
+                input.event = .Resumed { job: resume, ok }
+                if ok && input.worker { synthesize = resume }
+                else { expected = m.hear(before,.Ready,resume) }
+                resume = 0
+            } else if action == 4 {
+                input.event = .Rendered { job: synthesize, ok: t.bool() }
+                expected = m.hear(before,.Ready,synthesize)
+                synthesize = 0
+            } else if action == 5 {
+                let job = t.pick(before.latest+1)
+                input.event = .Finish { job, warning: t.bool() }
+                expected = m.hear(before,.Finish,job)
+            } else {
+                input.event = .Stop { announce: t.bool() }
+                expected = m.hear(before,.Stop,0)
+            }
+            let out = p.react(input)
+            if out.op == .Device || out.op == .Buffer { starts += 1 }
+            let stopped = if expected.active == 0 { before.active } else { 0 }
+            if out.stop != stopped || p.active != expected.active || p.latest != expected.latest ||
+               starts != expected.starts || (p.stage == .Playing) != expected.audible { return false }
+        }
+        true
+    }
+}

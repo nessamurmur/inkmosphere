@@ -88,7 +88,8 @@ def main():
             title(page, "Voice note ready")
             command("read")
             assert page.evaluate("readJobs[0].text") == "a simulated voice note"
-            command("cancel")
+            command("read")
+            assert page.evaluate("readJobs.length") == 1
             title(page, "Voice note stopped")
             assert calls[-1] == "cancel"
             count = len(calls)

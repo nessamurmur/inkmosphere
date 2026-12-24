@@ -79,3 +79,34 @@ for (const os of ["Android","iOS"]) {
     assert.equal(count, 3361)
   })
 }
+
+test("a second tap stops a private draft on the Android fallback voice", async () => {
+  globalThis.window = new EventTarget()
+  globalThis.document = {hidden:false}
+  const calls = [], notices = []
+  window.InkAndroid = {
+    readBack(text, job) {
+      calls.push([text,job])
+      return true
+    },
+    stopReadBack() { calls.push("stop") }
+  }
+  const output = player(() => assert.fail("private read requested an answer"),
+    (message,warning) => notices.push([message,warning]))
+  try {
+    await output.read("local")
+    await output.read("local")
+    assert.deepEqual(calls, [["local",1],"stop"])
+    assert.equal(output.playing(),false)
+    assert.deepEqual(notices.at(-1),["Voice note stopped",false])
+    await output.read("local")
+    for (const job of [1,2]) {
+      window.dispatchEvent(new CustomEvent("inkreadend", {detail:{job,warning:true}}))
+      assert.equal(output.playing(),job===1)
+    }
+    assert.deepEqual(notices.at(-1),["No offline voice available",true])
+    assert.deepEqual(calls, [["local",1],"stop",["local",2]])
+  } finally {
+    output.close()
+  }
+})
