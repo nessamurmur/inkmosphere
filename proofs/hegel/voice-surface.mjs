@@ -23,8 +23,11 @@ export async function page(connected=false) {
   win.inkResources = {wasm:wasm()}
   win.webkit = {messageHandlers:{offlineSpeech:{postMessage}}}
   const canvas = Object.assign(new EventTarget(), {style:{},getContext:()=>({})})
+  const status = {isConnected:true, remove(){this.isConnected=false}}
   const doc = Object.assign(new EventTarget(), {
-    body:{style:{}}, documentElement:{style:{}}, querySelector:()=>canvas, hidden:false
+    body:{style:{},append(node){assert.equal(node,status); node.isConnected=true}},
+    documentElement:{style:{}}, querySelector:()=>canvas, hidden:false,
+    getElementById(id){return id === "paper-status" && status.isConnected ? status : null}
   })
   // Wasm compilation may span arbitrarily many event-loop turns. Observe
   // the actual first title so a startup error also fails immediately.
@@ -63,6 +66,7 @@ export async function page(connected=false) {
   const deadline = setTimeout(()=>opened.reject(Error("Paper startup timed out")),10000)
   try {
     assert.match(await opened.promise,/^Paper ready/)
+    assert.equal(status.isConnected,false,"startup notice still covers the paper")
   } finally {
     clearTimeout(deadline)
   }
@@ -95,6 +99,7 @@ export async function page(connected=false) {
       spoken = 0
       command("read")
       assert.equal(copied,connected?0:sent.length)
+      assert.equal(status.isConnected,false,"a voice callback replaced the paper")
       return [captures, sent.length, spoken, active, !active && listening()]
     },
     sent
