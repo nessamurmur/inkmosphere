@@ -1,8 +1,10 @@
 """Compare decoded ink coverage. Opaque white background contributes no score."""
 
+import argparse
 import base64
 from io import BytesIO
 import json
+from pathlib import Path
 import sys
 
 from PIL import Image, ImageChops, ImageOps
@@ -29,7 +31,11 @@ def compare(ref, new):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", type=Path, help="Keep the minimum-scoring pairs for the offline comparison")
+    args = parser.parse_args()
     samples = []
+    examples = {}
     restored = 0
     for i, row in enumerate(sys.stdin):
         operation, reference, candidate = json.loads(row)
@@ -38,8 +44,13 @@ if __name__ == "__main__":
             assert a.size == b.size == (1600, 1) and mass(a) == 0
             assert b.getchannel("R").crop((1, 0, 1599, 1)).getextrema()[0] > 64
             restored += 1
+            examples.setdefault("restored", dict(index=i, images=[reference, candidate]))
             continue
-        samples.append((compare(reference, candidate), i, operation))
+        score = compare(reference, candidate)
+        samples.append((score, i, operation))
+        group = "curves" if operation.startswith("wave.") else "original"
+        if group not in examples or score < examples[group]["score"]:
+            examples[group] = dict(index=i, operation=operation, score=score, images=[reference, candidate])
     assert len(samples) == 732 and restored == 3
     curves = [s for s, _, op in samples if op.startswith("wave.")]
     original = [s for s, _, op in samples if not op.startswith("wave.")]
@@ -53,3 +64,6 @@ if __name__ == "__main__":
     print(f"{restored} formerly blank exports contain a continuous line")
     assert mean >= 0.995 and worst >= 0.98
     assert sum(original)/len(original) >= 0.995 and sum(curves)/len(curves) >= 0.995
+    if args.report:
+        args.report.write_text(json.dumps(dict(count=len(samples), mean=mean, worst=worst,
+                                               restored=restored, examples=examples)))

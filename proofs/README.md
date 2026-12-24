@@ -89,6 +89,12 @@ bash proofs/compare.sh --all
 The short form compares the public engine, gestures, speech preparation,
 captions and offline practice. The full form adds both desktop packages,
 cross-version file access, linked sharing, speech, restart and setup.
+A successful full run writes a self-contained visual comparison to
+`target/blood/comparison.html`. Open it offline to inspect the two lowest
+scores by test set, a recovered hairline and paired application frames.
+The percentages are computed from the original exports. The desktop and
+browser screenshots show the tested workflows and have no effect on scoring.
+
 For matching dictation inputs, the comparison schedules each WAV on the
 recorder's Web Audio clock. Both builds still open a Chromium microphone
 and run the worklet and offline recognizer. This keeps a busy test host

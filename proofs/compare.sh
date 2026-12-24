@@ -30,7 +30,7 @@ else
     PAPER_DIST="$work/release" bash portable/build.sh assets
 fi
 wasm=$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/inkmosphere_web.wasm
-node tests/blood/engine.mjs "$wasm" "$INK_WASM" | python3 -B tests/blood/pixels.py
+node tests/blood/engine.mjs "$wasm" "$INK_WASM" | python3 -B tests/blood/pixels.py --report "$work/ink.json"
 node tests/blood/gestures.mjs "$old"
 node tests/blood/english.mjs "$old" "$PAPER_CACHE"
 python3 -B tests/blood/captions.py "$old" --chromium "$browser"
@@ -45,8 +45,10 @@ native=$work/native/inkmosphere
 reference=$CARGO_TARGET_DIR/debug/digital-paper
 ln -s "$work/native/speech" "$CARGO_TARGET_DIR/debug/speech"
 for exe in "$reference" "$native"; do
+    side=release
+    if [[ "$exe" == "$reference" ]]; then side=old-release; fi
     for suite in desktop session standalone voice; do
-        python3 -B "tests/blood/$suite.py" "$exe"
+        python3 -B "tests/blood/$suite.py" "$exe" --frames "$work/$side-frames/$suite"
     done
 done
 python3 -B tests/blood/mcp.py "$native" --reference "$reference"
@@ -70,3 +72,4 @@ for dir in old-release release; do
     python3 -B portable/tests/interruptions.py "$exe" "$work/$dir-voice" --chromium "$browser" \
         --wav "$work/audio/voice.wav"
 done
+python3 -IB proofs/comparison.py "$work" "$base" target/blood/comparison.html
