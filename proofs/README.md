@@ -57,7 +57,7 @@ OpenCode, Codex and Claude Code command-line checks below are separate.
 | Retries return the original revision. A rejected edit leaves the sheet unchanged. Undo restores the drawing and an edit clears Redo. | [All 398,406 History edges](../paper/ink/history_tests.blood), longer generated histories, a native model oracle and [7,200 Quint transitions through Wasm](../quint/replay.sh) |
 | A pen owns its stroke. A second finger navigates. Cancellation and erasing cannot add ink. | [All 432,454 Tablet and 520 Pointer edges](../paper/ink/input_tests.blood), [Android swipes](../paper/mobile/swipe_tests.blood), X11, Wayland and JNI tests |
 | Typing a new name clears any highlighted row. Saving a copy requires a name and keeps the original file intact. | [All 513 Picker transitions](../paper/store/picker_tests.blood), [Unicode clipboard, editing and rapid submit in GTK](../tests/blood/titles.py) |
-| Repeated pastes keep the exact selection until the clipboard changes owners or a new copy succeeds. | [All 30 Clipboard transitions](../tests/blood/clipboard.py) replayed on X11, [a delayed request after editing](../tests/blood/session.py) and [a Wayland paste](../tests/blood/wayland.py) |
+| Repeated pastes keep the exact selection until the clipboard changes owners or a new copy succeeds. | [All 30 Clipboard transitions](../tests/blood/clipboard.py) replayed on X11, [a delayed request after editing](../tests/blood/session.py), [successive reads of a long drawing](../tests/blood/repeated_paste.py) and [a Wayland paste](../tests/blood/wayland.py) |
 | Acknowledged edits survive loss of the writer. A failed write stops accepting new edits. A corrupt record cannot silently disappear. | [9,719 Journal states](../paper/store/journal_tests.blood), every final byte cut and single-bit corruption in a test frame, generated power loss, [real process kills and file locks](../tests/blood/journal.py) |
 | Loading errors stay visible. A failed save keeps the existing ink visible and stops pending recording. | [175 Availability transitions](../paper/browser/availability_tests.blood) and [four startup or storage failures in Chromium](../tests/blood/availability.py) |
 | A crop shares only in-bounds ink. The world origin stays private. An offer needs the right picture, target, revision and a deliberate Keep. | [Exact crop comparisons](../paper/ink/crop_tests.blood), [review gate](../paper/ink/review_tests.blood), [12,348 line transitions through MCP](../paper/portal/line_tests.blood), [desktop clipboard and chat](../tests/blood/session.py) |
@@ -145,6 +145,18 @@ observations vary with the host and do not decide whether a build passes.
 The [chart tool](measurements/report.py) reads the JSON lines, checks the
 pairing and recomputes every median before writing a new file. Use a
 fresh output path for each report.
+
+The [repeated paste test](../tests/blood/repeated_paste.py) isolates the
+clipboard portion. For each launch it times Ctrl+Shift+C through the first
+paste and verifies that each subsequent request yields the identical PNG.
+It closes the app and checks that copying left the journal intact. Use
+`--count` for additional reads per launch and `--pairs` for new launches.
+It reports milliseconds and the nearest-rank 95th percentile of repeat reads.
+
+```sh
+ICED_TEST_BACKEND=tiny-skia python3 -B tests/blood/repeated_paste.py \
+    OLD/inkmosphere NEW/inkmosphere --pairs 48 --count 10 > pastes.jsonl
+```
 
 [Structured comparisons](../tests/blood/engine.mjs) compare results and
 ink geometry exactly. Invalid wire shapes must be rejected by both builds.

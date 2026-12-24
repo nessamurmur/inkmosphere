@@ -6,6 +6,8 @@ Blood. The first drawing implementation followed in `e138320`. The checks
 below used Blood 0.0.20 on Linux x64. The final renderer landed in
 `29c5454`. `809a51d` expanded the image comparison. The
 last editor change, `46d4115`, handles startup and write failures.
+Build `dc4369d` selects a generic CPU for the 64-bit Linux and Windows
+binaries. We repeated package and memory checks after that change.
 The [verification guide](README.md) lists the tools and acceptance criteria.
 
 | Check | Result |
@@ -60,22 +62,22 @@ original picture.
 
 ## Linux desktop measurements
 
-We compared optimized Linux x64 packages from `119eba2` and `29c5454`
-on the same long journal. Each value is the median of 12 runs per
-application. The [driver](../tests/blood/timing.py) alternated launch
-order. Each run started a fresh Xvfb display, copy of the journal and app.
-The [observations](measurements/29c5454.jsonl) include all 24 launches,
+We compared optimized Linux x64 packages from `119eba2` and `8d249b0`
+on the same long journal. The Blood build used the generic CPU profile.
+Each value is the median of 12 runs per application. The
+[driver](../tests/blood/timing.py) alternated launch order. Each run started a fresh Xvfb display, copy of the journal and app.
+The [observations](measurements/8d249b0.jsonl) include all 24 launches,
 including the slowest ones. The last two records contain the medians.
 
-| Measurement | 0.5.1 | Blood |
+| Measurement | 0.5.1 | Blood at `8d249b0` |
 | --- | ---: | ---: |
-| First frame with visible ink | 637.20 ms | 147.25 ms |
-| Pointer motion to visible ink | 116.45 ms | 17.50 ms |
-| Copy through first PNG paste | 102.45 ms | 65.95 ms |
-| Second paste of the same PNG | 16.65 ms | 5.60 ms |
-| Undo to a complete journal line | 3.80 ms | 3.70 ms |
-| Redo to a complete journal line | 3.80 ms | 3.85 ms |
-| Memory after opening | 148.90 MiB | 42.00 MiB |
+| First frame with visible ink | 685.55 ms | 149.15 ms |
+| Pointer motion to visible ink | 116.15 ms | 17.25 ms |
+| Copy through first PNG paste | 100.95 ms | 103.60 ms |
+| Second paste of the same PNG | 13.85 ms | 6.30 ms |
+| Undo to a complete journal line | 3.80 ms | 3.80 ms |
+| Redo to a complete journal line | 3.90 ms | 3.90 ms |
+| Memory after opening | 148.30 MiB | 42.10 MiB |
 | Memory after editing | 144.25 MiB | 58.60 MiB |
 
 Both apps ran on CPUs 0–2. The original used tiny-skia and the Blood
@@ -88,12 +90,40 @@ of that size inconclusive. Memory is proportional resident size, including
 child processes, at two points in time. These measurements apply to this
 machine and fixture. They exclude physical display and stylus latency.
 
-The [preceding 12 pairs](measurements/b8188e4.jsonl) exposed a delay.
+The generic build's first paste took 2.65 ms longer at the median in
+this sample. One repeat took 176.2 ms. We kept those observations and
+[requested the same PNG](measurements/8d249b0-pastes.jsonl) 100 more
+times per launch in four new pairs. Both versions took over 100 ms
+twice in 400 requests. Median repeat times were 9.63 ms on 0.5.1 and
+4.42 ms on Blood. Every repeated PNG matched its initial copy exactly.
+The original journals remained untouched.
+
+We then [isolated the clipboard](../tests/blood/repeated_paste.py)
+in [48 more pairs](measurements/8d249b0-clipboard.jsonl). Median times
+to the first paste were 93.79 ms on 0.5.1 and 90.98 ms on Blood. Blood
+was faster in 28 pairs. The ordering changed between runs, so there
+was little evidence of a consistent difference. All 960 further pastes
+returned the correct bytes. Median times for those repeats were
+12.25 ms on 0.5.1 and 4.53 ms on Blood.
+
+The [first 12 pairs](measurements/b8188e4.jsonl) exposed a delay.
 Copying and pasting the picture took 123.15 ms in Blood and 115.70 ms
 in the reference. We then changed how the wide brush draws straight
-sections and computes coverage. The table above shows the new pairs.
+sections and computes coverage.
+The [next 12 pairs](measurements/29c5454.jsonl) are below.
 The reference also varied between runs, so compare the applications
 within each run.
+
+| Measurement | 0.5.1 | Blood at `29c5454` |
+| --- | ---: | ---: |
+| First frame with visible ink | 637.20 ms | 147.25 ms |
+| Pointer motion to visible ink | 116.45 ms | 17.50 ms |
+| Copy through first PNG paste | 102.45 ms | 65.95 ms |
+| Second paste of the same PNG | 16.65 ms | 5.60 ms |
+| Undo to a complete journal line | 3.80 ms | 3.70 ms |
+| Redo to a complete journal line | 3.80 ms | 3.85 ms |
+| Memory after opening | 148.90 MiB | 42.00 MiB |
+| Memory after editing | 144.25 MiB | 58.60 MiB |
 
 ```sh
 ICED_TEST_BACKEND=tiny-skia taskset -c 0-2 python3 -B tests/blood/timing.py \
@@ -102,9 +132,9 @@ python3 -IB proofs/measurements/report.py runs.jsonl --html runs.html
 ```
 
 The [chart tool](measurements/report.py) checks launch order and recomputes
-each median. To reproduce the published table, give it
-`proofs/measurements/29c5454.jsonl` as input with `--original 119eba2`
-and `--blood 29c5454`.
+each median. To reproduce the first table, give it
+`proofs/measurements/8d249b0.jsonl` as input with `--original 119eba2`
+and `--blood 8d249b0`.
 
 ## What the models checked
 
@@ -144,12 +174,55 @@ copy. Both sets of property trials are samples.
 
 | Reproduction | Change and result |
 | --- | --- |
+| Launch both Linux x64 apps on Nehalem and the portable ARM64 build on Cortex-A72 | Build `e166874` stopped with an unsupported CPU instruction. Blood's generic CPU profile restored startup. The [CPU tests](../portable/VERIFY.md#test-the-linux-processor-requirements) exercise the older processors in CI (`dc4369d`) |
 | Start recording while a drawing is being saved, then refuse the write with HTTP 507 (`7a426c4`, `e95c5fd`) | The browser kept recording. The new editor stops the microphone, keeps the visible ink, explains the failure and ignores further marks. The saved journal stays unchanged (`46d4115`) |
 | Paste a picture again after editing (`0d67599`) | The first GTK version decoded the PNG, then compressed it again on each paste. Keeping a single immutable PNG reduced the delay and preserved the selection on repeated pastes (`81499dc`) |
 | Cancel a share before the request gets an ID (`260c16a`) | Withdrawal now follows the tab's submission number. Reordered requests and dropped replies no longer leave an active share |
 | Finish a mobile read (`f035bf6`) and tap twice on a fallback reader (`466be5b`) | Completion only settles the matching job. A second tap stops the private note, including during preparation |
 | Scale a 4,800-segment curve to a hairline (`9d803b2`) | Fractional coverage raised the worst overlap across 150 curves from 69.51% to 96.95%. Border placement brought it to 98.98%. The minimum required overlap remained 98%. The expanded set of 1,950 sampled curves found 15 blank references and the remaining pairs reached at least 98.44% |
 | Add the midpoint (764, 756) to a straight stroke at width 4,403 (`6669f0c`) | Rounding the intermediate point changed a pixel. The wide brush now joins straight segments before scaling, keeps corners and reversals, and evaluates four samples together. The test and a deliberate reintroduction of the rounding error distinguish the two versions (`29c5454`, `0dedd4c`) |
+
+## Tests of packaged files
+
+The [extra checks](packaged/README.md) use the 0.5.1 resources and
+0.6.0 app files. We ran the standalone practice page in Chromium 156,
+Firefox 153 and WebKit 26.5 and 17.4. Within each engine the two pages
+received the same 14 arrow inputs and produced 12 identical PNG files.
+A separate Firefox profile changed the `deBG` metadata. Its exported
+pixels and remaining PNG chunks were identical.
+
+We ran both iOS editor packages in WebKit 17.4 and 26.5 on Linux with
+simulated platform callbacks. Four canvas frames per engine matched
+pixel for pixel, including a file with 46 events exchanged between
+versions. The saved PNG had 99.8397% ink overlap with 0.5.1. Refusing
+the next write stopped recording, left the unsaved drawing visible
+and blocked further editing and sharing. On reload only the 46 durable
+edits returned. Physical iOS behavior remains to be tested.
+
+Two Android 17 emulators ran the native paper on 540 × 960 displays.
+One received the same checksummed 47-path diagram as the desktop.
+We installed both versions in turn using one local test identity. We
+added a stroke in 0.5.1 and another in Blood. Both versions opened
+all 49 events. Every edit preserved the preceding bytes. Screenshots
+matched byte for byte at 47, 48 and 49 paths, including after the last
+switch back to Blood.
+
+On the second emulator one stroke with eight points survived a forced
+stop and reopen. In both profiles we canceled the system share once
+and then chose a test receiver. Cancellation delivered nothing. The
+two received PNG files, 35,356 and 2,923 bytes, matched the Linux MCP
+exports exactly. Their ink overlapped the original by 99.8418% and
+99.8743%. The Android preview of the large diagram cropped its edges.
+The attachment contained the complete 1,600 × 669 diagram. The system
+UI timed out several times in software emulation. We chose Wait, dismissed
+the full-screen tip and repeated a chooser selection when necessary.
+
+The installed Activity also handled constructed pen and multi-touch
+events. A canceled stroke and a rejected palm left no ink. After a 2×
+pinch, the eraser removed only the first stroke it touched, on lift.
+A diagonal gesture left the journal unchanged. Three-finger Undo and
+Redo each restored the expected bitmap. The driver verified all six
+checksums and the stroke and edit identifiers.
 
 ## Where the evidence stops
 
@@ -170,11 +243,14 @@ for the completion of that specific clip. Both 0.5.1 and Blood sent
 the second voice note with the selected nine paths and left the journal
 unchanged. The direct microphone path remains available.
 
-The 32-bit Windows package ran under Wine on an emulated x86 machine.
-Twice the simulated browser did not start within the test's four-second
-wait. We extended that wait to 40 seconds. The same executable passed
-the conversation and installation checks. The x64 Wine run passed with
-the original wait. Neither is a native Windows browser test.
+All three Windows executables ran under Wine. Each answered 13 stdio
+requests, exposed the same five tools and passed portable voice, consent
+and reversible installation checks. QEMU ran the x64 and ARM64 builds
+with Nehalem and Cortex-A72 processor profiles. The x64 package passed
+on the host with the standard four-second wait. We allowed 40 seconds
+for a test URL handler under full emulation after ARM64 and x86 runs
+exceeded four seconds. That setting changes only the test harness.
+We still need to exercise a Windows browser on real hardware.
 
 We tested native Android on disposable x86-64 emulators. On Android 11,
 a stroke from the virtual touchscreen wrote one record with 19 points.
@@ -194,6 +270,7 @@ WebView 113 on the same emulator, the browser renderer stopped on a
 simple standalone HTML page and on the app. Android returned to the
 launcher while Inkmosphere's process stayed alive. WebView 95 on
 Android 12L behaved the same way. The control page also failed to
-render on Android 13, 14, 15 and 16. On Android 11, 12L, 14 and 16
-the control and the app stopped at the same point in the
-WebView library. Rendering and drawing still need a device check.
+render on Android 13, 14, 15, 16 and 17. On Android 17 we tested
+WebView 145 and 149 using a local HTML control without Inkmosphere code.
+On Android 11, 12L, 14 and 16 the control and the app stopped at the
+same point in the WebView library. Rendering and drawing still need a device check.
