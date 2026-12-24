@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+The website follows [Nessa Jane’s garden](https://blog.nessajane.tech/brand-kit/)
+in light and dark themes. Try the Blood practice sheet, watch a staged
+OpenCode session about a late search result, then run the
+[before and after example](examples/search/README.md). The site now shows
+testing limits for each platform and connection, with separate install
+commands for desktop packages and Linux source checkouts.
+
 ## 0.6.0
 
 Rewrote Inkmosphere in Blood 0.0.20. The native Linux app uses GTK 3

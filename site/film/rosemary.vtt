@@ -1,0 +1,114 @@
+WEBVTT
+
+NOTE The field still says “rosemary” when the single matching result gives way to wild rose, moss rose and rosemary.
+
+00:00:00.340 --> 00:00:01.850
+Watch the search box.
+
+00:00:02.000 --> 00:00:04.690
+I type “rose”, then keep going.
+
+00:00:05.040 --> 00:00:06.480
+Rosemary.
+
+00:00:07.360 --> 00:00:10.300
+And there are the roses again.
+
+NOTE Two arrows show how long the searches take. The arrow for “rose” starts first and extends past the tip of the “rosemary” arrow.
+
+00:00:10.950 --> 00:00:12.430 line:10%
+In Inkmosphere,
+
+00:00:12.500 --> 00:00:15.940 line:10%
+I can draw this bug for my coding agent.
+
+00:00:16.600 --> 00:00:19.930 line:10%
+Time runs from left to right.
+
+00:00:20.260 --> 00:00:22.470 line:10%
+The second search starts later,
+
+00:00:22.630 --> 00:00:24.880 line:10%
+but it finishes first.
+
+NOTE The selected rectangle contains both arrows. A flower and the time axis stay outside the shared picture.
+
+00:00:25.500 --> 00:00:28.130 line:10%
+I open this paper from OpenCode.
+
+00:00:28.500 --> 00:00:31.850 line:10%
+I press R, drag around both searches,
+
+00:00:32.020 --> 00:00:33.260 line:10%
+and hold V.
+
+00:00:34.150 --> 00:00:37.240 line:10%
+Circle the result that came back last.
+
+00:00:38.160 --> 00:00:39.530 line:10%
+I check the words,
+
+00:00:40.010 --> 00:00:41.840 line:10%
+then hit Control Enter.
+
+NOTE The agent proposes a teal circle around the tip of the longer arrow. After accepting the circle, the operator draws an X through it.
+
+00:00:45.250 --> 00:00:48.310 line:10%
+My agent circles the slow reply.
+
+00:00:48.420 --> 00:00:51.720 line:10%
+That’s the one replacing the rosemary.
+
+00:00:52.060 --> 00:00:54.380 line:10%
+Control K keeps the circle.
+
+00:00:54.680 --> 00:00:56.770 line:10%
+I cross out that update
+
+00:00:56.890 --> 00:00:58.550 line:10%
+and send one more note.
+
+00:00:59.300 --> 00:01:02.100 line:10%
+Only show the latest results.
+
+00:01:02.350 --> 00:01:06.120 line:10%
+Test what happens when I clear the box, too.
+
+NOTE The change to search.mjs checks the request number before displaying results. Both failing tests turn green.
+
+00:01:09.680 --> 00:01:12.320
+The fix gives each search a number.
+
+00:01:12.590 --> 00:01:14.930
+Clearing the box takes a number, too.
+
+00:01:15.170 --> 00:01:17.720
+Only the newest one can change the page.
+
+00:01:18.180 --> 00:01:19.570
+Both tests pass.
+
+00:01:19.760 --> 00:01:21.470
+Let’s try it ourselves.
+
+NOTE The fixed search shows only rosemary. A second search for “rose” followed by a click on Clear leaves the list empty.
+
+00:01:23.170 --> 00:01:24.230
+Rose.
+
+00:01:24.620 --> 00:01:25.920
+Rosemary.
+
+00:01:27.900 --> 00:01:29.250
+Still rosemary.
+
+00:01:29.980 --> 00:01:31.580
+Now clear it.
+
+00:01:34.300 --> 00:01:35.640
+Stays clear.
+
+NOTE The planet and butterfly writer share a flowchart beside “Draw what you mean.”
+
+00:01:36.470 --> 00:01:38.160
+That’s Inkmosphere.

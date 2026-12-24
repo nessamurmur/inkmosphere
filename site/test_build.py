@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
+from unittest.mock import patch
 import zipfile
 
 from build import ROOT, build
@@ -23,12 +24,13 @@ class PageTests(TestCase):
         build(self.args)
         page = self.args.single.read_text(encoding="utf-8")
         self.assertNotIn("@@", page)
+        self.assertNotRegex(page, r"(?m)^[ \t]+$")
         self.assertNotRegex(page, r'(?:src|href)="(?:https?:|assets/)')
         script = re.search(r"<script>(.*?)</script>", page, re.S)[1]
         digest = b64encode(hashlib.sha256(script.encode()).digest()).decode()
         self.assertIn(f"'sha256-{digest}'", page)
-        self.assertIn("Receipt sent", page)
-        self.assertIn("Invoice sent", page)
+        self.assertIn("Receipt processed", page)
+        self.assertIn("Invoice processed", page)
         return page
 
     def test_no_optional_assets(self):
@@ -51,8 +53,15 @@ class PageTests(TestCase):
         self.args.film.write_bytes(b"synthetic film placeholder for packaging only")
         self.args.captions = self.root / "example.vtt"
         self.args.captions.write_text("WEBVTT\n\n00:00.000 --> 00:01.000\n<Ink & voice>\n")
-        page = self.page()
+        with patch("build.duration", return_value="1:31") as probe:
+            page = self.page()
+        probe.assert_called_once_with(self.args.film)
+        self.assertIn('class="duration">1:31</span>', page)
+        self.assertEqual(page.count("data:video/mp4"), 1)
+        self.assertNotIn("Codex supplied the circle", page)
+        self.assertIn('id="film-title">Inkmosphere demo', page)
         self.assertIn("&lt;Ink &amp; voice&gt;", page)
+        self.assertNotIn('type="video/webm"', page)
         self.assertIn("data:video/mp4", page)
         data = re.search('data:application/zip;base64,([^"]+)', page)[1]
         self.assertEqual(b64decode(data), self.args.source.read_bytes())
@@ -61,6 +70,78 @@ class PageTests(TestCase):
         self.args.film = self.args.captions = self.args.source = self.args.single = None
         with self.assertRaisesRegex(ValueError, "fresh directory"):
             build(self.args)
+
+    def test_pages_references_and_garden(self):
+        self.args.pages = True
+        self.args.project = "owner/project"
+        local = self.page()
+        self.assertNotIn("og:image", local)
+        self.assertNotIn("data-doc", local)
+        html = (self.args.out / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="https://blood-lang.org/"', html)
+        self.assertIn("Now written in Blood", html)
+        self.assertIn("https://owner.github.io/project/assets/share.png", html)
+        self.assertNotIn("data-doc", html)
+        docs = re.findall(r'href="https://github.com/owner/project/blob/main/([^"]+)"', html)
+        self.assertTrue({"INSTALL.md", "PRIVACY.md", "PLATFORMS.md", "CONNECT.md"} <= set(docs))
+        for doc in docs:
+            self.assertTrue((ROOT / doc).is_file(), doc)
+        for src in re.findall(r'"(assets/[^"]+)"', html):
+            asset, version = src.split("?v=")
+            path = self.args.out / asset
+            self.assertTrue(path.is_file(), asset)
+            self.assertEqual(version, hashlib.sha256(path.read_bytes()).hexdigest()[:12])
+        for copy in (html, local):
+            for phrase in ("Emulation only", "Test devices only", "Uninstalling deletes local papers",
+                           "Source only", "Configuration checks only", "Scripted reply"):
+                self.assertIn(phrase, copy)
+            for name in ("inter", "inter-tight", "plex-mono"):
+                self.assertTrue((self.args.out / "assets" / f"{name}.woff2").is_file())
+        for sheet in ("rose.png", "rosemary.png", "share.png"):
+            self.assertTrue((self.args.out / "assets" / sheet).is_file())
+
+    def test_garden_film_assets_and_public_credits(self):
+        self.args.pages = True
+        self.args.project = "owner/project"
+        self.args.film = self.root / "reviewed.mp4"
+        self.args.film.write_bytes(b"reviewed take")
+        self.args.webm = self.root / "reviewed.webm"
+        self.args.webm.write_bytes(b"matching VP9")
+        self.args.captions = ROOT / "site/film/rosemary.vtt"
+        digest = hashlib.sha256(self.args.film.read_bytes()).hexdigest()
+        with patch("build.duration", return_value="1:40"), patch("build.GARDEN_FILM", digest):
+            single = self.page()
+        page = (self.args.out / "index.html").read_text(encoding="utf-8")
+        self.assertIn(f'assets/film.mp4?v={digest[:12]}', page)
+        self.assertIn("assets/film.webm?v=", page)
+        self.assertEqual(single.count("data:video/webm"), 1)
+        poster = self.args.out / "assets/cover.webp"
+        self.assertEqual(poster.read_bytes(), (ROOT / "site/film/rosemary.webp").read_bytes())
+        for html in (page, single):
+            self.assertIn("Codex supplied the circle", html)
+            self.assertIn("Synthetic voice and input", html)
+            self.assertIn("The fix gives each search a number.", html)
+            self.assertIn("<em>The selected rectangle", html)
+            self.assertNotIn("line:10%", html)
+
+    def test_reject_different_video_lengths(self):
+        self.args.film = self.root / "full.mp4"
+        self.args.film.write_bytes(b"full film")
+        self.args.webm = self.root / "partial.webm"
+        self.args.captions = ROOT / "site/film/rosemary.vtt"
+        with patch("build.duration", side_effect=["1:40", "1:05"]):
+            with self.assertRaisesRegex(ValueError, "same cut"):
+                self.page()
+        self.assertFalse(self.args.out.exists())
+
+    def test_incomplete_film_fails_before_writing(self):
+        self.args.poster = ROOT / "site/film/rosemary.webp"
+        with self.assertRaisesRegex(ValueError, "matching captions"):
+            self.page()
+        self.args.film = self.root / "preview.mp4"
+        with self.assertRaisesRegex(ValueError, "matching captions"):
+            self.page()
+        self.assertFalse(self.args.out.exists())
 
     def test_reject_private_data(self):
         self.args.source = self.root / "code.zip"

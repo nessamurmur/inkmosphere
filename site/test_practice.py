@@ -11,33 +11,144 @@ def install_choices(page):
     client = page.locator("#client")
     prompt = page.locator("#ask")
     command = page.locator("#commands")
+    build = page.locator("#source-command")
+    desktop = page.locator("#desktop")
     expect(client).to_have_value("")
     expect(page.locator("#ask-copy")).to_be_hidden()
     expect(page.locator("#copy")).to_be_hidden()
     client.select_option("opencode")
     expect(prompt).to_contain_text("OpenCode")
     page.locator("details.manual summary").click()
-    page.select_option("#desktop", "windows")
-    expect(command).to_contain_text("py -3.12 -IB scripts/install.py --project")
+    expect(build).to_have_text('python3 -IB scripts/install.py --project "/path/to/project"')
+    # Use a stand-in clipboard, including refusal. Never write to the OS.
+    page.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {configurable: true,
+        value: {writeText: async text => {window.copied = text}}})""")
+    for button, content in [("#ask-copy", prompt), ("#copy", command), ("#checkout-copy", build)]:
+        page.locator(button).click()
+        assert page.evaluate("window.copied") == content.text_content()
+    page.evaluate("() => { navigator.clipboard.writeText = async () => { throw Error('denied') } }")
+    page.locator("#copy").click()
+    expect(page.locator("#copy-note")).to_contain_text("Text selected")
+    assert page.evaluate("getSelection().toString()") == command.text_content()
+    page.evaluate("delete navigator.clipboard")
+    for platform, exe in [("portable", "./inkmosphere"), ("mac", "./Inkmosphere.app/Contents/MacOS/inkmosphere"),
+                          ("windows", r".\inkmosphere.exe")]:
+        desktop.select_option(platform)
+        path = r"C:\path\to\project" if platform == "windows" else "/path/to/project"
+        expect(command).to_have_text(f'{exe} install --project "{path}"')
+        expect(build).to_be_hidden()
+        expect(build).to_be_empty()
     for name, launchers in [("codex", ["@paper", "$paper"]), ("claude-code", ["/paper"]),
                             ("claude-desktop", ["Open an Inkmosphere paper"])]:
         client.select_option(name)
-        expect(page.locator("#desktop")).to_have_value("linux")
-        expect(command).to_have_text("python3 -IB scripts/install.py --" + name)
+        expect(desktop).to_have_value("linux")
+        expect(desktop).to_be_disabled()
+        expect(command).to_have_text("./inkmosphere install --" + name)
+        expect(build).to_have_text("python3 -IB scripts/install.py --" + name)
         expect(prompt).not_to_contain_text("OpenCode")
         expect(prompt).to_contain_text("--" + name)
         expect(prompt).to_contain_text("open_paper")
         for launcher in launchers:
             expect(prompt).to_contain_text(launcher)
     client.select_option("local")
+    expect(desktop).to_be_enabled()
     expect(prompt).not_to_contain_text("open_paper")
-    expect(command).to_have_text("python3 -IB scripts/install.py")
+    expect(command).to_have_text("./inkmosphere install")
+    expect(build).to_have_text("python3 -IB scripts/install.py")
     # Playwright 1.42 treats an empty string as no selection.
     client.select_option(label="Choose your setup")
     expect(client).to_have_value("")
     expect(prompt).to_be_hidden()
     expect(command).to_be_hidden()
+    expect(command).to_be_empty()
+    expect(build).to_be_empty()
     print("PASS explicit setup choice, client switches, launch instructions and manual commands")
+
+
+def garden(page):
+    toggle = page.locator("#theme")
+    page.emulate_media(color_scheme="dark")
+    expect(toggle).to_have_attribute("aria-pressed", "true")
+    toggle.click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "light")
+    # Clicking or keyboarding to the last step must reveal the actual example.
+    page.locator("#step-1").focus()
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("#chat")).to_be_visible()
+    page.keyboard.press("End")
+    expect(page.locator("#proof")).to_be_visible()
+    expect(page.locator("#step-3")).to_be_focused()
+    query = page.locator("#query")
+    result = page.locator("#query-status")
+    page.locator("#repeat").click()
+    expect(result).to_have_text("1 result for “rosemary”")
+    expect(result).to_have_text("3 results for “rose”", timeout=7500)
+    expect(query).to_have_value("rosemary")
+    # A pending example must not overwrite the next run, even across versions.
+    query.fill("rose")
+    page.locator("#after").click()
+    page.locator("#repeat").click()
+    expect(result).to_have_text("1 result for “rosemary”")
+    expect(page.locator("#outcome")).to_have_text("Late result ignored", timeout=7500)
+    expect(result).to_have_text("1 result for “rosemary”")
+    expect(page.locator("#plants li")).to_have_count(1)
+    query.fill("rose")
+    page.locator("#clear-query").click()
+    expect(page.locator("#outcome")).to_have_text("Late result ignored", timeout=7500)
+    expect(result).to_have_text("Search cleared")
+    expect(query).to_have_value("")
+    expect(page.locator("#plants li")).to_have_count(0)
+    # A lone slow lookup is still a valid result.
+    query.fill("rose")
+    expect(result).to_have_text("3 results for “rose”", timeout=7500)
+    expect(page.locator("#outcome")).to_have_text("Search complete")
+    for width in [320, 390, 768, 900, 1280]:
+        page.set_viewport_size({"width": width, "height": 890})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+    page.locator("#terms").click()
+    expect(page.locator("#licenses")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#terms")).to_be_focused()
+    print("PASS keyboard navigation, themes, search before and after, clear, responsive widths and licenses")
+
+
+def film(page, expected):
+    video = page.locator("#film video")
+    expect(video).to_be_hidden()
+    page.locator("#watch").click()
+    expect(video).to_be_visible()
+    expect(video).to_have_js_property("paused", False)
+    expect(page.locator("#film track")).to_have_js_property("readyState", 2)
+    expect(video).to_have_js_property("videoWidth", 1920)
+    expect(video).to_have_js_property("videoHeight", 1080)
+    expect(video).to_have_js_property("duration", 100)
+    assert video.evaluate("""v => {
+      const track = v.textTracks[0]
+      return track.kind === "captions" && track.language === "en" && track.mode === "showing" &&
+        track.cues.length > 0 && [...track.cues].every(cue => cue.endTime <= v.duration)
+    }""")
+    cc = page.locator("#captions")
+    expect(cc).to_have_attribute("aria-pressed", "true")
+    cc.click()
+    assert video.evaluate("v => v.textTracks[0].mode") == "disabled"
+    cc.click()
+    expect(cc).to_have_attribute("aria-pressed", "true")
+    video.evaluate("v => v.currentTime = 52.5")
+    expect(video).to_have_js_property("seeking", False)
+    assert video.evaluate("v => v.textTracks[0].activeCues[0].text") == "Control K keeps the circle."
+    page.locator(".movie-notes summary").click()
+    expect(page.locator(".movie-notes details")).to_contain_text("The fix gives each search a number.")
+    with page.expect_download() as pending:
+        page.locator("#download-film").click()
+    assert pending.value.path().read_bytes() == expected.read_bytes()
+    with page.expect_download() as captions:
+        page.locator("#download-captions").click()
+    assert captions.value.path().read_bytes() == (Path(__file__).parent / "film/rosemary.vtt").read_bytes()
+    page.keyboard.press("Escape")
+    expect(video).to_be_hidden()
+    expect(video).to_have_js_property("paused", True)
+    expect(page.locator("#watch")).to_be_focused()
+    print("PASS film playback, English captions, seeking, transcript, exact download and close")
 
 
 def review(page):
@@ -123,7 +234,12 @@ def draw(page):
     assert blank != original
     expect(page.locator("#save")).to_be_disabled()
     box = canvas.bounding_box()
-    x, y = box["x"]+box["width"]*.33, box["y"]+box["height"]*.45
+    # Replay identical paper coordinates across responsive layouts. A fixed
+    # number of CSS pixels covers different ink when the canvas resizes.
+    def point(x, y):
+        return (box["x"] + box["width"] * x / 1024,
+                box["y"] + box["height"] * y / 600)
+    x, y = point(338, 270)
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x+150, y+70, steps=5)
@@ -132,8 +248,8 @@ def draw(page):
     assert pixels() == blank
     page.mouse.move(x, y)
     page.mouse.down()
-    for dx, dy in [(175, 0), (151, 21), (175, 0), (151, -21)]:
-        page.mouse.move(x+dx, y+dy, steps=3)
+    for tip in [(608, 270), (572, 303), (608, 270), (572, 237)]:
+        page.mouse.move(*point(*tip), steps=3)
     page.mouse.up()
     marked = pixels()
     assert marked not in (original, blank)
@@ -158,6 +274,7 @@ if __name__ == "__main__":
     parser.add_argument("single",type=Path)
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--source", type=Path, help="check the actual source download against this ZIP")
+    parser.add_argument("--film", type=Path, help="check playback and download of the garden search film")
     parser.add_argument("--chromium",default="/usr/bin/chromium")
     args = parser.parse_args()
     with sync_playwright() as pw:
@@ -183,6 +300,9 @@ if __name__ == "__main__":
             return [sha256(raw.encode()).digest() for raw in review(page) + draw(page)]
         frames = exercise()
         install_choices(page)
+        garden(page)
+        if args.film:
+            film(page, args.film)
         if args.source:
             with page.expect_download() as pending:
                 page.locator("#source").click()

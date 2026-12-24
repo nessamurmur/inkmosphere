@@ -30,7 +30,7 @@ fi
 npm ci --prefix quint --ignore-scripts --no-audit --no-fund
 npm ci --prefix proofs/hegel --ignore-scripts --no-audit --no-fund
 export INK_WASM="$PWD/target/blood/paper.wasm" INK_HISTORY="$PWD/target/blood/oracle"
-node --test --test-concurrency=1 tests/*.test.mjs portable/tests/*.test.mjs proofs/hegel/*.test.mjs
+node --test --test-concurrency=1 tests/*.test.mjs portable/tests/*.test.mjs proofs/hegel/*.test.mjs examples/search/*.test.mjs
 bash proofs/controls.sh
 python3 -B proofs/opencode/practice.py --verify
 python3 -IB scripts/test_install.py

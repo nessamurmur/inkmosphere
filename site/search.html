@@ -1,0 +1,40 @@
+<div class="finder" id="finder">
+  <div class="finder-bar">
+    <h3><svg width="27" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <path d="M15 30C20 16 10 12 5 10M16 26Q17 16 27 11M15 19C4 19 2 16 2 6Q17 6 15 19ZM18 17Q16 5 30 3Q32 17 18 17Z" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
+    </svg>Garden search</h3>
+    <div class="compare" role="group" aria-label="Search version">
+      <button type="button" id="before" aria-pressed="true">Before</button>
+      <button type="button" id="after" aria-pressed="false">After</button>
+    </div>
+  </div>
+  <div class="lookup">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+    </svg>
+    <input type="search" id="query" aria-label="Search plants" autocomplete="off" spellcheck="false" placeholder="Search plants" maxlength="45">
+    <button type="button" id="clear-query" aria-label="Clear search" hidden>
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+    </button>
+  </div>
+  <div class="lookup-output" role="status" aria-atomic="true">
+    <p class="lookup-label" id="query-status">Search for “rose”, then “rosemary”.</p>
+    <ul id="plants"></ul>
+  </div>
+  <div class="replay">
+    <button type="button" id="repeat"><svg class="icon" aria-hidden="true"><use href="#play"/></svg><span>Run example</span></button>
+    <p id="outcome" role="status">Local example · Simulated delay</p>
+  </div>
+  <svg class="symbols" aria-hidden="true">
+    <symbol id="rose" viewBox="0 0 48 48">
+      <g fill="none" stroke="var(--emerald)" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+        <path d="M26 20q-6 12-4 25M22 42Q6 41 5 28q13 1 17 14ZM23 35q5-12 20-9-5 11-20 9Z"/>
+      </g>
+      <path d="M23 4C30-1 38 5 36 10C46 14 39 23 34 22C31 32 22 26 21 24C9 28 6 17 11 13C7 5 18 1 23 4Z" stroke="currentColor" stroke-width="2" fill="var(--chat-nj)"/>
+      <path d="M21 24q-6-8 3-8c8 1 4-9-3-6q-7 2-5 9m8-14q10 2 8 11t-8 5" stroke="currentColor" stroke-width="2" fill="none"/>
+    </symbol>
+    <symbol id="rosemary" viewBox="0 0 48 48">
+      <path d="M10 45Q27 25 33 4M28 20Q17 12 24 4l4 16Zm-6 10Q7 19 14 13l8 17Zm-8 10Q1 33 5 24l9 16Zm15-22Q34 6 43 8L29 18ZM23 29q12-14 21-11L23 29Zm-7 10q14-11 21-8l-21 8Z" fill="currentColor" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"/>
+    </symbol>
+  </svg>
+</div>

@@ -54,6 +54,15 @@ def measure(browser, document, dest, source=None):
     p.evaluate("""async()=>{await document.fonts.ready
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))) }""")
 
+    # Firefox and WebKit round mouse inputs to whole CSS pixels. Set the
+    # same display scale and pixel origin on both layouts for this paired
+    # comparison. Keep the browser's actual events and canvas backing store.
+    p.locator("#practice").evaluate("""el => {
+        el.style.width = "640px"
+        const r = el.getBoundingClientRect()
+        el.style.transform = `translate(${Math.round(r.x)-r.x}px,${Math.round(r.y)-r.y}px)`
+    }""")
+
     def settle():
         # The whole practice area, including the controls, stays visible.
         p.evaluate("""async () => {
