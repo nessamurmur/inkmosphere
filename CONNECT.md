@@ -200,6 +200,11 @@ request to `codex exec`. Whole-sheet and region requests go to the clipboard.
 Check that only the circled line moves. Use **Esc** to discard or **Ctrl+K**
 to keep the preview.
 
+Some Codex versions need interactive approval for these tools. A
+noninteractive run can finish without sending a proposal. If no preview
+appears, check the terminal. Nothing is saved by the request. Use the
+existing chat or an explicit handoff when the client needs approval.
+
 You can also hand one circled request to an independent client.
 
 ```sh
@@ -211,4 +216,6 @@ After the same gesture and send, have the client run
 `./inkmosphere mcp <printed-request-path>` within three minutes. It must
 call `read_selection` and `propose_edit` in the same session. Keep the
 request path private. The [session test](tests/blood/session.py) exercises
-this handoff with a separate stdio process.
+this handoff with a separate stdio process. To check a local Codex
+app-server with a synthetic drawing and no model turn, run
+`python3 -B tests/blood/codex_client.py target/blood/inkmosphere`.

@@ -9,9 +9,12 @@ and keyboard input, and synthetic English audio decoded with the bundled
 Vosk model. A physical pen, microphone and screen reader still need testing.
 
 OpenCode 2.5.1 delivered a private crop to a scripted local provider and
-returned an edit for review. The Codex CLI and app-server catalog checks
-discovered the tools in isolated profiles. The desktop tests also drive
-the MCP server, handoff, expiry and cancellation directly. Claude client
+returned an edit for review. The Codex CLI and app-server checks discovered
+the tools and exercised a separate line handoff in isolated profiles.
+The app-server read a synthetic selection and offered an edit directly
+without a model turn. Noninteractive `codex exec` declined tools requiring
+approval on the tested client. Both builds kept the drawing unchanged.
+The desktop tests also drive the MCP server, expiry and cancellation. Claude client
 registration is covered by configuration tests. A provider account and a
 live conversation are outside the automated checks.
 

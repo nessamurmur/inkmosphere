@@ -181,6 +181,17 @@ integration, install Weston with its X11 backend and kiosk shell, plus wl-clipbo
 Run `python3 -B tests/blood/wayland.py PACKAGE/inkmosphere` on Linux.
 The compositor and clipboard are private to the test.
 
+With a Codex CLI that supports the app-server `mcpServer/tool/call`
+method, run `python3 -B tests/blood/codex_client.py PACKAGE/inkmosphere`.
+This [handoff test](../tests/blood/codex_client.py) drives the native
+window from Xvfb. A disposable Codex profile and ephemeral thread call
+the selection tools directly. It checks refusal before a read and for
+a different stroke, the PNG and revision, a preview that leaves the
+journal unchanged, explicit Keep and Undo. It starts no model turn.
+The separate [standalone test](../tests/blood/standalone.py) exercises
+the app's `codex exec` arguments using a test double, including a clean
+exit with no proposal and a deliberate retry.
+
 For [Android](../android/README.md) run `bash android/verify-linux.sh --apk`
 with NDK r28c. For a fresh, disposable emulator and either APK, run
 `python3 -B tests/blood/device.py emulator-NNNN native APK OUTPUT` or use

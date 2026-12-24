@@ -103,9 +103,9 @@ class Peer:
 
 
 @contextmanager
-def launch(exe, env, *args):
+def launch(exe, env, *args, cwd=None):
     proc = subprocess.Popen([exe, *args], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            start_new_session=True)
+                            start_new_session=True, cwd=cwd)
     try:
         yield Peer(proc)
     finally:
