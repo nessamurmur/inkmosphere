@@ -20,7 +20,6 @@ pub extern service Gio {
     fn close(pipe: u64, cancel: u64, error: u64) -> i32 = "g_output_stream_close"
     fn signal(p: u64, sig: i32) = "g_subprocess_send_signal"
     fn kill(p: u64) = "g_subprocess_force_exit"
-    fn wait(p: u64, cancel: u64, error: u64) -> i32 = "g_subprocess_wait_check"
     fn release(p: u64) = "g_object_unref"
 }
 
@@ -79,13 +78,6 @@ pub fn Child.stop(mut c: Child) needs { Gio } {
 
 pub fn Child.signal(c: Child, sig: i32) needs { Gio } {
     if c.handle != 0 { Gio.signal(c.handle,sig) }
-}
-
-pub fn Child.finish(mut c: Child) -> bool needs { Gio } {
-    if c.handle == 0 { return false }
-    let ok = Gio.wait(c.handle,0,0) != 0
-    c.detach()
-    ok
 }
 
 pub fn readable(a: i32, b: i32, timeout: i32) -> (bool,bool) needs { std.os.Libc } fails { ink.Error } {

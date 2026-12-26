@@ -146,7 +146,6 @@ pub struct Pen {
 }
 
 pub fn Pen.new() -> Pen { Pen {} }
-pub fn Pen.active(p: Pen) -> bool { p.near || p.drag != .Idle }
 pub fn Pen.holding(p: Pen) -> bool { p.drag == .Hold || p.drag == .Releasing }
 pub fn Pen.ink(p: Pen) -> [Point] from { p } { p.path.view_of() }
 
