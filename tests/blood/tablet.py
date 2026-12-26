@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 import time
 
-from desktop import events, KEY, Peer
+from desktop import events, KEY, launch
 from voice import PHRASE, microphone
 
 GLOBALS = {
@@ -247,21 +247,14 @@ def run(exe):
             env["WAYLAND_DEBUG"] = os.environ["WAYLAND_DEBUG"]
         user, server = socket.socketpair()
         env["WAYLAND_SOCKET"] = str(user.fileno())
-        with server, user, subprocess.Popen([exe, "--conversation", "--paper-key", KEY],
-                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                            pass_fds=(user.fileno(),), env=env) as proc:
+        with server, user, launch(exe, env, "--conversation", "--paper-key", KEY,
+                                  pass_fds=(user.fileno(),)) as peer:
             user.close()
             display = Compositor(server)
-            peer = Peer(proc)
             journal = Path(tmp) / "digital-paper/linked" / KEY / "page.paper"
-            try:
-                display.pump(10, lambda: display.mapped and journal.exists())
-                peer.read("ready")
-                yield display, journal, peer, flag
-            finally:
-                if proc.poll() is None:
-                    proc.terminate()
-                    proc.wait(timeout=5)
+            display.pump(10, lambda: display.mapped and journal.exists())
+            peer.read("ready")
+            yield display, journal, peer, flag
 
 
 def verify(exe):

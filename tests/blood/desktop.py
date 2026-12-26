@@ -8,6 +8,7 @@ from pathlib import Path
 import queue
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -54,7 +55,8 @@ class Peer:
                 self.lines.put(line)
             self.lines.put(None)
 
-        threading.Thread(target=read, daemon=True).start()
+        self.reader = threading.Thread(target=read, daemon=True)
+        self.reader.start()
 
     def send(self, **packet):
         self.proc.stdin.write(json.dumps(packet).encode()+b"\n")
@@ -87,11 +89,12 @@ class Peer:
 
 
 @contextmanager
-def launch(exe, env, *args, cwd=None):
+def running(exe, env, *args, **options):
     proc = subprocess.Popen([exe, *args], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            start_new_session=True, cwd=cwd)
+                            start_new_session=True, **options)
+    peer = Peer(proc)
     try:
-        yield Peer(proc)
+        yield peer
     finally:
         proc.stdin.close()
         try:
@@ -100,7 +103,16 @@ def launch(exe, env, *args, cwd=None):
             os.killpg(proc.pid, signal.SIGTERM)
             proc.wait(timeout=5)
         finally:
+            peer.reader.join()
             proc.stdout.close()
+
+
+@contextmanager
+def launch(exe, env, *args, **options):
+    with running(exe, env, *args, **options) as peer:
+        yield peer
+    unread = peer.lines.get_nowait()
+    assert unread is None, ("unread output", unread)
 
 
 class Screen:
@@ -260,6 +272,20 @@ def disappearing_window(ui):
     print("PASS window search skips a closed paper and still requires a live match", flush=True)
 
 
+def late_output():
+    script = "import sys; print('{}', flush=True); sys.stdin.read(); print('private drawing', flush=True)"
+    for ending in ("", "; import signal; signal.pause()"):
+        try:
+            with launch(sys.executable, os.environ, "-c", script+ending) as app:
+                app.read()
+                app.quiet()
+        except AssertionError as error:
+            assert "private drawing" in str(error), error
+        else:
+            raise AssertionError("output at shutdown went unnoticed")
+    print("PASS output at shutdown fails the test, whether the app exits or has to be stopped", flush=True)
+
+
 def drawing(exe, env, root, ui):
     page = root/"page.paper"
 
@@ -399,6 +425,7 @@ if __name__ == "__main__":
     parser.add_argument("exe",type=Path)
     parser.add_argument("--frames", type=Path)
     args = parser.parse_args()
+    late_output()
     with isolated(args.frames) as resources:
         disappearing_window(resources[2])
         drawing(args.exe.resolve(), *resources)
