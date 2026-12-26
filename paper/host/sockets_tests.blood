@@ -1,0 +1,154 @@
+namespace host
+
+priv layer Room = {
+    std.sim.SimTapeStore, std.sim.SimClockStore, std.sim.SimNetStore, std.sim.NetEnv, std.sys.MemFs, std.sys.Random.Fixed
+}
+
+priv linear struct Desk {
+    listener: std.os.Fd
+    fds: Vec<Option<std.os.Fd>>
+    visitors: Vec<Option<std.os.Fd>>
+    peers: Vec<Channel>
+    poller: std.sys.Poller
+    server: Server
+    book: store.Journal
+}
+
+priv fn Desk.open(move server: Server) -> Desk needs { std.sys.Net, std.sys.Poll, std.sys.Fs } fails { std.sys.IoError, ink.Error } {
+    let book = store.Journal.open("page.paper")?
+    errdefer store.Journal.close(move book)
+    let listener = std.sys.Net.listen(local(),std.sys.ListenOptions {})?
+    errdefer std.sys.Net.close_quiet(move listener)
+    std.sys.Net.set_nonblocking(listener,true)?
+    let poller = std.sys.Poll.open()?
+    let fds = Vec.new_linear<Option<std.os.Fd>>()
+    let peers: Vec<Channel> = []
+    for _ in 0..LISTENER { fds.push_linear(.None) }
+    for _ in 0..PEERS { peers.push(Channel {}) }
+    Desk { listener: move listener, fds: move fds, visitors: Vec.new_linear<Option<std.os.Fd>>(), peers, poller, server: move server, book: move book }
+}
+
+priv fn Desk.close(move d: Desk) needs { std.sys.Net, std.sys.Poll, std.sys.Fs } {
+    let Desk { listener, fds, visitors, poller, book, .. } = move d
+    std.sys.Net.close_quiet(move listener)
+    close_all(move fds)
+    close_all(move visitors)
+    let _ = try std.sys.Poll.close(mut poller)
+    store.Journal.close(move book)
+}
+
+priv fn Desk.visit(mut d: Desk, text: str) needs { std.sys.Net } fails { std.sys.IoError } {
+    let fd = std.sys.Net.connect(local(),.None)?
+    errdefer std.sys.Net.close_quiet(move fd)
+    std.sys.Net.set_nonblocking(fd,true)?
+    std.sys.Net.send(fd,text)?
+    d.visitors.push_linear(.Some(move fd))
+}
+
+priv fn Desk.run(mut d: Desk, until: u64) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Random }
+    fails { std.sys.IoError } {
+    let bundle = Resources { executable: "", start: 0, size: 0, index: Index { target: "", exe: "", files: Map.new(), assets: Map.new() } }
+    let events: Vec<std.sys.PollEvent> = []
+    for _ in 0..5 { accept(d.listener,mut d.fds,mut d.peers,mut d.poller,millis())? }
+    let flushed = false
+    while !flushed {
+        flushed = millis() >= until
+        let _ = std.sys.Poll.wait(mut d.poller,mut events,.Some((until-millis())*1_000_000))?
+        let now = millis()
+        for event in events {
+            let i = event.token.raw
+            if i >= PEERS { continue }
+            let .Some(fd) = d.fds[i] else { continue }
+            let keep = try { advance(mut d.peers[i],fd,i,mut d.poller,now,mut d.server,mut d.book,bundle)? }
+                catch { std.sys.IoError { kind,.. } => kind == .WouldBlock }
+            if !keep { disconnect(i,mut d.fds,mut d.peers,mut d.poller,mut d.server.window) }
+        }
+        settle(mut d.fds,mut d.peers,mut d.poller,mut d.server,now,d.book.page.revision(),events)
+    }
+}
+
+priv fn Desk.heard(d: Desk, i: u64) -> Option<str> needs { std.sys.Net } fails { std.sys.IoError } {
+    let .Some(fd) = d.visitors[i] else { return .None }
+    let rx = std.bytes.Bytes.new()
+    loop {
+        let n = try { std.sys.Net.recv_upto(fd,mut rx,65536)? } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => return .None
+            e => fail e
+        }
+        if n == 0 { return .Some(std.bytes.to_str(rx.view_of()) ?? "") }
+    }
+}
+
+priv fn Desk.send(mut d: Desk, i: u64, text: str) needs { std.sys.Net } fails { std.sys.IoError } {
+    if d.visitors[i] is .Some(fd) { std.sys.Net.send(fd,text)? }
+}
+
+priv fn quiet_server() -> Server { Server { key: .None, window: portal.Window.new(portal.Mode {}), quit_on_close: false } }
+
+test "The launcher holds 48 connections and turns the next one away" {
+    provide { Room } {
+        let d = Desk.open(quiet_server())?
+        defer Desk.close(move d)
+        for _ in 0..49 { d.visit("GET ")? }
+        d.run(1)?
+        for i in 0..48 { assert d.heard(i)?.is_none() }
+        assert d.heard(48)? == .Some("")
+    }
+}
+
+test "A stalled request is dropped after five seconds and a large upload gets twenty-five more just once" {
+    provide { Room } {
+        let d = Desk.open(quiet_server())?
+        defer Desk.close(move d)
+        let chunk = "x".repeat(40000)
+        d.visit("GET / HTTP/1.1\r\nHost:")?
+        d.visit("POST /paper HTTP/1.1\r\nHost: $ADDRESS\r\nContent-Length: 200000\r\n\r\n$chunk")?
+        d.run(4999)?
+        assert d.heard(0)?.is_none() && d.heard(1)?.is_none()
+        d.run(5000)?
+        assert d.heard(0)? == .Some("") && d.heard(1)?.is_none()
+        d.send(1,chunk)?
+        d.run(29999)?
+        assert d.heard(1)?.is_none()
+        d.run(30000)?
+        assert d.heard(1)? == .Some("")
+    }
+}
+
+priv fn Desk.act(mut d: Desk, id: str, command: str) fails { ink.Error, std.json.Bad } {
+    let cmd = std.json.decode<portal.Command>(command)?
+    let _ = d.server.window.paper(move cmd,d.book.page,portal.Keys { id: id.clone(), read: "receipt" },0)?
+}
+
+priv fn Desk.use_tool(mut d: Desk, name: str, arguments: str) fails { ink.Error } {
+    let _ = tool(mut d.server,1,"{\"name\":\"$name\",\"arguments\":$arguments}",0)?
+}
+
+priv layer StreamBind: std.sys.Net needs { std.sys.Net } {
+    fn bind(_fd: std.os.Fd, _addr: std.sys.SocketAddr) {}
+    ..
+}
+
+test "A voice service that never answers leaves the reply as text after eight seconds" {
+    provide { Room, StreamBind } {
+        let service = std.sys.Net.listen(std.sys.SocketAddr.localhost(8080),std.sys.ListenOptions {})?
+        defer std.sys.Net.close_quiet(move service)
+        let window = portal.Window.new(portal.Mode { connected: true, speaker: true })
+        let d = Desk.open(Server { key: .Some("local"), window, quit_on_close: false, speaker: voice_at("127.0.0.1:8080",[]) })?
+        defer Desk.close(move d)
+        let _ = d.book.commit(ink.Event { id: "one", base: 0, change: .Draw { points: [ink.pt(20,51),ink.pt(108,51)] } })?
+        d.act("tab","{\"op\":\"open\"}")?
+        d.act("A","{\"op\":\"ask\",\"tab\":\"tab\",\"ticket\":1,\"picture\":{\"png\":\"pixels\",\"ink\":{\"scope\":\"line\",\"revision\":1,\"stroke_id\":1}}}")?
+        for kind in [ink.ReceiptKind.Claim,.Queued] { d.server.window.receipt(ink.Receipt { id: "A", kind },1,0) }
+        d.use_tool("read_sheet","{\"share_id\":\"A\"}")?
+        d.use_tool("reply_on_paper","{\"share_id\":\"A\",\"read_id\":\"receipt\",\"revision\":1,\"text\":\"Try again.\"}")?
+        let listen = "{\"op\":\"listen\",\"tab\":\"tab\",\"id\":\"A\"}"
+        let size = listen.len()
+        d.visit("POST /paper HTTP/1.1\r\nHost: $ADDRESS\r\nOrigin: $ORIGIN\r\nX-Inkmosphere: local\r\nContent-Type: application/json\r\nContent-Length: $size\r\n\r\n$listen")?
+        d.run(7999)?
+        assert d.heard(0)?.is_none()
+        d.run(8000)?
+        let reply = d.heard(0)? ?? ""
+        assert reply.starts_with("HTTP/1.1 200 OK\r\n") && reply.ends_with("\r\n\r\n{\"text\":\"Try again.\"}")
+    }
+}

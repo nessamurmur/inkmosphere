@@ -124,6 +124,19 @@ priv fn render(i: u64, mut c: Channel, mut fds: Vec<Option<std.os.Fd>>, mut poll
     }
 }
 
+priv fn settle(mut fds: Vec<Option<std.os.Fd>>, mut peers: Vec<Channel>, mut poller: std.sys.Poller,
+    mut s: Server, now: u64, revision: u32, events: Vec<std.sys.PollEvent>) needs { std.sys.Net, std.sys.Poll } {
+    for i in 0..PEERS {
+        if peers[i].audio.is_some() {
+            let status = try render(i,mut peers[i],mut fds,mut poller,mut s,now,revision,events)
+            if status.is_err() { disconnect(i,mut fds,mut peers,mut poller,mut s.window) }
+        }
+        if peers[i].expires != 0 && now >= peers[i].expires {
+            disconnect(i,mut fds,mut peers,mut poller,mut s.window)
+        }
+    }
+}
+
 priv fn serve(listener: std.os.Fd, phone: Option<std.os.Fd>, mut s: Server, mut book: store.Journal, bundle: Resources)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Random, std.os.Libc, pipe.WinPipe } fails { std.sys.IoError } {
     std.sys.Net.set_nonblocking(listener,true)?
@@ -171,15 +184,7 @@ priv fn serve(listener: std.os.Fd, phone: Option<std.os.Fd>, mut s: Server, mut 
             if !s.chat.flush(s.window.frames()) { return }
         }
         let after = millis()
-        for i in 0..PEERS {
-            if peers[i].audio.is_some() {
-                let status = try render(i,mut peers[i],mut fds,mut poller,mut s,after,book.page.revision(),events)
-                if status.is_err() { disconnect(i,mut fds,mut peers,mut poller,mut s.window) }
-            }
-            if peers[i].expires != 0 && after >= peers[i].expires {
-                disconnect(i,mut fds,mut peers,mut poller,mut s.window)
-            }
-        }
+        settle(mut fds,mut peers,mut poller,mut s,after,book.page.revision(),events)
         if listening { accept(listener,mut fds,mut peers,mut poller,after)? }
     }
 }
