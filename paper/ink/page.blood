@@ -39,15 +39,7 @@ pub fn Page.animation(p: Page) -> Option<Proposal> {
     while i > 0 {
         i -= 1
         let revision = p.past[i]
-        match p.change(revision) {
-            .AnimateLeftToRight { stroke_id } => if p.shows(stroke_id) {
-                return .Some(Proposal { revision, stroke_id, action: .AnimateLeftToRight })
-            }
-            .AnimateArrowRight { stroke_id } => if p.shows(stroke_id) {
-                return .Some(Proposal { revision, stroke_id, action: .AnimateArrowRight })
-            }
-            _ => {}
-        }
+        if p.change(revision).motion(revision) is .Some(m) && p.shows(m.stroke_id) { return .Some(m) }
     }
     .None
 }
@@ -70,7 +62,7 @@ pub fn Page.redo(p: Page) -> Option<Change> {
     if edit == 0 { .None } else { .Some(.Redo { edit }) }
 }
 
-priv fn Page.valid(p: Page, change: Change) -> bool {
+pub fn Page.valid(p: Page, change: Change) -> bool {
     match change {
         .Draw { points } => valid_stroke(points.view_of())
         .Erase { stroke_id } => p.shows(stroke_id)

@@ -93,6 +93,14 @@ pub fn Proposal.change(p: Proposal) -> Change fails { Error } {
     }
 }
 
+pub fn Change.motion(c: Change, revision: u32) -> Option<Proposal> {
+    match c {
+        .AnimateLeftToRight { stroke_id } => .Some(Proposal { revision, stroke_id, action: .AnimateLeftToRight })
+        .AnimateArrowRight { stroke_id } => .Some(Proposal { revision, stroke_id, action: .AnimateArrowRight })
+        _ => .None
+    }
+}
+
 pub fn Point.valid(p: Point) -> bool {
     p.x >= -LIMIT && p.x <= LIMIT && p.y >= -LIMIT && p.y <= LIMIT
 }

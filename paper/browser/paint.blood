@@ -55,10 +55,7 @@ priv fn paint(b: Board, now: f64) -> Frame {
     let next = phase.floor().to_u64()
     let travelling: u32 = if next < playback.len() { playback[next] } else { 0 }
     let motion = b.page.animation()
-    if b.preview is .Some(v) && v.target != 0 {
-        let action = if v.change is .AnimateArrowRight { .. } { ink.Action.AnimateArrowRight } else { ink.Action.AnimateLeftToRight }
-        motion = .Some(ink.Proposal { revision: v.revision, stroke_id: v.target, action })
-    }
+    if b.preview is .Some(v) && v.motion() is .Some(m) { motion = .Some(m) }
     let strokes = b.page.strokes()
     for i in 0..strokes.len {
         let id = strokes[i]
@@ -80,7 +77,7 @@ priv fn paint(b: Board, now: f64) -> Frame {
         if v.change is .Draw { points } {
             path(mut frame,points.view_of(),"#0d756c",3.5)
             if in_view(b,points.view_of()) { frame.visible = b.delivery.epoch }
-        } else if in_view(b,b.page.points(v.target)) { frame.visible = b.delivery.epoch }
+        } else if v.motion() is .Some(m) && in_view(b,b.page.points(m.stroke_id)) { frame.visible = b.delivery.epoch }
     }
     if b.line is .Some(draft) {
         path(mut frame,draft.circle.view_of(),"#0d756c",1.7)

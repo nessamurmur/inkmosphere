@@ -28,10 +28,7 @@ priv fn fixture(mut p: Page, drawing: models.Drawing) -> bool {
 
 priv fn project(s: Surface) -> Option<Proposal> {
     let .Preview(_,p) = s.stage else { return .None }
-    .Some(Proposal {
-        revision: p.revision, stroke_id: p.target
-        action: if p.change is .AnimateArrowRight { .. } { .AnimateArrowRight } else { .AnimateLeftToRight }
-    })
+    p.motion()
 }
 
 priv fn maybe_offer(o: Option<models.Offer>) -> Option<Proposal> { if o is .Some(v) { .Some(real_offer(v)) } else { .None } }
@@ -44,7 +41,7 @@ priv fn matches_review(state: models.Selection, input: models.ReviewInput, expec
     if state.draft is .Some(o) {
         let proposal = real_offer(o)
         let preview = Preview {
-            revision: proposal.revision, target: proposal.stroke_id
+            revision: proposal.revision
             change: proposal.change() ?? .Redo { edit: 0 }
         }
         s.stage = .Preview(Draft { revision: 2,target,circle: [] },move preview)

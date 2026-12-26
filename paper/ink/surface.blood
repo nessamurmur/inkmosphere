@@ -113,11 +113,11 @@ pub fn Surface.keep(mut s: Surface, page: Page) -> Option<Change> fails { Error 
     let old = std.mem.replace(mut s.stage,.Drawing)
     match move old {
         .InkPreview(preview) => {
-            preview.check(page,0)?
+            preview.check(page,.None)?
             .Some(preview.change)
         }
         .Preview(d,preview) => {
-            preview.check(page,d.target)?
+            preview.check(page,.Some(d.target))?
             .Some(preview.change)
         }
         _ => .None
@@ -160,11 +160,6 @@ pub fn Surface.proposal(mut s: Surface, page: Page, proposal: Proposal) -> str f
 }
 
 pub fn Surface.animation(s: Surface, page: Page) -> Option<Proposal> {
-    if s.stage is .Preview(d,p) {
-        return .Some(Proposal {
-            revision: p.revision, stroke_id: d.target
-            action: if p.change is .AnimateArrowRight { .. } { .AnimateArrowRight } else { .AnimateLeftToRight }
-        })
-    }
+    if s.stage is .Preview(_,p) { return p.motion() }
     page.animation()
 }

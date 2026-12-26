@@ -47,7 +47,7 @@ priv fn escape(mut b: Board, speaking: bool, mut out: Update) {
     if speaking { out.effects.push(.StopAudio { announce: true }); return }
     if !b.voice.ready() { cancel_voice(mut b,false,mut out); return }
     if waiting(b) { withdraw(mut b,mut out); out.notify("Withdrawn. Selection retained"); return }
-    if b.preview is .Some(v) && v.target == 0 {
+    if b.preview is .Some(v) && v.motion().is_none() {
         b.preview = .None
         out.notify("Ink preview discarded")
     } else if b.preview.is_some() || b.line.is_some() {

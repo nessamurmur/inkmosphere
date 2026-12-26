@@ -77,27 +77,27 @@ pub fn DrawingOffer.review(move a: DrawingOffer, revision: u32, size: Point) -> 
 
 pub struct Preview {
     pub revision: u32
-    pub target: u32
     pub change: Change
 }
+
+pub fn Preview.motion(v: Preview) -> Option<Proposal> { v.change.motion(v.revision) }
 
 pub fn Page.preview_motion(p: Page, target: u32, proposal: Proposal) -> Preview fails { Error } {
     proposal.check(p.revision(),target)?
     let change = proposal.change()?
-    if target == 0 || !p.shows(target) || p.animation().is_some() || !has_width(p.points(target)) {
-        fail err("Circle a fresh line and try again.")
-    }
-    Preview { revision: proposal.revision, target, change }
+    if !p.valid(change) { fail err("Circle a fresh line and try again.") }
+    Preview { revision: proposal.revision, change }
 }
 
 pub fn Page.preview_response(p: Page, crop: Option<Region>, move response: Response) -> Preview fails { Error } {
     let .Ink { revision,points } = move response else { fail err("There is no ink to keep.") }
     let change = p.preview_ink(crop,revision,move points)?
-    Preview { revision, target: 0, change }
+    Preview { revision, change }
 }
 
-pub fn Preview.check(preview: Preview, p: Page, target: u32) fails { Error } {
-    if p.revision() != preview.revision || target != preview.target {
+pub fn Preview.check(preview: Preview, p: Page, target: Option<u32>) fails { Error } {
+    let moved: Option<u32> = if preview.motion() is .Some(m) { .Some(m.stroke_id) } else { .None }
+    if p.revision() != preview.revision || target != moved {
         fail err("This selection is out of date. Send a fresh one.")
     }
 }
