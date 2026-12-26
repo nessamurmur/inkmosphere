@@ -1,0 +1,25 @@
+namespace pipe
+
+priv struct Outbox {
+    rows: Vec<str> = []
+    progress: u64 = 0
+}
+
+priv fn queue_row(mut o: Outbox, move row: str) -> bool {
+    if o.rows.len() == 8 { return false }
+    o.rows.push(move row)
+    true
+}
+
+priv fn unsent(o: Outbox) -> [u8] from { o } {
+    let row: [u8] = o.rows[0]
+    row[o.progress..row.len]
+}
+
+priv fn sent(mut o: Outbox, n: u64) {
+    o.progress += n
+    if o.progress == o.rows[0].len() {
+        let _ = o.rows.remove(0) ?? ""
+        o.progress = 0
+    }
+}

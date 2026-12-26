@@ -1,0 +1,38 @@
+namespace pipe
+
+test "Frames cross the chat pipe unchanged however many bytes each write accepts" {
+    verify.property(seed: 4096, trials: 2000) { mut t =>
+        let o = Outbox {}
+        let expected = ""
+        let written: Vec<u8> = []
+        for _ in 0..t.pick(24) {
+            if !o.rows.is_empty() && (o.rows.len() == 8 || t.bool()) {
+                let row = unsent(o)
+                let n = 1+t.pick(row.len)
+                for byte in row[0..n] { written.push(byte) }
+                sent(mut o,n)
+            } else {
+                let row = "{\"id\":\"${t.pick(1000000)}\"}\n"
+                expected.push(row)
+                if !queue_row(mut o,row) { return false }
+            }
+        }
+        while !o.rows.is_empty() {
+            written.push(unsent(o)[0])
+            sent(mut o,1)
+        }
+        let bytes: [u8] = expected
+        written.view_of() == bytes
+    }
+}
+
+test "The chat pipe holds eight unsent frames and refuses the ninth" {
+    let o = Outbox {}
+    for i in 0..8 { assert queue_row(mut o,"$i\n") }
+    assert !queue_row(mut o,"8\n")
+    sent(mut o,1)
+    assert !queue_row(mut o,"8\n")
+    sent(mut o,1)
+    assert queue_row(mut o,"8\n") && !queue_row(mut o,"9\n")
+    assert o.rows == ["1\n","2\n","3\n","4\n","5\n","6\n","7\n","8\n"]
+}
