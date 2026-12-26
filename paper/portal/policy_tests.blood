@@ -72,6 +72,71 @@ test "Every receipt and on-demand answer case agrees with the finite disclosure 
     assert receipts == 50 && disclosures == 40
 }
 
+test "Each share state allows exactly its own tools" {
+    let p = page()?
+    let states: Vec<(bool, Vec<ink.ReceiptKind>, str, str)> = [
+        (false,[],"read_sheet read_ink","read_sheet propose_edit"),(true,[],"",""),
+        (true,[.Claim],"read_sheet read_ink reply_on_paper propose_ink","read_sheet reply_on_paper propose_edit"),
+        (true,[.Claim,.Queued],"read_sheet read_ink reply_on_paper propose_ink","read_sheet reply_on_paper propose_edit"),
+        (true,[.Claim,.Unavailable],"",""),(true,[.Claim,.Uncertain],"","")]
+    for (linked,receipts,sheet,circled) in states {
+        for line in [false,true] {
+            let allowed: view str = if line { circled } else { sheet }
+            let w = open_fixture(p,linked,line)?
+            for kind in receipts { ack(mut w,kind) }
+            let _ = invoke(mut w,"read_sheet",ONLY)
+            for (name,args) in [("read_sheet",ONLY),("read_ink",ONLY),("reply_on_paper","{$RECEIPT,\"text\":\"Yes.\"}"),
+                ("propose_ink","{$RECEIPT,\"points\":[[75,80],[75,20]]}"),
+                ("propose_edit","{$RECEIPT,\"action\":\"unclear\",\"stroke_id\":1}")] {
+                let trial = w.clone()
+                assert invoke(mut trial,name,args) == allowed.contains(name)
+            }
+        }
+    }
+}
+
+test "Only a share that can be answered gives out its read ID" {
+    let p = page()?
+    for (linked,line) in [(false,false),(false,true),(true,false),(true,true)] {
+        let w = open_fixture(p,linked,line)?
+        if linked { ack(mut w,.Claim) }
+        let shown = w.tool(Call { name: "read_sheet", arguments: std.json.Value.parse(ONLY)? },1,20)
+        assert shown.contains("receipt") == (linked || line)
+    }
+}
+
+test "A tool the share does not allow is refused with the reason" {
+    let p = page()?
+    for (linked,line,claimed,name,reason) in [
+        (true,false,false,"read_sheet","No submitted turn for this share."),
+        (false,false,false,"reply_on_paper","Read the current linked picture first."),
+        (false,false,false,"propose_ink","Adding ink needs a linked sheet or region."),
+        (true,true,true,"propose_ink","Adding ink needs a linked sheet or region."),
+        (true,false,true,"propose_edit","Existing strokes are read-only. Circle one line to request a motion preview."),
+        (true,true,true,"read_ink","Only the circled image is available.")] {
+        let w = open_fixture(p,linked,line)?
+        if claimed { ack(mut w,.Claim) }
+        assert w.tool(Call { name: name.clone(), arguments: std.json.Value.parse(ONLY)? },1,20).contains(reason)
+    }
+}
+
+test "The page polls one exact word for each share state and a failed one only once" {
+    let p = page()?
+    let states: Vec<(bool, Vec<ink.ReceiptKind>, str, bool)> = [
+        (false,[],"{\"ok\":true}",true),(true,[],"{\"delivery\":\"offered\"}",true),
+        (true,[.Claim],"{\"delivery\":\"sending\"}",true),(true,[.Claim,.Queued],"{\"delivery\":\"queued\"}",true),
+        (true,[.Unavailable],"{\"delivery\":\"unavailable\"}",false),
+        (true,[.Claim,.Uncertain],"{\"delivery\":\"uncertain\"}",false)]
+    for (linked,receipts,word,again) in states {
+        let w = open_fixture(p,linked,false)?
+        for kind in receipts { ack(mut w,kind) }
+        let poll = Command { op: "poll", id: "A", tab: "owner" }
+        assert w.paper(poll.clone(),p,Keys {},22)? is .Done(reply) && reply == word
+        let next: view str = if again { word } else { "{\"expired\":true}" }
+        assert w.paper(poll,p,Keys {},23)? is .Done(reply) && reply == next
+    }
+}
+
 test "Generated delayed receipts never send the same image twice" {
     verify.property(seed: 4301, trials: 5000) { mut t =>
         let p = page() ?? ink.Page.new()
@@ -107,4 +172,25 @@ test "An invalid tab, delayed close or repeated request never reopens a share" {
     assert !w.tick(5025) && !w.owns("A")
     let _ = w.paper(Command { op: "close", tab: "new" },p,Keys {},5026)?
     assert w.tick(10026)
+}
+
+test "A reply refuses every hidden, reordering, private or noncharacter code and keeps its neighbours" {
+    for (first,last) in [(0x00u32,0x1fu32),(0x3c,0x3c),(0x3e,0x3e),(0x7f,0xa0),(0xad,0xad),(0x0600,0x0605),(0x061c,0x061c),
+        (0x06dd,0x06dd),(0x070f,0x070f),(0x0890,0x0891),(0x08e2,0x08e2),(0x1680,0x1680),(0x180e,0x180e),(0x2000,0x200f),
+        (0x2028,0x202f),(0x205f,0x206f),(0x3000,0x3000),(0xe000,0xf8ff),(0xfeff,0xfeff),(0xfff9,0xfffb),(0xfffd,0xffff),
+        (0x110bd,0x110bd),(0x110cd,0x110cd),(0x13430,0x1343f),(0x1bca0,0x1bca3),(0x1d173,0x1d17a),(0x1fffe,0x1ffff),
+        (0xe0000,0xe007f),(0xefffe,0x10ffff)] {
+        for c in [first,(first+last)/2,last] { assert !plain("a${std.text.from_scalar(c)}b") }
+    }
+    for c in [0x20u32,0x3b,0x3d,0x3f,0x7e,0xa1,0xac,0xae,0x05ff,0x0606,0x061b,0x061d,0x06dc,0x06de,0x070e,0x0710,0x088f,0x0892,
+        0x08e1,0x08e3,0x180d,0x180f,0x2010,0x2027,0x2030,0x205e,0x2070,0xf900,0xfefe,0xff00,0xfff8,0xfffc,0x110bc,0x110be,
+        0x110cc,0x110ce,0x1342f,0x13440,0x1bc9f,0x1bca4,0x1d172,0x1d17b,0x1fffd,0x20000,0xe0080,0xefffd] {
+        assert plain("a${std.text.from_scalar(c)}b")
+    }
+}
+
+test "A reply is one trimmed line of at most 240 characters with a letter or digit" {
+    assert plain("a".repeat(240)) && !plain("a".repeat(241))
+    assert plain("\u{4f60}".repeat(240)) && !plain("\u{4f60}".repeat(241))
+    assert plain("7") && !plain("?!") && !plain(" a") && !plain("a ") && !plain("a\nb")
 }
