@@ -104,10 +104,10 @@ export async function start(job,emit) {
       capture.input.connect(capture.node).connect(context.destination)
     }
     ready()
-  } catch {
+  } catch(err) {
     close(capture)
     if(current===capture)current=null
-    emit({op:"transcript",job,words:"",error:"permission"})
+    emit({op:"transcript",job,words:"",error:err.message==="early"?"early":"permission"})
   }
 }
 

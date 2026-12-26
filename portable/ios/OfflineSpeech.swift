@@ -92,12 +92,12 @@ final class OfflineSpeech: NSObject, AVSpeechSynthesizerDelegate {
         cancel()
         if audio.recordPermission == .undetermined {
             audio.requestRecordPermission { _ in }
-            reply(nil, "Repeat after microphone permission")
+            reply(nil, "early")
             return
         }
         if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
             SFSpeechRecognizer.requestAuthorization { _ in }
-            reply(nil, "Repeat after speech permission")
+            reply(nil, "early")
             return
         }
         guard audio.recordPermission == .granted,

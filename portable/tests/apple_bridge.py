@@ -28,7 +28,7 @@ def main():
     args = parser.parse_args()
     args.output.mkdir(exist_ok=False)
     page_file = Path(__file__).resolve().parent.parent/"ios/generated/index.html"
-    rows, offers, calls, problems = [], [], [], []
+    rows, offers, calls, refusals, problems = [], [], [], [], []
 
     def storage(m):
         assert m["sample"]
@@ -42,6 +42,8 @@ def main():
 
     def speech(m):
         calls.append(m)
+        if m == "start" and refusals:
+            raise RuntimeError(refusals.pop())
         return "a simulated voice note" if m == "stop" else True
 
     with sync_playwright() as pw:
@@ -82,6 +84,12 @@ def main():
             page.evaluate("window.dispatchEvent(new Event('blur'))")
             page.wait_for_timeout(120)
             assert calls == ["start","cancel","start","cancel"] and not offers
+            for reason, message in (("early", "Hold to talk after permission"),
+                                    ("No audio input", "Microphone unavailable. Check permission and try again")):
+                refusals.append(reason)
+                command("start")
+                title(page, message)
+            print("PASS a first-use prompt asks for another hold and other refusals ask to check permission")
             command("start")
             command("stop")
             title(page, "Voice note ready")
