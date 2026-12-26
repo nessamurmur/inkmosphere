@@ -1,4 +1,3 @@
-"""Write a deterministic skill archive and the relocatable package inventory."""
 import hashlib
 import json
 from pathlib import Path

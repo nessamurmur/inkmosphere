@@ -1,5 +1,3 @@
-/// A read receipt is scoped to one immutable capture. There is no tool
-/// for committing a change. A response can become a preview or a reply.
 namespace portal
 
 @derive(std.Json)
@@ -35,8 +33,6 @@ priv fn read(a: Active, args: std.json.Value) -> bool {
     (rev.as_u64() ?? 0) == a.snap.ink.revision.to_u64()
 }
 
-/// A displayed answer must be a single printable line. In particular,
-/// format controls can reverse part of a visible sentence or hide a word.
 pub fn plain(text: str) -> bool {
     if !ink.valid_reply(text) { return false }
     for c in text.chars() {

@@ -1,5 +1,3 @@
-"""Host ABI adaptation for platforms outside Blood's native target list."""
-
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path

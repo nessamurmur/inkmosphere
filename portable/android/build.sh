@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Linux build with local Java tools. Accept the model directory and an output directory.
 set -euo pipefail
 umask 077
 speech="$(cd "$1" && pwd -P)"

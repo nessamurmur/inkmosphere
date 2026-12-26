@@ -1,5 +1,3 @@
-/// Drive the actual window and JSON tool interface. No path in this test
-/// manufactures a grant by writing the window's private fields.
 namespace portal
 
 priv fn line_page(n: u32) -> ink.Page fails { ink.Error } {

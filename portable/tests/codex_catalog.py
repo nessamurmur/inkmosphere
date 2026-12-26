@@ -39,7 +39,6 @@ async def discover(proc):
 
 
 async def catalog(cli, launcher, root):
-    # Use only disposable caller state. Never read credentials or configure the user's client.
     home, config = root / "home", root / "codex"
     home.mkdir(parents=True)
     config.mkdir()

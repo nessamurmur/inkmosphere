@@ -1,9 +1,3 @@
-"""Trigger late mic setup and decoding in a private, sandboxed browser.
-
-Each request uses Chromium's fake microphone. For the late transcript,
-schedule the WAV on the recorder's own Web Audio clock. The separate
-desktop replay uses the Chromium capture clock end to end.
-"""
 import argparse
 from pathlib import Path
 from time import monotonic

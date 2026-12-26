@@ -1,5 +1,3 @@
-// 32-bit native CRT bindings for the LP64 words in Blood 0.0.20 IR.
-// No state from a paper, microphone or conversation passes through a global.
 #include <errno.h>
 #include <limits.h>
 #include <stdarg.h>

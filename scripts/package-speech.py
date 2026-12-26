@@ -1,4 +1,3 @@
-"""Prepare offline US English speech recognition for the native Linux x64 app."""
 import os
 from pathlib import Path
 import sys
@@ -6,7 +5,7 @@ import zipfile
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "portable"))
-from dependency import get  # noqa: E402
+from dependency import get
 
 dest = Path(sys.argv[1])
 cache = Path(os.environ.get("PAPER_CACHE") or root / "target/dependencies")

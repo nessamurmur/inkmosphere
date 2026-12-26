@@ -1,5 +1,3 @@
-/// The dictionary, pronunciation decisions and tensor indices live in the
-/// worker's own Wasm instance. Unicode decomposition uses the platform API.
 namespace browser
 
 pub struct English {

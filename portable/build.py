@@ -1,5 +1,3 @@
-"""Build the portable paper and desktop packages without a platform shell."""
-
 import os
 from pathlib import Path
 import subprocess

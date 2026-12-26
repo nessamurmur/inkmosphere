@@ -5,7 +5,6 @@ import {cases,int,pick,frontend,withFrontend} from "./driver.mjs"
 import {page} from "./voice-surface.mjs"
 
 test(`Hegel replays recording, late completion, blur, scope changes and explicit sharing against ${frontend}`, async t => {
-  // Exercise a slow first load without relying on CPU speed or a timed sleep.
   const compile = WebAssembly.instantiate
   t.mock.method(WebAssembly,"instantiate",async (...args) => {
     for (let i=0;i<200;i++) await settle()

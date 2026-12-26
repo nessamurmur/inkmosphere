@@ -1,5 +1,3 @@
-/// An offer advertises an opaque ID only. A matching claim consumes the
-/// pending picture exactly once. Withdrawal removes it from memory.
 namespace ink
 
 @derive(std.Json, Eq, std.Show)

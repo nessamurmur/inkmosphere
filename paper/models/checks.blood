@@ -1,6 +1,5 @@
 namespace models
 
-// An invariant has a stable name both in counterexample traces and mutation checks.
 priv fn law(mut broken: Vec<verify.FailureId>, name: str, holds: bool) {
     if !holds {
         broken.push(verify.FailureId.invariant(name, .Custom("safety")))

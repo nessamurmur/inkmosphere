@@ -26,8 +26,6 @@ def pictures():
     yield "diagram", example()
     dice = random.Random(147)
     strokes = [[[dice.randrange(280), dice.randrange(280)] for _ in range(5)] for _ in range(100)]
-    # Adding more strokes can cover intermediate shades. Keep candidates
-    # on opposite sides of the 256-color boundary.
     yield "overlap", strokes[:80]
     yield "dense", strokes
     yield "long", None
@@ -40,8 +38,6 @@ def pixels(blob):
 
 
 def paste_in_browser(chromium, env, expected):
-    # Use a real X11 paste into a separate app on the same private display.
-    # Browsers may re-encode the PNG when placing it on the paste event.
     from playwright.sync_api import sync_playwright
 
     program = shutil.which(chromium)

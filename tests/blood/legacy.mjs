@@ -1,4 +1,3 @@
-// The archived 119eba2 binary implements the pre-Blood Wasm ABI.
 export async function legacy(bytes) {
   const {instance} = await WebAssembly.instantiate(bytes)
   const {memory,input,output,run} = instance.exports

@@ -1,5 +1,3 @@
-/// The two legs of a review check must be drawn in sequence. Keep the
-/// prefix separate from the last sample so release can recheck the mark.
 namespace browser
 
 @derive(Copy,Eq,std.Show)

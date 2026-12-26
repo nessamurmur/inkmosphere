@@ -1,8 +1,3 @@
-"""Launch --sample through xdg-open and drive actual X11 windows with XTest.
-
-Run with an absolute package path and a new evidence directory. A private
-Xvfb, profile, clipboard and home are always created by the outer command.
-"""
 from contextlib import contextmanager
 from pathlib import Path
 import argparse
@@ -23,8 +18,6 @@ def private_home():
     try:
         yield name
     finally:
-        # A failed assertion can leave Chromium finishing a profile write
-        # after Xvfb exits. Only retry a directory that changed underneath us.
         deadline = time.monotonic() + 3
         while True:
             try:
@@ -45,9 +38,6 @@ def launch(args):
         for key in ("CONFIG_HOME","DATA_HOME","CACHE_HOME","STATE_HOME","RUNTIME_DIR"):
             (home/key).mkdir(mode=0o700)
             env["XDG_"+key] = str(home/key)
-        # xdg-open looks up a system .desktop handler before $BROWSER.
-        # Restrict discovery to this fixture so the intended profile, app
-        # window and startup flags are actually used.
         env.update(XDG_DATA_DIRS=env["XDG_DATA_HOME"], XDG_CONFIG_DIRS=env["XDG_CONFIG_HOME"])
         browser = shutil.which(os.environ.get("INK_CHROMIUM") or "chromium")
         if not browser:
@@ -69,8 +59,6 @@ def visible_windows(root, name_atom):
                 continue
             title = child.get_full_property(name_atom, X.AnyPropertyType)
         except error.BadWindow:
-            # A short-lived Chromium startup window can disappear after
-            # query_tree. Keep looking for the actual mapped sheet.
             continue
         windows.append(child)
         if title and b"Paper ready" in title.value:
@@ -79,7 +67,6 @@ def visible_windows(root, name_atom):
 
 
 def sample_frame(pixels):
-    """Return the arrow's location only on a fully painted sample page."""
     from PIL import ImageChops
 
     counts = {color: n for n, color in pixels.getcolors(65536) or ()}
@@ -128,8 +115,6 @@ def verify(args):
         time.sleep(.3)
 
     def screenshot(name, *, playing=False, previous=None):
-        # The journal can finish loading before Chromium paints its canvas.
-        # Require visible ink, then two distinct positions of the teal arrow.
         until = time.monotonic() + 8
         while True:
             r = root.get_image(0, 0, 1024, 720, X.ZPixmap, 0xffffffff)

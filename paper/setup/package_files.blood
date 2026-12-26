@@ -1,5 +1,3 @@
-/// The extracted package includes a file inventory. Verify both the
-/// source and the private staging directory before publishing a version.
 namespace setup
 
 @derive(Eq,std.Json)

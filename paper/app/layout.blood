@@ -29,13 +29,10 @@ pub fn Desk.help_box(a: Desk) -> Box {
 
 pub fn Desk.help_height(a: Desk) -> f64 { if a.surface.size.x > 640.0 { 580.0 } else { 884.0 } }
 
-// Keep the title editor and the actions fixed. Only the list scrolls.
 pub fn Box.compact(r: Box) -> f64 { if r.h < 300.0 { 50.0 } else { 0.0 } }
 
 pub fn Desk.follow_row(mut a: Desk) {
     let r = a.papers_box()
-    // Leave room for the entire 34-pixel highlight even if the list
-    // viewport (below the actions and above the footer) fits only one row.
     let height = r.h+r.compact()-260.0
     let inset = ((height-34.0)*0.5).clamp(0.0,32.0)
     a.scroll = (a.papers.selected.to_f64()*36.0-inset).clamp(0.0,a.scroll_limit())

@@ -1,4 +1,3 @@
-"""Random traces with variable time steps around the two-second boundary."""
 from hypothesis import given, settings, strategies as st
 
 from check_model import SECOND, initial, step

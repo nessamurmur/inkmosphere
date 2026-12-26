@@ -64,12 +64,12 @@ class Compositor:
 
     def done(self, callback):
         self.send(callback, 0, int(time.monotonic()*1000))
-        self.send(1, 1, callback)  # wl_display.delete_id
+        self.send(1, 1, callback)
 
     def bind(self, obj, interface):
         self.types[obj] = interface
         if interface == "wl_shm":
-            for fmt in (0, 1):  # ARGB8888, XRGB8888
+            for fmt in (0, 1):
                 self.send(obj, 0, fmt)
         elif interface == "wl_output":
             self.output = obj
@@ -79,7 +79,7 @@ class Compositor:
             self.send(obj, 2)
         elif interface == "wl_seat":
             self.send(obj, 1, "seat0")
-            self.send(obj, 0, 7)  # pointer, keyboard and touch
+            self.send(obj, 0, 7)
         elif interface == "zwp_tablet_seat_v2":
             self.send(obj, 0, TABLET)
             self.send(TABLET, 0, "Wacom Intuos Pro")
@@ -90,7 +90,7 @@ class Compositor:
                 self.send(tool, 0, kind)
                 self.send(tool, 1, 0, 17)
                 self.send(tool, 2, 0, 0x802 if tool == PEN else 0x80a)
-                self.send(tool, 3, 2)  # pressure
+                self.send(tool, 3, 2)
                 self.send(tool, 4)
 
     def request(self, obj, op, body):
@@ -143,13 +143,11 @@ class Compositor:
     def commit(self, obj):
         if obj == self.surface and self.toplevel and not self.configured:
             self.send(obj, 0, self.output)
-            # Activated and fullscreen. No compositor- or theme-dependent
-            # client decorations between the surface and the drawing area.
             self.send(self.toplevel, 0, 1024, 768, encode(4) + encode(2))
             self.send(self.shell, 0, self.stamp())
             self.configured = True
         if buf := self.buffers.pop(obj, None):
-            self.send(buf, 0)  # release
+            self.send(buf, 0)
             if obj == self.surface and not self.mapped:
                 self.mapped = True
                 self.send(self.keyboard, 1, self.stamp(), obj, b"")
@@ -164,7 +162,6 @@ class Compositor:
                 return
             if not select.select([self.client], [], [], .01)[0]:
                 continue
-            # No need for the shared memory handles. A plain recv discards them.
             chunk = self.client.recv(65536)
             assert chunk, "Wayland client exited"
             self.read += chunk
@@ -306,10 +303,10 @@ def verify(exe):
         print("PASS emulated pointer cannot end a pen gesture, mouse works after proximity out")
         display.frame(PEN, "in", (450, 320), "down")
         display.frame(PEN, (470, 340))
-        display.key(1)  # Escape
+        display.key(1)
         display.frame(PEN, "up", "out")
         display.frame(PEN, "in", (405, 360))
-        display.key(35, shift=True)  # Shortcuts
+        display.key(35, shift=True)
         display.frame(PEN, "out")
         display.click(390, 340, 85)
         display.key(35, shift=True)

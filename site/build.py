@@ -15,11 +15,9 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-# Bind the recording credits to the published take. A different approved
-# attachment can still use the player without inheriting those claims.
 GARDEN_FILM = "5c0a6cd6f9ac19ab0abddf90c025800c8d634c25204af8888b1d2868e8bf3b4f"
 sys.path.insert(0, str(ROOT / "portable"))
-from sample import example_events  # noqa: E402
+from sample import example_events
 
 
 def read(path):
@@ -27,7 +25,6 @@ def read(path):
 
 
 def worker_log():
-    """Use the bundled worker's deterministic virtual clock. No external client."""
     output = subprocess.check_output(
         [sys.executable, "-B", ROOT / "examples/worker/demo.py"], text=True,
     )
@@ -48,7 +45,6 @@ def worker_log():
 
 
 def source_files(path):
-    """Catch common packaging mistakes. A human must still review the archive."""
     with zipfile.ZipFile(path) as archive:
         paths = [PurePosixPath(name) for name in archive.namelist()]
         allowed = {".github", ".gitignore", ".gitattributes", ".editorconfig"}
@@ -67,8 +63,6 @@ def source_files(path):
 
 
 def transcript(captions):
-    # Scene descriptions live beside their cues. The player skips WebVTT
-    # NOTE blocks and the transcript presents them between spoken paragraphs.
     blocks = re.split(r"\n[ \t]*\n", read(captions).removeprefix("\ufeff").strip())
     paragraphs, words = [], []
     timed = False
@@ -100,7 +94,6 @@ def transcript(captions):
 
 @cache
 def practice():
-    """Build once, with no WASI or host imports."""
     subprocess.run(["blood", "pkg", "fetch"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as directory:
         output = Path(directory) / "practice.wasm"
@@ -110,7 +103,6 @@ def practice():
 
 
 def duration(film, codec="h264"):
-    """Keep full media timestamps until the encodes have been compared."""
     probe = subprocess.run([
         "ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_name",
         "-of", "json", str(film.resolve()),
@@ -156,8 +148,6 @@ def content(film, captions, source, project=None, poster=None, webm=None):
 
         def doc_link(match):
             path = match[1]
-            # A release pin selects installation and connection guides. The
-            # example and evidence on this site can postdate that release.
             branch = "main" if path.startswith(("examples/", "paper/models/", "proofs/")) else guide
             return f'<a href="{url}/blob/{branch}/{path}">'
 
@@ -180,8 +170,6 @@ def content(film, captions, source, project=None, poster=None, webm=None):
         template = template.replace("@@TRANSCRIPT@@", transcript(captions))
         length = duration(film)
         if webm:
-            # Allow a few frames of container padding, even across the
-            # half-second boundary used for the play button.
             if abs(duration(webm, "vp9") - length) > 0.1:
                 raise ValueError("Use the same cut for MP4 and WebM")
             files["film.webm"] = webm.read_bytes()
@@ -195,7 +183,6 @@ def content(film, captions, source, project=None, poster=None, webm=None):
         pattern = rf"<!-- {tag} -->(.*?)<!-- /{tag} -->"
         template = re.sub(pattern, r"\1" if keep else "", template, flags=re.S)
 
-    # Both variants run the same in-memory Blood desk, including when offline.
     paths = [[(x, y - 72) for x, y in e["change"]["points"]] for e in example_events()]
     abi = re.sub(r"^export ", "", read(ROOT / "scripts/opencode/abi.mjs"), flags=re.M)
     example = ROOT / "examples/search"
@@ -226,7 +213,6 @@ def address(name, data):
 
 
 def check_output(out, single, files):
-    """A rebuild cannot leave a previous private source ZIP or film in the site."""
     if out == HERE or HERE.is_relative_to(out) or out == HERE / "assets":
         raise ValueError("Choose a dedicated output folder")
     targets = {out / "index.html", out / "assets", *(out / "assets" / name for name in files)}
@@ -238,12 +224,10 @@ def check_output(out, single, files):
 
 
 def asset_url(name, data):
-    # An older cached film must never play with a new track, or vice versa.
     return "assets/" + name + "?v=" + hashlib.sha256(data).hexdigest()[:12]
 
 
 def presentation(template, project, links):
-    """Keep external navigation on Pages and leave the offline copies self-contained."""
     keep = "pages" if project else "offline"
     for tag in ("pages", "offline"):
         template = re.sub(rf"<!-- {tag} -->(.*?)<!-- /{tag} -->",
@@ -269,7 +253,6 @@ def presentation(template, project, links):
         template = re.sub(r'<a([^>]*?) (?:href="https://[^"]+"|data-doc="[^"]+")>(.*?)</a>',
                           r'<span\1>\2</span>', template, flags=re.S)
     template = template.replace("@@SOCIAL@@", social).replace("@@LINKS@@", links)
-    # Remove empty conditional lines without modifying the hashed script.
     markup, script = template.split("<script>", 1)
     return re.sub(r"^[ \t]+\n", "", markup, flags=re.M) + "<script>" + script
 

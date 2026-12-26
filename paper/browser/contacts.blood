@@ -1,5 +1,3 @@
-/// One chord has one terminal action. Extra fingers, later proposal changes
-/// and lost capture cannot turn the remaining contacts into individual taps.
 namespace browser
 
 priv fn chord(g: Gestures) -> Chord {

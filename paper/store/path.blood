@@ -1,5 +1,3 @@
-/// Package names and JSON inventories use "/" on every system. Resolve
-/// file operations using the target's volume, root and separator rules.
 namespace store
 
 pub fn join(base: str, name: str) -> str {

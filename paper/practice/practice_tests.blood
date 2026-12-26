@@ -28,7 +28,6 @@ priv fn agrees(d: Desk, expected: models.Exercise) -> bool {
 }
 
 priv fn enact(mut d: Desk, a: models.PracticeAction) {
-    // Try and Keep occupy the same button at different times.
     let op: Op = match a {
         .Try => if d.preview { .Frame } else { .Suggest }
         .Keep => if d.preview { .Suggest } else { .Frame }

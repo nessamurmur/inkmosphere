@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { createSearch } from "./search.mjs"
 
-// Resolve each lookup by hand. No timer or network decides the outcome.
 function fixture() {
   const pending = []
   const updates = []

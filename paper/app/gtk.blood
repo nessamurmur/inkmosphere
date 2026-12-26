@@ -1,5 +1,3 @@
-/// Only GDK and Cairo handles cross this boundary. GTK calls back on the
-/// UI thread, where the mailbox lives for exactly the window's lifetime.
 namespace app
 
 @derive(Copy)
@@ -148,8 +146,6 @@ priv struct Mailbox {
 
 priv fn post(id: u64, move raw: Raw) {
     let box = std.hot.box_take<Mailbox>(id)
-    // A command may open or close the native text field. Process it before
-    // letting GTK dispatch the next keystroke to the old focus target.
     match raw {
         .Activate => box.focus_change = true
         .Key { pressed,key,mask } => {
@@ -192,8 +188,6 @@ pub fn window_event(widget: u64, event: u64, id: u64) -> i32 needs { Gtk } {
     if kind == 8 || kind == 9 {
         let key: u32 = 0
         let _ = Gtk.key(event,mut key)
-        // Let the focused entry process text, composition, clipboard,
-        // selection and activation. Retain the paper picker's navigation.
         let field = Gtk.focus(widget) != 0
         let command = key == ESC || key == 0xff52 || key == 0xff54 ||
             ((key == ENTER || key == 0xff8d) && mask & 4 != 0)
@@ -274,14 +268,12 @@ pub fn Window.open(title: Option<str>) -> Window needs { Gtk, Gio } fails { ink.
     window.name(title)
     Gtk.initial_size(widget,1024,720)
     Gtk.minimum_size(drawing,480,320)
-    // Motion, buttons, keys, leave, focus, tablet, scroll, touch and smooth scroll.
     Gtk.watch(widget,0x00ec7f04)
     Gtk.watch(drawing,0x00ec7f04)
     let _ = Gtk.connect(widget,c"event",.Some(Gtk.on_event()),window.id,0,0)
     let _ = Gtk.connect(widget,c"focus-out-event",.Some(Gtk.on_blur()),window.id,0,0)
     let _ = Gtk.connect(drawing,c"draw",.Some(Gtk.on_draw()),window.id,0,0)
     Gtk.show(widget)
-    // Attach after show_all so no field or input method is active on the canvas.
     Gtk.float_child(layer,entry)
     Gtk.halign(entry,3)
     Gtk.valign(entry,1)
@@ -318,7 +310,6 @@ pub fn Window.field(w: Window, visible: bool, top: f64, width: f64) needs { Gtk 
 @c_fn("paper_on_tick")
 pub fn wake_window(data: u64) -> i32 {
     let _ = data
-    // The caller removes the timer whether input or this tick woke it.
     1
 }
 
@@ -327,8 +318,6 @@ priv fn Window.wait(w: Window, active: bool) needs { Gtk } {
     let waiting = box.queue.is_empty()
     std.hot.box_put(w.id,move box)
     if !waiting { return }
-    // Input wakes GTK immediately, even during playback or a notice.
-    // Only non-window work needs a deadline. Never sleep past queued input.
     let timer = if active { Gtk.timer(8,Gtk.on_tick(),0) } else { 0u32 }
     let _ = Gtk.iteration(0,1)
     if timer != 0 { let _ = Gtk.remove(timer) }
@@ -339,7 +328,6 @@ pub enum Wait { Immediate, Timed, Input }
 
 pub fn Window.events(w: Window, mode: Wait) -> (Vec<Raw>,bool) needs { Gtk } {
     if mode != .Immediate { w.wait(mode == .Timed) }
-    // Reaching the work limit can split a single tablet frame across batches.
     let drained = for _ in 0..128 {
         let pending = std.hot.box_take<Mailbox>(w.id)
         let focus = pending.focus_change
@@ -411,9 +399,6 @@ pub fn clear_picture(board: u64, bytes: u64) needs { Gtk } {
 pub fn copy_picture(png: [u8]) needs { Gtk } fails { ink.Error } {
     let board = clipboard()?
     if png.len == 0 || png.len > 2147483647 { fail ink.err("Cannot prepare the PNG.") }
-    // GTK may request the selection many times after the original edit.
-    // Give it one immutable PNG. GTK runs clear exactly once on replacement
-    // or loss, and ignores both callbacks if it cannot claim the clipboard.
     let bytes = Gtk.bytes(png)
     let target = TargetEntry { mime: c"image/png".as_ptr() }
     if Gtk.offer(board,target,1,Gtk.on_paste(),Gtk.on_clear(),bytes) == 0 {

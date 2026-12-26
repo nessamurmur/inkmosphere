@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Optional device build for android/verify-linux.sh. Test identity only.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"

@@ -1,4 +1,3 @@
-"""Alternate real writers on one journal, then exercise crash and import boundaries."""
 import argparse
 import json
 import os
@@ -26,8 +25,6 @@ def encode(event):
 
 def cross_open(exe, reference, env, root, ui):
     def recovered(name):
-        # Stroke 1 survives both operations. Use its apex and the paper
-        # above it to establish readiness independently of stroke 4.
         return ui.painted(name, paper=(235, 144), ink=(235, 160))
 
     page = root.parent/"round trip.paper"
@@ -101,7 +98,7 @@ def legacy(exe, env, root, ui, page):
     old = Path(env["XDG_CONFIG_HOME"])/"Inkmosphere/sheets/page.paper"
     old.parent.mkdir(parents=True)
     old.write_bytes(page.read_bytes())
-    old.chmod(0o644)  # Source permissions must never carry over.
+    old.chmod(0o644)
     with launch(exe, env) as app:
         ui.focus()
         dest = root/"page.paper"

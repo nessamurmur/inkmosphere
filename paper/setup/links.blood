@@ -32,7 +32,6 @@ priv fn desktop(folder: str) -> str fails { ink.Error } {
         if c == 34 || c == 36 || c == 96 || c == 92 { quoted.push("\\") }
         std.text.push_scalar(mut quoted,c)
     }
-    // Desktop entries unescape backslashes once before parsing the Exec field.
     let exec = quoted.replace("\\","\\\\").replace("%","%%")
     let icon = join(folder,"planet.svg").replace("\\","\\\\")
     "[Desktop Entry]\nType=Application\nName=Inkmosphere\nExec=/usr/bin/env -- \"$exec\"\nIcon=$icon\nTerminal=false\nCategories=Graphics;2DGraphics;\n"

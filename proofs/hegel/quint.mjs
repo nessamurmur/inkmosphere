@@ -1,5 +1,3 @@
-// Use the evaluator pinned by quint/package-lock.json. Compile each model once
-// per suite and pass its immutable values between calls, including callbacks.
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {createRequire} from "node:module"
@@ -138,7 +136,6 @@ function crop([a,b], [left,top,right,bottom]) {
   const {clip} = model("Crop")
   const piece = points(clip(record({a:point(a), b:point(b)}),
     record({left:num(left), top:num(top), right:num(right), bottom:num(bottom)})))
-  // A corner touch or two endpoints rounding to one pixel produce one sample.
   if (piece.length && piece[0].every((v,i) => v === piece[1][i])) return [piece[0]]
   return piece
 }

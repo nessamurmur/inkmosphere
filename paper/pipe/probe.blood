@@ -1,5 +1,3 @@
-/// Run only the executable verified against the package manifest. The
-/// startup probe exercises real stdin and stdout without opening any page.
 namespace pipe
 
 pub fn probe(path: str, args: Vec<str>, input: str) -> str needs { std.sys.Process } fails { ink.Error } {

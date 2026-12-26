@@ -1,5 +1,3 @@
-/// The MCP process only knows a random ID. It can read the private
-/// snapshot while its publisher holds an exclusive lock, for five minutes.
 namespace app
 
 pub const LIFETIME: u64 = 300_000_000_000
@@ -110,8 +108,6 @@ priv fn owned(dir: str) -> bool needs { std.os.Libc } {
 }
 
 priv fn active(fd: std.os.Fd) -> bool needs { std.sys.Fs } {
-    // Two simultaneous readers may both take shared locks on an orphan.
-    // Only a live publisher's exclusive lock will block the probe.
     try { std.sys.Fs.lock(fd,.SharedNonBlocking)?; false } catch {
         std.sys.IoError { kind: .WouldBlock, .. } => true
         std.sys.IoError { .. } => false
@@ -148,8 +144,6 @@ pub fn open_share(id: str) -> (str, Snapshot) needs { std.sys.Fs, std.sys.Env, s
     (dir,snap)
 }
 
-/// Publish a complete proposal with a hard link. Identical retries are
-/// harmless. No competing response may change a preview under review.
 pub fn respond(dir: str, data: str) needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
     let name = new_id()?
     let tmp = std.path.join(dir,".$name")

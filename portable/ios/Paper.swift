@@ -170,8 +170,6 @@ final class PaperController: UIViewController, WKNavigationDelegate {
         options.isExcludedFromBackup = true
         try dir.setResourceValues(options)
         let file = dir.appendingPathComponent(sample ? "sample.json" : "page.json")
-        // The Blood editor validates and serializes the journal. Keep the
-        // previous bytes here to refuse a stale write after a file change.
         let current: Data?
         if FileManager.default.fileExists(atPath: file.path) {
             current = try Data(contentsOf: file)

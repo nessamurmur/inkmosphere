@@ -37,8 +37,6 @@ final class PaperView extends View {
     @Override protected void onDraw(Canvas canvas) {
         canvas.drawColor(0xfffdfcf8);
         if (closed) return;
-        // Replay the saved paths while writing. Only the moving stroke needs
-        // to cross the native boundary on each single-pointer move.
         if (refresh) {
             drawPaths(saved.beginRecording(getWidth(), getHeight()), Paper.frame(true));
             saved.endRecording();
@@ -106,7 +104,6 @@ final class PaperView extends View {
             samples[4 * i] = event.getPointerId(i);
             samples[4 * i + 1] = tool;
         }
-        // The saved projection changes on a completed stroke or a pinch/pan.
         if (phase == MotionEvent.ACTION_UP || navigating) refresh = true;
         try {
             for (int h = 0; h <= event.getHistorySize(); h++) {

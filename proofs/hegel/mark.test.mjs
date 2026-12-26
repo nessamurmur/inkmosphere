@@ -4,8 +4,6 @@ import {permutations} from "@hegeldev/hegel/generators"
 import {surface} from "../../portable/tests/surface.mjs"
 import {cases,int,pick,frontend,withFrontend} from "./driver.mjs"
 
-// Exercise the actual DOM binding. The oracle sees relative contact traces,
-// elapsed time and proposal identities, never the recognizer's decisions.
 test(`Hegel compares review marks, mixed contacts and changed proposals with ${frontend}`,async t=>{
   let elapsed=0
   t.mock.method(performance,"now",()=>elapsed)

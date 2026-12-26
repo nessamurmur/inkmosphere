@@ -18,7 +18,6 @@ def state(view):
 
 
 def walk(edges):
-    """Cover all edges in a single app. Use shortest paths between uncovered ones."""
     lookup = {(state(e["before"]), e["input"]): e for e in edges}
     remaining = set(lookup)
     assert len(edges) == len(remaining) == 30

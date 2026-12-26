@@ -25,8 +25,6 @@ def fixture(path):
             x, y = (i % 32) * 64, (i // 32) * 28
             dots = [[x+j, y+abs(16-j)] for j in range(32)]
             stream.write(record(i, dots))
-        # One continuous stroke. The decoder has to retain the rest of a
-        # frame across several 64 KiB reads, even after the last restart.
         points = [[2047-x if y % 2 else x, 1800+6*y] for y in range(8) for x in range(2048)]
         wide = record(COUNT, points)
         assert len(wide) > 2 * 65536
@@ -37,7 +35,6 @@ def fixture(path):
 def exercise(exe, env, path, ui):
     with launch(exe, env, "--chat", path) as app:
         ui.focus()
-        # Use xclip so the test also handles an INCR clipboard transfer.
         ui.press(CTRL, SHIFT, "c")
         atom = ui.display.intern_atom("CLIPBOARD")
         wait_for(lambda: ui.display.get_selection_owner(atom) != X.NONE, "full PNG", 20)
@@ -47,7 +44,6 @@ def exercise(exe, env, path, ui):
         assert picture.format == "PNG" and 1599 <= picture.width <= 1601
         assert picture.convert("RGBA").getchannel("A").getextrema() == (255, 255)
         ink = ImageOps.invert(picture.convert("L"))
-        # The bottom band belongs only to the large record.
         assert ink.crop((0, ink.height-50, ink.width, ink.height)).getbbox()
         for keys in ((CTRL, "z"), (CTRL, SHIFT, "z")):
             before = path.stat().st_size

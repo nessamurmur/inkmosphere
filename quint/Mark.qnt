@@ -17,7 +17,6 @@ module Mark {
     left: p.left and x <= 12 and -32 <= y and y <= 32
   }
 
-  // Each contact returns 1 for Keep, 2 for discard, or 0 for neither.
   pure def endCheck(p: CheckTrace, x: int, y: int): int = {
     val result = traceCheck(p, x, y)
     if (result.valid and result.turned and 152 <= x and y <= -48) 1
@@ -30,7 +29,6 @@ module Mark {
         Set(1, 3).contains(first.length()) and first == last and
         first.indices().forall(i => first.nth(i) == first.head())) first.head() else 0
 
-  // Keep the prefix and the latest point so every sample can also be a release.
   val after = traceCheck(state, point._1, point._2)
   val decision = endCheck(state, point._1, point._2)
   action move(x: int, y: int): bool = all { state' = after, point' = (x, y) }
@@ -49,7 +47,6 @@ module Mark {
     endCheck(beginCheck, point._1, point._2) != 1
   }
 
-  // A replacement at the same revision has a different rendered ID.
   val groups = Set([decision], [decision, decision], [decision, decision, decision], [1, decision, 1])
   invariant noAccidentalApproval =
     groups.forall(first => Set(first, [0], [1, 0, 1]).forall(last =>

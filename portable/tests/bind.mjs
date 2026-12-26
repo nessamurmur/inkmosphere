@@ -1,4 +1,3 @@
-// Adapt the recorded public DOM surface to the pre-port test vocabulary.
 import {bind as connect} from "../web/input.js"
 export function bind(canvas, paper, connected=false, shown=()=>null) {
   const ids = new WeakMap()

@@ -19,7 +19,6 @@ import org.robolectric.annotation.GraphicsMode;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
-// Run in a new JVM. Only the previous run's disk evidence crosses the boundary.
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35, qualifiers = "w1024dp-h720dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

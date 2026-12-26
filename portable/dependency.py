@@ -1,4 +1,3 @@
-"""Use only pinned build inputs, whether downloaded or already cached."""
 import hashlib
 import urllib.request
 

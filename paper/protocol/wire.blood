@@ -1,4 +1,3 @@
-/// JSON-RPC framing and MCP results shared by both transports.
 namespace protocol
 
 pub fn field(v: std.json.Value, key: str) -> std.json.Value { v.get(key) ?? std.json.Value.Null }

@@ -40,7 +40,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** This WebView has no INTERNET permission and only loads bundled content. */
 public class ProjectActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String SAMPLE = "dev.inkmosphere.project.SAMPLE";
@@ -82,8 +81,6 @@ public class ProjectActivity extends Activity {
         settings.setGeolocationEnabled(false);
         paper.setWebViewClient(new WebViewClient() {
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-                // A dead renderer cannot be reused. In particular, a new page
-                // must never inherit its pending grant or linked session.
                 if (paper == view) {
                     boolean notify = foreground;
                     closePaper();
@@ -150,7 +147,7 @@ public class ProjectActivity extends Activity {
                 .setShortLabel("Example diagram")
                 .setIntent(new Intent(this, ProjectActivity.class).setAction(SAMPLE)).build();
             try { manager.addDynamicShortcuts(List.of(example)); }
-            catch (IllegalStateException ignored) { /* Device locked. */ }
+            catch (IllegalStateException ignored) {}
         }
     }
 
@@ -183,7 +180,7 @@ public class ProjectActivity extends Activity {
                     return new WebResourceResponse(type, null, 200, "OK",
                         Map.of("Content-Security-Policy", POLICY, "Cache-Control", "no-store",
                                "X-Content-Type-Options", "nosniff"), stream);
-                } catch (IOException ignored) { /* Never fall through to network. */ }
+                } catch (IOException ignored) {}
             }
         }
         return new WebResourceResponse("text/plain", "UTF-8", 404, "Missing",
@@ -242,8 +239,6 @@ public class ProjectActivity extends Activity {
                 .thenComparing(v -> !v.equals(preferred))
                 .thenComparing(v -> !v.getLocale().equals(Locale.getDefault()))
                 .thenComparing(Voice::getName));
-        // The engine may report an old job after stop() or deliver more
-        // than one terminal callback. Match both its instance and the ID.
         String token = Long.toString(job);
         var listener = new UtteranceProgressListener() {
             private void ended(String id, boolean warning) {

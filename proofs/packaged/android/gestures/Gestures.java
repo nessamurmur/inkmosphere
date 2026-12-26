@@ -20,7 +20,6 @@ import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** Dispatch the gestures through an actual installed Activity. For a local debug test identity only. */
 public final class Gestures extends Instrumentation {
     private static final int F=TOOL_TYPE_FINGER, P=TOOL_TYPE_STYLUS, E=TOOL_TYPE_ERASER;
     private static final int SECOND=1<<ACTION_POINTER_INDEX_SHIFT;

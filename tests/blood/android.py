@@ -1,4 +1,3 @@
-"""Require identical Blood JNI and Linux MCP output, then compare against 119eba2."""
 import argparse
 import base64
 import hashlib

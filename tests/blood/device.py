@@ -1,8 +1,3 @@
-"""Exercise a locally built APK on a fresh disposable Android emulator.
-
-Only the new app in the specified emulator is touched. A second run requires
-another fresh profile. This script never removes or clears application data.
-"""
 import argparse
 from io import BytesIO
 import json
@@ -40,8 +35,6 @@ def silhouette(path):
 
 
 def compare(output):
-    # Both editions center the ink on reopen. Compare in local coordinates
-    # and allow subpixel rasterization to move an edge by one screen pixel.
     before, after = [silhouette(output / (label + ".png")) for label in ("drawn", "reopened")]
     assert abs(before.width-after.width) <= 2 and abs(before.height-after.height) <= 2
     for src, dest in ((before, after), (after, before)):
@@ -57,8 +50,6 @@ def run(opts):
     opts.output.mkdir(parents=True, exist_ok=False)
 
     def adb(*args, timeout=160, check=True):
-        # Slow software emulators may take longer to install the offline
-        # speech assets than to boot. Honor the requested wait here too.
         result = subprocess.run(["adb", "-s", opts.serial, *args], timeout=max(timeout, opts.timeout),
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if check and result.returncode:
@@ -74,8 +65,6 @@ def run(opts):
         print(out, flush=True)
 
     def require_focus():
-        # A WebView can paint its background, then lose its renderer. Never
-        # send the test gesture to the Activity underneath or compare its ink.
         focus = shell("dumpsys window displays | grep mCurrentFocus= || true")
         if not focused(opts.kind, focus):
             raise AssertionError(f"Expected {name}/{activity} in the foreground. Found {focus!r}")
@@ -85,9 +74,6 @@ def run(opts):
 
     def swipe(w, h):
         left, top, right, bottom = w//4, h//3, 3*w//4, h//2
-        # The older 'input swipe' command can send an untyped pointer.
-        # Use the emulator's virtual touchscreen, device 0, on Android 11.
-        # Leave the application's accepted pen and finger types unchanged.
         api = int(shell("getprop", "ro.build.version.sdk"))
         require_focus()
         if api > 30:
@@ -113,13 +99,10 @@ def run(opts):
             (opts.output / (label + ".png")).write_bytes(data)
             image = Image.open(BytesIO(data)).convert("RGB")
             w, h = image.size
-            # Keep the system bars and gesture area outside the comparison.
             area = image.crop((w//10, h//5, 9*w//10, 4*h//5))
             colors = area.getcolors(area.width*area.height)
             paper = sum(n for n,(r,g,b) in colors if abs(253-r)+abs(252-g)+abs(248-b) <= 5)
             ink = sum(n for n,(r,g,b) in colors if r < 100 and g < 110 and b < 125)
-            # An emulator can still be painting the last few input samples.
-            # Wait for the full extent before saving the comparison frame.
             ready = ink == 0
             if marked:
                 box = area.convert("L").point(lambda v: 255 if v < 112 else 0).getbbox()
@@ -134,8 +117,6 @@ def run(opts):
             time.sleep(.4)
 
     assert shell("getprop", "ro.kernel.qemu") == "1"
-    # The boot property survives a restart of the Android system server.
-    # Check both services and require a successful listing before installing.
     end = time.monotonic() + opts.timeout
     while True:
         ready = shell("getprop", "sys.boot_completed") == "1"
@@ -154,7 +135,6 @@ def run(opts):
     shell("wm", "dismiss-keyguard")
     launch()
     w,h = screen("blank", False)
-    # Give a local WebView time to finish compiling the embedded module.
     if opts.kind == "web":
         time.sleep(opts.start_delay)
     swipe(w, h)

@@ -71,7 +71,6 @@ priv fn key_input(mut a: Desk, pressed: bool, key: u32, mask: u32)
         }
         return
     }
-    // Never honor a held shortcut after focus moved from another app.
     if mods & 4 != 0 && !a.control { return }
     if a.pressed.contains(key) {
         if a.panel != .Papers { return }
@@ -142,8 +141,6 @@ priv fn intent(mut a: Desk, move action: ink.Intent)
 
 priv fn pointer(mut a: Desk, kind: i32, at: ink.Screen, button: u32, device: i32, mask: u32)
     needs { std.sys.Fs, std.sys.Random, std.sys.Env, Gtk, Gio } fails { ink.Error } {
-    // Track proximity even under an overlay. Otherwise leaving range
-    // while Help is visible could disable mouse input after it closes.
     let source: ink.Pointer = if kind == 20 { .In }
         else if kind == 21 || (kind == 11 && (device == 1 || device == 2)) { .Out }
         else if device == 1 || device == 2 { .Tablet } else { .Mouse }

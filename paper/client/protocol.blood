@@ -1,6 +1,3 @@
-/// OpenCode supplies the clock, NFC normalization, opaque chat IDs and SDK calls.
-/// Synchronous state transitions bracket every await. Only a matching ticket
-/// may finish the transition which scheduled it.
 namespace client
 
 @derive(std.Json)

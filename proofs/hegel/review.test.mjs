@@ -26,12 +26,10 @@ test(`Hegel compares signed ink, transient review, Keep, duplicate delivery and 
     }
     const approve = pick(tc, [true,false])
     const expected = await oracle("review",strokes,target,proposal,approve)
-    const observe = () => run({op:"apply",event:events[0]}) // exact retry is read-only
+    const observe = () => run({op:"apply",event:events[0]})
     assert.deepEqual(run({op:"load",events}),expected.before)
     assert.throws(() => run({op:"circle",circle:box(y-32,y+n*100)}))
     assert.equal(run({op:"circle",circle:box(top-32,top+32)}),target)
-    // The bridge's 'keep' operation only validates and prepares a change.
-    // Durability is exclusively an 'apply' followed by a journal write.
     const prepare = () => run({op:"keep",proposal,target})
     if (!expected.preview) {
       assert.throws(prepare)

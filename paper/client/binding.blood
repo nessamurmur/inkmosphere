@@ -1,5 +1,3 @@
-/// A reservation belongs to its first chat until expiry. Retry attempts
-/// within a reservation own their own acknowledgements.
 namespace client
 
 priv const EXPIRED: str = "No prompt submitted. Copy a fresh request from the paper."

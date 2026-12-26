@@ -1,5 +1,3 @@
-// The Android asset loader handles requests from the page, not its worker.
-// Transfer the bundled files once and keep the session warm for replay.
 let reader
 export async function narrate(text,signal) {
   let files

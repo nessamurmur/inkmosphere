@@ -1,6 +1,3 @@
-/// Browser application protocol. External operations are requests, never
-/// completions. In particular an edit must reach stable storage before a
-/// capture of that revision may be offered to a chat.
 namespace browser
 
 @derive(Copy, std.Json)

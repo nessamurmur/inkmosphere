@@ -10,7 +10,6 @@ import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-# The packer supplies SHA-256 digests from this exact release.
 PINS = None
 
 
@@ -59,8 +58,6 @@ def main():
     targets, files = verify(ROOT, PINS)
     if opts.verify:
         return
-    # Only the release's verified installer handles CPU selection, extraction
-    # and linking. Never import code from a user's project or build from here.
     installer = runpy.run_path(str(ROOT/"scripts/install.py"))
     _, label = installer["platform_target"](platform.system(), platform.machine())
     name = targets[label]

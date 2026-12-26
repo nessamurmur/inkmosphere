@@ -1,6 +1,3 @@
-/// Transient drawing state is deliberately separate from the journal.
-/// Only a returned Change may enter the page. The draft, the note, and
-/// unaccepted ink never appear in a saved page or a whole-page picture.
 namespace ink
 
 pub enum Stage {
@@ -55,8 +52,6 @@ pub fn Surface.select(mut s: Surface, line: bool) {
     s.stage = if line { .Lasso } else { .Selecting }
 }
 
-/// A failed or canceled delivery leaves the chosen disclosure intact.
-/// Only a subsequent, explicit cancellation can clear the crop.
 pub fn Surface.withdraw(mut s: Surface) {
     if !s.pending() { return }
     let old = std.mem.replace(mut s.stage,.Drawing)
@@ -96,7 +91,6 @@ pub fn Surface.stroke(mut s: Surface, page: Page, move points: Vec<Point>) -> Op
         s.stage = .Writing(move d,false)
         return .None
     }
-    // Even a closed loop is ordinary ink outside explicit lasso mode.
     s.stage = .Drawing
     .Some(.Draw { points })
 }

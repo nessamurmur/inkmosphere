@@ -1,4 +1,3 @@
-"""Exercise the actual release ZIP and native binary inside an isolated account."""
 import argparse
 import hashlib
 import json
@@ -66,7 +65,6 @@ def check(package):
 
 
 def upgrade(previous, package):
-    """Move only the owned entries, preserving the old app and personal data."""
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         home, project = root/"paper user", root/"my project"

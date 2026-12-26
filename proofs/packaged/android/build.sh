@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Run from the repository root after android/verify-linux.sh --apk.
-# Only the instrumentation shares the test signing key with the paper.
 set -euo pipefail
 umask 077
 case ${1:-} in

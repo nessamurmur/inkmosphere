@@ -1,6 +1,3 @@
-/// Replay one adversarial transport schedule without inspecting private
-/// state. The synthetic server assigns one distinct share ID per ticket.
-/// An unlinked window has the same ordering and never emits chat frames.
 namespace portal
 
 priv fn transit_step(mut w: Window, p: ink.Page, e: models.TransitEdge) -> bool fails { ink.Error } {

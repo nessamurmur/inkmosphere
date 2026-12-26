@@ -1,5 +1,3 @@
-/// In-memory example on the landing page. No paths, accounts, speech or
-/// storage capabilities. An unfinished stroke never becomes a download.
 namespace practice
 
 priv struct Stroke {

@@ -35,8 +35,6 @@ def sample(exe):
                 ui.display.sync()
 
             def ink():
-                # Sample two vertical strips in the gap between columns.
-                # The untouched strip must still show paper in this frame.
                 pixels = ui.window.get_image(300, 320, 10, 24, X.ZPixmap, 0xffffffff)
                 red = pixels.data[2::4]
                 if sum(c > 236 for c in red[9::10]) < 20:

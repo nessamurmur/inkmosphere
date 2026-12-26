@@ -1,6 +1,5 @@
 namespace browser
 
-// Portable frames reserve a 24-pixel margin on each side.
 priv fn fit(mut b: Board) {
     let .Some(r) = b.page.bounds() else { return }
     let sx = (b.size.x-48.0)/std.num.max(1,r.width()).to_f64()
@@ -13,7 +12,6 @@ priv fn fit(mut b: Board) {
 }
 
 priv fn world(c: ink.Camera, at: ink.Screen) -> ink.Point {
-    // Math.round in the portable edition rounds half ties toward +infinity.
     let d = at.minus(c.offset)
     ink.pt((d.x/c.scale+0.5).floor().clamp(-2147483648.0,2147483647.0).to_i64(),
            (d.y/c.scale+0.5).floor().clamp(-2147483648.0,2147483647.0).to_i64())

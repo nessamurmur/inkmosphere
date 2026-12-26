@@ -19,8 +19,6 @@ def generate(out):
     out.mkdir(mode=0o700, exist_ok=False)
     (out / "dialogue").mkdir()
     for name, (voice, text) in LINES.items():
-        # The simulated Android recorder uses a compressed clip. With a
-        # 230 ms lead, it repeatedly recognizes "job" as "John" in this WAV.
         lead = 160 if name == "follow" else 230
         subprocess.run([
             "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Build a relocatable Linux directory. No system-wide install or client changes.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."

@@ -1,4 +1,3 @@
-"""Recompute the stored Linux timing and repeat-paste results without a display."""
 import json
 import math
 from pathlib import Path

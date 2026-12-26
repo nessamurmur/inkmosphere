@@ -1,6 +1,3 @@
-/// A recording may have several callbacks posted when the drawing, chat or
-/// microphone changes. A ticket and an explicit release distinguish dictation
-/// from a one-shot request. Only one completion can consume the release.
 namespace ink
 
 @derive(Copy,Eq)

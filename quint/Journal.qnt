@@ -1,21 +1,9 @@
-// The checksummed event stream in mobile/src/journal.rs and sheet/src/journal.erl.
-// Lynx checks the compiled Gleam sheet decisions. This model checks only the file
-// format, crash recovery, and the Rust writer lock. Paper::apply is in History.qnt.
-// Not modelled: oversized frames, event base and history checks, and writes that
-// persist out of order. Either reader can open the file. The sheet takes no lock of
-// its own: its desktop host holds the Rust lock, and its actor stops after a failed
-// append so that recovery runs again.
 module Journal {
-  // Each symbol stands for a run of bytes. The 16-byte header is two symbols so a
-  // crash can leave part of it. A frame is checksum, tab, JSON event, newline.
-  // BadData keeps the old checksum. BadEvent has a valid checksum over invalid JSON.
   type Fault = Intact | BadHeader | BadChecksum | BadData | BadEvent | NoTab
   type Reader = Rust | Sheet
   type Writer = { open: bool, failed: bool, events: List[int] }
   type State = {
     file: List[str], holder: int, writers: int -> Writer,
-    // Ghosts: every event whose newline reached the disk, the last recovered
-    // paper, whether nothing was written since it was recovered, and any damage.
     committed: List[int], paper: List[int], settled: bool, fault: Fault
   }
   type Seen = Start | Opened | Busy | Refused | Appended | Torn | Closed | Damaged
@@ -36,7 +24,6 @@ module Journal {
 
   pure val PROCS = Set(1, 2)
   pure val EVENTS = Set(1, 2)
-  // At most three committed events keep TLC to a few thousand states.
   pure val LIMIT = 3
   pure val header = ["Digital Paper", " 1\t"]
   pure val json = Map(1 -> "{1}", 2 -> "{2}")
@@ -53,18 +40,15 @@ module Journal {
   pure def encode(events: List[int]): List[str] =
     events.foldl(header, (f, e) => f.concat(frame(e)))
 
-  // The first append writes the header and the frame in one write.
   pure def bytes(file: List[str], e: int): List[str] =
     (if (file == []) header else []).concat(frame(e))
 
-  // Zero means the data is not a JSON event.
   pure def decode(data: List[str]): int =
     EVENTS.fold(0, (found, e) => if (data == [json.get(e)]) e else found)
 
   pure def checksum(data: List[str]): str =
     if (decode(data) == 0) "#?" else crc.get(decode(data))
 
-  // Split a complete row at the first tab. A row without a tab is never framed.
   pure def split(row: List[str]): { sum: List[str], data: List[str], tab: bool } =
     row.foldl({ sum: [], data: [], tab: false }, (a, b) =>
       if (a.tab) { ...a, data: a.data.append(b) }
@@ -74,10 +58,6 @@ module Journal {
   pure def framed(row: List[str]): bool =
     split(row).tab and split(row).sum == [checksum(split(row).data)]
 
-  // Journal::open, and journal:load with the sheet's recover. A short or wrong
-  // header or a bad complete frame fails closed. Only an unfinished last frame,
-  // with no newline, is cut. Rust checks each row's checksum and JSON before it
-  // cuts. The sheet checks every checksum, cuts, then decodes the JSON.
   pure def recover(file: List[str], reader: Reader): Recovery = {
     val refused = { ok: false, events: [], kept: file }
     if (file == []) { ok: true, events: [], kept: [] }
@@ -98,8 +78,6 @@ module Journal {
 
   pure def writer(s: State, p: int): Writer = s.writers.get(p)
 
-  // try_lock refuses while another process holds the file. A failed open
-  // releases the lock and keeps whatever file the reader left.
   pure def open(s: State, p: int, r: Recovery): Step =
     if (s.holder != 0) { seen: Busy, next: s }
     else if (not(r.ok)) { seen: Refused, next: { ...s, file: r.kept } }
@@ -109,8 +87,6 @@ module Journal {
         writers: s.writers.set(p, { open: true, failed: false, events: r.events }) }
     }
 
-  // A write keeps any prefix of its bytes. Without a sync the writer refuses
-  // further commits until a process reopens the file.
   pure def write(s: State, p: int, e: int, out: List[str], kept: int, synced: bool): Step = {
     val w = writer(s, p)
     {
@@ -127,7 +103,6 @@ module Journal {
   pure def canWrite(s: State, p: int): bool =
     writer(s, p).open and not(writer(s, p).failed) and s.committed.length() < LIMIT
 
-  // Damage a complete header or frame while no process holds the file.
   pure def damage(s: State, f: Fault, i: int): State = {
     val at = header.length() + 4 * i
     val other = if (s.committed.length() > i) 3 - s.committed[i] else 0
@@ -163,7 +138,6 @@ module Journal {
     }
   }
 
-  // Covers a crash mid-write and a full write whose sync fails.
   action tear(p: int, e: int, kept: int): bool = all {
     canWrite(state, p),
     kept <= bytes(state.file, e).length(),
@@ -209,12 +183,9 @@ module Journal {
   val file = state.file
   val committed = state.committed
 
-  // A successful open recovers every committed event and keeps only their frames.
   invariant recoveredIsCommitted = seen == Opened implies
     (state.paper == committed and (file == encode(committed) or (file == [] and committed == [])))
 
-  // Damage to a complete header or frame always fails closed. A refusing reader
-  // may cut an unfinished tail but never a complete frame.
   invariant damageNeverDropped = and {
     seen == Opened implies state.fault == Intact,
     seen == Refused implies and {
@@ -223,17 +194,14 @@ module Journal {
     }
   }
 
-  // Recovery is idempotent, so a second open with no write between finds the same paper.
   invariant reopenSame = and {
     Set(Rust, Sheet).forall(r => recover(recover(file, r).kept, r) == recover(file, r)),
     (seen == Opened and before.settled) implies (file == before.file and state.paper == before.paper)
   }
 
-  // Only real damage or a torn first header stops an open.
   invariant failsOnlyOnDamage = seen == Refused implies
     (state.fault != Intact or partialHeader(file))
 
-  // A writer that can still commit holds the lock and sees every committed event.
   invariant writerSeesCommitted = PROCS.forall(p =>
     (writer(state, p).open and not(writer(state, p).failed)) implies
       (state.holder == p and writer(state, p).events == committed))

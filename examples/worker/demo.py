@@ -1,4 +1,3 @@
-"""Use --real-time to wait for the same deadlines on the system clock."""
 import argparse
 import time
 

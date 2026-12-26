@@ -1,5 +1,3 @@
-/// Only local configuration can select a voice service. No proxy, DNS,
-/// redirects, chat-selected options or URLs enter this request.
 namespace host
 
 priv const MAX_WAVE: u64 = 44+30*48000*2
@@ -30,7 +28,6 @@ priv fn local_ip(ip: std.sys.IpAddr, addrs: [std.sys.Ipv4Addr]) -> bool {
             if v == std.sys.Ipv6Addr.LOCALHOST { return true }
             let bytes = v.octets()
             if v == std.sys.Ipv6Addr.UNSPECIFIED || bytes[0] == 255 { return false }
-            // Reject IPv4-mapped addresses here. IPv4 has its own explicit allowlist.
             for i in 0..10 { if bytes[i] != 0 { return true } }
             false
         }
@@ -83,8 +80,6 @@ priv fn wav_response(bytes: [u8]) -> str {
     std.enc.base64_str(reply.body.view_of(),.Standard)
 }
 
-/// A render uses its own descriptor on the launcher's poll loop. The
-/// originating tab's socket stays readable so disconnect also cancels.
 priv struct Sound {
     job: portal.Render
     request: std.bytes.Bytes
@@ -98,7 +93,6 @@ priv fn dial(speaker: Speaker, slot: u64, mut poller: std.sys.Poller) -> std.os.
     let addr = speaker.target
     let fd = std.sys.Net.socket(addr.family(),.Stream)?
     let problem: Option<std.sys.IoError> = try {
-        // The address must still belong to this device when listening.
         std.sys.Net.bind(fd,addr.with_port(0))?
         std.sys.Net.set_nonblocking(fd,true)?
         try { std.sys.Net.connect_fd(fd,addr)? } catch {

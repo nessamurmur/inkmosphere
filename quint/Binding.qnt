@@ -5,7 +5,6 @@ module Binding {
   var submitted: Reservation
   var failed: bool
   var last: Reply
-  // The current attempt's own reply arrived. Late replies for older attempts leave it alone.
   var replied: bool
   pure val none: Reply = { attempt: 0, success: false }
 
@@ -24,7 +23,6 @@ module Binding {
   pure def settle(b: Reservation, r: Reply): Reservation =
     if (not(r.success) and r.attempt == b.attempt) { ...b, active: false } else b
 
-  // A fresh marker starts a new reply history. Only its own failure counts.
   action turn = all {
     state' = submit(state, 1, 0), submitted' = submit(state, 1, 0), last' = none, failed' = false,
     replied' = false
@@ -36,7 +34,6 @@ module Binding {
     replied' = (replied or id == state.attempt)
   }
 
-  // Three turns. Any issued callback can repeat or arrive out of order.
   action step = any {
     all { state.attempt < 3, turn },
     all {

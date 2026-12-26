@@ -28,7 +28,6 @@ module Tablet {
     TipDown(Stylus), TipDown(Eraser), TipMove, TipUp, ProximityOut, SurfaceLeave,
     CancelDrag, FocusLost)
 
-  // Contacts in core/src/contact.rs. Fingers have IDs 0 and 1. A pen uses 2.
   pure val penId = 2
   pure val events = tipEvents.union(Set(Begin(0), Begin(1), BeginPen(Stylus),
     BeginPen(Eraser), Move(0), Move(1), Move(penId), End(0), End(1), End(penId), CancelContacts))
@@ -46,7 +45,6 @@ module Tablet {
   pure def draws(c: Contacts, id: int): bool =
     (c.pen == Stylus and id == penId) or (c.pen == NoPen and not(c.navigating))
 
-  // Retain the source of the first three distinct samples.
   pure def moved(c: Contacts, id: int): Contacts =
     if (draws(c, id) and c.path.length() < 3) { ...c, path: c.path.append(id) }
     else c
@@ -66,7 +64,6 @@ module Tablet {
 
   pure def inking(d: Drag): bool = d == Dot or d == Line
 
-  // TipUp finishes either drag. Raw ProximityOut only sends ink.
   pure def lift(s: State): State = {
     val d = s.tablet.drag
     { ...s, tablet: { ...s.tablet, drag: Idle, positioned: true },
@@ -77,7 +74,6 @@ module Tablet {
     { ...s, tablet: { ...idle, tool: s.tablet.tool },
       out: if (inking(s.tablet.drag)) s.out.append(Stroke) else s.out }
 
-  // TabletState::apply, cancel_drag and cancel in src/ui/tablet.rs.
   pure def apply(s: State, e: Event): State = {
     val p = s.tablet
     val c = s.contacts
@@ -111,7 +107,6 @@ module Tablet {
   pure def strokeCount(outputs: List[Effect]): int =
     outputs.select(o => o == Stroke).length()
 
-  // Outputs belong to one input, including both events of a surface leave.
   val current = { ...state, out: [] }
 
   action record(e: Event, result: State): bool = {
@@ -139,7 +134,6 @@ module Tablet {
     | _ => false
   }).length() > 0
 
-  // Count across repeated ups and leaves until the next accepted down.
   invariant oneStroke = commits <= 1
 
   invariant onlyOnRelease = and {
@@ -157,7 +151,6 @@ module Tablet {
     Set(CancelContacts, FocusLost).contains(last) implies (state.out == [] and touch == empty)
   }
 
-  // A duplicate down updates tool metadata, but the existing drag owns the path.
   invariant eraserNeverInks = and {
     (last == TipDown(Eraser) and before.tablet.drag == Idle) implies (pen.drag == Erasing and not(stroke)),
     before.tablet.drag == Erasing implies (not(inking(pen.drag)) and not(stroke)),

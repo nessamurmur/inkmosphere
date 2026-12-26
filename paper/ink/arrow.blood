@@ -12,8 +12,6 @@ priv fn index_at(n: u64, i: u64, reversed: bool) -> u64 {
 
 priv fn magnitude(n: i64) -> i64 { if n >= 0 { n } else { -n } }
 
-/// Recognize a hand-drawn tip in either pen direction. Require a turn,
-/// a return to the tip and a final wing on the other side of the shaft.
 pub fn drawn_arrow(points: [Point]) -> Option<DrawnArrow> {
     let n = points.len
     if n < 5 { return .None }
@@ -78,8 +76,6 @@ pub struct Arrow { pub tip: Screen, pub upper: Screen, pub lower: Screen }
 
 priv fn narrow(x: f64, y: f64) -> Screen { xy(x.to_f32().to_f64(),y.to_f32().to_f64()) }
 
-/// Travel along the first crossing from the left. A short chord limits
-/// jitter and keeps the wings pointing right around steep bends.
 pub fn arrow(points: [Point], progress: f64) -> Option<Arrow> {
     if points.len < 2 || !progress.is_finite() { return .None }
     let r = Region.span(points[0],points[1])

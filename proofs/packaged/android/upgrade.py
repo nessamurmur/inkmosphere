@@ -35,7 +35,6 @@ def events(data):
 
 
 def difference(early, late):
-    # Allow a boundary pixel to move, but no extra line can appear.
     a, b = (x.convert("L").point(lambda v: 255 if v < 112 else 0) for x in (early, late))
     assert a.getbbox() and b.getbbox()
     for src, dst in ((a, b), (b, a)):

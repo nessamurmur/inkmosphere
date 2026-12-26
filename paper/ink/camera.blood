@@ -56,8 +56,6 @@ pub fn Camera.fit(mut c: Camera, p: Page, size: Screen) {
                   (size.y-(r.min.y+r.max.y).to_f64()*c.scale)*0.5)
 }
 
-/// Project onto each segment, giving three display units of leeway. Visit
-/// strokes in paint order so the most recent stroke wins an exact tie.
 pub fn Camera.erase(c: Camera, p: Page, at: Screen) -> Option<Change> {
     let x = (at.x-c.offset.x)/c.scale
     let y = (at.y-c.offset.y)/c.scale

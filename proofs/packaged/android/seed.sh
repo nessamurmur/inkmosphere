@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Install one new native app and load the host verification drawing.
-# For a fresh, locally created emulator named Paper37 only.
 set -euo pipefail
 umask 077
 serial=${1:?Use a new emulator serial}

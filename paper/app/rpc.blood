@@ -1,6 +1,3 @@
-/// Line-oriented JSON-RPC. Responses include only serialized, validated
-/// values. Desktop image messages carry metadata in their text block so a
-/// client preferring structuredContent cannot accidentally hide the image.
 namespace app
 
 priv fn tools(local: bool, desktop: bool) -> str {

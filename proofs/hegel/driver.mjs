@@ -19,8 +19,6 @@ export async function cases(seed, check) {
   assert.ok(count >= 500, `only ${count} generated cases (${seed})`)
 }
 
-// One interpreter per suite, fresh document/model per request. Fail if the
-// subprocess disappears or the line protocol goes out of step.
 export async function withOracle(command, args, test) {
   const child = spawn(command, args, {stdio:["pipe","pipe","inherit"]})
   const done = new Promise((resolve,reject) => {

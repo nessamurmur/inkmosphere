@@ -114,8 +114,6 @@ test("Hegel separates Share, Copy and Keep across focus loss and key repeats", a
       case "keyup": dispatch("keyup",command); break
       }
     }
-    // No deliberate action in the prefix, even if stale modifier bits or
-    // repeat events survive a trip to another app.
     for (let n=int(tc,1,12); n>0; n--) {
       key(command,pressed)
       key(pick(tc,["a","f","r","q","t","v"," ","ArrowDown"]),pressed)
@@ -128,8 +126,6 @@ test("Hegel separates Share, Copy and Keep across focus loss and key repeats", a
       key("Enter")
       assert.deepEqual(dangerous(),[])
     }
-    // Regain focus and use exactly one of the real routes. Repeating a key
-    // while held must never repeat the consent or promote Copy to Share.
     const [value,shiftKey,action] = pick(tc,[
       ["Enter",false,"share"],["Enter",true,"copy"],["c",true,"copy"],
       ["k",false,"keep"],["named",false,"share"]

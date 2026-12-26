@@ -1,7 +1,3 @@
-/// A single circled line. The read receipt grants a preview, never a save.
-/// These are observational classes of callers and proposal envelopes. A
-/// changed revision on a tool call is stale even before the host observes
-/// a save and revokes the share.
 namespace models
 
 @derive(Copy, Eq, Hash, std.Show)
@@ -64,7 +60,6 @@ impl verify.Model<Decision,Query> for Line {
     fn init(_m: Self, mut out: Vec<Decision>) { out.push(Decision {}) }
     fn actions(_m: Self, _s: Decision, mut out: Vec<Query>) {
         for q in [Query.Read,.WrongId,.Structured,.Expire,.Withdraw,.Save,.Poll] { out.push(q) }
-        // Four legal answers and an invented action that attempts to save.
         for a in 1..=5 {
             for f in [Fault.Exact,.Share,.Read,.Revision,.Target,.Extra,.NewerPage] {
                 out.push(.Suggest(a,f))

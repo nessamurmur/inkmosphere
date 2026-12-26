@@ -1,4 +1,3 @@
-"""Run the iOS resources in Chromium with fake native calls, without UIKit or an Apple SDK."""
 import argparse
 import base64
 import json

@@ -1,6 +1,3 @@
-/// Compare actual project link planning and publication with every ownership
-/// transition. A foreign file can differ by a single bit anywhere, including
-/// inside a multibyte sequence or a version reference.
 namespace setup
 
 priv fn planned(mut plan: Portable, unlink: bool) needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
@@ -59,7 +56,6 @@ priv fn ownership(mut t: std.Tape) -> bool needs { std.sys.Fs, std.sys.Random } 
     let index = t.pick(other.len())
     other[index] = other[index] ^ t.uint_span(1,255).to_u8()
     let state = models.Owner.Absent
-    // Deterministic pairs guarantee coverage even for a shrunk trace.
     for initial in [models.Owner.Absent,.Owned,.Earlier,.Foreign] {
         for action in [models.Setup.Install,.Unlink] {
             match initial {

@@ -1,9 +1,3 @@
-"""Recreate the architecture on a blank sheet with individual pointer events.
-
-Record actual paper frames at stroke ends and during playback. Compare the
-released tool output with the result of opening the bundled example. The
-tool receiver is MCPorter, with no model or external service.
-"""
 import argparse
 import json
 from pathlib import Path

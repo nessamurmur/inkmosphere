@@ -1,4 +1,3 @@
-"""Prepare the local-only web assets. Dependency archives are verified before use."""
 import gzip
 import hashlib
 import io
@@ -13,10 +12,10 @@ import zipfile
 
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here))
-from dependency import get  # noqa: E402
-from sample import example_events  # noqa: E402
-from static_speech import static_worker  # noqa: E402
-from embed import checked_assets  # noqa: E402
+from dependency import get
+from sample import example_events
+from static_speech import static_worker
+from embed import checked_assets
 
 root = here.parent
 cache = Path(sys.argv[1]).resolve()
@@ -61,7 +60,6 @@ for source, name, digest in (
 voices = get(cache / "voices_en.npz", kitten + "voices_en.npz",
              "8dd673489b0130f23dd32d8c8b7cd49cf454cad029eaa6f0cd8c0f386c374e3e")
 with zipfile.ZipFile(voices) as archive:
-    # Skip the NPY v1 header and keep only Grace's 510 × 256 little-endian floats.
     voice = archive.read("grace.npy")
     (assets / "style.bin").write_bytes(voice[10 + int.from_bytes(voice[8:10], "little"):])
 
@@ -84,7 +82,6 @@ with tarfile.open(runtime) as package, TemporaryDirectory() as work:
 for script in (here/"web").iterdir():
     if script.suffix in {".html",".js",".css"}:
         shutil.copyfile(script,assets/script.name)
-# Modules in the local WebView resolve paths relative to its asset root.
 shutil.copyfile(root/"scripts/opencode/abi.mjs", assets/"abi.js")
 runtime = assets/"runtime.js"
 runtime.write_text(runtime.read_text().replace("../../scripts/opencode/abi.mjs", "./abi.js"))

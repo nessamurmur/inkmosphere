@@ -1,4 +1,3 @@
-// A single search field. The caller supplies the lookup and the view.
 export function createOriginalSearch(find, show) {
   return async function search(text) {
     const query = text.trim()

@@ -1,10 +1,3 @@
-"""Run real Linux release programs under qemu-user.
-
-Provide the matching dynamic loader and glibc in --sysroot. Use --cpu to
-exercise a specific processor instead of QEMU's default. Extra arguments
-after -- are passed to the portable Chromium test. The wrapper runs the
-real ELF from the extracted archive, including its resource lookup and MCP.
-"""
 import argparse
 from pathlib import Path
 import shlex

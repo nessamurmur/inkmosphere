@@ -1,5 +1,3 @@
-/// Playback authorization is local and tied to a job. A device may resolve
-/// any operation after cancellation, including after another play request.
 namespace browser
 
 @derive(Copy,Eq)
@@ -127,8 +125,6 @@ priv fn resumed(mut p: Player, ok: bool, worker: bool) -> AudioOutput {
 }
 
 priv fn play(mut p: Player, input: AudioInput, id: str, text: str, note: bool) -> AudioOutput {
-    // A second tap stops both preparation and playback, even if the
-    // speech engine fell back to a device voice without an AudioContext.
     if p.active != 0 && (!note || p.reply == "") { return silence(mut p,true) }
     let stopped = silence(mut p,false)
     if input.hidden || (note && text == "") || (!note && id == "") {

@@ -1,5 +1,3 @@
-/// Resources and the exact installer file list travel with the executable.
-/// Asset names are drawn only from the HTTP allowlist, never filesystem paths.
 namespace host
 
 priv const MAGIC: str = "Inkmosphere package 1\t"

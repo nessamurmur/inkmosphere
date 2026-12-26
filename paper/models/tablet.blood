@@ -1,5 +1,3 @@
-/// Tablet.qnt. One contact ID per finger (0, 1), one for the stylus or
-/// eraser (2). A path remembers the source of its first three samples.
 namespace models
 
 @derive(Copy, Eq, Hash, std.Show)

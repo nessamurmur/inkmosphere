@@ -66,11 +66,9 @@ def exercise(browser, folder, variant, options):
 
     def only_local(request):
         url = request.url
-        # Older WebKit also reports local in-memory blobs used for decoding PNGs.
         if not url.startswith(("data:", "blob:null/", page_file.parent.as_uri() + "/")):
             errors.append("unexpected request " + url[:60])
 
-    # Block network requests even when the engine forbids offline file navigation.
     page.route(re.compile(r"^https?:"), lambda route: route.abort())
     page.on("request", only_local)
     page.on("pageerror", lambda e: errors.append(str(e)[:200]))
@@ -84,7 +82,6 @@ def exercise(browser, folder, variant, options):
         page.wait_for_timeout(200)
 
     def frame(name):
-        # The title confirms editor initialization. Wait for a painted frame as well.
         page.wait_for_function(
             """() => {
           const canvas = document.querySelector("canvas")
@@ -102,7 +99,6 @@ def exercise(browser, folder, variant, options):
         page.evaluate(
             "()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))"
         )
-        # Read the backing store without asking the driver to inject print styles.
         data = page.evaluate("document.querySelector('canvas').toDataURL('image/png')")
         assert data.startswith("data:image/png;base64,")
         (out / (name + ".png")).write_bytes(base64.b64decode(data.split(",", 1)[1], validate=True))
@@ -290,7 +286,6 @@ def cross(browser, folder, ver, other, opts):
         print("Write refusal", ver, "stopped microphone callback", stopped, flush=True)
         assert len(saved) == 46 and not pictures
         if old:
-            # Explicitly tidy up the original's outstanding simulated microphone.
             command("cancel")
         else:
             assert stopped

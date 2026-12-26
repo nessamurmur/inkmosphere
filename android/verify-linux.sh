@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Run the Android Activity against host JNI and native Robolectric graphics.
 set -eu -o pipefail
 umask 077
 cd "$(dirname "$0")"
@@ -9,8 +8,6 @@ deps="${PAPER_HOST_DEPS:-$out/dependencies}"
 if [[ -z "${PAPER_HOST_DEPS:-}" ]]; then
   mvn -B -ntp -f verification/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies -DoutputDirectory="$deps"
 fi
-# Robolectric 4.18 opens the SDK jar using a URL path as a file name.
-# A space in the checkout then becomes a literal %20 during ICU startup.
 if [[ "$deps" =~ [^a-zA-Z0-9/_.-] ]]; then
   short=$(mktemp -d /tmp/inkmosphere-jars.XXXXXXXX)
   ln -s "$(cd "$deps" && pwd -P)" "$short/deps"
@@ -24,7 +21,6 @@ run=$(mktemp -d "$out/run.XXXXXXXX")
 mkdir -p "$run/classes/com/android/tools" "$run/home" "$run/evidence" "$run/dex"
 (cd .. && blood pkg fetch && blood build android.root --emit cdylib -o "$run/libinkmosphere_android.so")
 
-# Link the real manifest and let Android resolve the private provider itself.
 unzip -p "$deps"/aapt2-*-linux.jar aapt2 > "$run/aapt2"
 chmod u+x "$run/aapt2"
 sed 's/<manifest /<manifest package="dev.inkmosphere" /' src/main/AndroidManifest.xml > "$run/AndroidManifest.xml"

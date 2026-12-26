@@ -46,7 +46,6 @@ def launcher(target):
 
 
 def unpack(stream, folder, target):
-    """Use an empty private directory. Never extract links or special paths."""
     with zipfile.ZipFile(stream) as archive:
         members = archive.infolist()
         if len(members) > 512 or sum(p.file_size for p in members) > 256 * 1024 * 1024:

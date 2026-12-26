@@ -5,8 +5,6 @@ import { setImmediate as tick } from "node:timers/promises"
 import { connection } from "../scripts/opencode/connected.mjs"
 import { connected } from "./opencode-fixture.mjs"
 
-// Only the two pipe ends and the host are simulated here. The packaged
-// SDK/browser test covers the real plugin, process, MCP and attached PNG.
 export function linkedFixture(flags=["--sample"]) {
   const sent=[], replies=[]
   const child = Object.assign(new EventEmitter(), {stdout:new PassThrough(),stdin:new PassThrough()})

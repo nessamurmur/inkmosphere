@@ -1,6 +1,3 @@
-/// Hegel's executable reference. The history path only uses ink's wire
-/// types. All decisions and projections come from the finite model. The
-/// recovery path instead opens, truncates and reopens real journal files.
 namespace oracle
 
 @derive(std.Json)
@@ -29,8 +26,6 @@ priv fn shape(points: Vec<ink.Point>) -> u64 {
 }
 
 priv fn submit(mut page: models.Page, accepted: Vec<ink.Event>, e: ink.Event) -> i64 {
-    // Intern string IDs. Two paths with the same abstract shape still
-    // conflict when they have different coordinates under a repeated ID.
     for i in 0..accepted.len() {
         if accepted[i].id == e.id {
             if accepted[i] != e { return models.CONFLICT }

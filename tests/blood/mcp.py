@@ -1,4 +1,3 @@
-"""Exercise the shipping stdio boundary and live snapshot files without a client account."""
 import argparse
 import concurrent.futures
 import contextlib

@@ -39,9 +39,6 @@ pub fn Page.bounds(p: Page) -> Option<Region> {
     .Some(r)
 }
 
-// A boundary may lie between samples. Keep intersections as exact ratios
-// until translating to the local frame. Validated input differences are
-// bounded by 8,000,000 plus the arrow wings, well within i64 products.
 @derive(Copy)
 priv struct Ratio { n: i64, d: i64 }
 

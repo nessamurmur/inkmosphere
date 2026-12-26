@@ -1,4 +1,3 @@
-// A single search field. The caller supplies the lookup and the view.
 export function createSearch(find, show) {
   let latest = 0
   return async function search(text) {

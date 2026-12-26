@@ -1,7 +1,3 @@
-"""Check fault detection against copies of the *implementation*, independent of Z3.
-
-Run against a trusted extracted example. The original sources stay untouched.
-"""
 from argparse import ArgumentParser
 from pathlib import Path
 import shutil

@@ -1,2 +1,1 @@
-# Keep checkout-only agent configuration out of the downloadable source.
 /.claude export-ignore

@@ -30,7 +30,6 @@ module Tablet_test {
     and touch == empty and state.out == []
   observation interrupted = last == CancelContacts and prev.path != [] and touch == empty
 
-  // core/tests/interaction.rs, a_stylus_displaces_accidental_fingers_and_only_commits_its_own_path
   run stylusDisplacesFingersTest = init
     .then(send(Begin(0)))
     .then(send(BeginPen(Stylus)))
@@ -47,7 +46,6 @@ module Tablet_test {
     .then(send(End(0)))
     .expect(state.out == [] and touch == empty)
 
-  // interrupted_contacts_cannot_create_a_stroke_on_lift
   action interrupt(id: int): bool = init
     .then(send(if (id == penId) BeginPen(Stylus) else Begin(id)))
     .then(send(CancelContacts))
@@ -60,7 +58,6 @@ module Tablet_test {
   run interruptFingerTest = interrupt(0)
   run interruptStylusTest = interrupt(penId)
 
-  // a_pinch_anchors_the_ink_and_lifting_either_finger_cannot_send
   action pinch(first: int): bool = init
     .then(send(Begin(0)))
     .then(send(Begin(1)))

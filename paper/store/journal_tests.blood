@@ -5,8 +5,6 @@ priv fn turn(base: u32, value: u64) -> ink.Event {
     ink.Event { id: "row-$base", base, change: .Draw { points } }
 }
 
-// Symbol boundaries in the model become distinct byte ranges here. A
-// wrong sum is independent of a damaged event with a *correct* checksum.
 priv fn disk_bytes(file: Vec<models.Symbol>) -> Vec<u8> {
     let bytes: Vec<u8> = []
     let base: u32 = 0

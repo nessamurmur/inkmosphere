@@ -1,4 +1,3 @@
-"""Build offline, local-file resources for an Xcode checkout, with esbuild 0.25.12."""
 import base64
 import json
 from pathlib import Path

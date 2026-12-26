@@ -1,5 +1,3 @@
-"""Drive the real desktop on an isolated X server. No test hooks or client accounts."""
-
 import argparse
 import base64
 from contextlib import contextmanager
@@ -137,7 +135,6 @@ class Screen:
                 if name == title and w.get_geometry().width >= 480:
                     return w
             except BadWindow:
-                # The previous paper can disappear between any two X requests.
                 continue
 
     def focus(self, title="Inkmosphere"):
@@ -204,9 +201,6 @@ class Screen:
         return self.capture(name, im)
 
     def painted(self, name, *, paper, ink=None):
-        """Return the first frame containing the known paper and reference ink."""
-        # X11 can expose a black window and then an empty background before
-        # painting the journal. Check both landmarks in the same image.
         def ready():
             image = self.frame(None)
             if image.getpixel(paper)[0] < 245:
@@ -262,8 +256,6 @@ def png(data):
 
 
 def disappearing_window(ui):
-    # Hold the X server's list, close a window, then read the stale list
-    # exactly as a search during a transition between two papers would.
     from unittest.mock import patch
 
     def opened():

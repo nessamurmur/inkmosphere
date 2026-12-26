@@ -9,8 +9,6 @@ pub fn tint(cr: u64, rgb: u32, alpha: f64) needs { Gtk } {
     Gtk.color(cr,(rgb>>16).to_f64()/255.0,((rgb>>8)&255).to_f64()/255.0,(rgb&255).to_f64()/255.0,alpha)
 }
 
-/// Clip each segment at the moving edge. The path can cross it any
-/// number of times, and can have been drawn in either direction.
 priv fn route(cr: u64, points: [ink.Point], rgb: u32, width: f64, edge: f64) needs { Gtk } {
     if points.len == 0 { return }
     tint(cr,rgb,1.0)

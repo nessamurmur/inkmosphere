@@ -1,5 +1,3 @@
-/// Each WebAssembly handle owns its state and the last unconsumed reply.
-/// The caller allocates buffers in the same linear memory as the module.
 namespace abi
 
 pub struct Session<T> {

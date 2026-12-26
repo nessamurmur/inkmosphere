@@ -1,5 +1,3 @@
-/// The host supplies one timestamp, visibility and rendered proposal
-/// identity per DOM event. Each result is consumed before the next event.
 namespace browser
 
 @derive(Copy, std.Json)

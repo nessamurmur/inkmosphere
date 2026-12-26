@@ -146,8 +146,6 @@ public class PaperActivityTest {
              var cursor = resolver.query(uri, null, null, null, null)) {
             assertTrue(cursor.moveToFirst());
             long size = cursor.getLong(cursor.getColumnIndexOrThrow(OpenableColumns.SIZE));
-            // Robolectric backs a pipe with a temporary file. A read at EOF
-            // can return early while Android's asynchronous writer is active.
             long deadline = System.nanoTime() + Duration.ofSeconds(4).toNanos();
             while (in.available() < size && System.nanoTime() < deadline) Thread.sleep(2);
             byte[] data = in.readAllBytes();
@@ -218,8 +216,6 @@ public class PaperActivityTest {
             image = read(takeImage());
             Files.write(evidence.resolve("android-share.png"), image);
             String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(image));
-            // Blood read_sheet on Linux. tests/blood/android.py also compares
-            // these bytes with the live MCP and the pinned 119eba2 picture.
             assertEquals("70b0910e24890063fb4a0d8dcf6349ffd0c03a44569d1c127f3b5a526e0bafbe", digest);
             assertTrue(frame("after-share").sameAs(blank));
             pan(678);
@@ -285,7 +281,6 @@ public class PaperActivityTest {
             event(ACTION_DOWN, 3,F,20,150);
             event(ACTION_UP, 3,F,225,160);
             byte[] saved = Files.readAllBytes(journal());
-            // The test profile has no installed Activity for ACTION_CHOOSER.
             var app = shadowOf(activity.getApplication());
             app.checkActivities(true);
             try {
@@ -334,7 +329,6 @@ public class PaperActivityTest {
             swipe(MotionEvent.FLAG_CANCELED);
             assertNull(shadowOf(activity).peekNextStartedActivity());
 
-            // Incomplete share and an extra finger arriving during a pan.
             event(ACTION_DOWN, 3,F,80,410);
             event(ACTION_POINTER_DOWN | SECOND, 3,F,80,410, 6,F,280,410);
             event(ACTION_POINTER_DOWN | 2*SECOND, 3,F,80,410, 6,F,280,410, 7,F,170,410);
@@ -478,7 +472,6 @@ public class PaperActivityTest {
             Bitmap live = frame("dense-in-progress");
             assertEquals(saved.getPixel(40,40), live.getPixel(40,40));
             assertEquals(0xff202d3b, live.getPixel(100,615));
-            // Zoom, point count and two coordinate pairs, independent of saved ink.
             int liveFloats = Paper.frame(false).length;
             int savedFloats = Paper.frame(true).length;
             assertEquals(6, liveFloats);

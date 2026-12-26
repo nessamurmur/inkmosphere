@@ -1,4 +1,3 @@
-"""Use the native title editor through an isolated X server and verify the actual saved files."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -84,8 +83,6 @@ def verify(exe, env, root, ui):
         ui.focus("burst · Inkmosphere")
         assert (new.parent / "burst.paper").is_file()
 
-        # A short window can leave only one row. Follow the keyboard
-        # selection with a click where the highlighted row is visible.
         ui.window.configure(width=480, height=344)
         ui.display.sync()
         ui.press(CTRL, "o")

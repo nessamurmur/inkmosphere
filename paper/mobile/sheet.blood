@@ -1,5 +1,3 @@
-/// Android's native view owns exactly one linear journal per open sheet.
-/// The camera and unfinished contacts never enter the event stream.
 namespace mobile
 
 pub linear struct Sheet {
@@ -52,8 +50,6 @@ priv fn project(c: ink.Camera, path: [ink.Point], mut out: Vec<f32>) {
     }
 }
 
-/// Frame starts with zoom, then (count, x0, y0, ...) for each path.
-/// The native host caches the saved projection between contact frames.
 pub fn Sheet.frame(s: Sheet, saved: bool) -> Vec<f32> {
     let out: Vec<f32> = [s.camera.scale.to_f32()]
     if saved {

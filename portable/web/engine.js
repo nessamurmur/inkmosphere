@@ -1,6 +1,5 @@
 import {initialize, service} from "./runtime.js"
 
-// All accepted edits and outgoing pixels come from the shared Blood engine.
 export async function engine(name="paper") {
   const bytes = window.inkResources
     ? Uint8Array.from(atob(window.inkResources.wasm),c=>c.charCodeAt(0))

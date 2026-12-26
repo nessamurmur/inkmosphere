@@ -1,5 +1,3 @@
-/// MotionEvent supplies a simultaneous frame, including the departing
-/// contact. Consume it atomically so a pure pan cannot become a pinch.
 namespace mobile
 
 @derive(Copy, Eq)
@@ -50,8 +48,6 @@ priv fn valid(prev: [Pointer], phase: Phase, frame: [Pointer]) -> bool {
 
 priv fn Swipe.stop(mut s: Swipe) { s.up = false; s.left = false; s.right = false }
 
-/// Disqualify a direction permanently at the first mismatched sample.
-/// A fourth arrival or any pen disables the entire three-finger command.
 priv fn Swipe.observe(mut s: Swipe, phase: Phase, now: u64, frame: [Pointer]) {
     if !(s.up || s.left || s.right) { return }
     let elapsed = now-s.start

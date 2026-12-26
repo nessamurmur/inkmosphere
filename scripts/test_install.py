@@ -1,5 +1,3 @@
-"""Offline checks for the single-command installer. Never install to the user's home."""
-
 import argparse
 import contextlib
 import hashlib
@@ -16,8 +14,8 @@ from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import install  # noqa: E402
-from inventory import inventory  # noqa: E402
+import install
+from inventory import inventory
 
 
 def example(*extras, version=None, launcher="inkmosphere"):
@@ -55,8 +53,6 @@ class Installer(unittest.TestCase):
             self.assertEqual(link.args[0][1:], ["install", "--project", str(Path(tmp).resolve())])
 
     def test_portable_source_install_for_each_desktop_target(self):
-        # Simulate each OS identity and intercept just the two subprocesses.
-        # The ZIP handling and project argument construction are real.
         for system,cpu,target,label in [
                 ("Linux","x86_64","linux/amd64","Linux-x64"),
                 ("Linux","i686","linux/386","Linux-x86"),
@@ -318,8 +314,6 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
         (old.parent/"runtime").mkdir()
         (old.parent/"runtime/sheet.sh").write_text("#!/bin/sh")
         (old.parent/"install.py").write_text("# previous installer")
-        # A layout alone cannot prove an upgrade. Keep refusing a changed
-        # executable at the same version even with the old runtime present.
         self.invoke(*options, ok=False)
         self.assertEqual(original, self.link.read_bytes())
         new = self.package("0.6.0", 13)

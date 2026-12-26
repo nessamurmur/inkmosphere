@@ -47,8 +47,6 @@ priv fn inside(polygon: [Point], p: Point) -> bool {
     odd
 }
 
-/// A lasso must contain exactly one whole line. Crossing another line
-/// is ambiguous even when all of its sampled points are outside the loop.
 pub fn Page.interpret(p: Page, polygon: [Point]) -> Gesture {
     if p.revision() == 0 || !closed(polygon) { return .Ink }
     let target: u32 = 0

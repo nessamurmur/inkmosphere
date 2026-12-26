@@ -1,8 +1,3 @@
-"""Emit Win32 calling conventions for the Windows API imports.
-
-Functions that need to convert structures are handled by windows.c.
-"""
-
 import re
 
 SOCKETS = "accept bind closesocket connect getpeername getsockname getsockopt ioctlsocket listen recv send setsockopt".split()
@@ -16,9 +11,6 @@ def wrap(s):
     s = s.replace("/alternatename:blood_restore", "/alternatename:_blood_restore").replace(
         "=__blood_default_blood_restore", "=___blood_default_blood_restore"
     )
-    # Bridge WinAPI functions with scalar parameters to stdcall. The
-    # high half of INVALID_HANDLE_VALUE must remain all ones. A file
-    # position is a LARGE_INTEGER even on Windows x86.
     code = []
     names = CRT + SPECIAL
 

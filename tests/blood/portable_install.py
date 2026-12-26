@@ -1,4 +1,3 @@
-"""Install and unlink a real distribution under an isolated temporary HOME."""
 import hashlib
 import os
 from pathlib import Path

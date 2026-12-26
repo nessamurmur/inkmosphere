@@ -30,7 +30,6 @@ def wait(check):
 
 
 def memory(pid):
-    """Point-in-time proportional resident set for the app and its descendants."""
     todo, seen, kib = [pid], set(), 0
     try:
         while todo:
@@ -56,15 +55,11 @@ def visible(ui):
     if window is None:
         return False
     ui.window = window
-    # The fixture fills the upper left with little chevrons. Require ink
-    # and paper to avoid timing the window allocation or a black surface.
     hist = ui.frame(None).crop((40, 40, 420, 320)).convert("L").histogram()
     return sum(hist[:110]) > 400 and sum(hist[240:]) > 50000
 
 
 def send(ui, *keys):
-    # The ordinary interactive test driver pauses between key presses.
-    # Here send the same sequence directly so those pauses are not timed.
     codes = [ui.display.keysym_to_keycode(XK.string_to_keysym(k)) for k in keys]
     assert all(codes)
     for kind, sequence in ((X.KeyPress, codes), (X.KeyRelease, reversed(codes))):
@@ -78,17 +73,13 @@ def elapsed(start):
 
 
 def draw(ui):
-    """Wait for the ink to reach each new XTest position before moving on."""
     origin = ui.root.translate_coords(ui.window, 0, 0)
 
     def move(y):
-        # x=300 runs through a blank gap between two columns of chevrons.
         xtest.fake_input(ui.display, X.MotionNotify, x=origin.x + 300, y=origin.y + y)
         ui.display.sync()
 
     def marked(y):
-        # Sample four pixels behind the tip on the same Xvfb BGRX surface
-        # read by desktop.Screen.frame. Avoid transferring a full window here.
         return ui.window.get_image(300, y - 4, 1, 1, X.ZPixmap, 0xffffffff).data[2] < 110
 
     move(90)

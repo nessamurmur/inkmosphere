@@ -1,11 +1,10 @@
-"""Collect the licenses for the Blood runtime, platform libraries and web assets."""
 from pathlib import Path
 import sys
 import tarfile
 
 base = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(base / "portable"))
-from dependency import get  # noqa: E402
+from dependency import get
 
 
 cache = Path(sys.argv[1])

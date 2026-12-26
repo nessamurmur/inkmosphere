@@ -1,5 +1,3 @@
-// Marshal Blood's Windows handle, polling and overlapped I/O records for
-// Win32. Keep OVERLAPPED at its original pinned address for IOCP.
 #define WIN32_LEAN_AND_MEAN
 #include "common.h"
 #include <windows.h>
@@ -115,7 +113,6 @@ int n_UpdateProcThreadAttribute(void *p, u32 f, u64 type, u64 *arg, u64 n, void 
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
     }
-    // The list stays pinned until the caller deletes the attribute list.
     for (u32 i = 0; i < n / 8; i++)
         ((HANDLE *)arg)[i] = PTR(arg[i]);
     return UpdateProcThreadAttribute(p, f, type, arg, n / 2, prev, size);
@@ -182,8 +179,6 @@ static u32 nt_create(u64 *out, u32 mode, u64 attrs, u64 io, u64 alloc, u32 flags
     *out = WIDE(h);
     return r;
 }
-// On Win32 RootDirectory occupies bytes 4..8 of FILE_RENAME_INFO.
-// Keep the source untouched in case the caller retries with other flags.
 static void *rename_record(void *src, u32 n) {
     if (n < 20)
         return NULL;

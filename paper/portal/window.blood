@@ -1,5 +1,3 @@
-/// One launcher, one owning tab and at most one explicit share. No tool
-/// receives a reference to the journal. Time is monotonic milliseconds.
 namespace portal
 
 pub const LIFETIME: u64 = 300000
@@ -140,8 +138,6 @@ priv fn valid(p: browser.Picture, page: ink.Page) -> bool {
 priv fn offer(mut w: Window, move cmd: Command, page: ink.Page, keys: Keys, now: u64) -> Work fails { ink.Error } {
     let .Some(picture) = move cmd.picture else { fail ink.err("stale or empty share") }
     if !valid(picture,page) || keys.id == "" || keys.read == "" { fail ink.err("stale or empty share") }
-    // A legacy clipboard client may send unnumbered shares until the tab
-    // starts numbering. Numbered submissions have one order across routes.
     let ask = cmd.op == "ask"
     let legacy = !ask && cmd.ticket == 0 && w.ticket == 0
     if (ask && !w.mode.connected) || (!legacy && cmd.ticket <= w.ticket) {
@@ -203,8 +199,6 @@ pub fn Window.paper(mut w: Window, move cmd: Command, page: ink.Page, keys: Keys
         "withdraw" => {
             if w.owns(cmd.id) { w.revoke() }
             else if cmd.id == "" && cmd.ticket != 0 && cmd.ticket >= w.ticket {
-                // Esc may arrive ahead of the HTTP request it cancels. Keep
-                // this number until a new tab opens, even after revocation.
                 w.ticket = cmd.ticket
                 w.revoke()
             }

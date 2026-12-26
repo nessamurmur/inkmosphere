@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Run from a Git checkout containing Inkmosphere 0.5.1. Use a new directory.
 set -euo pipefail
 umask 077
 out=${1:?Choose an unused directory for the test resources}
@@ -14,7 +13,6 @@ python3 -IB "$out/old/site/build.py" --out "$out/before" --single "$out/original
 (
     cd "$out/old"
     export CARGO_TARGET_DIR="$out/cargo"
-    # Use the original release compiler flags, including path remapping.
     python3 -IB - <<'PY'
 from pathlib import Path
 import sys

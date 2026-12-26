@@ -1,6 +1,3 @@
-/// Android can stop a renderer before the Activity has paused or a
-/// permission prompt has returned. A terminated page must stay inert.
-/// Each state carries one observable edge for replay on the Android SDK.
 namespace models
 
 @derive(Copy, Eq, Hash, std.Show, std.Json)
@@ -44,7 +41,6 @@ priv fn WebView.advance(m: WebView, current: ViewSession, input: ViewInput) -> V
         .Pause => { if live { n.after.phase = .Hidden } }
         .Resume => { if live || m.fault == .Revive { n.after.phase = .Visible } }
         .Ask => {
-            // A microphone request from the local page, with no existing OS grant.
             if visible && (!current.pending || m.fault == .Replace) {
                 n.after.pending = true
                 n.result = .Waiting
@@ -99,8 +95,6 @@ impl verify.Model<ViewEdge, ViewInput> for WebView {
     }
 }
 
-/// Return every distinct control transition for the Activity driver.
-/// No device, SDK or filesystem dependencies enter the model.
 pub fn webview_edges() -> Vec<ViewEdge> {
     let proof = verify.spec<WebView,ViewEdge,ViewInput>(WebView.new())
         .try_explore(.{ name: "WebView", deadlock: true })

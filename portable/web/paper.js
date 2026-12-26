@@ -4,8 +4,6 @@ import {bind} from "./input.js"
 import * as voice from "./voice.js"
 import {player} from "./answers.js"
 
-// DOM handles and asynchronous I/O stay here. The Blood board owns edits,
-// recording tickets, pending saves, offers, approvals, and frame geometry.
 const canvas = document.querySelector("canvas")
 let context
 const banner = document.getElementById("paper-status")
@@ -13,8 +11,6 @@ const status = linkedPhone && document.createElement("output")
 const answer = player(api,notify)
 let board, epoch, unsaved, painted, dpi, paintID, clearStatus
 
-// The initial notice also works if the module itself cannot be parsed.
-// A storage error must stay visible on hosts with no browser title bar.
 function showBlocker(text) {
   if (!text) {
     if (banner.isConnected) banner.remove()
@@ -120,8 +116,6 @@ async function start() {
   const {events,seed} = await open()
   const host = {mobile,connected,phone:linkedPhone,touch:touchHost,apple:Boolean(apple)}
   send({op:"open",events,seed,host,size:size()})
-  // An opaque context starts black. Keep the paper background until the
-  // editor and history are both available to paint the first frame.
   context = canvas.getContext("2d",{alpha:false})
   resize()
   bind(canvas,input,connected,()=>painted===epoch?painted:0)

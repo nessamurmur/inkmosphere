@@ -58,7 +58,6 @@ check_model() {
     ((++models))
 }
 
-# A bad step or an isolated copy of one model must fail for the named reason.
 reject() {
     local file=$1 invariant=$2
     shift 2
@@ -97,7 +96,6 @@ mutate_temporal() {
     reject_temporal "$work/$1.qnt" "$2"
 }
 
-# Model, exact distinct TLC states, simulation traces, steps per trace.
 history() {
     check_model History 28196 10000 20 --step sample --hide paper before view
     reject quint/History_test.qnt retryUnchanged --step bumpRetry
@@ -150,7 +148,6 @@ frontend() {
     mutate_temporal Answer playbackSettles 's/else if (event == 3) silence(p)/else if (event == 3 and p.audible) silence(p)/'
     mutate_temporal Binding pendingReplySettles 's/action reply(id: int, ok: bool): bool = all {/action reply(id: int, ok: bool): bool = all { id != state.attempt,/'
 
-    # Count the four callback regressions separately from per-model mutations.
     local before=$mutants
     mutate Voice oldResultIgnored 's/ and s.ticket == r.job//'
     mutate Voice onlyDeliberateReleaseCanArm 's/phase: Decoding/phase: ForChat/'

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Falsify each law against a broken implementation. Only edit a scratch tree.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)

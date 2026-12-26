@@ -1,4 +1,3 @@
-"""Offline speech integration. Synthetic PCM, no microphone and no network."""
 import argparse
 import os
 from pathlib import Path
@@ -83,7 +82,6 @@ def test(exe, env, root, ui):
         time.sleep(0.9)
         app.quiet()
 
-        # A child that unexpectedly closes its audio stream never authorizes a send.
         marker = mic.parent/"interrupt"
         marker.touch()
         record()

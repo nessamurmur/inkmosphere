@@ -20,7 +20,6 @@ def install_choices(page):
     expect(prompt).to_contain_text("OpenCode")
     page.locator("details.manual summary").click()
     expect(build).to_have_text('python3 -IB scripts/install.py --project "/path/to/project"')
-    # Use a stand-in clipboard, including refusal. Never write to the OS.
     page.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {configurable: true,
         value: {writeText: async text => {window.copied = text}}})""")
     for button, content in [("#ask-copy", prompt), ("#copy", command), ("#checkout-copy", build)]:
@@ -55,7 +54,6 @@ def install_choices(page):
     expect(prompt).not_to_contain_text("open_paper")
     expect(command).to_have_text("./inkmosphere install")
     expect(build).to_have_text("python3 -IB scripts/install.py")
-    # Playwright 1.42 treats an empty string as no selection.
     client.select_option(label="Choose your setup")
     expect(client).to_have_value("")
     expect(prompt).to_be_hidden()
@@ -71,7 +69,6 @@ def garden(page):
     expect(toggle).to_have_attribute("aria-pressed", "true")
     toggle.click()
     expect(page.locator("html")).to_have_attribute("data-theme", "light")
-    # Clicking or keyboarding to the last step must reveal the actual example.
     page.locator("#step-1").focus()
     page.keyboard.press("ArrowDown")
     expect(page.locator("#chat")).to_be_visible()
@@ -84,7 +81,6 @@ def garden(page):
     expect(result).to_have_text("1 result for “rosemary”")
     expect(result).to_have_text("3 results for “rose”", timeout=7500)
     expect(query).to_have_value("rosemary")
-    # A pending example must not overwrite the next run, even across versions.
     query.fill("rose")
     page.locator("#after").click()
     page.locator("#repeat").click()
@@ -98,14 +94,12 @@ def garden(page):
     expect(result).to_have_text("Search cleared")
     expect(query).to_have_value("")
     expect(page.locator("#plants li")).to_have_count(0)
-    # A lone slow lookup is still a valid result.
     query.fill("rose")
     expect(result).to_have_text("3 results for “rose”", timeout=7500)
     expect(page.locator("#outcome")).to_have_text("Search complete")
     for width in [320, 390, 768, 900, 961, 1024, 1280]:
         page.set_viewport_size({"width": width, "height": 890})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
-        # Keep the two hero actions together across the tablet breakpoint.
         if width >= 900:
             actions = page.locator(".actions > a")
             first, second = actions.nth(0).bounding_box(), actions.nth(1).bounding_box()
@@ -207,8 +201,6 @@ def draw(page):
     def pixels():
         return canvas.evaluate("el => el.toDataURL()")
 
-    # Use the same frame times in both builds. Leave drawing, event delivery,
-    # painting, serialization and downloads to the actual page and browser.
     states = page.evaluate("""() => {
         const raf = window.requestAnimationFrame, cancel = window.cancelAnimationFrame
         const clock = performance.now, play = document.querySelector("#run")
@@ -239,8 +231,6 @@ def draw(page):
     assert blank != original
     expect(page.locator("#save")).to_be_disabled()
     box = canvas.bounding_box()
-    # Replay identical paper coordinates across responsive layouts. A fixed
-    # number of CSS pixels covers different ink when the canvas resizes.
     def point(x, y):
         return (box["x"] + box["width"] * x / 1024,
                 box["y"] + box["height"] * y / 600)
@@ -288,8 +278,6 @@ if __name__ == "__main__":
         page = browser.new_page(viewport={"width":1280,"height":890},reduced_motion="reduce")
         faults = []
         page.on("pageerror",lambda exc:faults.append(type(exc).__name__))
-        # Serve exactly the built file in memory. Block every other request
-        # including unexpected imports, remote fonts and analytics.
         origin = "https://practice.test/"
         html = args.single.read_bytes()
         requests = []

@@ -1,5 +1,3 @@
-// Translate Linux amd64 records used by the Blood PAL into glibc's
-// native off64_t, time64, stat, network and process ABIs.
 #define _GNU_SOURCE 1
 #define _FILE_OFFSET_BITS 64
 #define _TIME_BITS 64
@@ -217,9 +215,6 @@ int n_epoll_wait(int e, struct entry *out, int count, int timeout) {
     }
     return n;
 }
-// These are the syscall numbers and argument widths emitted for Linux
-// amd64. Use the target's libc or target syscall number on the other side.
-// epoll_pwait2 (441) uses the standard library's epoll_wait fallback.
 s64 n_syscall(u64 n, ...) {
     va_list args;
     va_start(args, n);

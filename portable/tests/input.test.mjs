@@ -1,5 +1,3 @@
-// Exercise the production gesture recognizer against an independent table of
-// intended actions. This simulates the DOM, not physical assistive technology.
 import test from "node:test"
 import assert from "node:assert/strict"
 import {surface} from "./surface.mjs"
@@ -76,7 +74,6 @@ test("a downward hold alone is private and a deliberate turn uses only its own l
 })
 
 test("three fingers agree on one direction, independently of lift order", () => {
-  // Include just-short, diagonal, horizontal and still contacts.
   const choices = [up,down,[0,0],[0,-75],[0,75],[45,-99],[45,99],[113,0],[-113,0]]
   const {calls,chord} = surface()
   for (const a of choices) for (const b of choices) for (const c of choices) {

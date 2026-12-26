@@ -1,4 +1,3 @@
-/// One independent session per surface. No host imports or shared page.
 namespace web
 
 pub fn root() {}

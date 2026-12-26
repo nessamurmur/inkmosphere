@@ -1,5 +1,3 @@
-/// The pipes are owned by the launching chat. Bound the work on each
-/// tick so a stalled reader cannot block drawing or cancellation.
 namespace pipe
 
 pub struct Transport {

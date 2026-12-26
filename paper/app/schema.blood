@@ -1,4 +1,3 @@
-/// Static tool schemas for MCP discovery. No window or files are opened by discovery.
 namespace app
 
 priv const LOCAL_TOOLS: str = """

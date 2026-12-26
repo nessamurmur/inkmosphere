@@ -9,7 +9,6 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import static org.junit.Assert.*;
 
-// Also runs under the host JVM's checked JNI table, independently of Robolectric.
 public final class NativeTest {
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
 
@@ -43,7 +42,6 @@ public final class NativeTest {
             Paper.close();
         }
         Paper.close();
-        // More cycles than the number of slots in the host handle table.
         for (int i = 0; i < 1050; i++) {
             Paper.open(path);
             try { assertArrayEquals(new float[]{1, 2, 3, 5, 8, 13}, Paper.frame(true), 0); }

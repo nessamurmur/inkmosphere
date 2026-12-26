@@ -1,5 +1,3 @@
-// Compare what the DOM would actually do, including capture, default
-// prevention, cancellation, action order, coordinates and chord timing.
 import assert from "node:assert/strict"
 import {resolve} from "node:path"
 import {pathToFileURL} from "node:url"

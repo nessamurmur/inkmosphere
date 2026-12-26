@@ -1,5 +1,3 @@
-// Public API differential. Compare the complete structured answers with
-// the pinned release engine, then pass every PNG pair to the pixel test.
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {once} from "node:events"
@@ -96,7 +94,6 @@ for(let k=0;k<100;k++){
   await compare({op:"capture",region})
   await compare({op:"load",events:[motion]})
   await compare({op:"undo"})
-  // The invalid load was atomic, and this retry must still work.
   await compare({op:"apply",event:motion})
 }
 
@@ -115,15 +112,11 @@ for(const req of [
   {op:"keep",target:1,proposal:{stroke_id:1,action:"unclear",revision:1,keep:true}},
   {op:"send"}, {op:"load",events:[{...draw([[5,8]]),base:2**32}]}
 ]) await compare(req,true)
-// The old unit variants silently ignored extra fields. Reject them as
-// strictly as every other request, keeping the valid Undo and Redo unchanged.
 for (const op of ["undo","redo"]) {
   assert(!invoke(old,{op,unexpected:true})?.error)
   assert.throws(()=>run({op,unexpected:true}),/Invalid paper request/)
   await compare({op})
 }
-// Sample widths on both sides of the one-pixel floor. On the two widest
-// sheets the previous engine loses some almost-horizontal paths entirely.
 for (const width of [8000000,85000,24000,12500,7355,5600,5200,4400,2000,900,760,15]) {
   const x = Math.round(width/2)
   const offsets = new Set([-1,0,0.00001,.13,.15,.25,.3,.5,.75,.9,1].map(slope=>Math.round(slope*x)))
@@ -133,12 +126,7 @@ for (const width of [8000000,85000,24000,12500,7355,5600,5200,4400,2000,900,760,
     await compare({op:"capture"},false,blank ? "lost-horizontal" : "thin")
   }
 }
-// Sample smooth curves both sparsely and much more
-// often than one point per output pixel. Exercise both axes, directions,
-// large canvases and the handoff between the wide and one-pixel brushes.
 const waves = [800000,72000,16000,5600,5400,4800,4000,2300,1750,1050,760,570,343,183,28]
-// Preserve the original corpus first. The additional seeds include flat
-// sampled waves on both axes, even when the ideal curve is not flat.
 const seeds = [21038,0,1,17,20261224,314159265,338033112,12543,65535,1234567890,4294967295,983041,21039]
 for (const start of seeds) {
   seed = start

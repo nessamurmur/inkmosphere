@@ -1,5 +1,3 @@
-/// Compare the production window to the independent finite receipt
-/// and disclosure tables, then generate longer, interrupted schedules.
 namespace portal
 
 priv fn stage(w: Window) -> models.DeliveryPhase {

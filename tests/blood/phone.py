@@ -1,4 +1,3 @@
-"""Pair both launcher generations through a fake adb and a real Unix socket."""
 import argparse
 import contextlib
 import json

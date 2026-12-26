@@ -1,4 +1,3 @@
-"""Offline build tests. Run with python3 -B site/test_build.py."""
 from argparse import Namespace
 from base64 import b64decode, b64encode
 import hashlib

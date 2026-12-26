@@ -1,6 +1,3 @@
-/// Anonymous pipes from a Windows launcher are byte-mode named pipes.
-/// Put their child ends in PIPE_NOWAIT mode. Keep unsent bytes in the
-/// same bounded queue as Unix when the chat cannot receive more input.
 namespace pipe
 
 @target(os: "windows")

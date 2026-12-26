@@ -1,4 +1,3 @@
-/// Every preview stays local until the user accepts it on the live page.
 namespace ink
 
 @derive(Eq,std.Show)
@@ -103,7 +102,6 @@ pub fn Preview.check(preview: Preview, p: Page, target: u32) fails { Error } {
     }
 }
 
-// The existing Reply variant is a scalar, not a nested positional record.
 @derive(std.Json)
 @std.Json(deny_unknown_fields)
 priv struct ReplyWire { @std.Json(rename: "Reply") text: str }

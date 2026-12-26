@@ -1,5 +1,4 @@
 module History {
-  // arg is a draw shape (0 empty, 1 dot, 2 horizontal), stroke ID or edit revision.
   type Event = { id: int, base: int, kind: str, arg: int }
   type Paper = {
     events: List[Event], revision: int, visible: Set[int],
@@ -25,7 +24,6 @@ module History {
   pure def fresh(p: Paper, kind: str, arg: int): Event =
     { id: p.revision + 1, base: p.revision, kind: kind, arg: arg }
 
-  // Revision zero represents a missing edit, including an empty stack.
   pure def top(stack: List[int]): int =
     if (stack.length() == 0) 0 else stack.nth(stack.length() - 1)
 
@@ -82,7 +80,6 @@ module History {
     val r = p.revision + 1
     val logged = { ...p, events: p.events.append(e), revision: r }
     if (isUndo(e)) {
-      // A legacy motion can sit below newer ink.
       { ...logged, visible: project(p, e.arg, false),
         past: p.past.select(i => i != e.arg), future: p.future.append(e.arg) }
     } else if (e.kind == "Redo") {
@@ -110,11 +107,9 @@ module History {
 
   action submit(e: Event): bool = record(e, apply(paper, e))
 
-  // Canonical fresh IDs remove permutations of names. Reuse any accepted ID.
   pure def requests(p: Paper): Set[Event] = {
     val draw = fresh(p, "Draw", 2)
     val old = p.events.indices().map(i => p.events.nth(i))
-    // Also reuse the first draw's ID and base with a different shape.
     val changed = if (p.revision == 0) Set()
       else Set({ ...p.events.head(), arg: if (p.events.head().arg == 1) 2 else 1 })
     val targets = if (p.visible == Set()) Set(1) else p.visible
@@ -134,7 +129,6 @@ module History {
     submit(request)
   }
 
-  // After five accepted events TLC can still explore retries and conflicts.
   action step = {
     nondet request = requests(paper).oneOf()
     all {
@@ -169,7 +163,6 @@ module History {
 
   invariant editClearsRedo = (accepted and isEdit(last)) implies paper.future == []
 
-  // Check the actual redo transition from every undo, even at the search bound.
   invariant undoRedoRestoresInk = (accepted and isUndo(last)) implies {
     val redo = apply(paper, fresh(paper, "Redo", last.arg))
     and {
@@ -184,8 +177,6 @@ module History {
 
   invariant oneAnimation = live(paper).length() <= 1
 
-  // Once a stroke is validated, Keep depends only on visibility and a still page.
-  // Exercise both effects even on shapes the public request guard would reject.
   invariant undoRestoresInk = view.animation == 0 implies
     paper.visible.forall(id => Set("Animate", "AnimateArrowRight").forall(kind => {
       val kept = accept(paper, fresh(paper, kind, id))

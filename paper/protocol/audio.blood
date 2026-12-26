@@ -1,6 +1,3 @@
-/// Wire format between the recorder and the short-lived offline recognizer.
-/// A full buffer may be truncated, so require complete 16-bit mono samples
-/// below 30 seconds at 16 kHz and a nonempty final transcript.
 namespace protocol
 
 pub const AUDIO_LIMIT: u64 = 960_000

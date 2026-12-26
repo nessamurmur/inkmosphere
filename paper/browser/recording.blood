@@ -1,5 +1,3 @@
-/// A microphone result is accepted only by the recording that produced it.
-/// The user chooses between a private note and a deliberate linked send.
 namespace browser
 
 priv fn cancel_voice(mut b: Board, clear: bool, mut out: Update) {

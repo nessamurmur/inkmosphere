@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Exercise the published file formats without a server or an Apple device.
-# Run from the checkout root or the extracted source directory.
 set -euo pipefail
 umask 077
 src=$(dirname "$(realpath "$0")")

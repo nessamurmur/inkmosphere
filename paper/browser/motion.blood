@@ -1,5 +1,3 @@
-/// The portable player also animates vertical and leftward routes drawn
-/// by hand. Advance by arc length. A joint belongs to the incoming leg.
 namespace browser
 
 pub fn screens(points: [ink.Point]) -> Vec<ink.Screen> {

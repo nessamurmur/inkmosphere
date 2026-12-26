@@ -1,13 +1,8 @@
-/// Device-independent input. Only a release yields a stroke or an erase.
-/// The eraser remembers its initial contact even if it sweeps across ink.
 namespace ink
 
 @derive(Copy, Eq, std.Show)
 pub enum Tool { Finger, Stylus, Eraser }
 
-/// The same physical pen may also generate mouse events. Keep the
-/// current drag's owner until it finishes. A hover blocks a new mouse
-/// gesture only while a compositor is reporting tablet proximity.
 @derive(Copy, Eq)
 pub enum Pointer { Mouse, Tablet, In, Out }
 
@@ -207,8 +202,6 @@ pub fn Pen.send(mut p: Pen, event: PenInput, camera: Camera, size: Screen) -> In
             } else if p.drag == .Pan && pan {
                 p.drag = .Idle
             } else if p.drag == .Hold && !pan {
-                // A Wayland compositor may synthesize this release immediately
-                // before proximity loss. Leave it cancellable until the queue drains.
                 p.drag = .Releasing
             }
         }

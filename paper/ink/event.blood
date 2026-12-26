@@ -1,5 +1,3 @@
-/// Digital Paper 1 wire format. Coordinates are pairs in both the journal
-/// and the protocol. Compute in i64 to keep differences and products exact.
 namespace ink
 
 pub const LIMIT: i64 = 4_000_000

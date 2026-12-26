@@ -46,7 +46,6 @@ def isolated_home():
     try:
         yield root
     finally:
-        # Chromium can still flush its profile after the parent exits.
         for attempt in range(11):
             try:
                 shutil.rmtree(root)
@@ -101,7 +100,6 @@ def audit(rows, book):
     requests = ready[-1][1]["paperCalls"]
     check(requests >= 110 and ready[-3][1]["paperCalls"] == requests,
           "Did not reach a settled journal. Increase --seconds.")
-    # One open plus one local save per event, including the sample.
     check(requests == total+1,
           f"Unexpected traffic: {requests} local responses, {total} records ({changed} new), {counts}")
     check(changed == counts["MouseDrag"], "Lost drag or duplicate commit")
@@ -111,16 +109,12 @@ def audit(rows, book):
 
 
 def run(args, control):
-    # Stderr and trace metadata can contain a short-lived private address.
-    # Retain only aggregate counters and optional canvas-only screenshots.
     with isolated_home() as temp, contextlib.ExitStack() as stack:
         root = Path(temp)
         env = dict(PATH=os.environ["PATH"], HOME=temp, TMPDIR=temp, LANG="C.UTF-8", NO_COLOR="1")
         data, profile, trace = root/"data", root/"profile", root/"trace.bin"
         flags = [args.launcher.resolve(), "--data", data, "--sample"]
         if args.linked:
-            # Observe the launch and fail on even an offer. No conversation,
-            # prompt relay or provider is needed for this negative property.
             opener = root/"open"
             opener.write_text('#!/bin/sh\numask 077\nprintf "%s\\n" "$1" >"$HOME/launch"\n')
             opener.chmod(0o700)

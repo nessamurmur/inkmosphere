@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Drive only synthetic fixtures in a new directory.
 set -euo pipefail
 umask 077
 clock=()

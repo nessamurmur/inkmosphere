@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Test Linux builds in private homes with no live accounts or devices.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
@@ -15,7 +14,6 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p target/blood
 
-# The model suite is also runnable alone with "blood test paper/models".
 blood pkg fetch
 blood check
 blood lint
@@ -58,8 +56,6 @@ bash portable/build.sh "${targets[@]}"
 unzip -q "$PAPER_DIST/Inkmosphere-Linux-x64.zip" -d "$work"
 portable=$work/Inkmosphere/inkmosphere
 if [[ -n ${PAPER_QEMU_ARM64:-} ]]; then
-    # Running with the default QEMU CPU masks unsupported instructions.
-    # Nehalem lacks AVX. Cortex-A72 lacks LSE and dot-product instructions.
     qemu-x86_64 -cpu Nehalem "$native" --check
     python3 -IB tests/blood/emulated.py "$PAPER_DIST/Inkmosphere-Linux-x64.zip" \
         --sysroot / --cpu Nehalem

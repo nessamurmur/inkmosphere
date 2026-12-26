@@ -1,4 +1,3 @@
-"""Package a launcher and its exact speech model with a minimal user guide."""
 from pathlib import Path
 import hashlib
 import json
@@ -18,7 +17,6 @@ def write(archive, name, data, executable=False):
 
 
 def contents(out, system):
-    """One source for the install manifest and every packaged companion file."""
     root = Path(__file__).resolve().parents[1]
     metadata = (root/"portable/host/version.json").read_bytes()
     release = json.loads(metadata)

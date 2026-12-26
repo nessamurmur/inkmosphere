@@ -1,4 +1,3 @@
-"""Two explicit shares from the same tab, with a spoken correction in between."""
 import json
 from io import BytesIO
 import shutil
@@ -11,7 +10,6 @@ from sketches import late, loop, undo
 
 
 def preview(frames, page):
-    """Compare actual browser frames. No other connector is allowed to move."""
     start = time.monotonic()
     clock, tips = [], []
     while time.monotonic()-start < 4.2:
@@ -26,7 +24,6 @@ def preview(frames, page):
             if box:
                 x, y, right, bottom = box
                 assert 327 <= x < right <= 609 and 335 <= y < bottom <= 415, box
-        # A solid column of accent ink inside the lasso locates the arrowhead.
         pixels = shot.load()
         columns = [x for x in range(342,594)
                    if sum(pixels[x,y] == (13,117,108) for y in range(354,398)) >= 3]
@@ -43,7 +40,6 @@ def preview(frames, page):
 
 
 def turns(opts, page, folder, audio):
-    """Yield once per handoff so the consumer can finish its reply."""
     first, more, region = {"late": late, "undo": undo}[opts.case]()
     frames = opts.output/"frames"
     frames.mkdir()
@@ -64,7 +60,6 @@ def turns(opts, page, folder, audio):
         revision = len(first) + (len(more) if prior else 0)
         assert saved.count(b"\n") == revision
         image = page.screenshot(path=opts.output / f"{turn}-canvas.png")
-        # Only the virtual microphone changes. The same page stays open.
         shutil.copyfile(wav, audio)
         speak(page, wav if opts.recorder_clock else None)
         assert page.evaluate("navigator.clipboard.readText()") == "before the gesture"
@@ -75,7 +70,6 @@ def turns(opts, page, folder, audio):
             assert ink["scope"] == "region"
             assert ink["size"] == [b-a for a, b in zip(*region)]
             ids = {s["id"] for s in ink["strokes"]}
-            # The new star is private. Every other new stroke must be present.
             assert revision not in ids
             assert set(range(len(first)+1,revision)) <= ids
             assert any(i <= len(first) for i in ids)
@@ -98,7 +92,6 @@ def turns(opts, page, folder, audio):
     assert page.screenshot() == image and book.read_bytes() == saved
     print("PASS two gestures, no automatic handoff, private star excluded, both IDs revoked, exact reopen")
     if opts.case == "late":
-        # Ask for a visual answer about the same second send after reopening.
         page.keyboard.press("l")
         gesture(page, loop(469,373,142,46))
         title(page, "Write or dictate")

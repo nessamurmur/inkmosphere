@@ -1,5 +1,3 @@
-"""Check versions, links, recorded measurements and the example without installing dependencies."""
-
 import json
 from pathlib import Path
 import plistlib
@@ -18,7 +16,6 @@ GUIDES = (
 
 
 def check_links():
-    """Check the project's inline links and images. Do not contact external hosts."""
     count = 0
     broken = []
     for directory in GUIDES:

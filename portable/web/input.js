@@ -1,7 +1,5 @@
 import {service} from "./runtime.js"
 
-// Normalize a DOM event, keeping the frame identifier for the painted proposal.
-// All gestures and their timing are interpreted by the Blood state machine.
 export function bind(canvas, paper, connected=false, shown=()=>0) {
   const decide = service("paper_gesture")
   const listeners = new AbortController()

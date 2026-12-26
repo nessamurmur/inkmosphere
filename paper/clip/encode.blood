@@ -1,20 +1,15 @@
 namespace clip
 
-/// Clipboard copies are usually opaque drawings with few colors. Use a
-/// lossless 8-bit palette when possible and the normal encoder otherwise.
 priv struct Indexed { rgb: Vec<u8>, rows: Vec<u8> }
 
 priv fn indexed(pic: image.Image) -> Option<Indexed> {
     let w = pic.w.to_u64()
     let h = pic.h.to_u64()
-    // A 1600-pixel export can round up by one after f32 projection.
     if w == 0 || h == 0 || w > 1601 || h > 1601 { return .None }
     let pixels = pic.pixels.view_of()
     if pixels.len() != w*h*4 { return .None }
     let rgb: Vec<u8> = Vec.with_capacity_u8(768)
     let rows = Vec.filled((w+1)*h,0u8)
-    // Alpha is always 255, so zero denotes an empty slot. With at most
-    // 256 colors and twice as many slots a probe always finds a free slot.
     let colors = [0u32; 512]
     let ids = [0u8; 512]
     let last = 0u32
@@ -59,13 +54,10 @@ priv fn chunk(mut out: Vec<u8>, name: [u8], data: [u8]) {
 
 priv fn pack(w: u32, h: u32, move data: Indexed) -> Vec<u8> {
     let Indexed { rgb, rows } = move data
-    // PNG color type 3 with 8-bit indices. Each row starts with a
-    // zero byte (no filter), so the indices can go straight to zlib.
     let head: Vec<u8> = []
     word_be(mut head,w)
     word_be(mut head,h)
     head.push_bytes([8u8,3,0,0,0])
-    // The clipboard is local. Prefer a short wait over maximum compression.
     let z = std.compress.deflate.deflate_zlib_level(rows.view_of(),3u8)
     let out = Vec.with_capacity_u8(69+rgb.len()+z.len())
     out.push_bytes(b"\x89PNG\r\n\x1a\n")

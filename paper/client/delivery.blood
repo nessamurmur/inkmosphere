@@ -20,7 +20,6 @@ priv fn claim(mut c: Client, ticket: u64, chat: str, online: bool) -> Effect {
 }
 
 priv fn short_voice(s: str) -> bool {
-    // Match JavaScript's UTF-16 code-unit limit, including non-BMP text.
     let n: u64 = 0
     for c: u32 in s.chars() {
         n += if c > 0xffff { 2 } else { 1 }
@@ -32,8 +31,6 @@ priv fn short_voice(s: str) -> bool {
 priv fn prompt(mut c: Client, window: u64, id: str, scope: str, voice: Option<str>, turn: str,
                image: Option<Header>) -> Effect {
     if window != c.link.window || c.link.phase != .Claimed || c.link.id != id { return .Idle }
-    // Consume the claim before validating the attachment. A malformed
-    // prompt cannot be followed with a second message under this claim.
     c.link.phase = .Complete
     if !c.enabled || find(c,id).is_some() { return receipt(id,.Unavailable) }
     let .Some(raw) = voice else { return receipt(id,.Unavailable) }
@@ -65,8 +62,6 @@ priv fn sent(mut c: Client, ticket: u64, success: bool) -> Effect {
 }
 
 pub fn Client.step(mut c: Client, command: Command, now: u64) -> Effect {
-    // Rendering a tool description is a query at the given instant.
-    // It never retires a grant or changes later callback processing.
     if !(command is .Context { .. }) {
         c.grants.retain() { g => g.expires > now }
         if c.link.ticket != 0 && c.link.expires <= now { revoke(mut c) }
