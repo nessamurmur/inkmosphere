@@ -45,3 +45,19 @@ test "Portable routes handle repeated vertices and empty drawings" {
     travel(mut paths,data[0..4],1.0,false)
     assert paths.len() == 3 && paths[2].points[1].y == 40.0 && paths[2].points[2].y < 40.0
 }
+
+test "The web paper and the shared picture still recognize different drawn arrows" {
+    let rightward: [ink.Point;5] = [ink.pt(0,0),ink.pt(100,0),ink.pt(90,-9),ink.pt(100,0),ink.pt(90,9)]
+    let head_first: [ink.Point;5] = [ink.pt(90,9),ink.pt(100,0),ink.pt(90,-9),ink.pt(100,0),ink.pt(0,0)]
+    let upward: [ink.Point;5] = [ink.pt(0,0),ink.pt(5,-100),ink.pt(-10,-85),ink.pt(5,-100),ink.pt(20,-85)]
+    let downward: [ink.Point;5] = [ink.pt(0,0),ink.pt(5,100),ink.pt(-10,85),ink.pt(5,100),ink.pt(20,85)]
+    let diagonal: [ink.Point;5] = [ink.pt(0,0),ink.pt(80,80),ink.pt(60,78),ink.pt(80,80),ink.pt(78,60)]
+    let leftward: [ink.Point;5] = [ink.pt(0,0),ink.pt(-100,0),ink.pt(-90,-9),ink.pt(-100,0),ink.pt(-90,9)]
+    let zigzag: [ink.Point;5] = [ink.pt(0,0),ink.pt(100,0),ink.pt(90,-9),ink.pt(85,0),ink.pt(90,9)]
+    for (points,web,shared) in [(rightward,Option.Some(1u64),Option.Some(1u64)),(head_first,.None,.Some(3)),
+                                (upward,.Some(1),.None),(downward,.Some(1),.None),(diagonal,.Some(1),.None),
+                                (leftward,.Some(1),.None),(zigzag,.None,.None)] {
+        let pivot: Option<u64> = if ink.drawn_arrow(points) is .Some(a) { .Some(a.pivot) } else { .None }
+        assert tip_at(screens(points).view_of()) == web && pivot == shared
+    }
+}
