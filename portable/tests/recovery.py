@@ -10,6 +10,21 @@ from phone import Fingers, sync_playwright, title
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = "/portable/web/"
+DECODER = b"""window.Vosk={createModel:async()=>({KaldiRecognizer:class {
+    on(name,receive){this[name]=receive}
+    acceptWaveformFloat(){}
+    retrieveFinalResult(){this.result({result:{text:"hello paper"}})}
+    remove(){}
+}})}"""
+HEARD = """
+const Recorder=AudioWorkletNode
+window.AudioWorkletNode=class extends Recorder {
+    constructor(...args){
+        super(...args)
+        this.port.addEventListener("message",()=>{window.heard=true})
+    }
+}
+"""
 
 
 class Site(SimpleHTTPRequestHandler):
@@ -31,8 +46,13 @@ class Site(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == WEB+"vosk.js":
-            self.answer(b"", "text/javascript")
+            self.answer(DECODER, "text/javascript")
             return
+        if self.path == WEB+"record.js":
+            self.server.loads += 1
+            if self.server.loads == 1:
+                self.send_error(503)
+                return
         super().do_GET()
 
     def do_POST(self):
@@ -46,14 +66,16 @@ class Site(SimpleHTTPRequestHandler):
 @contextlib.contextmanager
 def opened(browser):
     with ThreadingHTTPServer(("127.0.0.1", 0), Site) as server:
-        server.strokes = []
+        server.loads, server.strokes = 0, []
         threading.Thread(target=server.serve_forever, daemon=True).start()
         origin = f"http://127.0.0.1:{server.server_port}"
         context = browser.new_context(viewport={"width": 800, "height": 600}, has_touch=True)
         try:
+            context.grant_permissions(["microphone"], origin=origin)
             page = context.new_page()
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)[:150]))
+            page.add_init_script(HEARD)
             page.goto(origin+WEB+"index.html")
             title(page, "Paper ready", 15000)
             yield page, server
@@ -88,16 +110,31 @@ def palm(page, strokes):
     print("PASS a cancelled palm keeps the pen stroke and a cancelled finger drops only its own")
 
 
+def recorder(page, server):
+    page.keyboard.down("v")
+    title(page, "Microphone unavailable. Check permission and try again", 15000)
+    page.keyboard.up("v")
+    page.keyboard.down("v")
+    title(page, "Listening", 15000)
+    page.wait_for_function("window.heard", timeout=15000)
+    page.keyboard.up("v")
+    title(page, "Voice note ready", 15000)
+    assert server.loads == 2, server.loads
+    print("PASS recording recovers on the next press after one failed recorder download")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--chromium")
     args = parser.parse_args()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(chromium_sandbox=True, executable_path=args.chromium,
-                                     args=["--disable-background-networking"])
+                                     args=["--disable-background-networking", "--use-fake-device-for-media-stream"])
         try:
             with opened(browser) as (page, server):
                 palm(page, server.strokes)
+            with opened(browser) as (page, server):
+                recorder(page, server)
         finally:
             browser.close()
 

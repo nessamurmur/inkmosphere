@@ -63,6 +63,14 @@ function close(capture) {
   capture.stream?.getTracks().forEach(track=>track.stop())
 }
 let worklet
+function loadRecorder() {
+  if (!worklet) worklet = context.audioWorklet.addModule("./record.js").catch(err=>{
+    context.close().catch(()=>{})
+    context=worklet=undefined
+    throw err
+  })
+  return worklet
+}
 export function listening() {return Boolean(current)}
 export async function start(job,emit) {
   const capture={chunks:[],job}
@@ -95,8 +103,7 @@ export async function start(job,emit) {
       })
       recorder.start()
     }else{
-      if (!worklet) worklet = context.audioWorklet.addModule("./record.js")
-      await worklet
+      await loadRecorder()
       if(current!==capture){close(capture);return}
       capture.node=new AudioWorkletNode(context,"ink-recorder")
       capture.node.port.onmessage=e=>{if(current===capture && !capture.done)capture.chunks.push(e.data)}
