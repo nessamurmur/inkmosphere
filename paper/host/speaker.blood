@@ -88,12 +88,16 @@ priv struct Sound {
     reply: std.bytes.Bytes = std.bytes.Bytes.new()
 }
 
+priv fn require_local(fd: std.os.Fd, target: std.sys.SocketAddr) needs { std.sys.Net } fails { std.sys.IoError } {
+    std.sys.Net.bind(fd,target.with_port(0))?
+}
+
 priv fn dial(speaker: Speaker, slot: u64, mut poller: std.sys.Poller) -> std.os.Fd from {}
     needs { std.sys.Net, std.sys.Poll } fails { std.sys.IoError } {
     let addr = speaker.target
     let fd = std.sys.Net.socket(addr.family(),.Stream)?
     let problem: Option<std.sys.IoError> = try {
-        std.sys.Net.bind(fd,addr.with_port(0))?
+        require_local(fd,addr)?
         std.sys.Net.set_nonblocking(fd,true)?
         try { std.sys.Net.connect_fd(fd,addr)? } catch {
             e => if e.kind != .WouldBlock && e.kind != std.sys.io_of(std.os.EINPROGRESS,"").kind { fail e }
