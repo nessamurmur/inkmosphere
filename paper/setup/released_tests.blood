@@ -1,0 +1,28 @@
+namespace setup
+
+priv const FOLDER: str = "/home/Zoë \"Ink\" $$5 10% `a` b\\c/.inkmosphere/versions/0.5.1-linux-amd64-0123456789abcdef"
+
+priv fn sha(text: str) -> str {
+    let hash = std.crypto.sha256(text)
+    std.enc.hex_str(hash[0..32])
+}
+
+priv fn claude_text(code: bool) -> str {
+    provide { std.sys.MemFs } {
+        try {
+            let e = claude_settings("/settings.json",FOLDER,[],false,code)?
+            e.desired.clone() ?? ""
+        } catch { ink.Error { message } => message.clone() }
+    }
+}
+
+test "The plugin, menu entry and Codex settings match the text release 0.5.1 wrote" {
+    assert sha(plugin(FOLDER)) == "bd1cb22a9a8ed27bb0607c7d40488fb81c3858e5c8d7622554003fc44f2e619c"
+    assert sha(desktop(FOLDER)?) == "d9e8745cb25bd36e1cee40e74e0ed384542ecdec21e56b4d5d43091ada558206"
+    assert sha(codex_block(FOLDER)) == "0ba5b90d47aa010778aa5074c54cc08eed5b7bb92902dd7c3fcefdeca5cc8f78"
+}
+
+test "New Claude Code and Claude Desktop settings match the text release 0.5.1 wrote" {
+    assert sha(claude_text(true)) == "eb8e0a9502ff7c36b1aec278e3c8211bf3a8385f869bab6ea5032b6a2ecdc278"
+    assert sha(claude_text(false)) == "5d528ef09e15900f997df28323a68b68699ef4c1c825587a294644b6ef98d929"
+}
