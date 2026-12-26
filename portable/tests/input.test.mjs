@@ -1,7 +1,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import {surface} from "./surface.mjs"
-import {arrow, travel} from "../web/motion.js"
+import {arrow, travel} from "./motion.mjs"
+import {drawPath} from "../web/motion.js"
 
 const releaseOrders = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]]
 const up = [0,-95], down = [0,95]
@@ -125,6 +126,23 @@ test("touch exploration leaves the event uncaptured and uses separate named comm
   signal("inkcommand","share")
   signal("inkcommand","start")
   assert.equal(calls.length,4)
+})
+
+test("a path keeps its own color and width, a single point leaves a dot and no points leave nothing", () => {
+  const drawn = points => {
+    const calls = []
+    const context = new Proxy({}, {
+      get:(_,method) => (...args) => { calls.push([method,...args]) },
+      set:(_,name,value) => calls.push([name,value])
+    })
+    drawPath(context,{points,color:"#0d756c",width:4.5})
+    return calls
+  }
+  const pen = [["strokeStyle","#0d756c"],["lineWidth",4.5],["beginPath"]]
+  assert.deepEqual(drawn([{x:3,y:4},{x:8,y:9},{x:1,y:2}]),
+    [...pen,["moveTo",3,4],["lineTo",8,9],["lineTo",1,2],["stroke"]])
+  assert.deepEqual(drawn([{x:3,y:4}]),[...pen,["moveTo",3,4],["lineTo",3.01,4],["stroke"]])
+  assert.deepEqual(drawn([]),[])
 })
 
 test("an arrowhead advances along its shaft in every orientation", () => {

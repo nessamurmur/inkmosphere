@@ -1,7 +1,6 @@
-import "../../portable/tests/runtime.mjs"
 import assert from "node:assert/strict"
 import test from "node:test"
-import {travel} from "../../portable/web/motion.js"
+import {travel} from "../../portable/tests/motion.mjs"
 import {cases,int,pick,withFrontend} from "./driver.mjs"
 
 function render(points, progress, reveal) {
