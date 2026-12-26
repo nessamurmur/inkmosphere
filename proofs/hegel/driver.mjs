@@ -1,14 +1,13 @@
 import assert from "node:assert/strict"
 import {spawn} from "node:child_process"
 import {createInterface} from "node:readline"
-import {readFileSync} from "node:fs"
 import {testAsync} from "@hegeldev/hegel"
 import * as gs from "@hegeldev/hegel/generators"
+import {paperWasm} from "../../portable/tests/paper.mjs"
 
 export const int = (tc, minValue, maxValue) => tc.draw(gs.integers({minValue, maxValue}))
 export const pick = (tc, choices) => choices[int(tc, 0, choices.length - 1)]
-export const wasm = () => readFileSync(process.env.INK_WASM ??
-  new URL("../../portable/host/assets/paper.wasm", import.meta.url), "base64")
+export const wasm = () => paperWasm().toString("base64")
 
 export async function cases(seed, check) {
   let count = 0
