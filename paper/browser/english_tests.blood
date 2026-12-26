@@ -2,6 +2,13 @@ namespace browser
 
 test "Technical speech preserves signs, code digits, fractions and time units" {
     assert spoken("Retry 3×, wait 2s.") == "Retry three times, wait two seconds."
+    assert spoken("Retry 1x in 1s.") == "Retry one time in one second."
+    assert spoken("Use -5 or 5?") == "Use minus five or five?"
+    assert spoken("Delay −0.25s") == "Delay minus zero point two five seconds"
+    assert spoken("500 ms and 1ms") == "five hundred milliseconds and one millisecond"
+    assert spoken("Inkmosphere 0.3.0") == "Inkmosphere zero point three point zero"
+    assert spoken("Code 007") == "Code zero zero seven"
+    assert spoken("After three retries, ask the API.") == "After three retries, ask the API."
     assert spoken("X −1.05ms") == "X minus one point zero five milliseconds"
     assert spoken("Code 010.2.0, 1x in 1s.") == "Code zero one zero point two point zero, one time in one second."
     assert spoken("2x3×4 = 24") == "two times three times four = twenty four"
