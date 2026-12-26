@@ -83,7 +83,7 @@ pub fn Desk.release_voice(mut a: Desk, trigger: Trigger) needs { Gio } {
         return
     }
     a.mic.gate.stop(trigger != .Dictate)
-    a.mic.process.signal(15)
+    a.mic.process.signal(std.os.SIGTERM)
     a.mic.stage = .Stopping
     a.mic.deadline = a.time+2_000_000_000
     a.dirty = true
@@ -127,7 +127,7 @@ priv fn normal_stop(p: Child) -> bool needs { Gio } {
         let code = Gio.exit_code(p.handle)
         return code == 0 || code == 1
     }
-    Gio.signaled(p.handle) != 0 && Gio.term_signal(p.handle) == 15
+    Gio.signaled(p.handle) != 0 && Gio.term_signal(p.handle) == std.os.SIGTERM
 }
 
 priv fn Recorder.advance(mut v: Recorder, time: u64) -> bool

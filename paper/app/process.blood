@@ -24,6 +24,11 @@ pub extern service Gio {
     fn release(p: u64) = "g_object_unref"
 }
 
+priv const STDIN_PIPE: i32 = 1
+priv const STDOUT_PIPE: i32 = 4
+priv const STDOUT_SILENCE: i32 = 8
+priv const STDERR_SILENCE: i32 = 32
+
 pub struct Child {
     handle: u64 = 0
     pub input: i32 = -1
@@ -51,7 +56,7 @@ priv fn start_child(args: Vec<str>, flags: i32) -> u64 needs { Gio } fails { ink
 }
 
 priv fn child(args: Vec<str>, input: bool, quiet: bool) -> Child needs { Gio } fails { ink.Error } {
-    let flags: i32 = 4 + (if input { 1 } else { 0 }) + (if quiet { 32 } else { 0 })
+    let flags = STDOUT_PIPE | (if input { STDIN_PIPE } else { 0 }) | (if quiet { STDERR_SILENCE } else { 0 })
     let handle = start_child(args,flags)?
     let output = Gio.read_fd(Gio.output(handle))
     let write = if input { Gio.write_fd(Gio.input(handle)) } else { -1 }

@@ -1,12 +1,5 @@
 namespace app
 
-pub const ESC: u32 = 0xff1b
-pub const ENTER: u32 = 0xff0d
-pub const HOME: u32 = 0xff50
-priv const CONTROL_L: u32 = 0xffe3
-priv const CONTROL_R: u32 = 0xffe4
-priv const MODS: u32 = 0x1c00000d
-
 @derive(Copy,Eq)
 pub enum Hit { Empty, Shortcuts, Browse, Swap, Open, Copy, Select(u64), Close }
 
@@ -46,24 +39,24 @@ priv fn Desk.cancel(mut a: Desk) needs { Gio, std.sys.Stdio } {
 priv fn key_input(mut a: Desk, pressed: bool, key: u32, mask: u32)
     needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, std.sys.Stdio, Gtk, Gio } fails { ink.Error } {
     let mods = mask & MODS
-    if key == CONTROL_L || key == CONTROL_R { a.control = pressed }
-    if key == 0xffe1 || key == 0xffe2 { a.pen.shift = pressed }
+    if is_control(key) { a.control = pressed }
+    if is_shift(key) { a.pen.shift = pressed }
     if a.mic.busy() {
-        let shift = key == 0xffe1 || key == 0xffe2
-        let modified = key == CONTROL_L || key == CONTROL_R || key == 0xffe9 || key == 0xffea || key == 0xffeb || key == 0xffec
+        let shift = is_shift(key)
+        let command = is_command(key)
         if !pressed && key == 'v' && a.mic.trigger != .Pen {
             a.release_voice(a.mic.trigger)
         } else if pressed && key == ESC {
             let _ = a.pen.send(.Cancel,a.surface.camera,a.surface.size)
             a.stop_voice(false)
             return
-        } else if pressed && (key == ENTER || key == 0xff8d) {
+        } else if pressed && is_enter(key) {
             return
         } else if (a.mic.stage == .Recording || a.mic.stage == .Armed) &&
-            ((shift && pressed != (a.mic.trigger == .Talk)) || (modified && pressed)) {
+            ((shift && pressed != (a.mic.trigger == .Talk)) || (command && pressed)) {
             let _ = a.pen.send(.Cancel,a.surface.camera,a.surface.size)
             a.stop_voice(false)
-        } else if pressed && key != 'v' && !shift && !modified { a.stop_voice(false) }
+        } else if pressed && key != 'v' && !shift && !command { a.stop_voice(false) }
     }
     if !pressed {
         for i in 0..a.pressed.len() {
@@ -71,7 +64,7 @@ priv fn key_input(mut a: Desk, pressed: bool, key: u32, mask: u32)
         }
         return
     }
-    if mods & 4 != 0 && !a.control { return }
+    if mods & CONTROL != 0 && !a.control { return }
     if a.pressed.contains(key) {
         if a.panel != .Papers { return }
     } else { a.pressed.push(key) }
@@ -82,41 +75,41 @@ priv fn key_input(mut a: Desk, pressed: bool, key: u32, mask: u32)
         return
     }
     if a.panel == .Papers {
-        if (key == ENTER || key == 0xff8d) && mods == 4 { a.hit(.Copy)? }
-        if key == 0xff52 || key == 0xff54 {
-            a.papers.step(key == 0xff54)
+        if is_enter(key) && mods == CONTROL { a.hit(.Copy)? }
+        if key == UP || key == DOWN {
+            a.papers.step(key == DOWN)
             a.follow_row()
             a.dirty = true
         }
         return
     }
     if !a.idle() { return }
-    if key == 'h' && mods == 1 {
+    if key == 'h' && mods == SHIFT {
         a.hit(if a.panel == .Help { .Close } else { .Shortcuts })?
         return
     }
-    if key == 'o' && mods == 4 { a.hit(.Browse)?; return }
+    if key == 'o' && mods == CONTROL { a.hit(.Browse)?; return }
     if a.panel != .Canvas { return }
-    if key == CONTROL_L || key == CONTROL_R || key == 0xffe1 || key == 0xffe2 { return }
+    if is_control(key) || is_shift(key) { return }
     a.notice = ""
     a.dirty = true
-    if key == 'v' && (mods == 0 || mods == 1) {
-        a.press_voice(if mods == 1 { .Talk } else { .Dictate })?
+    if key == 'v' && (mods == 0 || mods == SHIFT) {
+        a.press_voice(if mods == SHIFT { .Talk } else { .Dictate })?
         return
     }
     if key == HOME { a.surface.camera = ink.Camera {}; return }
-    if mods == 4 && (key == ENTER || key == 0xff8d) { a.send()?; return }
-    if mods == 5 && key == 'c' { a.copy_ink()?; return }
-    if mods == 5 && key == 'v' { a.copy_words()?; return }
+    if mods == CONTROL && is_enter(key) { a.send()?; return }
+    if mods == CONTROL_SHIFT && key == 'c' { a.copy_ink()?; return }
+    if mods == CONTROL_SHIFT && key == 'v' { a.copy_words()?; return }
     if mods == 0 && (key == 'r' || key == 'l') && a.surface.draft().is_none() {
         a.surface.select(key == 'l')
         a.stop_voice(true)
         return
     }
     if mods == 0 && key == 'f' { a.surface.camera.fit(a.sheet.page,a.surface.size,ink.FIT_MARGIN); return }
-    let change: Option<ink.Change> = if mods == 4 && key == 'k' { a.surface.keep(a.sheet.page)? }
-        else if mods == 4 && key == 'z' { a.surface.undo(a.sheet.page) }
-        else if mods == 5 && key == 'z' && a.surface.drawing() { a.sheet.page.redo() }
+    let change: Option<ink.Change> = if mods == CONTROL && key == 'k' { a.surface.keep(a.sheet.page)? }
+        else if mods == CONTROL && key == 'z' { a.surface.undo(a.sheet.page) }
+        else if mods == CONTROL_SHIFT && key == 'z' && a.surface.drawing() { a.sheet.page.redo() }
         else { .None }
     a.commit(move change)?
 }
@@ -170,7 +163,7 @@ priv fn pointer(mut a: Desk, kind: i32, at: ink.Screen, button: u32, device: i32
         }
         4 | 7 => {
             let down = kind == 4
-            if down { a.contacts.cancel(); a.pen.shift = mask & 1 != 0 }
+            if down { a.contacts.cancel(); a.pen.shift = mask & SHIFT != 0 }
             if b == 1 { if down { .Down(tool,at) } else { .Up(at) } }
             else if b == 2 || b == 3 {
                 let pan = if a.swapped { b == 3 } else { b == 2 }

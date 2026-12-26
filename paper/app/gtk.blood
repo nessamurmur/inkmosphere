@@ -138,6 +138,17 @@ pub enum Raw {
     Wheel { at: ink.Screen, steps: f64 }
 }
 
+priv const WATCH_MOTION: i32 = 0x4
+priv const WATCH_BUTTONS: i32 = 0x300
+priv const WATCH_KEYS: i32 = 0xc00
+priv const WATCH_CROSSING: i32 = 0x3000
+priv const WATCH_FOCUS: i32 = 0x4000
+priv const WATCH_TABLET: i32 = 0xc0000
+priv const WATCH_SCROLL: i32 = 0xa00000
+priv const WATCH_TOUCH: i32 = 0x400000
+priv const WATCHED: i32 = WATCH_MOTION | WATCH_BUTTONS | WATCH_KEYS | WATCH_CROSSING |
+    WATCH_FOCUS | WATCH_TABLET | WATCH_SCROLL | WATCH_TOUCH
+
 priv struct Mailbox {
     queue: Vec<Raw> = []
     frame: u64 = 0
@@ -149,7 +160,7 @@ priv fn post(id: u64, move raw: Raw) {
     match raw {
         .Activate => box.focus_change = true
         .Key { pressed,key,mask } => {
-            if pressed && (key == ESC || (mask & 4 != 0 && (key == 'o' || key == ENTER || key == 0xff8d))) {
+            if pressed && (key == ESC || (mask & CONTROL != 0 && (key == 'o' || is_enter(key)))) {
                 box.focus_change = true
             }
         }
@@ -189,12 +200,11 @@ pub fn window_event(widget: u64, event: u64, id: u64) -> i32 needs { Gtk } {
         let key: u32 = 0
         let _ = Gtk.key(event,mut key)
         let field = Gtk.focus(widget) != 0
-        let command = key == ESC || key == 0xff52 || key == 0xff54 ||
-            ((key == ENTER || key == 0xff8d) && mask & 4 != 0)
-        if !field || command || kind == 9 || key == CONTROL_L || key == CONTROL_R || key == 0xffe1 || key == 0xffe2 {
+        let bypass = key == ESC || key == UP || key == DOWN || (is_enter(key) && mask & CONTROL != 0)
+        if !field || bypass || kind == 9 || is_control(key) || is_shift(key) {
             post(id,.Key { pressed: kind == 8, key: Gtk.lower(key), mask })
         }
-        if field && !command { return 0 }
+        if field && !bypass { return 0 }
         return 1
     }
     if kind != 3 && kind != 4 && kind != 7 && kind != 11 && kind != 20 && kind != 21 &&
@@ -268,8 +278,8 @@ pub fn Window.open(title: Option<str>) -> Window needs { Gtk, Gio } fails { ink.
     window.name(title)
     Gtk.initial_size(widget,1024,720)
     Gtk.minimum_size(drawing,480,320)
-    Gtk.watch(widget,0x00ec7f04)
-    Gtk.watch(drawing,0x00ec7f04)
+    Gtk.watch(widget,WATCHED)
+    Gtk.watch(drawing,WATCHED)
     let _ = Gtk.connect(widget,c"event",.Some(Gtk.on_event()),window.id,0,0)
     let _ = Gtk.connect(widget,c"focus-out-event",.Some(Gtk.on_blur()),window.id,0,0)
     let _ = Gtk.connect(drawing,c"draw",.Some(Gtk.on_draw()),window.id,0,0)

@@ -1,0 +1,29 @@
+namespace app
+
+pub const ESC: u32 = 0xff1b
+pub const HOME: u32 = 0xff50
+pub const UP: u32 = 0xff52
+pub const DOWN: u32 = 0xff54
+priv const ENTER: u32 = 0xff0d
+priv const KEYPAD_ENTER: u32 = 0xff8d
+priv const SHIFT_L: u32 = 0xffe1
+priv const SHIFT_R: u32 = 0xffe2
+priv const CONTROL_L: u32 = 0xffe3
+priv const CONTROL_R: u32 = 0xffe4
+priv const ALT_L: u32 = 0xffe9
+priv const ALT_R: u32 = 0xffea
+priv const SUPER_L: u32 = 0xffeb
+priv const SUPER_R: u32 = 0xffec
+
+pub const SHIFT: u32 = 1
+pub const CONTROL: u32 = 4
+pub const CONTROL_SHIFT: u32 = CONTROL | SHIFT
+pub const MODS: u32 = 0x1c00000d
+
+pub fn is_enter(key: u32) -> bool { key == ENTER || key == KEYPAD_ENTER }
+pub fn is_shift(key: u32) -> bool { key == SHIFT_L || key == SHIFT_R }
+pub fn is_control(key: u32) -> bool { key == CONTROL_L || key == CONTROL_R }
+
+pub fn is_command(key: u32) -> bool {
+    is_control(key) || key == ALT_L || key == ALT_R || key == SUPER_L || key == SUPER_R
+}

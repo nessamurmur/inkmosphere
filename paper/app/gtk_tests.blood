@@ -20,3 +20,7 @@ test "Input that can move the keyboard focus is handled before the next event is
     assert !pauses(.Pointer { kind: 4, at, button: 2, device: 0, mask: 0 })
     assert !pauses(.Pointer { kind: 7, at, button: 1, device: 0, mask: 0 })
 }
+
+test "The window listens for motion, buttons, keys, crossing, focus, tablet, scroll and touch" {
+    assert WATCHED == 0x00ec7f04
+}

@@ -38,7 +38,7 @@ priv fn codex(dir: str) -> Child needs { std.sys.Fs, Gio } fails { ink.Error } {
         "codex","exec","--ephemeral","--sandbox","read-only","--disable","shell_tool",
         "-c","web_search=\"disabled\"","-c",config,INSTRUCTION
     ]
-    let handle = try { start_child(args,8)? } catch { _ => fail ink.err("Put the Codex CLI on PATH.") }
+    let handle = try { start_child(args,STDOUT_SILENCE)? } catch { _ => fail ink.err("Put the Codex CLI on PATH.") }
     let child = Child { handle }
     watch_child(child)
     child
