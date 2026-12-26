@@ -1,7 +1,15 @@
 namespace ink
 
-pub const TRAVEL_SECONDS: f64 = 1.8
-pub const PERIOD_SECONDS: f64 = 2.65
+@derive(Copy)
+pub struct Pace { pub travel_seconds: f64, pub period_seconds: f64 }
+
+pub const PACE: Pace = Pace { travel_seconds: 1.8, period_seconds: 2.65 }
+pub const DESKTOP_REVEAL_PACE: Pace = Pace { travel_seconds: 1.7, period_seconds: 2.8 }
+
+pub fn Pace.progress(p: Pace, nanoseconds: u64) -> f64 {
+    let second = 1_000_000_000.0
+    (nanoseconds%(p.period_seconds*second).to_u64()).to_f64()/(p.travel_seconds*second)
+}
 
 @derive(Copy, Eq)
 pub struct DrawnArrow { pub pivot: u64, pub reversed: bool }

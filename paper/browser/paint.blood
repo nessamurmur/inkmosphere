@@ -58,7 +58,7 @@ priv fn paint(b: Board, now: f64) -> Frame {
         } else if !b.playing && motion is .Some(a) && a.stroke_id == id {
             let arrow = screens(points[0..end])
             if arrow[0].x > arrow[arrow.len()-1].x { arrow.reverse() }
-            let progress = cycle(clock,ink.PERIOD_SECONDS)/ink.TRAVEL_SECONDS
+            let progress = cycle(clock,ink.PACE.period_seconds)/ink.PACE.travel_seconds
             travel(mut frame.paths,arrow.view_of(),progress,a.action == .AnimateLeftToRight)
         } else {
             path(mut frame,points,"#202d3b",3.5)

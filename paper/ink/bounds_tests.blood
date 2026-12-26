@@ -192,3 +192,10 @@ test "Opening a paper fits it only when none of its ink would show" {
     let far = Surface.open(drawing([[pt(5000,50),pt(6856,50)]]),xy(1000.0,600.0))
     assert far.camera.screen(pt(5000,50)).point() == pt(36,300)
 }
+
+test "The desktop arrow travels for 1.8 of every 2.65 seconds and its reveal for 1.7 of every 2.8" {
+    for (pace,travel,period) in [(PACE,1_800_000_000u64,2_650_000_000u64),(DESKTOP_REVEAL_PACE,1_700_000_000,2_800_000_000)] {
+        assert pace.progress(0) == 0.0 && pace.progress(travel/2) == 0.5 && pace.progress(travel) == 1.0
+        assert pace.progress(period-1) > 1.0 && pace.progress(period) == 0.0 && pace.progress(period+travel/2) == 0.5
+    }
+}
