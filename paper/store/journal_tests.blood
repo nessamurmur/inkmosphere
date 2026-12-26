@@ -119,6 +119,27 @@ test "A failed write or sync blocks further edits until reopen" {
     }
 }
 
+priv fn resize(path: str, size: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path,.ReadWrite)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.truncate(fd,size)?
+}
+
+test "A paper lengthened or shortened by another program refuses the next stroke and keeps its bytes" {
+    provide { std.sys.MemFs } {
+        for longer in [true,false] {
+            let path = if longer { "/longer.paper" } else { "/shorter.paper" }
+            let j = Journal.open(path)?
+            defer Journal.close(move j)
+            assert j.commit(turn(0,1))? == 1
+            let size = std.sys.Fs.lstat(path)?.len
+            resize(path,if longer { size+1 } else { size-1 })?
+            let changed = std.sys.Fs.read(path)?
+            assert (try j.commit(turn(1,2))).is_err() && j.failed() && std.sys.Fs.read(path)? == changed
+        }
+    }
+}
+
 priv fn cut_header(path: str, n: u64) needs { std.sys.Fs } fails { std.sys.IoError, ink.Error } {
     let prefix = HEADER[0..n]
     std.sys.Fs.write_atomic(path,prefix)?
