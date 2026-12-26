@@ -1,0 +1,12 @@
+namespace app
+
+priv fn digest(text: str) -> str {
+    let hash = std.crypto.sha256(text)
+    std.enc.hex_str(hash[0..32])
+}
+
+test "Each desktop server lists its tools with the released bytes" {
+    assert digest(tools(true,false)) == "01bc3084be7f351525147ec718f64a0795a0a8d9b1c24dfd01ff36ed421ea62a"
+    assert digest(tools(false,false)) == "ee5f7a04553e25a5b1ce92b3ba699039fa331e81e03d266cb4e3a65539ad8839"
+    assert digest(tools(false,true)) == "035ed234cc85b278b4ca03fdf43229240b7f06430b46c1c7132d6f2f4861ccda"
+}
