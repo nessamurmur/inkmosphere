@@ -23,6 +23,30 @@ test "A stroke remains visible on a one-pixel high or wide export" {
     }
 }
 
+priv fn faintest_step(pic: image.Image) -> f64 {
+    let w = pic.w.to_u64()
+    let wide = pic.w > pic.h
+    let faintest = 1.0
+    for i in 2..std.num.max(pic.w,pic.h).to_u64()-2 {
+        let ink = 0.0
+        for j: u64 in 0..2 {
+            let pixel = if wide { j*w+i } else { i*w+j }
+            ink += (255-pic.pixels[pixel*4].to_i64()).to_f64()/224.0
+        }
+        faintest = faintest.min(ink)
+    }
+    faintest
+}
+
+test "A nearly level or upright line keeps its weight across a two-pixel export" {
+    for drift in [53i64,60] {
+        let wide = fine_image(pt(0,0),pt(85_000,drift))?
+        let tall = fine_image(pt(0,0),pt(drift,85_000))?
+        assert wide.h == 2 && tall.w == 2
+        assert faintest_step(wide) >= 0.9 && faintest_step(tall) >= 0.9
+    }
+}
+
 test "Coverage composes every split of one pixel in either direction and along both axes" {
     let m = models.Coverage.new()
     let graph = verify.spec<models.Coverage,models.Pixel,u64>(m)

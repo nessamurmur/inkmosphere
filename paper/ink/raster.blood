@@ -1,5 +1,7 @@
 namespace ink
 
+priv const HALF_DISK_AREA: f64 = 0.39269908169872414
+
 priv struct Raster {
     bitmap: image.Image
     mask: Vec<u16>
@@ -96,7 +98,7 @@ priv fn Raster.span(mut r: Raster, vertical: bool, x: i64, y: i64, end: i64, bot
 }
 
 priv fn Raster.hairline(mut r: Raster, a: Screen, b: Screen, start: bool, end: bool) {
-    let factor = 0.39269908169872414/a.distance(b)
+    let factor = HALF_DISK_AREA/a.distance(b)
     let d = b.minus(a)
     let left = if start { -factor } else { 0.0 }
     let right = if end { factor } else { 0.0 }
