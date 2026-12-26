@@ -125,8 +125,8 @@ test "While recording every modifier but a held Talk Shift cancels, and Enter is
 priv fn click(mut a: Desk, x: f64, y: f64) -> str
     needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, std.sys.Stdio, Gtk, Gio } {
     let at = ink.xy(x,y)
-    let message = answer(mut a,.Pointer { kind: 4, at, button: 1, device: 0, mask: 0 })
-    let _ = answer(mut a,.Pointer { kind: 7, at, button: 1, device: 0, mask: 0 })
+    let message = answer(mut a,.Pointer { kind: .Down, at, button: 1, device: .Mouse, mask: 0 })
+    let _ = answer(mut a,.Pointer { kind: .Up, at, button: 1, device: .Mouse, mask: 0 })
     message
 }
 

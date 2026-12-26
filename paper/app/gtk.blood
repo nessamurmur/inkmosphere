@@ -127,14 +127,30 @@ pub extern service Gtk {
     fn show_layout(cr: u64, layout: u64) = "pango_cairo_show_layout"
 }
 
+priv const DELETE: i32 = 0
+priv const KEY_PRESS: i32 = 8
+priv const KEY_RELEASE: i32 = 9
+priv const SCROLL: i32 = 31
+priv const SCROLL_UP: i32 = 0
+priv const SCROLL_DOWN: i32 = 1
+
+@derive(Copy,Eq)
+pub enum PointerKind { Move, Down, Up, Leave, Near, Far }
+
+@derive(Copy,Eq)
+pub enum TouchKind { Down, Move, Up, Cancel }
+
+@derive(Copy,Eq)
+pub enum Device { Mouse, Pen, Eraser }
+
 pub enum Raw {
     Close
     Blur
     Title(str)
     Activate
     Key { pressed: bool, key: u32, mask: u32 }
-    Pointer { kind: i32, at: ink.Screen, button: u32, device: i32, mask: u32 }
-    Touch { kind: i32, at: ink.Screen, id: u64 }
+    Pointer { kind: PointerKind, at: ink.Screen, button: u32, device: Device, mask: u32 }
+    Touch { kind: TouchKind, at: ink.Screen, id: u64 }
     Wheel { at: ink.Screen, steps: f64 }
 }
 
@@ -164,7 +180,7 @@ priv fn post(id: u64, move raw: Raw) {
                 box.focus_change = true
             }
         }
-        .Pointer { kind,button,.. } => { if kind == 4 && button == 1 { box.focus_change = true } }
+        .Pointer { kind,button,.. } => { if kind == .Down && button == 1 { box.focus_change = true } }
         _ => {}
     }
     box.queue.push(move raw)
@@ -190,47 +206,67 @@ pub fn blur_window(widget: u64, event: u64, id: u64) -> i32 {
     0
 }
 
+priv fn pointer_kind(kind: i32) -> Option<PointerKind> {
+    match kind {
+        3 => .Some(.Move), 4 => .Some(.Down), 7 => .Some(.Up)
+        11 => .Some(.Leave), 20 => .Some(.Near), 21 => .Some(.Far)
+        _ => .None
+    }
+}
+
+priv fn touch_kind(kind: i32) -> Option<TouchKind> {
+    match kind {
+        37 => .Some(.Down), 38 => .Some(.Move), 39 => .Some(.Up), 40 => .Some(.Cancel)
+        _ => .None
+    }
+}
+
+priv fn device_of(event: u64) -> Device needs { Gtk } {
+    let device = Gtk.source(event)
+    if device == 0 { return .Mouse }
+    match Gtk.device_type(device) { 1 => .Pen, 2 => .Eraser, _ => .Mouse }
+}
+
 @c_fn("paper_on_event")
 pub fn window_event(widget: u64, event: u64, id: u64) -> i32 needs { Gtk } {
     let kind = Gtk.kind(event)
-    if kind == 0 { post(id,.Close); return 1 }
+    if kind == DELETE { post(id,.Close); return 1 }
     let mask: u32 = 0
     let _ = Gtk.state(event,mut mask)
-    if kind == 8 || kind == 9 {
+    if kind == KEY_PRESS || kind == KEY_RELEASE {
         let key: u32 = 0
         let _ = Gtk.key(event,mut key)
         let field = Gtk.focus(widget) != 0
         let bypass = key == ESC || key == UP || key == DOWN || (is_enter(key) && mask & CONTROL != 0)
-        if !field || bypass || kind == 9 || is_control(key) || is_shift(key) {
-            post(id,.Key { pressed: kind == 8, key: Gtk.lower(key), mask })
+        if !field || bypass || kind == KEY_RELEASE || is_control(key) || is_shift(key) {
+            post(id,.Key { pressed: kind == KEY_PRESS, key: Gtk.lower(key), mask })
         }
         if field && !bypass { return 0 }
         return 1
     }
-    if kind != 3 && kind != 4 && kind != 7 && kind != 11 && kind != 20 && kind != 21 &&
-        kind != 31 && (kind < 37 || kind > 40) { return 0 }
+    let pointer = pointer_kind(kind)
+    let touch = touch_kind(kind)
+    if kind != SCROLL && pointer.is_none() && touch.is_none() { return 0 }
     let x = 0.0
     let y = 0.0
     let _ = Gtk.coords(event,mut x,mut y)
     let at = ink.xy(x,y)
-    if kind == 31 {
+    if kind == SCROLL {
         let dx = 0.0
         let dy = 0.0
         if Gtk.deltas(event,mut dx,mut dy) == 0 {
             let direction: i32 = 0
             let _ = Gtk.direction(event,mut direction)
-            if direction == 0 { dy = -1.0 } else if direction == 1 { dy = 1.0 }
+            if direction == SCROLL_UP { dy = -1.0 } else if direction == SCROLL_DOWN { dy = 1.0 }
         }
         if dy != 0.0 { post(id,.Wheel { at, steps: -dy }) }
-    } else if kind >= 37 {
+    } else if touch is .Some(kind) {
         post(id,.Touch { kind, at, id: Gtk.contact(event) })
-    } else {
+    } else if pointer is .Some(kind) {
         if Gtk.emulated(event) != 0 { return 1 }
         let button: u32 = 0
         let _ = Gtk.button(event,mut button)
-        let device = Gtk.source(event)
-        let source = if device == 0 { 0 } else { Gtk.device_type(device) }
-        post(id,.Pointer { kind, at, button, device: source, mask })
+        post(id,.Pointer { kind, at, button, device: device_of(event), mask })
     }
     1
 }
