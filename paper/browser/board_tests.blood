@@ -264,3 +264,18 @@ priv fn overlapping(mut t: std.Tape) -> bool fails { ink.Error } {
 test "Replies to overlapping requests change only the request they answer" {
     verify.property(seed: 80109, trials: 2000) { mut t => overlapping(mut t) ?? false }
 }
+
+test "Only the current recording stops at its time limit and it never sends itself" {
+    let b = Board { opened: true, host: Host { connected: true } }
+    let _ = draw(mut b,"first")?
+    let _ = dispatch(mut b,.Saved { revision: 1, ok: true, lost: false })?
+    let job = action(mut b,.StartVoice,"")?.recording
+    let stale = dispatch(mut b,.Timeout { job: job+1 })?
+    assert stale.effects.is_empty() && b.voice.state == .Listening
+    let stopped = dispatch(mut b,.Timeout { job })?
+    let decoded: Vec<u64> = []
+    for effect in stopped.effects { if effect is .Transcribe { job: id } { decoded.push(id) } }
+    assert decoded == [job] && stopped.recording == job
+    let _ = dispatch(mut b,.Transcript { job, words: "ink", error: "" })?
+    assert b.voice.words == "ink" && b.delivery.phase == .Idle
+}
