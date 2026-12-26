@@ -1,6 +1,7 @@
 import argparse
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 
@@ -112,6 +113,69 @@ def legacy(exe, env, root, ui, page):
     print("PASS legacy XDG import is private, independent and never replaces an existing paper", flush=True)
 
 
+def lengthen(page):
+    with page.open("ab") as file:
+        file.write(b"1")
+
+
+def replace(page):
+    copy = page.with_suffix(".synced")
+    shutil.copyfile(page, copy)
+    os.replace(copy, page)
+
+
+def outside_changes(exe, env, root, ui):
+    def notice():
+        return ui.frame(None).crop((15, 650, 760, 720)).tobytes()
+
+    def first_stroke(page):
+        ui.focus()
+        ui.drag((80, 100), (200, 100))
+        expect(page, 1, "draw")
+        ui.painted(page.stem, paper=(140, 200), ink=(140, 100))
+        return notice()
+
+    def refusal(name, change):
+        page = root.parent/(name+".paper")
+        with launch(exe, env, "--chat", page) as app:
+            quiet = first_stroke(page)
+            change(page)
+            changed = page.read_bytes()
+            ui.drag((80, 200), (200, 200))
+            first = wait_for(lambda: notice() != quiet and notice(), f"refusal on a {name} paper")
+            ui.painted(name+"-refused", paper=(140, 200), ink=(140, 100))
+            ui.drag((80, 300), (200, 300))
+            wait_for(lambda: notice() not in (quiet, first), f"second refusal on a {name} paper")
+            assert page.read_bytes() == changed
+            close(app, ui)
+        assert page.read_bytes() == changed
+        return page, first
+
+    def followed(name, change):
+        page, moved = (root.parent/(name+suffix) for suffix in (".paper", ".moved"))
+        with launch(exe, env, "--chat", page) as app:
+            quiet = first_stroke(page)
+            change(page, moved)
+            ui.drag((80, 200), (200, 200))
+            ui.painted(name+"-followed", paper=(140, 240), ink=(140, 200))
+            assert notice() == quiet and not page.exists()
+            close(app, ui)
+        assert not page.exists()
+        return moved
+
+    _, sheet_changed = refusal("lengthened", lengthen)
+    page, shown = refusal("replaced", replace)
+    assert shown == sheet_changed, "a replaced paper must show the message of a lengthened one"
+    with launch(exe, env, "--chat", page) as app:
+        ui.focus()
+        ui.drag((80, 200), (200, 200))
+        expect(page, 2, "draw")
+        close(app, ui)
+    expect(followed("renamed", os.rename), 2, "draw")
+    assert not followed("deleted", lambda page, moved: page.unlink()).exists()
+    print("PASS a replaced paper refuses ink until reopened, renamed and deleted papers keep drawing", flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("exe", type=Path)
@@ -122,4 +186,5 @@ if __name__ == "__main__":
     with isolated(args.frames) as (env, root, ui):
         page = cross_open(exe, (args.reference or exe).resolve(), env, root, ui)
         malformed(exe, env, root, page)
+        outside_changes(exe, env, root, ui)
         legacy(exe, env, root, ui, page)
