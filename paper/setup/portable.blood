@@ -16,20 +16,12 @@ pub struct Portable {
     priv previous: str = ""
 }
 
-priv fn version_id(version: str, target: str, digest: str) -> str {
-    let platform = target.replace("/","-")
-    let tag = digest[0..16].clone()
-    "$version-$platform-$tag"
-}
-
 priv fn match_prior(p: Portable, entry: str, bytes: str) -> bool needs { std.sys.Fs } {
     let folder = join(parent(p.dest),entry)
     if bytes != plugin(folder) { return false }
     try {
         let old = release(folder)?
-        let current = p.bundle.release
-        if old.version == current.version || old.version == "" || old.build < 1 ||
-           old.build >= current.build { return false }
+        if old.version == "" || !old.precedes(p.bundle.release) { return false }
         if old.version == "0.5.1" {
             if old.build != 12 || exists(join(folder,"opencode/client.wasm"))? ||
                digest(join(folder,"opencode/connected.mjs"))? != "99270691b93b0152e6b42ad292a628526fe094028bb698a79bb5600872d87f96" {

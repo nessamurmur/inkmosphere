@@ -4,6 +4,10 @@ namespace setup
 @std.Json(deny_unknown_fields)
 pub struct Release { pub version: str, pub build: u32 }
 
+pub fn Release.precedes(old: Release, current: Release) -> bool {
+    old.build > 0 && old.build < current.build && old.version != current.version
+}
+
 @derive(std.Json)
 @std.Json(deny_unknown_fields)
 priv struct Entry { name: str, sha256: str }
@@ -72,12 +76,19 @@ pub fn Bundle.verify(b: Bundle, dir: str) needs { std.sys.Fs } fails { ink.Error
     }
 }
 
+priv const NATIVE: str = "linux/amd64"
+
+priv fn version_id(version: str, target: str, digest: str) -> str {
+    let platform = target.replace("/","-")
+    let tag = digest[0..16].clone()
+    "$version-$platform-$tag"
+}
+
 priv fn bundle_folder(b: Bundle, home: str) -> str fails { ink.Error } {
     for f in b.files {
         if f.name == "inkmosphere" {
-            let version = b.release.version.clone()
-            let tag = f.sha256[0..16].clone()
-            return join(home,".inkmosphere/versions/$version-linux-amd64-$tag")
+            let id = version_id(b.release.version,NATIVE,f.sha256)
+            return join(home,".inkmosphere/versions/$id")
         }
     }
     fail ink.err("No executable in package.")
@@ -86,11 +97,8 @@ priv fn bundle_folder(b: Bundle, home: str) -> str fails { ink.Error } {
 priv fn earlier(folder: str, current: Release) -> bool needs { std.sys.Fs } {
     try {
         let prior = release(folder)?
-        if prior.build == 0 || prior.build >= current.build || prior.version == current.version { return false }
-        let v = prior.version.clone()
-        let hash = digest(join(folder,"inkmosphere"))?
-        let tag = hash[0..16].clone()
-        (store.leaf(folder)) == "$v-linux-amd64-$tag"
+        prior.precedes(current) &&
+            version_id(prior.version,NATIVE,digest(join(folder,"inkmosphere"))?) == store.leaf(folder)
     } catch { ink.Error { .. } => false }
 }
 
