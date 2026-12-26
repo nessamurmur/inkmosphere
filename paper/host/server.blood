@@ -1,7 +1,7 @@
 namespace host
 
 priv struct Server {
-    key: str
+    key: Option<str>
     window: portal.Window
     quit_on_close: bool
     speaker: Option<Speaker> = .None

@@ -126,7 +126,8 @@ def connected(binary, fragmented):
             no_mapping(root)
             assert opened["connected"] and not opened["events"]
             tab = opened["tab"]
-            post("/paper", {"op": "open"}, 409, Origin=ORIGIN, **{"X-Inkmosphere": ticket.decode()})
+            for key in [{}, {"X-Inkmosphere": ""}, {"X-Inkmosphere": ticket.decode()}]:
+                post("/paper", {"op": "open"}, 409, Origin=ORIGIN, **key)
             assert request(op="save", event=EVENT, tab=tab) == {"ok": True}
             ask = dict(op="ask", ticket=1, picture=PICTURE, tab=tab)
             key = request(**ask)["id"]

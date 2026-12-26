@@ -92,8 +92,7 @@ priv fn start(opts: Launch, bundle: Resources)
         std.sys.IoError { .. } => fail ink.err("Close the running Inkmosphere launcher before opening another sheet.")
     }
     defer std.sys.Net.close_quiet(move listener)
-    let key = if opts.phone { "" } else { store.uuid()? }
-    let url = "$ORIGIN/#$key"
+    let key: Option<str> = if opts.phone { .None } else { .Some(store.uuid()?) }
     let speaker: Option<Speaker> = if opts.linked && !opts.phone { read_speaker() } else { .None }
     let mode = portal.Mode { connected: opts.linked, sample: opts.sample, speaker: speaker.is_some() }
     let server = Server { key, speaker, window: portal.Window.new(mode), quit_on_close: !opts.manual }
@@ -105,14 +104,17 @@ priv fn start(opts: Launch, bundle: Resources)
         .Some(move fd)
     } else { .None }
     defer { if move phone is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
-    if opts.linked {
-        if !opts.phone && (try open_browser(url)).is_err() { fail ink.err("Cannot open a browser here") }
-    } else {
-        std.sys.Stdio.write_out("Inkmosphere  ·  Hold V to dictate. Space plays the arrows. Ctrl+Shift+Enter copies a picture. Ctrl+Enter copies an MCP request. Keep this launcher open.\n")?
-        std.sys.Stdio.write_out("For direct voice and drawing, close this page and use /paper in your configured OpenCode chat.\n")?
-        if opts.manual || (try open_browser(url)).is_err() {
-            server.quit_on_close = false
-            std.sys.Stdio.write_out("Open this private link on this computer: $url\n")?
+    if server.key is .Some(secret) {
+        let url = "$ORIGIN/#$secret"
+        if opts.linked {
+            if (try open_browser(url)).is_err() { fail ink.err("Cannot open a browser here") }
+        } else {
+            std.sys.Stdio.write_out("Inkmosphere  ·  Hold V to dictate. Space plays the arrows. Ctrl+Shift+Enter copies a picture. Ctrl+Enter copies an MCP request. Keep this launcher open.\n")?
+            std.sys.Stdio.write_out("For direct voice and drawing, close this page and use /paper in your configured OpenCode chat.\n")?
+            if opts.manual || (try open_browser(url)).is_err() {
+                server.quit_on_close = false
+                std.sys.Stdio.write_out("Open this private link on this computer: $url\n")?
+            }
         }
     }
     serve(listener,phone,mut server,mut book,bundle)?

@@ -22,7 +22,7 @@ priv fn asset_type(name: str) -> str {
     }
 }
 
-priv fn route(req: http.WireRequest, bytes: [u8], key: str) -> Route {
+priv fn route(req: http.WireRequest, bytes: [u8], key: Option<str>) -> Route {
     if (http.request_header(req,bytes,"Host") ?? "") != ADDRESS { return .Refused(404) }
     let target = http.path(bytes,req.head)
     if req.head.method == .Get {
@@ -37,9 +37,10 @@ priv fn route(req: http.WireRequest, bytes: [u8], key: str) -> Route {
         return .Refused(404)
     }
     if target == "/paper" {
+        let .Some(secret) = key else { return .WrongKey }
         let origin = http.request_header(req,bytes,"Origin") ?? ""
         let token = http.request_header(req,bytes,"X-Inkmosphere") ?? ""
-        if key == "" || key != token || origin != ORIGIN { return .WrongKey }
+        if token != secret || origin != ORIGIN { return .WrongKey }
         return .Page
     }
     if target == "/tool" && (try http.header(bytes,req.head,"Origin")).is_err() &&
