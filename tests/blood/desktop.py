@@ -311,6 +311,14 @@ def drawing(exe, env, root, ui):
         path = expect(page,1,"draw")["points"]
         assert path[0] == [120,250] and path[-1] == [360,250], path
         check_ink("drawing")
+        ui.drag((240,250), button=4)
+        ui.painted("wheel-up", paper=(240,280), ink=(105,250))
+        ui.drag((240,250), button=5)
+        ui.painted("wheel-down", paper=(105,250), ink=(240,250))
+        ui.press("f")
+        ui.painted("centered", paper=(240,250), ink=(512,360))
+        ui.press("Home")
+        ui.painted("home", paper=(512,360), ink=(240,250))
         ui.key(SHIFT)
         ui.drag((225,250))
         ui.key(SHIFT,False)
@@ -342,7 +350,7 @@ def drawing(exe, env, root, ui):
         assert expect(page,7,"undo_ink")["edit"] == 6
         ui.close()
         assert app.proc.wait(timeout=6) == 0
-    print("PASS blank, draw, erase, undo, redo, pan, reopen and undo across restart", flush=True)
+    print("PASS blank, draw, zoom, center, erase, undo, redo, pan, reopen and undo across restart", flush=True)
 
 
 def linked(exe, env, root, ui):

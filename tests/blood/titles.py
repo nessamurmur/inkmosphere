@@ -101,7 +101,7 @@ def verify(exe, env, root, ui):
         ui.display.sync()
         ui.press(CTRL, "o")
         rapid(ui, "w", "o", "r", "d")
-        ui.press(CTRL, "Return")
+        ui.press(CTRL, "KP_Enter")
 
         def duplicate_warning():
             line = ui.frame(None).crop((42, 192, 430, 215))
