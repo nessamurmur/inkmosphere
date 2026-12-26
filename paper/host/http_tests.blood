@@ -48,6 +48,18 @@ test "The service lists no directory, page, configuration or unbundled resource"
     }
 }
 
+test "Every answer forbids foreign code, framing, content sniffing, referrers and caching" {
+    let answers = [packet(200,"text/html","page"),packet(409,JSON,error_response("late")),refused(204),refused(404),refused(413)]
+    for raw in answers {
+        let text = std.bytes.to_str(raw.view_of())?
+        for line in ["Cache-Control: no-store","Referrer-Policy: no-referrer","X-Content-Type-Options: nosniff",
+            "Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            "Permissions-Policy: microphone=(self), camera=(), geolocation=()"] {
+            assert text.contains("\r\n$line\r\n")
+        }
+    }
+}
+
 test "Fragmented POST requests must have exactly one complete bounded body" {
     let fields = "Origin: $ORIGIN\r\nX-Inkmosphere: local\r\n"
     let good = body("paper",fields)
