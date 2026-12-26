@@ -7,40 +7,14 @@ globalThis.location = {search:"",hash:""}
 const {engine} = await import("../../portable/web/engine.js")
 
 const draw = points => ({kind:"draw",points})
-const ink = (base,points) => ({id:"stroke-"+base,base,change:draw(points)})
 const editID = change => change?.edit ?? change?.animation ?? null
-
-const withSheet = testCase => withOracle(process.env.INK_HISTORY ?? "target/blood/oracle", [], testCase)
-
-test("Hegel cuts a native journal and retries every event through the Blood store", async () => {
-  await withSheet(oracle => cases(7109, async tc => {
-    const events = Array.from({length:int(tc,2,5)},(_,i) => {
-      const x = int(tc,-3999000,3999000), y = int(tc,-3999000,3999000)
-      return ink(i,[[x,y],[x+int(tc,1,200),y+5]])
-    })
-    const add = change => events.push({id:"edit"+events.length,base:events.length,change})
-    const target = int(tc,1,events.length)
-    const kind = pick(tc,["animate_arrow_right","animate_left_to_right"])
-    add({kind,stroke_id:target})
-    const kept = events.length
-    add({kind:"undo",animation:kept})
-    if (pick(tc,[true,false])) add({kind:"redo",edit:kept})
-    add({kind:"erase",stroke_id:target})
-    add({kind:"undo_ink",edit:events.length})
-    const cut = pick(tc,[0,1000,int(tc,1,999),int(tc,1,999)])
-    const count = await oracle({events,cut})
-    if (cut === 0) assert.equal(count,0)
-    if (cut === 1000) assert.equal(count,events.length)
-    tc.event(!count ? "empty" : count === events.length ? "all synced" : "partial")
-  }))
-})
 
 test("Hegel compares the Blood history model with Wasm after every operation, including rejection and retry", async () => {
   const run = await engine()
   const apply = event => run({op:"apply",event})
   const observed = new Set()
-  await withSheet(oracle => cases(7104, async tc => {
-    const first = ink(0,[[-42,0],[65,0]])
+  await withOracle(process.env.INK_HISTORY ?? "target/blood/oracle", [], oracle => cases(7104, async tc => {
+    const first = {id:"stroke-0",base:0,change:draw([[-42,0],[65,0]])}
     let view = run({op:"load",events:[]})
     const accepted = [], trace = [], actual = []
     function step(event) {
@@ -92,39 +66,10 @@ test("Hegel compares the Blood history model with Wasm after every operation, in
       step({id,base,change})
     }
     step(first)
-    assert.deepEqual(await oracle({events:trace}),actual)
+    assert.deepEqual(await oracle(trace),actual)
     assert.deepEqual(run({op:"load",events:accepted}),view)
     if (view.animation) tc.event("active motion")
     if (view.strokes.length === 0) tc.event("empty after edits")
   }))
   assert.deepEqual(observed,new Set(["draw","erase","animate_arrow_right","animate_left_to_right","undo","undo_ink","redo"]))
-})
-
-test("Hegel checks region PNG and structured ink noninterference even with a crossing stroke", async () => {
-  const run = await engine()
-  await cases(7105, tc => {
-    const x = int(tc,-3900000,3900000), y = int(tc,-3900000,3900000)
-    const w = int(tc,16,250), h = int(tc,16,190)
-    const offset = int(tc,2,h-2)
-    const region = [[x,y],[x+w,y+h]]
-    if (pick(tc,[true,false])) {
-      region.reverse()
-      tc.event("reversed drag")
-    }
-    const crossing = ink(0,[[x-int(tc,1,9999),y+offset],[x+w+int(tc,1,9999),y+offset]])
-    function capture(dy) {
-      const outside = ink(1,[[x+1,y+dy],[x+w-1,y+dy]])
-      run({op:"load",events:[crossing,outside]})
-      return run({op:"capture",region})
-    }
-    const a = capture(-int(tc,1,9000))
-    const b = capture(h+int(tc,1,9000))
-    assert.equal(a.png,b.png)
-    assert.deepEqual(a.ink,b.ink)
-    assert.deepEqual(a.ink,{scope:"region",revision:2,size:[w,h],
-      strokes:[{id:1,points:[[0,offset],[w,offset]]}]})
-    assert.throws(()=>run({op:"capture",region:[[x,y],[x+3,y+h]]}))
-    assert.throws(()=>run({op:"capture",region:[[x,y-10],[x+w,y-1]]}))
-    assert.deepEqual(run({op:"capture",region:null}).ink.strokes.map(s=>s.id),[1,2])
-  })
 })

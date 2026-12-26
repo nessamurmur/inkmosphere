@@ -1,0 +1,67 @@
+namespace store
+
+priv fn history(mut t: std.Tape) -> Vec<ink.Event> {
+    let changes: Vec<ink.Change> = []
+    let drawn = t.uint_span(2,5)
+    for _ in 0..drawn {
+        let x = t.int_span(-3_999_000,3_999_000)
+        let y = t.int_span(-3_999_000,3_999_000)
+        changes.push(.Draw { points: [ink.pt(x,y),ink.pt(x+t.int_span(1,200),y+5)] })
+    }
+    let stroke_id = t.uint_span(1,drawn).to_u32()
+    changes.push(if t.bool() { .AnimateArrowRight { stroke_id } } else { .AnimateLeftToRight { stroke_id } })
+    let motion = changes.len().to_u32()
+    changes.push(.Undo { animation: motion })
+    if t.bool() { changes.push(.Redo { edit: motion }) }
+    changes.push(.Erase { stroke_id })
+    changes.push(.UndoInk { edit: changes.len().to_u32() })
+    let events: Vec<ink.Event> = []
+    for i in 0..changes.len() { events.push(ink.Event { id: "edit-$i", base: i.to_u32(), change: changes[i].clone() }) }
+    events
+}
+
+priv fn holds(j: Journal, events: Vec<ink.Event>, count: u64) -> bool {
+    if j.page.revision().to_u64() != count { return false }
+    for i in 0..count { if j.page.history()[i] != events[i] { return false } }
+    true
+}
+
+priv fn retry(path: str, events: Vec<ink.Event>, count: u64) -> bool needs { std.sys.Fs } fails { ink.Error } {
+    let j = Journal.open(path)?
+    defer Journal.close(move j)
+    if !holds(j,events,count) { return false }
+    for e in events { if j.commit(e.clone())? != e.base+1 { return false } }
+    for i in 0..events.len() {
+        let e = events[events.len()-1-i]
+        if j.commit(e.clone())? != e.base+1 { return false }
+    }
+    for e in events {
+        let rebased = ink.Event { base: j.page.revision(), ..e.clone() }
+        let stale = ink.Event { id: "unused", ..e.clone() }
+        let changed = ink.Event { change: .Draw { points: [ink.pt(1,3)] }, ..e.clone() }
+        for bad in [rebased,stale,changed] { if (try j.commit(bad.clone())).is_ok() { return false } }
+    }
+    holds(j,events,events.len())
+}
+
+priv fn cut_and_retry(mut t: std.Tape) -> bool needs { std.sys.Fs } fails { ink.Error, std.sys.IoError } {
+    let path = "/cut.paper"
+    let events = history(mut t)
+    if !retry(path,events,0)? { return false }
+    let whole = std.sys.Fs.read(path)?
+    let records = whole.len()-HEADER.len()
+    let cut = match t.pick(4) { 0 => 0, 1 => records, _ => t.pick(records) }
+    let prefix = whole.items.slice(0,HEADER.len()+cut).to_vec()
+    std.sys.Fs.write(path,prefix)?
+    let count: u64 = 0
+    for b in prefix { if b == '\n' { count += 1 } }
+    retry(path,events,count)? && std.sys.Fs.read(path)? == whole
+}
+
+test "Any byte cut of a generated journal recovers a prefix and accepts every retry once" {
+    verify.property(seed: 7109, trials: 500) { mut t =>
+        provide { std.sys.MemFs } {
+            try { cut_and_retry(mut t)? } catch { ink.Error { .. } => false, std.sys.IoError { .. } => false }
+        }
+    }
+}
