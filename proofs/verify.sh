@@ -17,6 +17,13 @@ mkdir -p target/blood
 blood pkg fetch
 blood check
 blood lint
+blood lint --dead paper >"$work/unused" 2>&1 || true
+diff <(printf '%s\n' android.root client.root practice.root store.Journal.failed web.root) \
+    <(awk '/^only tests use it/ {tests=1}
+           $2 ~ "^paper/" && !(tests && $2 ~ "^paper/models/") {print $1}' "$work/unused" | sort) || {
+    echo 'Nothing in the app calls the functions marked ">". Names marked "<" are missing from the lint report.' >&2
+    exit 1
+}
 blood test --engine native --timeout 300 --slowest 8
 blood build oracle.main -o target/blood/oracle
 bash portable/build.sh wasm
