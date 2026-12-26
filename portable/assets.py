@@ -12,7 +12,7 @@ import zipfile
 
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here))
-from dependency import get
+from dependency import ONNX_RUNTIME, VOSK_BROWSER, get, vosk_model
 from sample import example_events
 from static_speech import static_worker
 from embed import checked_assets
@@ -25,12 +25,11 @@ assets.mkdir(exist_ok=True)
 speech = Path(sys.argv[2]).resolve()
 speech.mkdir(parents=True, exist_ok=True)
 
-browser = get(cache / "browser.tgz", "https://registry.npmjs.org/vosk-browser/-/vosk-browser-0.0.8.tgz",
+browser = get(cache / "browser.tgz", f"https://registry.npmjs.org/vosk-browser/-/vosk-browser-{VOSK_BROWSER}.tgz",
               "fd16fc7e64c935d7a79cf07c8f67d84232b6485376a59144af8a234979a9a4b4")
 with tarfile.open(browser) as package:
     (assets/"vosk.js").write_bytes(static_worker(package.extractfile("package/dist/vosk.js").read()))
-model = get(cache / "model.zip", "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip",
-            "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498")
+model = vosk_model(cache)
 dest = speech/"model.tar.gz"
 if not dest.exists():
     with zipfile.ZipFile(model) as archive, gzip.GzipFile(str(dest)+".part", "wb", compresslevel=5, mtime=0) as gz:
@@ -63,8 +62,8 @@ with zipfile.ZipFile(voices) as archive:
     voice = archive.read("grace.npy")
     (assets / "style.bin").write_bytes(voice[10 + int.from_bytes(voice[8:10], "little"):])
 
-runtime = get(cache / "onnxruntime-web-1.31.1.tgz",
-              "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.31.1.tgz",
+runtime = get(cache / f"onnxruntime-web-{ONNX_RUNTIME}.tgz",
+              f"https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-{ONNX_RUNTIME}.tgz",
               "bdccdb9fbb9ab537247c0c734e9b1d2b1b338b4f2a09faa58f0dc1cfa27c312c")
 with tarfile.open(runtime) as package, TemporaryDirectory() as work:
     wasm = package.extractfile("package/dist/ort-wasm-simd-threaded.wasm")

@@ -5,7 +5,7 @@ import zipfile
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "portable"))
-from dependency import get
+from dependency import get, vosk_model
 
 dest = Path(sys.argv[1])
 cache = Path(os.environ.get("PAPER_CACHE") or root / "target/dependencies")
@@ -15,8 +15,7 @@ wheel = "vosk-0.3.45-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.whl"
 runtime = get(cache / wheel,
               "https://files.pythonhosted.org/packages/fc/ca/83398cfcd557360a3d7b2d732aee1c5f6999f68618d1645f38d53e14c9ff/" + wheel,
               "25e025093c4399d7278f543568ed8cc5460ac3a4bf48c23673ace1e25d26619f")
-model = get(cache / "model.zip", "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip",
-            "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498")
+model = vosk_model(cache)
 apache = get(cache / "vosk-COPYING", "https://raw.githubusercontent.com/alphacep/vosk-api/v0.3.45/COPYING",
              "bb618af833c817ab01c1564bd3ec75ba4b4f9cf30910a4a2168e30a674ee8cc6")
 openblas = get(cache / "openblas-license.txt", "https://raw.githubusercontent.com/OpenMathLib/OpenBLAS/v0.3.21/LICENSE",

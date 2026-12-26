@@ -1,6 +1,9 @@
 import hashlib
 import urllib.request
 
+ONNX_RUNTIME = "1.31.1"
+VOSK_BROWSER = "0.0.8"
+
 
 def get(path, url, expected):
     cached = path.exists()
@@ -14,3 +17,8 @@ def get(path, url, expected):
     if not cached:
         path.write_bytes(data)
     return path
+
+
+def vosk_model(cache):
+    return get(cache / "model.zip", "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip",
+               "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498")
