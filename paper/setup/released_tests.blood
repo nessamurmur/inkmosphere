@@ -26,3 +26,16 @@ test "New Claude Code and Claude Desktop settings match the text release 0.5.1 w
     assert sha(claude_text(true)) == "eb8e0a9502ff7c36b1aec278e3c8211bf3a8385f869bab6ea5032b6a2ecdc278"
     assert sha(claude_text(false)) == "5d528ef09e15900f997df28323a68b68699ef4c1c825587a294644b6ef98d929"
 }
+
+test "Installed folders keep the names that release 0.5.1 gave them" {
+    let sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    let bundle = Bundle {
+        release: Release { version: "0.5.1", build: 12 }, files: [Entry { name: "inkmosphere", sha256: sha256.clone() }]
+    }
+    assert bundle_folder(bundle,"/home/ada")? == "/home/ada/.inkmosphere/versions/0.5.1-linux-amd64-0123456789abcdef"
+    for (target,name) in [("linux/amd64","0.5.1-linux-amd64-0123456789abcdef"),
+                          ("windows/386","0.5.1-windows-386-0123456789abcdef"),
+                          ("darwin/arm64","0.5.1-darwin-arm64-0123456789abcdef")] {
+        assert version_id("0.5.1",target,sha256) == name
+    }
+}

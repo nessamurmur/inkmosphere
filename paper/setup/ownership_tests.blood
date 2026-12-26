@@ -1,5 +1,25 @@
 namespace setup
 
+priv const VERSIONS: str = "/user/.inkmosphere/versions"
+priv const PROGRAM: str = "old program, never executed"
+
+priv fn installed(name: str, release: Release) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = join(VERSIONS,name)
+    store.ensure_dir(join(dir,"opencode"))?
+    std.sys.Fs.write_atomic(join(dir,"inkmosphere"),PROGRAM)?
+    std.sys.Fs.write_atomic(join(dir,"opencode/connected.mjs"),"export function connection() {}")?
+    std.sys.Fs.write_atomic(join(dir,"version.json"),std.json.encode(release))?
+    dir
+}
+
+priv fn package(project: str) -> Portable {
+    Portable {
+        flags: Flags { project: project.clone() }, home: "/user", source: "/stage",
+        dest: join(VERSIONS,"current"), target: "linux/amd64", exe: "inkmosphere",
+        bundle: Bundle { release: Release { version: "0.6.0", build: 13 }, files: [] }, programs: []
+    }
+}
+
 priv fn planned(mut plan: Portable, unlink: bool) needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
     plan.flags.unlink = unlink
     let (link,previous) = project_link(plan)?
@@ -36,20 +56,8 @@ priv fn ownership(mut t: std.Tape) -> bool needs { std.sys.Fs, std.sys.Random } 
     store.ensure_dir(join(project,".opencode/plugins"))?
     std.sys.Fs.write_atomic(settings,unchanged)?
     let path = project_path(project,"/user",false)?
-    let target = "linux/amd64"
-    let exe = "inkmosphere"
-    let prior = "0.2.0-alpha.3"
-    let stub = "old program, never executed"
-    let hash = std.crypto.sha256(stub)
-    let dir = join("/user/.inkmosphere/versions",version_id(prior,target,std.enc.hex_str(hash[0..32])))
-    store.ensure_dir(dir)?
-    std.sys.Fs.write_atomic(join(dir,exe),stub)?
-    std.sys.Fs.write_atomic(join(dir,"version.json"),std.json.encode(Release { version: prior, build: 5 }))?
-    let plan = Portable {
-        flags: Flags { project }, home: "/user", source: "/stage",
-        dest: "/user/.inkmosphere/versions/current", target, exe: exe.clone(),
-        bundle: Bundle { release: Release { version: "0.6.0", build: 13 }, files: [] }, programs: []
-    }
+    let dir = installed("0.2.0-alpha.3-linux-amd64-44bd1c8023ac0c64",Release { version: "0.2.0-alpha.3", build: 5 })?
+    let plan = package(project)
     let managed = bytes(plugin(plan.dest))
     let earlier = bytes(plugin(dir))
     let other = managed.clone()
@@ -79,7 +87,7 @@ priv fn ownership(mut t: std.Tape) -> bool needs { std.sys.Fs, std.sys.Random } 
             }
         }
     }
-    required(settings)? == unchanged && required(join(dir,exe))? == stub
+    required(settings)? == unchanged && required(join(dir,"inkmosphere"))? == PROGRAM
 }
 
 test "Project ownership agrees with the link model after edits, restores, upgrades and retries" {
@@ -89,5 +97,36 @@ test "Project ownership agrees with the link model after edits, restores, upgrad
                 try { ownership(mut t)? } catch { std.sys.IoError { .. } => false, ink.Error { .. } => false }
             }
         }
+    }
+}
+
+priv fn upgrades(name: str, version: str, build: u32) -> (bool,bool) needs { std.sys.Fs } {
+    try {
+        let dir = installed(name,Release { version: version.clone(), build })?
+        let plan = package("")
+        (old_versions(plan.dest,plan.bundle.release)?.contains(dir),match_prior(plan,name,plugin(dir)))
+    } catch { std.sys.IoError { .. } => (false,false), ink.Error { .. } => (false,false) }
+}
+
+test "Native and portable setup replace links from an earlier build of another version" {
+    for (version,build,expected) in [("0.5.0",12u32,true),("0.2.0-alpha.3",1,true),("0.5.0",0,false),
+                                     ("0.5.0",13,false),("0.5.0",14,false),("0.6.0",12,false)] {
+        provide { std.sys.MemFs } {
+            assert upgrades("$version-linux-amd64-44bd1c8023ac0c64",version,build) == (expected,expected)
+            assert upgrades("$version-linux-amd64-0000000000000000",version,build) == (false,false)
+        }
+    }
+}
+
+test "Only native setup replaces links from a release without a version" {
+    provide { std.sys.MemFs } {
+        assert upgrades("-linux-amd64-44bd1c8023ac0c64","",12) == (true,false)
+    }
+}
+
+test "Portable setup refuses links from 0.5.1 with a changed adapter" {
+    provide { std.sys.MemFs } {
+        assert upgrades("0.5.0-linux-amd64-44bd1c8023ac0c64","0.5.0",12) == (true,true)
+        assert upgrades("0.5.1-linux-amd64-44bd1c8023ac0c64","0.5.1",12) == (true,false)
     }
 }

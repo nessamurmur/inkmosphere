@@ -222,7 +222,7 @@ class NativePackage(unittest.TestCase):
         self.link = self.project / ".opencode/plugins/inkmosphere.js"
         self.install = self.package("0.4.0", 10)
 
-    def package(self, version, build, check=0, desktop=True):
+    def package(self, version, build, check=0, desktop=True, server=None):
         package = self.root / f"{version}-{build}"
         package.mkdir()
         data = {
@@ -237,7 +237,7 @@ if sys.argv[1:] == ["--check"]:
 assert sys.argv[1:] in (["mcp"], ["mcp", "--desktop"])
 methods = [json.loads(line)["method"] for line in sys.stdin]
 assert methods == ["initialize", "notifications/initialized", "tools/list"]
-info = dict(name="inkmosphere", version="{version}")
+info = dict(name="inkmosphere", version="{server or version}")
 tools = [dict(name=n) for n in "read_sheet read_ink propose_ink propose_edit reply_on_paper".split()]
 if {desktop} and "--desktop" in sys.argv:
     tools.append(dict(name="open_paper"))
@@ -493,6 +493,20 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
             self.invoke(client, ok=False, script=missing, project=False)
         self.assertFalse(self.menu.exists())
         self.assertFalse(list(self.home.rglob("skills")))
+
+    def test_a_server_from_another_version_is_never_linked(self):
+        mixed = self.package("0.5.0", 11, server="0.4.0")
+        self.invoke(script=mixed, ok=False)
+        self.invoke("--codex", script=mixed, ok=False, project=False)
+        self.assertFalse(self.link.exists())
+        self.assertFalse(self.menu.exists())
+        self.assertFalse((self.home / ".codex").exists())
+
+    def test_a_linked_home_directory_is_refused_today(self):
+        actual = self.home.rename(self.root / "actual home")
+        self.home.symlink_to(actual)
+        self.invoke(ok=False)
+        self.assertEqual(list(actual.iterdir()) + list(self.project.iterdir()), [])
 
     def test_codex_disabled_configuration_is_untouched(self):
         config = self.home / ".codex/config.toml"
