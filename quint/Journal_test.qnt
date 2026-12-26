@@ -18,6 +18,10 @@ module Journal_test {
   observation lockRefused = seen == Busy
   observation lockedByFailedWriter = lockRefused and writer(state, state.holder).failed
   observation reopened = seen == Opened and before.settled and committed != []
+  observation savedAfterRename = appended and state.name == Missing
+  observation savedBeforeReplacement = appended and replaced(state)
+  observation replacedRefused = seen == Changed
+  observation replacementOpened = seen == Opened and replaced(before)
 
   run firstAppendTest = init
     .then(openFile(1, Rust))
@@ -91,6 +95,37 @@ module Journal_test {
     .then(close(1))
     .then(openFile(2, Sheet))
     .expect(seen == Opened and state.holder == 2)
+
+  run renamedPaperKeepsSavingTest = init
+    .then(openFile(1, Rust))
+    .then(commit(1, 1))
+    .then(move)
+    .then(commit(1, 2))
+    .expect(savedAfterRename and file == encode([1, 2]))
+    .then(openFile(2, Rust))
+    .expect(lockRefused)
+    .then(close(1))
+    .then(openFile(2, Rust))
+    .expect(seen == Opened and state.paper == [1, 2])
+
+  run replacedPaperRefusesTest = init
+    .then(openFile(1, Rust))
+    .then(commit(1, 1))
+    .then(replace)
+    .then(commit(1, 2))
+    .expect(replacedRefused and file == encode([1]) and not(canWrite(state, 1)))
+    .then(close(1))
+    .then(openFile(1, Rust))
+    .expect(seen == Opened and state.paper == [1])
+
+  run nameCheckNarrowsButDoesNotCloseTheWindowTest = init
+    .then(openFile(1, Rust))
+    .then(overtake(1, 1))
+    .expect(savedBeforeReplacement and committed == [1] and atPath(state) == [])
+    .then(commit(1, 2))
+    .expect(replacedRefused and committed == [1])
+    .then(openFile(2, Rust))
+    .expect(replacementOpened and state.paper == [])
 
   action opensRust = {
     nondet p = PROCS.oneOf()
@@ -173,6 +208,30 @@ module Journal_test {
       all {
         canWrite({ ...state, writers: state.writers.set(p, { ...writer(state, p), failed: false }) }, p),
         record(Commit({ p: p, e: e }), write(state, p, e, out, out.length(), true))
+      }
+    },
+    writes, others
+  }
+  action ignoreName = any {
+    opens,
+    {
+      nondet p = PROCS.oneOf()
+      nondet e = EVENTS.oneOf()
+      val out = bytes(file, e)
+      all { canWrite(state, p), record(Commit({ p: p, e: e }), write(state, p, e, out, out.length(), true)) }
+    },
+    writes, others
+  }
+
+  action refuseRenamed = any {
+    opens,
+    {
+      nondet p = PROCS.oneOf()
+      nondet e = EVENTS.oneOf()
+      all {
+        canWrite(state, p),
+        state.name == Missing,
+        record(Commit({ p: p, e: e }), save({ ...state, name: Replaced([]) }, p, e, []))
       }
     },
     writes, others

@@ -49,10 +49,10 @@ priv fn decode_matches(file: Vec<models.Symbol>, step: u64, portable: bool) -> b
     true
 }
 
-test "Incremental byte decoder refines all 9719 Journal states" {
+test "Incremental byte decoder refines all 12577 Journal states" {
     let graph = verify.spec<models.Journal,models.JournalState,models.DiskOp>(models.Journal.new())
         .explore(.{ name: "Journal", deadlock: true })
-    assert graph.states_len() == 9719
+    assert graph.states_len() == 12577
     for i in 0..graph.states_len() {
         let s = graph.get_cloned(i) ?? models.JournalState {}
         assert decode_matches(s.disk.file,1+i%103,false)

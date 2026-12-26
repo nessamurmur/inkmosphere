@@ -21,7 +21,7 @@ two implementations behave identically.
 | --- | ---: | --- |
 | [History](history.blood) | 28,196 | Five accepted events plus retries, stale bases, conflicts and invalid changes |
 | [Tablet](tablet.blood) | 19,657 | Two fingers and a stylus or eraser, first three sample sources |
-| [Journal](journal.blood) | 9,719 | Two writers, two decoders, two event values, at most three records |
+| [Journal](journal.blood) | 12,577 | Two writers, two decoders, two event values, at most three records, a name that goes missing or leads to a copy |
 | [Review](review.blood) | 159 | Two lines, three target choices, six offers |
 | [Ink](ink.blood) | 160 | Two origins, two revisions, five paths, both approval choices |
 | [Mark](mark.blood) | 169 | Seven pen positions and reset, timed agreement on release |
@@ -43,7 +43,7 @@ two implementations behave identically.
 | [Coverage](coverage.blood) | 3,110 | Every partition of a centered one-pixel line into samples on a 1/64 pixel grid |
 | [Clipboard](clipboard.blood) | 31 | Two drawings, either saved image or another clipboard owner, five operations including refused copies |
 | [Availability](availability.blood) | 176 | Opening, seeding, editing and failed storage with a pending pen stroke and four dictation states |
-| Total | 70,818 | Separate graphs |
+| Total | 73,676 | Separate graphs |
 
 History checks 398,406 edges. TLC's count of 454,593 includes the
 initial state and 56,186 overlapping branches of the disjunctive guard.
@@ -55,6 +55,11 @@ states that reset to a fresh pixel. Every partition must contribute at
 least 136 of 255 levels of ink when complete. No prefix can be darker
 than a single pass over the same fraction. Curves, color and off-center
 strokes need separate checks against rendered pictures.
+
+Journal lets another program rename, delete or replace an open paper. A
+save goes through while the name is missing and is refused once the name
+leads to another file. The check runs before the write, so a replacement
+that lands between the two can still lose that one edit.
 
 For wider strokes [Brush](brush.blood) specifies a pixel's 16 sample
 positions using exact integer coordinates. It checks 81 × 81 endpoint

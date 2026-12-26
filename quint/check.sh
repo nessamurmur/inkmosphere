@@ -107,7 +107,7 @@ history() {
 }
 
 journal() {
-    check_model Journal 9719 10000 20 --hide state before
+    check_model Journal 12577 10000 20 --hide state before
     reject quint/Journal_test.qnt recoveredIsCommitted --step truncatePastFrame
     reject quint/Journal_test.qnt reopenSame --step cutOneSymbol
     reject quint/Journal_test.qnt damageNeverDropped --step refusalCutsFrame
@@ -115,6 +115,8 @@ journal() {
     reject quint/Journal_test.qnt writerSeesCommitted --step ignoreLock
     reject quint/Journal_test.qnt failsOnlyOnDamage --step headerByPaper
     reject quint/Journal_test.qnt failsOnlyOnDamage --step writeAfterFailure
+    reject quint/Journal_test.qnt acknowledgedIsReadable --step ignoreName
+    reject quint/Journal_test.qnt onlyAnotherFileRefuses --step refuseRenamed
     mutate_temporal Journal recoveryAlwaysEnds 's/else if (not(r.ok)) { seen: Refused,/else if (not(r.ok)) { seen: Damaged,/'
 }
 
@@ -176,9 +178,9 @@ totals() {
 
 case "$*" in
     history) history; totals 2 16 0 18 35 5 0 ;;
-    journal) journal; totals 1 5 1 12 16 8 0 ;;
+    journal) journal; totals 1 7 1 15 20 10 0 ;;
     delivery) delivery; totals 1 6 0 3 6 2 0 ;;
     frontend) frontend; totals 8 31 3 26 53 12 6 ;;
-    "") history; journal; delivery; frontend; totals 12 58 4 59 110 27 6 ;;
+    "") history; journal; delivery; frontend; totals 12 60 4 62 114 29 6 ;;
     *) echo "Usage: bash quint/check.sh [history|journal|delivery|frontend]" >&2; exit 2 ;;
 esac
