@@ -7,10 +7,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import tempfile
 import time
 
 from playwright.sync_api import expect, sync_playwright
+
+from home import private_home
 
 
 def title(page, prefix, timeout=5500):
@@ -105,7 +106,7 @@ def opened(opts, browser, sample, audio):
     flags = ["--disable-background-networking", "--use-fake-device-for-media-stream"]
     if audio:
         flags.append("--use-file-for-fake-audio-capture=" + str(audio.resolve()) + "%noloop")
-    with tempfile.TemporaryDirectory() as home:
+    with private_home() as home:
         env = dict(PATH=os.environ["PATH"], HOME=home, TMPDIR=home)
         args = opts.program + ["--no-open", "--data", str(folder)]
         process = subprocess.Popen(args+(["--sample"] if sample else []), cwd=opts.binary.parent,

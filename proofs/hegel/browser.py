@@ -1,22 +1,20 @@
 """Exercise an extracted, unmodified Linux package with Bombadil and Chromium."""
 import argparse
 import contextlib
-import errno
 import json
 import os
 from pathlib import Path
 import platform
 import re
 import select
-import shutil
 import subprocess
 import sys
-import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path.insert(0, str(ROOT/"tests/blood"))
+sys.path[:0] = [str(ROOT/"tests/blood"), str(ROOT/"portable/tests")]
+from home import private_home
 from sheet import records
 
 BOMBADIL = HERE / "node_modules/@antithesishq/bombadil/binaries" / (
@@ -42,24 +40,6 @@ def process(args, env, **kwargs):
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.wait()
-
-
-@contextlib.contextmanager
-def isolated_home():
-    root = tempfile.mkdtemp()
-    try:
-        yield root
-    finally:
-        for attempt in range(11):
-            try:
-                shutil.rmtree(root)
-                break
-            except OSError as error:
-                if attempt == 10 or error.errno not in (errno.ENOENT, errno.ENOTEMPTY):
-                    raise
-                if not Path(root).exists():
-                    break
-                time.sleep(.1)
 
 
 def journal(book):
@@ -104,7 +84,7 @@ def audit(rows, book):
 
 
 def run(args, control):
-    with isolated_home() as temp, contextlib.ExitStack() as stack:
+    with private_home() as temp, contextlib.ExitStack() as stack:
         root = Path(temp)
         env = dict(PATH=os.environ["PATH"], HOME=temp, TMPDIR=temp, LANG="C.UTF-8", NO_COLOR="1")
         data, profile, trace = root/"data", root/"profile", root/"trace.bin"

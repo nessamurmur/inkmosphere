@@ -1,32 +1,14 @@
-from contextlib import contextmanager
 from pathlib import Path
 import argparse
-import errno
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 
-
-@contextmanager
-def private_home():
-    name = tempfile.mkdtemp(prefix="paper-launch-")
-    try:
-        yield name
-    finally:
-        deadline = time.monotonic() + 3
-        while True:
-            try:
-                shutil.rmtree(name)
-                break
-            except OSError as exc:
-                if exc.errno != errno.ENOTEMPTY or time.monotonic() >= deadline:
-                    raise
-                time.sleep(.05)
+from home import private_home
 
 
 def launch(args):
