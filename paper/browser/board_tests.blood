@@ -279,3 +279,10 @@ test "Only the current recording stops at its time limit and it never sends itse
     let _ = dispatch(mut b,.Transcript { job, words: "ink", error: "" })?
     assert b.voice.words == "ink" && b.delivery.phase == .Idle
 }
+
+test "A journal that repeats an event stays closed instead of opening with a shorter history" {
+    let b = Board.new()
+    let result = try dispatch(mut b,.Open { events: [fixture("once",0),fixture("once",0)], seed: [],
+        host: Host {}, size: ink.xy(900.0,600.0) })
+    assert result.is_err() && b.failed && !b.opened
+}
