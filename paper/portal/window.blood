@@ -62,13 +62,6 @@ pub fn Window.frames(mut w: Window) -> Vec<ink.Frame> { w.link.take() }
 
 pub fn Window.owns(w: Window, id: str) -> bool { id != "" && w.active.id == id }
 
-pub fn Window.busy(mut w: Window, id: str) {
-    if w.owns(id) {
-        w.link.cancel()
-        w.active.delivery = "unavailable"
-    }
-}
-
 pub fn Window.receipt(mut w: Window, ack: ink.Receipt, revision: u32, now: u64) {
     let _ = w.tick(now)
     if !w.mode.connected || !w.owns(ack.id) || w.active.snap.ink.revision != revision { return }
