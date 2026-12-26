@@ -15,6 +15,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+SHARED = ("scripts/opencode/abi.mjs", "portable/web/motion.js")
 GARDEN_FILM = "5c0a6cd6f9ac19ab0abddf90c025800c8d634c25204af8888b1d2868e8bf3b4f"
 sys.path.insert(0, str(ROOT / "portable"))
 from sample import example_events
@@ -184,11 +185,11 @@ def content(film, captions, source, project=None, poster=None, webm=None):
         template = re.sub(pattern, r"\1" if keep else "", template, flags=re.S)
 
     paths = [[(x, y - 72) for x, y in e["change"]["points"]] for e in example_events()]
-    abi = re.sub(r"^export ", "", read(ROOT / "scripts/opencode/abi.mjs"), flags=re.M)
+    shared = re.sub(r"^export ", "", "\n".join(read(ROOT / name) for name in SHARED), flags=re.M)
     example = ROOT / "examples/search"
     original = read(example / "before.mjs")
     fixed = read(example / "search.mjs")
-    js = "\n".join(['(() => {', '"use strict"', abi,
+    js = "\n".join(['(() => {', '"use strict"', shared,
                     'const bytes = Uint8Array.from(atob("' + practice() + '"), c => c.charCodeAt(0))',
                     'const openPractice = () => session(new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports, "practice")',
                     "const sample = " + json.dumps(paths, separators=(",", ":")),

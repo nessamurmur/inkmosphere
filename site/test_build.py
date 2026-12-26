@@ -26,6 +26,7 @@ class PageTests(TestCase):
         self.assertNotRegex(page, r"(?m)^[ \t]+$")
         self.assertNotRegex(page, r'(?:src|href)="(?:https?:|assets/)')
         script = re.search(r"<script>(.*?)</script>", page, re.S)[1]
+        self.assertEqual(re.findall(r"(?m)^(?:import|export)\b.*", script), [])
         digest = b64encode(hashlib.sha256(script.encode()).digest()).decode()
         self.assertIn(f"'sha256-{digest}'", page)
         self.assertIn("Receipt processed", page)

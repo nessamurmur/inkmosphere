@@ -44,17 +44,7 @@ function paint(paths) {
   ctx.fillStyle = "#fdfcf8"
   ctx.fillRect(0, 0, 1024, 600)
   ctx.lineCap = ctx.lineJoin = "round"
-  for (const {points, color, width} of paths) {
-    if (!points.length) continue
-    const [first] = points
-    ctx.strokeStyle = color
-    ctx.lineWidth = width
-    ctx.beginPath()
-    ctx.moveTo(first.x, first.y)
-    if (points.length === 1) ctx.lineTo(first.x + .01, first.y)
-    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y)
-    ctx.stroke()
-  }
+  for (const path of paths) drawPath(ctx, path)
 }
 
 function dispatch(op, data) {
