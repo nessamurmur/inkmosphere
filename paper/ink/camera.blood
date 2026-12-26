@@ -1,5 +1,7 @@
 namespace ink
 
+pub const FIT_MARGIN: f64 = 72.0
+
 @derive(Copy, std.Show, std.Json)
 pub struct Screen { pub x: f64 = 0.0, pub y: f64 = 0.0 }
 
@@ -47,10 +49,10 @@ pub fn Camera.pinch(mut c: Camera, start: Screen, end: Screen, factor: f64) {
     c.pan(end.minus(start))
 }
 
-pub fn Camera.fit(mut c: Camera, p: Page, size: Screen) {
+pub fn Camera.fit(mut c: Camera, p: Page, size: Screen, margin: f64) {
     let .Some(r) = p.bounds() else { return }
-    let sx = (size.x-72.0)/std.num.max(r.width(),1).to_f64()
-    let sy = (size.y-72.0)/std.num.max(r.height(),1).to_f64()
+    let sx = (size.x-margin)/std.num.max(r.width(),1).to_f64()
+    let sy = (size.y-margin)/std.num.max(r.height(),1).to_f64()
     c.scale = sx.min(sy).clamp(0.00001,1.0)
     c.offset = xy((size.x-(r.min.x+r.max.x).to_f64()*c.scale)*0.5,
                   (size.y-(r.min.y+r.max.y).to_f64()*c.scale)*0.5)

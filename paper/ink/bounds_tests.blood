@@ -171,3 +171,24 @@ test "A response needs a shared picture that is still waiting" {
     assert (try s.response(p,reply.clone())).is_ok() && s.stage is .InkPreview(_)
     assert (try s.response(p,move reply)).is_err() && s.stage is .InkPreview(_)
 }
+
+test "Fit centers a wide, tall, small or single-point drawing with the margin split between two sides" {
+    for (a,b,margin,left,right) in [
+        (pt(100,50),pt(1956,50),72.0f64,pt(36,300),pt(964,300)),
+        (pt(100,50),pt(2004,50),48.0,pt(24,300),pt(976,300)),
+        (pt(10,0),pt(10,1056),72.0,pt(500,36),pt(500,564)),
+        (pt(0,0),pt(100,50),72.0,pt(450,275),pt(550,325)),
+        (pt(40,-20),pt(40,-20),72.0,pt(500,300),pt(500,300))
+    ] {
+        let c = Camera { scale: 3.0, offset: xy(7.0,11.0) }
+        c.fit(drawing([[a,b]]),xy(1000.0,600.0),margin)
+        assert c.screen(a).point() == left && c.screen(b).point() == right
+    }
+}
+
+test "Opening a paper fits it only when none of its ink would show" {
+    let near = Surface.open(drawing([[pt(5,5),pt(90,90)]]),xy(1000.0,600.0))
+    assert near.camera.screen(pt(5,5)).point() == pt(5,5)
+    let far = Surface.open(drawing([[pt(5000,50),pt(6856,50)]]),xy(1000.0,600.0))
+    assert far.camera.screen(pt(5000,50)).point() == pt(36,300)
+}

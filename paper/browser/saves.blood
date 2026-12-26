@@ -45,7 +45,7 @@ priv fn load(mut b: Board, events: Vec<ink.Event>, seed: Vec<ink.Event>, host: H
     b.host = host
     b.size = size
     refresh_tips(mut b)
-    if b.page.revision() != 0 { fit(mut b) }
+    if b.page.revision() != 0 { b.camera.fit(b.page,b.size,FIT_MARGIN) }
     out.refresh = true
     if durable(b) { out.notify(ready(host)) }
     else { b.seeding = true; save_next(b,mut out) }

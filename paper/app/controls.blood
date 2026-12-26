@@ -113,7 +113,7 @@ priv fn key_input(mut a: Desk, pressed: bool, key: u32, mask: u32)
         a.stop_voice(true)
         return
     }
-    if mods == 0 && key == 'f' { a.surface.camera.fit(a.sheet.page,a.surface.size); return }
+    if mods == 0 && key == 'f' { a.surface.camera.fit(a.sheet.page,a.surface.size,ink.FIT_MARGIN); return }
     let change: Option<ink.Change> = if mods == 4 && key == 'k' { a.surface.keep(a.sheet.page)? }
         else if mods == 4 && key == 'z' { a.surface.undo(a.sheet.page) }
         else if mods == 5 && key == 'z' && a.surface.drawing() { a.sheet.page.redo() }

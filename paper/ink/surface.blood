@@ -25,7 +25,7 @@ pub fn Surface.open(page: Page, size: Screen) -> Surface {
     for id in page.strokes() {
         if viewport.intersects(page.points(id)) { return s }
     }
-    s.camera.fit(page,size)
+    s.camera.fit(page,size,FIT_MARGIN)
     s
 }
 

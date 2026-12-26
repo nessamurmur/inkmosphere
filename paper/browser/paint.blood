@@ -1,15 +1,6 @@
 namespace browser
 
-priv fn fit(mut b: Board) {
-    let .Some(r) = b.page.bounds() else { return }
-    let sx = (b.size.x-48.0)/std.num.max(1,r.width()).to_f64()
-    let sy = (b.size.y-48.0)/std.num.max(1,r.height()).to_f64()
-    let scale = sx.min(sy).clamp(0.00001,1.0)
-    b.camera = ink.Camera {
-        scale, offset: ink.xy((b.size.x-(r.min.x+r.max.x).to_f64()*scale)*0.5,
-                              (b.size.y-(r.min.y+r.max.y).to_f64()*scale)*0.5)
-    }
-}
+priv const FIT_MARGIN: f64 = 48.0
 
 priv fn world(c: ink.Camera, at: ink.Screen) -> ink.Point {
     let d = at.minus(c.offset)

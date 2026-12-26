@@ -17,7 +17,7 @@ pub fn Sheet.close(move s: Sheet) needs { std.sys.Fs } {
 
 pub fn Sheet.fit(mut s: Sheet, size: ink.Screen) {
     s.touch = Touch.new()
-    s.camera.fit(s.book.page,size)
+    s.camera.fit(s.book.page,size,ink.FIT_MARGIN)
 }
 
 pub fn Sheet.share(s: Sheet) -> Vec<u8> fails { ink.Error } {

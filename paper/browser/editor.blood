@@ -145,7 +145,7 @@ priv fn act(mut b: Board, action: Action, nonce: str, now: f64, speaking: bool, 
             else if b.voice.ready() { out.effects.push(.Speak { text: b.voice.words.clone() }) }
         }
         .Play => playback(mut b,now,mut out)
-        .Fit => { fit(mut b); out.refresh = true }
+        .Fit => { b.camera.fit(b.page,b.size,FIT_MARGIN); out.refresh = true }
         .Home => { b.camera = ink.Camera {}; out.refresh = true }
     }
 }
