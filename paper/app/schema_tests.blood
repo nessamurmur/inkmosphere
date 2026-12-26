@@ -10,3 +10,12 @@ test "Each desktop server lists its tools with the released bytes" {
     assert digest(tools(false,false)) == "ee5f7a04553e25a5b1ce92b3ba699039fa331e81e03d266cb4e3a65539ad8839"
     assert digest(tools(false,true)) == "035ed234cc85b278b4ca03fdf43229240b7f06430b46c1c7132d6f2f4861ccda"
 }
+
+test "The paper understands every edit its tool list offers" {
+    let choices = protocol.field(std.json.Value.parse(ACTION_INPUT)?,"enum")
+    assert choices.len() == 4
+    for i in 0..4 {
+        let action = choices.at(i)?.encode()
+        let _ = std.json.decode<ink.Proposal>("{\"action\":$action,\"revision\":1,\"stroke_id\":1}")?
+    }
+}

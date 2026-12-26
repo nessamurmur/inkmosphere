@@ -1,0 +1,13 @@
+namespace protocol
+
+pub const READ_INPUT: str = """
+{"additionalProperties":false,"properties":{"share_id":{"type":"string"}},"required":["share_id"],"type":"object"}
+"""
+
+pub const INK_INPUT: str = """
+{"additionalProperties":false,"properties":{"arrow":{"type":"boolean"},"points":{"items":{"items":{"minimum":0,"type":"integer"},"maxItems":2,"minItems":2,"type":"array"},"maxItems":512,"minItems":2,"type":"array"},"read_id":{"type":"string"},"revision":{"minimum":1,"type":"integer"},"share_id":{"type":"string"}},"required":["share_id","read_id","revision","points"],"type":"object"}
+"""
+
+pub const REPLY_INPUT: str = """
+{"additionalProperties":false,"properties":{"read_id":{"type":"string"},"revision":{"minimum":1,"type":"integer"},"share_id":{"type":"string"},"text":{"maxLength":240,"minLength":1,"type":"string"}},"required":["share_id","read_id","revision","text"],"type":"object"}
+"""
