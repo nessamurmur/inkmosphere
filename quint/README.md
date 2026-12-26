@@ -62,7 +62,9 @@ Investigate missing or unexpected transitions before updating a bound.
   historical recovery orders. The current writer validates every complete
   frame and its event before removing an incomplete tail. The filesystem
   tests also cover loss of a directory entry on first save and refusal to
-  continue after a failed sync.
+  continue after a failed sync. [Replacement tests](../paper/store/replaced_tests.blood)
+  drive every order of up to five saves, renames and replacements through
+  the writer.
 - [Delivery](../paper/ink/delivery_tests.blood) compares the receipt and
   disclosure decisions with real outgoing messages. A private request can
   be claimed once by its intended recipient. A late receipt cannot reactivate

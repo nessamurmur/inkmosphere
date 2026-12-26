@@ -133,7 +133,10 @@ pub fn Journal.failed(j: Journal) -> bool { j.poisoned }
 
 priv fn Journal.append(mut j: Journal, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.IoError, ink.Error } {
     j.poisoned = true
-    if std.sys.Fs.size(j.fd)? != j.offset { fail ink.err("The sheet changed. Reopen it before writing again.") }
+    let held = std.sys.Fs.stat_fd(j.fd)?
+    let named = (try std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(j.path))).ok() ?? held
+    let replaced = named.kind == .File && named.file_id() is .Some(id) && held.file_id() is .Some(own) && id != own
+    if held.len != j.offset || replaced { fail ink.err("The sheet changed. Reopen it before writing again.") }
     let n: u64 = 0
     while n < bytes.len {
         let written = std.sys.Fs.write_at(j.fd,j.offset+n,bytes[n..bytes.len])?
