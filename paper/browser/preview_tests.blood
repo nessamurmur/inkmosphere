@@ -1,0 +1,63 @@
+namespace browser
+
+priv fn offer(mut b: Board, reply: str) -> Update fails { ink.Error, std.json.Bad } {
+    let proposal = std.json.decode<std.json.Value>(reply)?
+    b.delivery.phase = .Polling
+    dispatch(mut b,.Poll { epoch: b.delivery.epoch, reply: Report { proposal: .Some(proposal) } })?
+}
+
+priv fn told(out: Update, words: str) -> bool {
+    for effect in out.effects {
+        if effect is .Notify { text,.. } && text == words { return true }
+    }
+    false
+}
+
+priv fn saved_line() -> Board fails { ink.Error } {
+    let b = Board { opened: true, host: Host { connected: true }, size: ink.xy(900.0,600.0) }
+    let _ = draw(mut b,"line")?
+    let _ = dispatch(mut b,.Saved { revision: 1, ok: true, lost: false })?
+    b
+}
+
+priv fn seen_after_pan(b: Board) -> u64 {
+    let away = b.clone()
+    away.camera.pan(ink.xy(5000.0,0.0))
+    paint(away,1.0).visible
+}
+
+test "Offered ink is painted, Escape discards only the ink and Keep saves it" {
+    let b = saved_line()?
+    b.crop = ink.Region.new(ink.pt(0,0),ink.pt(20,20))
+    let reply = "{\"action\":\"draw\",\"revision\":1,\"points\":[[2,2],[4,5]]}"
+    let _ = offer(mut b,reply)?
+    let frame = paint(b,1.0)
+    assert frame.paths.len() == 2 && !frame.again
+    assert frame.visible == b.delivery.epoch && seen_after_pan(b) == 0
+    assert told(action(mut b,.Escape,"")?,"Ink preview discarded")
+    assert b.preview.is_none() && b.crop.is_some() && b.page.revision() == 1
+    let _ = offer(mut b,reply)?
+    let _ = action(mut b,.Keep,"kept")?
+    assert b.preview.is_none() && b.page.points(2) == [ink.pt(2,2),ink.pt(4,5)]
+    assert told(dispatch(mut b,.Saved { revision: 2, ok: true, lost: false })?,"Ink kept")
+}
+
+test "An offered motion moves the circled line, Escape drops the circle and Keep saves the motion" {
+    for name in ["animate_arrow_right","animate_left_to_right"] {
+        let b = saved_line()?
+        let circle: Vec<ink.Point> = [ink.pt(0,0),ink.pt(20,0),ink.pt(20,20),ink.pt(0,20)]
+        let reply = "{\"revision\":1,\"stroke_id\":1,\"action\":\"$name\"}"
+        for kept in [false,true] {
+            b.line = .Some(ink.Draft { revision: 1, target: 1, circle: circle.clone() })
+            let _ = offer(mut b,reply)?
+            let frame = paint(b,901.0)
+            let moving = if name == "animate_arrow_right" { 3u64 } else { 1 }
+            assert frame.paths.len() == moving+1 && frame.again
+            assert frame.visible == b.delivery.epoch && seen_after_pan(b) == 0
+            let out = action(mut b,if kept { .Keep } else { .Escape },"kept")?
+            assert !told(out,"Ink preview discarded") && b.preview.is_none() && b.line.is_none()
+            assert b.page.animation().is_some() == kept
+        }
+        assert told(dispatch(mut b,.Saved { revision: 2, ok: true, lost: false })?,"Motion kept")
+    }
+}

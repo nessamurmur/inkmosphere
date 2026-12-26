@@ -1,0 +1,28 @@
+namespace browser
+
+priv fn sheet(move changes: Vec<ink.Change>) -> Board fails { ink.Error } {
+    let b = Board { opened: true, size: ink.xy(1000.0,600.0), started: 5000.0 }
+    let out = Update {}
+    for change in move changes {
+        let nonce = std.json.encode(b.page.revision())
+        if !commit(mut b,move change,nonce,mut out) { fail ink.err("Invalid fixture") }
+    }
+    b
+}
+
+test "Fit centers the drawing with 24 pixels to spare on the tighter sides" {
+    let b = sheet([.Draw { points: [ink.pt(100,50),ink.pt(2004,50)] }])?
+    let _ = action(mut b,.Fit,"")?
+    let frame = paint(b,1.0)
+    assert frame.scale == 0.5 && frame.offset.x == -26.0 && frame.offset.y == 275.0
+}
+
+test "The web arrow and reveal both travel for 1.8 of every 2.65 seconds" {
+    for (motion,trail) in [(ink.Change.AnimateArrowRight { stroke_id: 1 },1u64),(.AnimateLeftToRight { stroke_id: 1 },0)] {
+        let b = sheet([.Draw { points: [ink.pt(0,0),ink.pt(180,0)] },motion.clone()])?
+        for (ms,x) in [(0.0f64,0.0f64),(900.0,90.0),(1800.0,180.0),(2600.0,180.0),(3550.0,90.0)] {
+            let points = paint(b,5000.0+ms).paths[trail].points
+            assert points[points.len()-1].x.round() == x
+        }
+    }
+}
