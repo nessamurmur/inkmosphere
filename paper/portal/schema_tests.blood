@@ -9,6 +9,14 @@ test "The portable server lists its tools with the released bytes" {
     assert std.enc.hex_str(hash[0..32]) == "b22d74205ac6d871ef44655b41148a8f9d4f8e194c37816c1417daa76358a20f"
 }
 
+test "The portable server lists exactly the shared tools" {
+    let reply = std.json.Value.parse(answer("{\"id\":1,\"method\":\"tools/list\"}"))?
+    let rows = protocol.field(protocol.field(reply,"result"),"tools")
+    let names = [protocol.string_field(rows.at(i)?,"name") for i in 0..rows.len()]
+    assert names.len() == ink.TOOL_NAMES.len
+    for name in ink.TOOL_NAMES { assert names.contains(name) }
+}
+
 priv fn negotiated(asked: str) -> str {
     let reply = answer("{\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"$asked\"}}")
     let v = std.json.Value.parse(reply) ?? std.json.Value.Null

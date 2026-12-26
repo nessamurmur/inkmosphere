@@ -11,6 +11,18 @@ test "Each desktop server lists its tools with the released bytes" {
     assert digest(tools(false,true)) == "035ed234cc85b278b4ca03fdf43229240b7f06430b46c1c7132d6f2f4861ccda"
 }
 
+priv fn listed(json: str) -> Vec<str> {
+    let rows = protocol.field(std.json.Value.parse(json) ?? std.json.Value.Null,"tools")
+    [protocol.string_field(rows.at(i) ?? std.json.Value.Null,"name") for i in 0..rows.len()]
+}
+
+test "The desktop servers list the shared tools and only the chat server can open a paper" {
+    let shared = listed(tools(false,false))
+    let desktop = listed(tools(false,true))
+    assert shared.len() == ink.TOOL_NAMES.len && desktop.len() == shared.len()+1 && desktop.contains("open_paper")
+    for name in ink.TOOL_NAMES { assert shared.contains(name) && desktop.contains(name) }
+}
+
 test "The paper understands every edit its tool list offers" {
     let choices = protocol.field(std.json.Value.parse(ACTION_INPUT)?,"enum")
     assert choices.len() == 4

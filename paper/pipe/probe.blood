@@ -52,7 +52,7 @@ pub fn verify_tools(path: str, desktop: bool, version: str)
     for i in 0..entries.len() {
         if entries.at_view(i) is .Some(item) { names.push(protocol.string_field(item,"name")) }
     }
-    let required: Vec<str> = ["read_sheet","read_ink","propose_ink","propose_edit","reply_on_paper"]
+    let required: Vec<str> = [name.clone() for name in ink.TOOL_NAMES]
     if desktop { required.push("open_paper") }
     for name in required {
         if !names.contains(name) { fail ink.err("Missing local tool $name.") }

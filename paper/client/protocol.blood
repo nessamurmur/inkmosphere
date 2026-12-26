@@ -68,7 +68,8 @@ priv fn copied_request(value: str) -> str {
 }
 
 priv fn guarded(tool: str) -> bool {
-    tool == "inkmosphere_read_sheet" || tool == "inkmosphere_read_ink" ||
-    tool == "inkmosphere_propose_edit" || tool == "inkmosphere_propose_ink" ||
-    tool == "inkmosphere_reply_on_paper"
+    for name in ink.TOOL_NAMES {
+        if tool == "inkmosphere_$name" { return true }
+    }
+    false
 }
