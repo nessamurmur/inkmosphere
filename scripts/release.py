@@ -174,7 +174,6 @@ def prepare(folder):
         git("archive", "--format=zip", f"--prefix=Inkmosphere-{TAG}/",
             "-o", assets / filename("source"), commit)
         env = dict(os.environ, PAPER_DIST=str(dist), PYTHONDONTWRITEBYTECODE="1")
-        env.setdefault("PAPER_SERIAL_CACHE", "1")
 
         def run(*cmd):
             subprocess.run(cmd, check=True, cwd=checkout, env=env)
