@@ -1,0 +1,17 @@
+namespace android
+
+test "Touch samples carry contact IDs 0 to 31 and a finger, pen or eraser" {
+    let raw: Vec<f32> = [0.0,1.0,5.0,6.0,31.0,2.0,7.0,8.0,3.0,4.0,9.0,10.0]
+    let frame = pointers(raw.view_of())?
+    assert frame.len() == 3 && frame[0].id == 0 && frame[1].id == 31 && frame[2].id == 3
+    assert frame[0].tool == .Finger && frame[1].tool == .Stylus && frame[2].tool == .Eraser
+    assert frame[1].at.x == 7.0 && frame[1].at.y == 8.0
+    for id in [-1.0f32,0.5,32.0,std.f32.NAN] {
+        let sample: Vec<f32> = [id,1.0,0.0,0.0]
+        assert (try pointers(sample.view_of())).is_err()
+    }
+    for tool in [0.0f32,3.0,5.0] {
+        let sample: Vec<f32> = [0.0,tool,0.0,0.0]
+        assert (try pointers(sample.view_of())).is_err()
+    }
+}

@@ -1,0 +1,81 @@
+namespace mobile
+
+priv fn row(dx: f64, dy: f64) -> Vec<Pointer> {
+    [finger(1,200.0+dx,300.0+dy),finger(2,250.0+dx,300.0+dy),finger(3,300.0+dx,300.0+dy)]
+}
+
+priv fn sweep(mut s: Sheet, now: u64, dx: f64, dy: f64) -> Vec<u8> needs { std.sys.Fs, std.sys.Random } fails { ink.Error } {
+    let start = row(0.0,0.0)
+    let end = row(dx,dy)
+    for n: u64 in 1..=3 { let _ = s.update(.Down(n),now+n,start.view_of()[0..n])? }
+    let _ = s.update(.Move,now+100,end.view_of())?
+    for n in [3u64,2] { let _ = s.update(.Up(n),now+100,end.view_of()[0..n])? }
+    s.update(.Up(1),now+100,end.view_of()[0..1])?
+}
+
+test "Three fingers undo, redo and share the saved sheet and the eraser removes a stroke" {
+    provide { std.sys.Host } {
+        provide { std.sys.MemFs, std.sys.Random.Live } {
+            let s = Sheet.open("/commands.paper")?
+            defer Sheet.close(move s)
+            assert one(mut s,.Down(3),1,finger(3,50.0,75.0))? && one(mut s,.Up(3),2,finger(3,130.0,74.0))?
+            let drawn = s.frame(true)
+            assert drawn == [1.0,2.0,50.0,75.0,130.0,74.0]
+            assert sweep(mut s,1000,-100.0,0.0)?.is_empty() && s.frame(true) == [1.0]
+            assert sweep(mut s,2000,100.0,0.0)?.is_empty() && s.frame(true) == drawn
+            let picture = s.share()?
+            assert !picture.is_empty() && sweep(mut s,3000,0.0,-100.0)? == picture
+            let eraser = Pointer { id: 9, tool: .Eraser, at: ink.xy(90.0,74.5) }
+            assert one(mut s,.Down(9),4000,eraser)? && one(mut s,.Up(9),4001,eraser)?
+            assert s.frame(true) == [1.0]
+        }
+    }
+}
+
+test "Touches without a finite position and a 33rd finger are dropped" {
+    let camera = ink.Camera {}
+    for bad in [std.f64.NAN,std.f64.INFINITY] {
+        for at in [ink.xy(bad,4.0),ink.xy(4.0,bad)] {
+            let t = Touch.new()
+            let frame: Vec<Pointer> = [Pointer { id: 1, tool: .Finger, at }]
+            let _ = t.update(.Down(1),0,frame.view_of(),mut camera)
+            assert !t.active()
+        }
+    }
+    let t = Touch.new()
+    let frame: Vec<Pointer> = []
+    for id: u64 in 1..=33 {
+        frame.push(finger(id,20.0*id.to_f64(),4.0))
+        let _ = t.update(.Down(id),id,frame.view_of(),mut camera)
+        assert t.active() == (id <= 32)
+    }
+}
+
+priv fn shares(arrival: f64, retreat: f64) -> bool {
+    let t = Touch.new()
+    let c = ink.Camera {}
+    let start = row(0.0,0.0)
+    let _ = t.update(.Down(1),1,start.view_of()[0..1],mut c)
+    start[0].at.y += arrival
+    for n: u64 in 2..=3 { let _ = t.update(.Down(n),n,start.view_of()[0..n],mut c) }
+    let back = row(0.0,retreat)
+    let _ = t.update(.Move,50,back.view_of(),mut c)
+    let end = row(0.0,-100.0)
+    for n in [3u64,2] { let _ = t.update(.Up(n),50,end.view_of()[0..n],mut c) }
+    t.update(.Up(1),50,end.view_of()[0..1],mut c) is .Share
+}
+
+test "A swipe allows 10 pixels of drift on arrival and 10 pixels of retreat" {
+    assert shares(10.0,10.0) && !shares(11.0,0.0) && !shares(0.0,11.0)
+}
+
+test "Fingers closer than 8 pixels zoom as if they were 8 apart" {
+    let t = Touch.new()
+    let c = ink.Camera {}
+    let start: Vec<Pointer> = [finger(1,100.0,50.0),finger(2,102.0,50.0)]
+    let end: Vec<Pointer> = [finger(1,93.0,50.0),finger(2,109.0,50.0)]
+    let _ = t.update(.Down(1),0,start.view_of()[0..1],mut c)
+    let _ = t.update(.Down(2),1,start.view_of(),mut c)
+    let _ = t.update(.Move,2,end.view_of(),mut c)
+    assert c.scale == 2.0
+}
