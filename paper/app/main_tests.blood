@@ -1,0 +1,45 @@
+namespace app
+
+priv const KEY: str = "aaaaaaaabbbbbbbbccccccccddddddddeeeeeeeeffffffff0000000011111111"
+
+priv fn launch(args: Vec<str>) -> Launch fails { ink.Error } { parse(args.view_of())? }
+
+test "No options and --chat alone open the personal paper" {
+    for args in [Vec<str>.new(),["--chat"]] {
+        let a = launch(args)?
+        assert a.mode == .Chat && a.title.is_none() && a.link.is_none() && a.dir == "" && a.path == ""
+    }
+}
+
+test "Each option opens its own kind of paper" {
+    assert (launch(["--name"," Field notes "])?.title ?? "") == "Field notes"
+    let file = launch(["--chat","a.paper"])?
+    assert file.mode == .Chat && file.path == "a.paper"
+    let direct = launch(["a.paper"])?
+    assert direct.mode == .Codex && direct.path == "a.paper"
+    let handoff = launch(["--handoff","/requests","a.paper"])?
+    assert handoff.mode == .Handoff && handoff.dir == "/requests" && handoff.path == "a.paper"
+    let waiting = launch(["--receive"])?
+    assert waiting.mode == .Receive && waiting.title.is_none()
+    assert (launch(["--receive","--name","Notes"])?.title ?? "") == "Notes"
+}
+
+test "A linked chat needs its 64 character key and may add a title" {
+    let plain = launch(["--conversation","--paper-key",KEY])?
+    assert plain.mode == .Conversation && plain.title.is_none() && (plain.link ?? "") == KEY
+    let named = launch(["--conversation","--paper-key",KEY,"--name","A/B"])?
+    assert (named.title ?? "") == "A/B" && (named.link ?? "") == KEY
+    let short = KEY[1..64].clone()
+    let upper = "A$short"
+    let bad: Vec<Vec<str>> = [["--conversation"],["--conversation","--paper-key"],["--conversation","--key",KEY],
+        ["--conversation","--paper-key",short],["--conversation","--paper-key",upper],
+        ["--conversation","--paper-key",KEY,"extra"],["--conversation","--paper-key",KEY,"--name"]]
+    for args in bad { assert (try launch(args)).is_err() }
+}
+
+test "Missing, extra and unknown options are refused instead of opening another paper" {
+    let bad: Vec<Vec<str>> = [["--name"],["--name",""],["--name","a/b"],["--name","a","b"],["--chat","a.paper","b.paper"],
+        ["a.paper","b.paper"],["--receive","Notes"],["--receive","--title","Notes"],["--receive","--name","a","b"],
+        ["--handoff","/requests"],["--handoff","/requests","a.paper","b.paper"],["--unknown"],["-h"],["mcp","--chat","a"]]
+    for args in bad { assert (try launch(args)).is_err() }
+}

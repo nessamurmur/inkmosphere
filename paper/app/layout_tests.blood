@@ -1,0 +1,84 @@
+namespace app
+
+test "The shortcuts hint in the corner is the only control on the open paper" {
+    provide { std.sys.Host } { provide { std.sys.MemFs } {
+        let a = desk(1024.0,720.0,.Canvas)?
+        assert hit(a,863.0,676.0) == .Shortcuts && hit(a,1008.0,707.0) == .Shortcuts
+        assert hit(a,861.0,690.0) == .Empty && hit(a,1010.0,690.0) == .Empty
+        assert hit(a,900.0,674.0) == .Empty && hit(a,900.0,709.0) == .Empty
+        assert hit(a,512.0,360.0) == .Empty
+        discard(move a)
+    } }
+}
+
+test "Help answers Close, Open a paper and Swap buttons where it draws them" {
+    provide { std.sys.Host } { provide { std.sys.MemFs } {
+        let a = desk(1024.0,720.0,.Help)?
+        assert hit(a,780.0,105.0) == .Close && hit(a,300.0,105.0) == .Empty
+        assert hit(a,230.0,435.0) == .Browse && hit(a,230.0,415.0) == .Empty && hit(a,230.0,460.0) == .Empty
+        assert hit(a,520.0,435.0) == .Empty
+        assert hit(a,720.0,485.0) == .Swap && hit(a,600.0,485.0) == .Empty && hit(a,720.0,520.0) == .Empty
+        assert hit(a,100.0,435.0) == .Empty && hit(a,780.0,60.0) == .Empty
+        assert a.scroll_limit() == 0.0
+        discard(move a)
+    } }
+}
+
+test "Help in a small window is one column and its controls scroll with the text" {
+    provide { std.sys.Host } { provide { std.sys.MemFs } {
+        let a = desk(600.0,500.0,.Help)?
+        assert a.scroll_limit() == 428.0
+        assert hit(a,80.0,385.0) == .Browse && hit(a,500.0,385.0) == .Browse
+        a.scroll = 100.0
+        assert hit(a,80.0,385.0) == .Empty && hit(a,80.0,285.0) == .Browse
+        assert hit(a,500.0,40.0) == .Close
+        a.scroll = 999.0
+        assert hit(a,500.0,310.0) == .Swap && hit(a,300.0,310.0) == .Empty && hit(a,500.0,350.0) == .Empty
+        discard(move a)
+    } }
+}
+
+test "The paper list answers Open, Save a copy and each row where it draws them" {
+    provide { std.sys.Host } { provide { std.sys.MemFs } {
+        let a = desk(1024.0,720.0,.Papers)?
+        a.papers.list = ["one","two"]
+        assert a.scroll_limit() == 0.0
+        assert hit(a,680.0,370.0) == .Open && hit(a,320.0,370.0) == .Copy && hit(a,540.0,370.0) == .Empty
+        assert hit(a,680.0,340.0) == .Empty && hit(a,320.0,400.0) == .Empty
+        assert hit(a,500.0,430.0) == .Select(0) && hit(a,500.0,466.0) == .Select(1) && hit(a,500.0,502.0) == .Select(2)
+        assert hit(a,500.0,410.0) == .Empty && hit(a,500.0,530.0) == .Empty
+        assert hit(a,700.0,200.0) == .Close
+        discard(move a)
+    } }
+}
+
+test "The shortest window moves the paper controls up with the drawing" {
+    provide { std.sys.Host } { provide { std.sys.MemFs } {
+        let a = desk(480.0,320.0,.Papers)?
+        a.papers.list = ["one","two"]
+        assert a.scroll_limit() == 46.0
+        assert hit(a,400.0,168.0) == .Open && hit(a,60.0,168.0) == .Copy && hit(a,400.0,200.0) == .Empty
+        assert hit(a,200.0,218.0) == .Select(0) && hit(a,200.0,254.0) == .Select(1)
+        a.scroll = 46.0
+        assert hit(a,200.0,218.0) == .Select(1) && hit(a,200.0,254.0) == .Select(2)
+        assert hit(a,200.0,282.0) == .Empty
+        discard(move a)
+    } }
+}
+
+test "Moving the highlight keeps the whole chosen row in view and under the pointer" {
+    provide { std.sys.Host } { provide { std.sys.MemFs } {
+        for (h,top,bottom) in [(320.0f64,214.0f64,280.0f64),(500.0,264.0,460.0),(720.0,264.0,680.0)] {
+            let a = desk(480.0,h,.Papers)?
+            a.papers.list = ["paper $i" for i in 0..40u64]
+            for i in 0..=40u64 {
+                a.papers.selected = i.to_i64()
+                a.follow_row()
+                let y = top+i.to_f64()*36.0-a.scroll
+                assert y >= top && y+34.0 <= bottom
+                assert hit(a,200.0,y+1.0) == .Select(i) && hit(a,200.0,y+33.0) == .Select(i)
+            }
+            discard(move a)
+        }
+    } }
+}

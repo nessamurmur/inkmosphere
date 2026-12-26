@@ -1,0 +1,22 @@
+namespace app
+
+priv fn pauses(move raw: Raw) -> bool {
+    let id = std.hot.box_new(Mailbox {})
+    post(id,move raw)
+    let box = std.hot.box_into_inner<Mailbox>(id)
+    box.focus_change && box.queue.len() == 1
+}
+
+test "Input that can move the keyboard focus is handled before the next event is read" {
+    for (key,mask) in [(0xff1bu32,0u32),('o',4),(0xff0d,4),(0xff8d,4)] {
+        assert pauses(.Key { pressed: true, key, mask }) && !pauses(.Key { pressed: false, key, mask })
+    }
+    for (key,mask) in [(0xff0du32,0u32),(0xff8d,0),('o',0),('x',4),(0xff54,0)] {
+        assert !pauses(.Key { pressed: true, key, mask })
+    }
+    assert pauses(.Activate)
+    let at = ink.xy(5.0,5.0)
+    assert pauses(.Pointer { kind: 4, at, button: 1, device: 0, mask: 0 })
+    assert !pauses(.Pointer { kind: 4, at, button: 2, device: 0, mask: 0 })
+    assert !pauses(.Pointer { kind: 7, at, button: 1, device: 0, mask: 0 })
+}

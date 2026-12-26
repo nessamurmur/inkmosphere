@@ -1,0 +1,42 @@
+namespace app
+
+extern service Pixels {
+    fn flush(surface: u64) = "cairo_surface_flush"
+    fn data(surface: u64) -> std.ffi.Ptr<u8> = "cairo_image_surface_get_data"
+}
+
+priv fn desk(w: f64, h: f64, panel: Panel) -> Desk needs { std.sys.Fs } fails { ink.Error } {
+    let sheet = store.Journal.open("/page.paper")?
+    let surface = ink.Surface.open(sheet.page,ink.xy(w,h))
+    Desk {
+        window: Window { widget: 0, entry: 0, drawing: 0, id: 0 }, root: "/", launch: Launch {}
+        sheet: move sheet, surface, connection: Connection {}, panel
+    }
+}
+
+priv fn discard(move a: Desk) needs { std.sys.Fs } {
+    let Desk { window,sheet,share,.. } = move a
+    let Window { .. } = move window
+    match move share { .Some(live) => Share.withdraw(move live), .None => {} }
+    store.Journal.close(move sheet)
+}
+
+priv fn hit(a: Desk, x: f64, y: f64) -> Hit { a.hit_test(ink.xy(x,y)) }
+
+priv fn drawn(draw: u64 -> ()) -> Vec<u8> needs { Gtk, Pixels, std.Unsafe } {
+    let surface = Gtk.canvas(0,200,200)
+    let cr = Gtk.create(surface)
+    tint(cr,0xffffff,1.0)
+    Gtk.paint(cr)
+    draw(cr)
+    Pixels.flush(surface)
+    let data = Pixels.data(surface)
+    let pixels = [data.read_at(i) for i in 0..160_000u64]
+    Gtk.release(cr)
+    Gtk.free_canvas(surface)
+    pixels
+}
+
+priv fn color(pixels: Vec<u8>, x: u64, y: u64) -> u32 {
+    std.bytes.load_u32_le(pixels.view_of(),(y*200+x)*4) & 0xffffff
+}

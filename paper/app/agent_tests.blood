@@ -1,0 +1,11 @@
+namespace app
+
+test "A standalone request is given three minutes" {
+    provide { std.sys.Clock.Test, Gio } {
+        let a = Agent { dir: "/request" }
+        std.sys.Clock.Test.advance(std.time.nanos(180_000_000_000))
+        assert a.ready()?
+        std.sys.Clock.Test.advance(std.time.nanos(1))
+        assert (try a.ready()).is_err()
+    }
+}
