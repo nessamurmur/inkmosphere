@@ -61,13 +61,11 @@ def clocked_audio(page, wav):
         const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
         const offline = new OfflineAudioContext(1, 1, 16000)
         const audio = await offline.decodeAudioData(bytes.buffer)
-        const original = AudioContext.prototype.createMediaStreamSource
+        const captureFromDevice = AudioContext.prototype.createMediaStreamSource
         const clip = {complete: false}
         AudioContext.prototype.createMediaStreamSource = function(stream) {
-            // Apply to one capture only. Future turns need the real device,
-            // and an earlier completion must never release a later keypress.
-            AudioContext.prototype.createMediaStreamSource = original
-            const device = original.call(this, stream)
+            AudioContext.prototype.createMediaStreamSource = captureFromDevice
+            const device = captureFromDevice.call(this, stream)
             if (device.mediaStream.getAudioTracks()[0].readyState !== "live")
                 throw Error("microphone not active")
             const replay = this.createBufferSource()

@@ -94,7 +94,8 @@ def verify(package, tools, out, variant):
         return Image.frombytes("RGB", (1024, 720), data, "raw", "BGRX")
 
     def ink(frame):
-        return frame.crop((0, 0, 1024, 660))
+        footer_top = 660
+        return frame.crop((0, 0, 1024, footer_top))
 
     def count():
         return log.read_text().count("Copied MCP request")
@@ -138,7 +139,8 @@ def verify(package, tools, out, variant):
                 assert ink.crop((0, 0, 300, 181)).getbbox() and ink.crop((1300, 0, 1600, 181)).getbbox()
             else:
                 assert rgb.size == tuple(2 * n for n in actual["size"])
-                assert ink.getbbox() == (52, 52, rgb.width - 52, rgb.height - 52)
+                margin = 52
+                assert ink.getbbox() == (margin, margin, rgb.width - margin, rgb.height - margin)
             print("PASS", label, rgb.size, "PNG framing")
         key("Escape")
         assert not list(home.glob("inkmosphere-*/snapshot.json"))

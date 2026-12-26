@@ -26,24 +26,24 @@ test(`Hegel compares signed ink, transient review, Keep, duplicate delivery and 
     }
     const approve = pick(tc, [true,false])
     const expected = await oracle("review",strokes,target,proposal,approve)
-    const observe = () => run({op:"apply",event:events[0]})
+    const retryFirst = () => run({op:"apply",event:events[0]})
     assert.deepEqual(run({op:"load",events}),expected.before)
     assert.throws(() => run({op:"circle",circle:box(y-32,y+n*100)}))
     assert.equal(run({op:"circle",circle:box(top-32,top+32)}),target)
     const prepare = () => run({op:"keep",proposal,target})
     if (!expected.preview) {
       assert.throws(prepare)
-      assert.deepEqual(observe(), expected.before)
+      assert.deepEqual(retryFirst(), expected.before)
       checked.add("rejected")
       tc.event("rejected")
       return
     }
     const change = prepare()
-    assert.deepEqual(observe(),expected.before)
+    assert.deepEqual(retryFirst(),expected.before)
     if (!approve) {
       checked.add("discarded")
       tc.event("discarded")
-      assert.deepEqual(observe(),expected.final)
+      assert.deepEqual(retryFirst(),expected.final)
       return
     }
     checked.add(proposal.action)

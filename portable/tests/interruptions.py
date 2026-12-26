@@ -23,8 +23,6 @@ def exercise(args, browser):
                 return stream
             }
             window.deny=true
-            // Observe the real decoder finishing after cancellation without
-            // injecting a speech result or relying on a fixed sleep.
             const load=Vosk.createModel
             Vosk.createModel=async (...args)=>{
                 const engine=await load(...args)

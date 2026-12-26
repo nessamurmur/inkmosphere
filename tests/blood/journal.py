@@ -18,13 +18,15 @@ def refused(exe, env, path):
 
 
 def cross_open(exe, reference, env, root, ui):
+    kept_apex = (235, 160)
+
     def recovered(name):
-        return ui.painted(name, paper=(235, 144), ink=(235, 160))
+        return ui.painted(name, paper=(235, 144), ink=kept_apex)
 
     page = root.parent/"round trip.paper"
     with launch(reference, env, "--chat", page) as first:
         ui.focus()
-        ui.drag((80, 235), (235, 160), (360, 235))
+        ui.drag((80, 235), kept_apex, (360, 235))
         ui.drag((100, 415), (220, 440))
         expect(page, 2, "draw")
         refused(exe, env, page)

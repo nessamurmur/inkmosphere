@@ -22,11 +22,15 @@ def focused(kind, description):
     return component is not None and component[1] in {name + "/" + activity, name + "/" + full}
 
 
+def without_system_bars(image):
+    w, h = image.size
+    return image.crop((w//10, h//5, 9*w//10, 4*h//5))
+
+
 def silhouette(path):
     image = Image.open(path).convert("L")
     w,h = image.size
-    area = image.crop((w//10, h//5, 9*w//10, 4*h//5))
-    stroke = area.point(lambda v: 255 if v < 112 else 0)
+    stroke = without_system_bars(image).point(lambda v: 255 if v < 112 else 0)
     box = stroke.getbbox()
     assert box is not None
     shape = stroke.crop(box)
@@ -74,14 +78,16 @@ def run(opts):
 
     def swipe(w, h):
         left, top, right, bottom = w//4, h//3, 3*w//4, h//2
-        api = int(shell("getprop", "ro.build.version.sdk"))
+        swipe_is_a_touch = int(shell("getprop", "ro.build.version.sdk")) > 30
         require_focus()
-        if api > 30:
+        if swipe_is_a_touch:
             shell("input", "swipe", str(left), str(top), str(right), str(bottom), "900")
             return
 
+        touchscreen = "0"
+
         def touch(x, y, pressed):
-            result = adb("emu", "event", "mouse", str(x), str(y), "0", str(pressed))
+            result = adb("emu", "event", "mouse", str(x), str(y), touchscreen, str(pressed))
             assert b"OK" in result, result
 
         try:
@@ -99,7 +105,7 @@ def run(opts):
             (opts.output / (label + ".png")).write_bytes(data)
             image = Image.open(BytesIO(data)).convert("RGB")
             w, h = image.size
-            area = image.crop((w//10, h//5, 9*w//10, 4*h//5))
+            area = without_system_bars(image)
             colors = area.getcolors(area.width*area.height)
             paper = sum(n for n,(r,g,b) in colors if abs(253-r)+abs(252-g)+abs(248-b) <= 5)
             ink = sum(n for n,(r,g,b) in colors if r < 100 and g < 110 and b < 125)

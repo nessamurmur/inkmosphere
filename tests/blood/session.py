@@ -84,23 +84,26 @@ def close(app, ui):
     assert app.proc.wait(timeout=6) == 0
 
 
+def open_button_rows(panel):
+    return [y for y in range(panel.height) if panel.getpixel((655, y)) == (13, 117, 108)]
+
+
 def click_save_as(ui):
-    button = ui.panel("save-button")
-    ys = [y for y in range(button.height) if button.getpixel((655, y)) == (13, 117, 108)]
+    ys = open_button_rows(ui.panel("save-button"))
     assert ys, "missing Open button"
     ui.drag((356, max(ys) - 16))
 
 
 def type_title(ui, name):
-    image = ui.panel("picker")
-    base = max(y for y in range(image.height) if image.getpixel((655, y)) == (13, 117, 108))
+    base = max(open_button_rows(ui.panel("picker")))
     box = (310, base-95, 520, base-52)
+    blinking_caret = 25
     for char in name:
         before = ui.frame(None).crop(box)
         ui.press(char)
         def changed():
             diff = ImageChops.difference(before, ui.frame(None).crop(box))
-            return sum(diff.convert("L").histogram()[32:]) > 25
+            return sum(diff.convert("L").histogram()[32:]) > blinking_caret
         wait_for(changed, f"painted letter {char} in the paper title")
 
 

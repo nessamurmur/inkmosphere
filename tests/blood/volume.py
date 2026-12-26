@@ -13,6 +13,7 @@ from session import close
 from sheet import HEADER, encode, records
 
 COUNT = 2048
+READ_BUFFER = 65536
 
 
 def fixture(path):
@@ -27,7 +28,7 @@ def fixture(path):
             stream.write(record(i, dots))
         points = [[2047-x if y % 2 else x, 1800+6*y] for y in range(8) for x in range(2048)]
         wide = record(COUNT, points)
-        assert len(wide) > 2 * 65536
+        assert len(wide) > 2 * READ_BUFFER
         stream.write(wide)
     return path.read_bytes()
 
@@ -44,7 +45,8 @@ def exercise(exe, env, path, ui):
         assert picture.format == "PNG" and 1599 <= picture.width <= 1601
         assert picture.convert("RGBA").getchannel("A").getextrema() == (255, 255)
         ink = ImageOps.invert(picture.convert("L"))
-        assert ink.crop((0, ink.height-50, ink.width, ink.height)).getbbox()
+        wide = ink.crop((0, ink.height-50, ink.width, ink.height))
+        assert wide.getbbox()
         for keys in ((CTRL, "z"), (CTRL, SHIFT, "z")):
             before = path.stat().st_size
             ui.press(*keys)

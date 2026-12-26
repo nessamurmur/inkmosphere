@@ -20,6 +20,8 @@ from session import close
 from sheet import records
 from volume import COUNT, fixture
 
+COLUMN_GAP = 300
+
 
 def wait(check):
     deadline = time.perf_counter() + 25
@@ -77,11 +79,11 @@ def draw(ui):
     origin = ui.root.translate_coords(ui.window, 0, 0)
 
     def move(y):
-        xtest.fake_input(ui.display, X.MotionNotify, x=origin.x + 300, y=origin.y + y)
+        xtest.fake_input(ui.display, X.MotionNotify, x=origin.x + COLUMN_GAP, y=origin.y + y)
         ui.display.sync()
 
     def marked(y):
-        return ui.window.get_image(300, y - 4, 1, 1, X.ZPixmap, 0xffffffff).data[2] < 110
+        return ui.window.get_image(COLUMN_GAP, y - 4, 1, 1, X.ZPixmap, 0xffffffff).data[2] < 110
 
     move(90)
     xtest.fake_input(ui.display, X.ButtonPress, 1)
@@ -149,7 +151,7 @@ def measure(executable):
         assert [e["change"] for e in log[-8:-2]] == [
             {"kind": "undo_ink", "edit": COUNT + 1}, {"kind": "redo", "edit": COUNT + 1}] * 3
         stroke = log[-2]["change"]
-        assert stroke["kind"] == "draw" and stroke["points"][-1] == [300, 600]
+        assert stroke["kind"] == "draw" and stroke["points"][-1] == [COLUMN_GAP, 600]
         assert log[-1]["change"] == {"kind": "undo_ink", "edit": COUNT + 8}
         return dict(first_ink_ms=first, motion_ms=moving, clipboard_ms=copy,
                     repeat_ms=repeat, undo_ms=median(times[::2]),

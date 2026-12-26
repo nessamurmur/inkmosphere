@@ -13,13 +13,14 @@ LINES = {
     "dialogue/undo-ask": ("slt", "what if the same message comes back twice"),
     "dialogue/undo-clarify": ("slt", "just once. fix it and run the tests"),
 }
+MISHEARD_AFTER_A_LONG_LEAD = {"follow"}
 
 
 def generate(out):
     out.mkdir(mode=0o700, exist_ok=False)
     (out / "dialogue").mkdir()
     for name, (voice, text) in LINES.items():
-        lead = 160 if name == "follow" else 230
+        lead = 160 if name in MISHEARD_AFTER_A_LONG_LEAD else 230
         subprocess.run([
             "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
             f"flite=text={text}:voice={voice}", "-ar", "24000",
