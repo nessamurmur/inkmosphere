@@ -1,14 +1,13 @@
 import argparse
 import base64
 import hashlib
-import json
 from pathlib import Path
 import tempfile
-import zlib
 
 from device import focused
 from mcp import client, snapshot
 from pixels import compare
+from sheet import records
 
 ROOT = Path(__file__).resolve().parents[2]
 OLD = "70152f6114d1cc48c2635c5f9d4395a577dfc83899b3dc4470220b1b07eaa8b4"
@@ -61,15 +60,9 @@ def check(exe, evidence, reference):
     assert len(lines) == 47
     png = read_sheet(exe, lines)
     if evidence:
-        events = (evidence/"android.paper").read_bytes()
-        header = b"Digital Paper 1\t"
-        assert events.startswith(header) and events.endswith(b"\n")
-        for i, (path, row) in enumerate(zip(lines, events[len(header):].splitlines(), strict=True)):
-            crc, body = row.split(b"\t")
-            assert int(crc) == zlib.crc32(body)
-            event = json.loads(body)
-            assert event["base"] == i
-            assert event["change"] == {"kind": "draw", "points": [[x-1356, y] for x,y in path]}
+        saved = records((evidence/"android.paper").read_bytes())
+        assert [event["change"] for event in saved] == [
+            {"kind": "draw", "points": [[x-1356, y] for x,y in path]} for path in lines]
         assert png == (evidence/"android-share.png").read_bytes()
         print("PASS all 47 Android paths, journal frame checksums and byte-identical Linux MCP picture")
     original = (ROOT/"android/verification/reference.png").read_bytes()

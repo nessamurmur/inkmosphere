@@ -8,9 +8,9 @@ import uuid
 from PIL import Image, ImageChops, ImageOps
 from Xlib import X
 
-from desktop import CTRL, SHIFT, HEADER, events, isolated, launch, wait_for
-from journal import encode
+from desktop import CTRL, SHIFT, isolated, launch, wait_for
 from session import close
+from sheet import HEADER, encode, records
 
 COUNT = 2048
 
@@ -62,7 +62,7 @@ def verify(exe, reference):
         prefix = path.read_bytes()
         second = exercise(exe, env, path, ui)
         assert path.read_bytes().startswith(prefix)
-        history = events(path)
+        history = records(path.read_bytes())
         assert len(history) == COUNT + 5, len(history)
         assert [e["change"] for e in history[-4:]] == [
             {"kind": "undo_ink", "edit": COUNT+1}, {"kind": "redo", "edit": COUNT+1}

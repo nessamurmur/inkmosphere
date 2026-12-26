@@ -31,6 +31,7 @@ export INK_WASM="$PWD/target/blood/paper.wasm" INK_HISTORY="$PWD/target/blood/or
 node --test --test-concurrency=1 tests/*.test.mjs portable/tests/*.test.mjs proofs/hegel/*.test.mjs examples/search/*.test.mjs
 bash proofs/controls.sh
 python3 -B proofs/opencode/practice.py --verify
+python3 -B tests/blood/sheet.py
 python3 -IB scripts/test_install.py
 python3 -IB scripts/test_offline.py
 python3 -B site/test_build.py

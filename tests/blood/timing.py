@@ -15,8 +15,9 @@ from PIL import Image
 from Xlib import X, XK
 from Xlib.ext import xtest
 
-from desktop import CTRL, SHIFT, events, isolated, launch
+from desktop import CTRL, SHIFT, isolated, launch
 from session import close
+from sheet import records
 from volume import COUNT, fixture
 
 
@@ -143,7 +144,7 @@ def measure(executable):
             moving = draw(ui)
             close(app, ui)
         assert path.read_bytes().startswith(prefix)
-        log = events(path)
+        log = records(path.read_bytes())
         assert len(log) == COUNT + 9
         assert [e["change"] for e in log[-8:-2]] == [
             {"kind": "undo_ink", "edit": COUNT + 1}, {"kind": "redo", "edit": COUNT + 1}] * 3

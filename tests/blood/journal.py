@@ -1,13 +1,12 @@
 import argparse
-import json
 import os
 from pathlib import Path
 import signal
 import subprocess
-import zlib
 
 from desktop import CTRL, SHIFT, events, expect, isolated, launch, wait_for
 from session import close
+from sheet import encode
 
 
 def refused(exe, env, path):
@@ -16,11 +15,6 @@ def refused(exe, env, path):
                             capture_output=True, timeout=12)
     assert result.returncode == 1 and result.stderr, (result.returncode, result.stderr[:200])
     assert path.read_bytes() == original, "refusing a file must not modify it"
-
-
-def encode(event):
-    data = json.dumps(event, separators=(",", ":")).encode()
-    return str(zlib.crc32(data)).encode()+b"\t"+data+b"\n"
 
 
 def cross_open(exe, reference, env, root, ui):

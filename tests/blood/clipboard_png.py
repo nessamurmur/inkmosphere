@@ -12,9 +12,9 @@ from PIL import Image
 from Xlib import X
 
 from android import example, read_sheet
-from desktop import CTRL, SHIFT, HEADER, events, isolated, launch, wait_for
-from journal import encode
+from desktop import CTRL, SHIFT, isolated, launch, wait_for
 from session import close
+from sheet import HEADER, encode, records
 from volume import fixture
 
 
@@ -86,7 +86,7 @@ def exercise(exe, save=None, chromium=None):
             path = root.parent / "drawing.paper"
             if lines is None:
                 original = fixture(path)
-                lines = [e["change"]["points"] for e in events(path)]
+                lines = [e["change"]["points"] for e in records(original)]
             else:
                 original = HEADER + b"".join(
                     encode({"id": str(uuid.UUID(int=i+1)), "base": i,

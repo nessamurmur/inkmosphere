@@ -13,8 +13,9 @@ import time
 from Xlib import X
 from Xlib.ext import xtest
 
-from desktop import CTRL, SHIFT, events, isolated, launch
+from desktop import CTRL, SHIFT, isolated, launch
 from session import close
+from sheet import records
 from timing import send, visible, wait
 from volume import COUNT, fixture
 
@@ -86,7 +87,7 @@ def sample(exe):
             time.sleep(.25)
             assert ink() is True
             close(app, ui)
-        log = events(path)
+        log = records(path.read_bytes())
         assert path.read_bytes().startswith(prefix)
         assert len(log) == COUNT + 14
         assert log[-13]["change"]["kind"] == "draw"
@@ -116,8 +117,8 @@ def main():
             print(json.dumps(dict(pair=i+1, app=name, sha256=digest,
                                   medians=by_action, samples=rows)), flush=True)
         programs.reverse()
-    for name, records in launches.items():
-        overall = {k: round(median(r[k] for r in records), 3) for k in records[0]}
+    for name, medians in launches.items():
+        overall = {k: round(median(row[k] for row in medians), 3) for k in medians[0]}
         print(json.dumps(dict(median=name, pairs=args.pairs, **overall)))
 
 

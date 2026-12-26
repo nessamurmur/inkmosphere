@@ -11,14 +11,14 @@ import subprocess
 import tempfile
 import threading
 import time
-import zlib
 
 from PIL import Image
 from Xlib import X, XK, display, protocol
 from Xlib.error import BadWindow
 from Xlib.ext import xtest
 
-HEADER = b"Digital Paper 1\t"
+from sheet import records
+
 KEY = "b" * 64
 CTRL, SHIFT = "Control_L", "Shift_L"
 
@@ -34,22 +34,7 @@ def wait_for(check, label, timeout=8):
 
 
 def events(path):
-    if not path.exists() or not path.stat().st_size:
-        return []
-    data = path.read_bytes()
-    assert data.startswith(HEADER)
-    records = []
-    known = set()
-    for row in data[len(HEADER):].split(b"\n")[:-1]:
-        crc, body = row.split(b"\t", 1)
-        assert crc == str(zlib.crc32(body)).encode()
-        event = json.loads(body)
-        assert event["base"] == len(records)
-        assert 0 < len(event["id"].encode()) <= 64
-        assert event["id"] not in known
-        known.add(event["id"])
-        records.append(event)
-    return records
+    return records(path.read_bytes(), growing=True) if path.exists() else []
 
 
 def expect(path, count, kind):

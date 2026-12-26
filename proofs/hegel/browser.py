@@ -10,14 +10,18 @@ import re
 import select
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
-import zlib
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT/"tests/blood"))
+from sheet import records
+
 BOMBADIL = HERE / "node_modules/@antithesishq/bombadil/binaries" / (
     "bombadil-linux-arm64" if platform.machine() == "aarch64" else "bombadil-linux-x64")
-SAMPLE = HERE.parents[1] / "portable/host/assets/sample.json"
+SAMPLE = ROOT / "portable/host/assets/sample.json"
 
 
 def check(value, reason):
@@ -59,17 +63,8 @@ def isolated_home():
 
 
 def journal(book):
-    header, rows = book.read_bytes().split(b"\t", 1)
-    check(header == b"Digital Paper 1" and rows.endswith(b"\n"), "Incomplete journal")
-    events, seen = [], set()
-    for base, row in enumerate(rows.splitlines()):
-        crc, body = row.split(b"\t", 1)
-        check(int(crc) == zlib.crc32(body), "Bad journal checksum")
-        event = json.loads(body)
-        check(event["id"] not in seen and event["base"] == base, "Duplicate or gap")
-        seen.add(event["id"])
-        check(event["change"]["kind"] == "draw", "Unexpected saved edit")
-        events.append(event)
+    events = records(book.read_bytes())
+    check(all(event["change"]["kind"] == "draw" for event in events), "Unexpected saved edit")
     sample = json.loads(SAMPLE.read_text())
     check(events[:len(sample)] == sample, "Wrong sample or modified prefix")
     return len(events), len(events) - len(sample)
