@@ -3,12 +3,32 @@ namespace store
 test "Names are Unicode titles and cannot select paths or impersonate conversation keys" {
     let key = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     assert valid_key(key) && !valid_key("..") && !valid_key("A$key")
+    for size in [63u64,65] { assert !valid_key(std.text.repeat("b",size)) }
     for name in ["", "   ", "a/b", "../elsewhere", "/tmp", "two\nlines", "x\u{82}"] {
         assert (local_title(name) ?? "") == ""
     }
     assert (relative(.Some("  Café API  "),.None) ?? "") == "named/Café API.paper"
     assert (relative(.Some("hidden title"),.Some(key.clone())) ?? "") == "linked/$key/page.paper"
     assert (relative(.None,.Some("../../file")) ?? "") == ""
+}
+
+test "A paper name holds up to 80 characters and 240 bytes" {
+    let longest = std.text.repeat("日",80)
+    assert local_title(longest)? == longest && (try title("$longest!")).is_err()
+    let heavy = "${std.text.repeat("日",79)}😀"
+    assert title(heavy)? == heavy && (try local_title(heavy)).is_err()
+}
+
+test "A relative data folder is ignored and a relative home is refused" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME","/home/ada")
+        for folder in ["","data","./data"] {
+            std.sys.Env.Test.set("XDG_DATA_HOME",folder)
+            assert root()? == "/home/ada/.local/share/digital-paper"
+        }
+        std.sys.Env.Test.set("HOME","ada")
+        assert (try root()).is_err()
+    }
 }
 
 priv fn imports() -> bool needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, ink.Error } {
