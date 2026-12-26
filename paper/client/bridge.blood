@@ -7,15 +7,13 @@ pub fn new_client() -> u64 { abi.create(Client.new()) }
 
 @export("client_run")
 pub fn run(handle: u64, input: [u8]) -> u32 {
-    let session = std.hot.box_take<abi.Session<Client>>(handle)
-    let effect = try {
-        let event = std.json.decode_bytes<Event>(input)?
-        session.state.step(event.command,event.now)
-    } catch { std.json.Bad { .. } => denied("Invalid OpenCode request.") }
-    session.output = std.json.encode(effect)
-    let n = session.output.len().to_u32()
-    std.hot.box_put(handle,move session)
-    n
+    abi.step<Client>(handle) { mut state =>
+        let effect = try {
+            let event = std.json.decode_bytes<Event>(input)?
+            state.step(event.command,event.now)
+        } catch { std.json.Bad { .. } => denied("Invalid OpenCode request.") }
+        std.json.encode(effect)
+    }
 }
 
 @export("client_copy")

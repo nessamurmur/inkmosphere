@@ -55,15 +55,13 @@ pub fn create() -> u64 { abi.create(Desk {}) }
 
 @export("practice_run")
 pub fn request(handle: u64, input: [u8]) -> u32 {
-    let s = std.hot.box_take<abi.Session<Desk>>(handle)
-    s.output = try {
-        let e = std.json.decode_bytes<Input>(input)?
-        apply_input(mut s.state,e)
-        std.json.encode(output(s.state,e.now))
-    } catch { std.json.Bad { .. } => std.json.encode(ink.Failure { error: "Unknown practice input" }) }
-    let n = s.output.len().to_u32()
-    std.hot.box_put(handle,move s)
-    n
+    abi.step<Desk>(handle) { mut desk =>
+        try {
+            let e = std.json.decode_bytes<Input>(input)?
+            apply_input(mut desk,e)
+            std.json.encode(output(desk,e.now))
+        } catch { std.json.Bad { .. } => std.json.encode(ink.Failure { error: "Unknown practice input" }) }
+    }
 }
 
 @export("practice_copy")
