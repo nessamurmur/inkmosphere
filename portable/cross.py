@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 
 import abi32
 import embed
+from install import TARGETS
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = {
@@ -16,6 +17,8 @@ PROFILES = {
     "windows/arm64": ("windows-arm64", "aarch64-windows-gnu"),
     "darwin/arm64": ("macos-arm64", "aarch64-macos.15.0"),
 }
+if sorted([*PROFILES, *abi32.PROFILES]) != sorted(TARGETS):
+    raise ValueError("Give each desktop target in scripts/install.py one compiler profile.")
 
 
 def run(*args, cwd=ROOT, env=None):

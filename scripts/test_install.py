@@ -13,9 +13,23 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "portable")]
+import build
 import install
 from inventory import inventory
+import release
+
+DESKTOPS = [
+    ("Linux", "x86_64", "linux/amd64", "Linux-x64"),
+    ("Linux", "aarch64", "linux/arm64", "Linux-ARM64"),
+    ("Linux", "armv7l", "linux/arm", "Linux-ARMv7"),
+    ("Linux", "i686", "linux/386", "Linux-x86"),
+    ("Windows", "AMD64", "windows/amd64", "Windows-x64"),
+    ("Windows", "ARM64", "windows/arm64", "Windows-ARM64"),
+    ("Windows", "x86", "windows/386", "Windows-x86"),
+    ("Darwin", "arm64", "darwin/arm64", "macOS-ARM64"),
+]
 
 
 def example(*extras, version=None, launcher="inkmosphere"):
@@ -53,15 +67,7 @@ class Installer(unittest.TestCase):
             self.assertEqual(link.args[0][1:], ["install", "--project", str(Path(tmp).resolve())])
 
     def test_portable_source_install_for_each_desktop_target(self):
-        for system,cpu,target,label in [
-                ("Linux","x86_64","linux/amd64","Linux-x64"),
-                ("Linux","i686","linux/386","Linux-x86"),
-                ("Linux","armv7l","linux/arm","Linux-ARMv7"),
-                ("Linux","aarch64","linux/arm64","Linux-ARM64"),
-                ("Windows","AMD64","windows/amd64","Windows-x64"),
-                ("Windows","x86","windows/386","Windows-x86"),
-                ("Windows","ARM64","windows/arm64","Windows-ARM64"),
-                ("Darwin","arm64","darwin/arm64","macOS-ARM64")]:
+        for system,cpu,target,label in DESKTOPS:
             with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
                 project = Path(tmp)/"Diagram #1 – client & worker"
                 project.mkdir()
@@ -152,15 +158,15 @@ class Installer(unittest.TestCase):
                 install.install(opts)
 
     def test_targets(self):
-        for system, cpu, expected in [
-                ("Linux", "x86_64", "Linux-x64"), ("Linux", "i686", "Linux-x86"),
-                ("Linux", "aarch64", "Linux-ARM64"), ("Linux", "armv7l", "Linux-ARMv7"),
-                ("Windows", "AMD64", "Windows-x64"), ("Windows", "x86", "Windows-x86"),
-                ("Windows", "ARM64", "Windows-ARM64"), ("Darwin", "arm64", "macOS-ARM64")]:
-            self.assertEqual(install.platform_target(system, cpu)[1], expected)
-        for pair in [("Darwin", "x86_64"), ("Linux", "mips"), ("iOS", "arm64")]:
+        for system, cpu, target, label in DESKTOPS:
+            self.assertEqual(install.platform_target(system, cpu), (target, label))
+        for pair in [("Darwin", "x86_64"), ("Linux", "mips"), ("iOS", "arm64"), ("Windows", "armv7l")]:
             with self.assertRaises(ValueError):
                 install.platform_target(*pair)
+
+    def test_every_desktop_target_is_built_and_released(self):
+        self.assertCountEqual(build.plan(["all"]), [target for _, _, target, _ in DESKTOPS])
+        self.assertEqual(release.WEB_TARGETS, (*(label for *_, label in DESKTOPS), "Android", "iOS-Xcode"))
 
     def test_package(self):
         with tempfile.TemporaryDirectory() as tmp:

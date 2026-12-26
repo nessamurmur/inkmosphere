@@ -7,6 +7,9 @@ import stat
 import sys
 import zipfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from install import TARGETS
+
 
 def write(archive, name, data, executable=False):
     entry = zipfile.ZipInfo("Inkmosphere/" + name, date_time=(2026,1,1,0,0,0))
@@ -81,12 +84,10 @@ def main():
         path.write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")))
         return
     system, arch = sys.argv[2].split("/")
-    label = {"linux":"Linux","windows":"Windows","darwin":"macOS"}[system]
-    cpu = {"amd64":"x64","arm64":"ARM64","arm":"ARMv7","386":"x86"}[arch]
     ext = ".exe" if system == "windows" else ""
     binary = out/"bin"/(system+"-"+arch+ext)
     exe, files = contents(out, system)
-    artifact = out / f"Inkmosphere-{label}-{cpu}.zip"
+    artifact = out / f"Inkmosphere-{TARGETS[sys.argv[2]]}.zip"
     temp = artifact.with_suffix(".zip.part")
     with zipfile.ZipFile(temp, "w") as bundle:
         write(bundle, exe, binary.read_bytes(), True)

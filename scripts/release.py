@@ -16,13 +16,11 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import install
 VERSION = json.loads((ROOT / "portable/host/version.json").read_bytes())
 TAG = "v" + VERSION["version"]
-WEB_TARGETS = (
-    "Linux-x64", "Linux-ARM64", "Linux-ARMv7", "Linux-x86",
-    "Windows-x64", "Windows-ARM64", "Windows-x86", "macOS-ARM64",
-    "Android", "iOS-Xcode",
-)
+WEB_TARGETS = (*install.TARGETS.values(), "Android", "iOS-Xcode")
 TARGETS = WEB_TARGETS + ("Linux-x64-Portable",)
 PYTHON = [sys.executable, "-B"]
 
