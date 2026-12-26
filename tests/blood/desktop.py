@@ -215,10 +215,20 @@ class Screen:
         return im
 
 
+def check_saved(folder):
+    for path in (folder, *folder.rglob("*")) if folder.exists() else ():
+        if path != folder/"pan-button":
+            assert not path.stat().st_mode & 0o077, f"other users can read {path}"
+        if path.suffix == ".paper":
+            records(path.read_bytes())
+
+
 @contextmanager
 def isolated(frames):
+    os.umask(0o022)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
+        data = root/"digital-paper"
         env = {**os.environ, "TMPDIR": tmp, "HOME": tmp, "XDG_DATA_HOME": tmp,
                "XDG_CONFIG_HOME": str(root/"config"), "XDG_RUNTIME_DIR": tmp,
                "GDK_BACKEND": "x11", "NO_AT_BRIDGE": "1"}
@@ -232,7 +242,7 @@ def isolated(frames):
                 env["DISPLAY"] = ":" + number
                 screen = Screen(env["DISPLAY"], frames)
                 try:
-                    yield env, root/"digital-paper", screen
+                    yield env, data, screen
                 except BaseException:
                     if hasattr(screen, "window") and frames:
                         try:
@@ -244,6 +254,7 @@ def isolated(frames):
                     screen.display.close()
             finally:
                 x.terminate()
+        check_saved(data)
 
 
 def png(data):

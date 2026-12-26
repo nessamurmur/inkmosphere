@@ -119,6 +119,7 @@ def upgrade(previous, package):
 
 
 if __name__ == "__main__":
+    os.umask(0o022)
     parser = argparse.ArgumentParser()
     parser.add_argument("package", type=Path)
     parser.add_argument("--previous", type=Path, help="a trusted earlier native package")
