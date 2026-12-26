@@ -38,7 +38,7 @@ export function bind(canvas, paper, connected=false, shown=()=>0) {
     else move(e)
   })
   listen(canvas, "pointerup", e => dispatch({type:"up", id:e.pointerId, button:e.button, at:point(e)}, e))
-  listen(canvas, "pointercancel", cancel)
+  listen(canvas, "pointercancel", e => dispatch({type:"taken", id:e.pointerId}, e))
   listen(canvas, "lostpointercapture", e => dispatch({type:"lost", id:e.pointerId}, e))
   listen(canvas, "contextmenu", e => e.preventDefault())
   listen(canvas, "wheel", e => dispatch({type:"wheel", at:point(e), delta:e.deltaY}, e), {passive:false})

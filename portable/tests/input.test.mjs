@@ -101,9 +101,58 @@ test("an interruption cancels a held recording or pending share before any finge
         } else if (event==="cancel") signal("inkcommand","cancel")
         else signal(event,true)
       })
-      assert.ok(calls.includes("cancelVoice"))
+      const started = direction===down
+      assert.ok(calls.includes(event==="pointercancel" && !started ? "interrupt" : "cancelVoice"))
       assert.ok(!calls.some(x=>["share","copy","stopVoice","keep"].includes(x)))
     }
+  }
+})
+
+test("a cancelled palm leaves the pen drawing and a cancelled pen drops its stroke", () => {
+  for (const landed of ["first","later"]) for (const cancelled of ["palm","pen"]) {
+    const {calls,touch,canvas} = surface()
+    const pen = (type,x) => canvas.dispatchEvent(Object.assign(new Event("pointer"+type), {
+      pointerType:"pen",pointerId:7,button:0,clientX:x,clientY:180
+    }))
+    if (landed==="first") touch("down",2)
+    pen("down",60)
+    if (landed==="later") touch("down",2)
+    calls.length = 0
+    pen("move",90)
+    if (cancelled==="palm") touch("cancel",2)
+    else pen("cancel",90)
+    pen("move",130)
+    pen("up",150)
+    assert.deepEqual(calls,cancelled==="palm"?["extend","interrupt","extend","extend","end"]:
+      ["extend","interrupt","cancelStroke"],landed)
+  }
+})
+
+test("cancelling a touch leaves a recording it did not start", () => {
+  for (const exploring of [true,false]) for (const by of ["key","command"]) {
+    const {calls,signal,touch,key} = surface()
+    signal("inkexplore",exploring)
+    if (by==="key") key("down","v")
+    else signal("inkcommand","start")
+    touch("down",1)
+    calls.length = 0
+    touch("cancel",1)
+    if (by==="key") key("up","v")
+    else signal("inkcommand","stop")
+    assert.deepEqual(calls,exploring?["interrupt","stopVoice"]:["interrupt","cancelStroke","stopVoice"],by)
+  }
+})
+
+test("cancelling any finger of a gesture ends it for the others", () => {
+  for (const fingers of [1,2,3,4]) for (let lost=0;lost<fingers;lost++) {
+    const {calls,touch} = surface()
+    const all = Array.from({length:fingers},(_,i)=>i)
+    for (const i of all) touch("down",i)
+    calls.length = 0
+    touch("cancel",lost)
+    for (const i of all) touch("move",i,up)
+    for (const i of all) touch("up",i,up)
+    assert.deepEqual(calls,["interrupt","cancelStroke"],`${lost} of ${fingers}`)
   }
 })
 

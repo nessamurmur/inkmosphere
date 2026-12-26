@@ -340,17 +340,44 @@ test "A pen keeps its stroke while a palm rests on the glass and replaces touche
         .Extend { at: ink.xy(45.0,40.0) },.End])
 }
 
-test "Today a cancelled palm touch also ends the pen stroke above it" {
+test "Taking a palm away leaves the pen stroke above it and taking the pen away ends it" {
+    for palm in [true,false] {
+        let h = Hand {}
+        h.press(1,"pen",0,10.0,10.0)
+        h.press(2,"touch",0,300.0,400.0)
+        h.did.clear()
+        h.send(.Taken { id: if palm { 2 } else { 1 } })
+        h.lift(1,30.0,10.0)
+        assert h.said() == said(if palm { [.Interrupt,.Extend { at: ink.xy(30.0,10.0) },.End] } else { [.Interrupt,.CancelStroke] })
+    }
+}
+
+test "A touch taken away ends a recording only if its own gesture started it" {
+    for by in ["key","command","fingers"] {
+        let h = Hand {}
+        if by == "key" { h.key("v",true) }
+        if by == "command" { h.send(.Command { name: "start" }) }
+        h.touches(3,0.0)
+        if by == "fingers" { for id: i64 in 0..3 { h.drag(id,100.0*id.to_f64(),290.0) } }
+        assert h.said().contains("startVoice")
+        h.send(.Taken { id: 1 })
+        h.send(.Taken { id: 0 })
+        assert h.said() == said(if by == "fingers" { [.CancelVoice,.CancelStroke,.Interrupt] }
+            else { [.Interrupt,.CancelStroke,.Interrupt] })
+        h.key("v",false)
+        assert h.said() == said(if by == "key" { [.StopVoice { send: false }] } else { [] })
+    }
+}
+
+test "A gesture that was refused a recording cannot end the one already running" {
     let h = Hand {}
-    h.press(1,"pen",0,10.0,10.0)
-    h.drag(1,20.0,10.0)
-    h.press(2,"touch",0,300.0,400.0)
+    h.send(.Command { name: "start" })
+    h.touches(3,0.0)
+    for id: i64 in 0..3 { h.drag(id,100.0*id.to_f64(),290.0) }
+    h.send(.Refused)
     h.did.clear()
-    h.send(.Cancel)
-    assert h.said() == said([.CancelVoice,.CancelStroke])
-    h.drag(1,30.0,10.0)
-    h.lift(1,40.0,10.0)
-    assert h.said() == said([])
+    h.send(.Taken { id: 1 })
+    assert h.said() == said([.Interrupt,.CancelStroke])
 }
 
 test "Losing the pointer drops a gesture only while that contact is down" {

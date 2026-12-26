@@ -28,6 +28,7 @@ pub enum Event {
     Motion { id: i64, buttons: i32, at: ink.Screen }
     Up { id: i64, button: i32, at: ink.Screen }
     Lost { id: i64 }
+    Taken { id: i64 }
     Wheel { at: ink.Screen, delta: f64 }
     Key { key: str, down: bool, repeat: bool, composing: bool, v: bool }
     Refused
@@ -54,6 +55,7 @@ pub enum Action {
     StartVoice
     StopVoice { send: bool }
     CancelVoice
+    Interrupt
     Listen
     ReadBack { prefer: bool }
     Play
@@ -98,6 +100,7 @@ pub struct Gestures {
     priv exploring: bool = false
     priv line_hold: bool = false
     priv reviewing: u64 = 0
+    priv spoke: bool = false
 }
 
 pub fn Gestures.new() -> Gestures { Gestures {} }

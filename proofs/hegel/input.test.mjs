@@ -32,7 +32,7 @@ test("Hegel keeps lasso arming separate from pan, region, ink and delivery", asy
     touch("up",1-first)
     const expect=interrupted!=="none"?[]:time<350&&drift<=10?["select"]:
       linked&&join<=230&&held>=600&&time<1800&&drift<=8?["line"]:[]
-    assert.deepEqual(calls.filter(c=>!["begin","cancelStroke","pinch","cancelVoice"].includes(c)),expect)
+    assert.deepEqual(calls.filter(c=>!["begin","cancelStroke","pinch","cancelVoice","interrupt"].includes(c)),expect)
     const result=expect[0]||"neither"
     tc.event(result)
     seen.add(result)

@@ -139,6 +139,7 @@ priv fn act(mut b: Board, action: Action, nonce: str, now: f64, speaking: bool, 
         .StartVoice => start_voice(mut b,mut out)
         .StopVoice { send } => stop_voice(mut b,send,mut out)
         .CancelVoice => cancel_voice(mut b,false,mut out)
+        .Interrupt => if b.voice.ready() { cancel_voice(mut b,false,mut out) }
         .Listen => listen(b,mut out)
         .ReadBack { prefer } => {
             if prefer && b.delivery.phase == .Answered { listen(b,mut out) }

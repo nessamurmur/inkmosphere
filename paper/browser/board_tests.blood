@@ -138,6 +138,21 @@ test "Only a released, still visible linked recording can initiate delivery" {
     }
 }
 
+test "An interruption by another touch keeps the recording but stops a readback and an unsent share" {
+    let b = Board { opened: true, host: Host { connected: true } }
+    let _ = draw(mut b,"first")?
+    let _ = action(mut b,.Share,"")?
+    assert b.delivery.phase == .Staged
+    let stopped = action(mut b,.Interrupt,"")?
+    assert b.delivery.phase == .Idle && std.json.encode(stopped.effects).contains("stop_audio")
+    let job = action(mut b,.StartVoice,"")?.recording
+    for released in [false,true] {
+        if released { let _ = action(mut b,.StopVoice { send: false },"")? }
+        let kept = action(mut b,.Interrupt,"")?
+        assert kept.recording == job && kept.effects.is_empty()
+    }
+}
+
 priv fn replacement(out: Update, history: [ink.Event], revision: u32) -> bool {
     let count: u64 = 0
     for effect in out.effects {
