@@ -578,17 +578,12 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
             self.invoke("--project", project, project=False, ok=False)
         self.assertEqual(list(actual.iterdir()), [])
 
-    def test_a_linked_data_folder_receives_the_menu_entry(self):
+    def test_a_linked_data_folder_is_still_refused(self):
         data, link = self.root / "data", self.menu.parent.parent
         data.mkdir()
         link.symlink_to(data)
-        self.invoke()
-        self.assertIn("0.4.0-linux-amd64-", (data / "applications/inkmosphere.desktop").read_text())
-        link.unlink()
-        link.symlink_to(link)
         self.invoke(ok=False)
-        self.invoke("--unlink")
-        self.assertFalse(self.link.exists())
+        self.assertEqual(list(data.iterdir()) + list(self.project.iterdir()), [])
 
     def release_package(self, **extras):
         checkout = Path(tempfile.mkdtemp(dir=self.root))

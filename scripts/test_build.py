@@ -1,3 +1,4 @@
+import gzip
 import hashlib
 from http.client import IncompleteRead
 import io
@@ -11,10 +12,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "portable"))
-from abi32.lower import expect, lower, plain
+from abi32 import winwrap
+from abi32.lower import expect, linuxfns, lower, plain
 import dependency
 
 GOOD = b"pinned" * 5000
@@ -89,7 +92,10 @@ class Downloads(unittest.TestCase):
         with patch.object(dependency, "SPEECH_ARCHIVE", packed):
             dependency.speech_archive(model, dest)
             good = dest.read_bytes()
-            for damaged in (b"", good[:40], b"not an archive"):
+            changed = good[:-60] + b"\xff" * 20 + good[-40:]
+            with self.assertRaises(zlib.error):
+                gzip.decompress(changed)
+            for damaged in (b"", good[:40], changed, b"not an archive"):
                 with self.subTest(damaged=damaged[:12]):
                     dest.write_bytes(damaged)
                     dependency.speech_archive(model, dest)
@@ -142,7 +148,13 @@ define internal fastcc void @__blood_sha256_dispatch(ptr %state) #0 {
 define internal fastcc void @__blood_sha256_shani(ptr %state) #2 {
   ret void
 }
+define internal fastcc void @__blood_sha256_avx2(ptr %state) #2 {
+  ret void
+}
 define internal fastcc i32 @__blood_crc32_ieee_x86(i32 %crc) #3 {
+  ret i32 %crc
+}
+define internal fastcc i32 @__blood_crc32_x86_clmul(i32 %crc) #3 {
   ret i32 %crc
 }
 define internal fastcc i1 @__blood_has_pclmul() #0 {
@@ -163,7 +175,13 @@ attributes #0 = { nounwind "target-cpu"="x86-64-v3" }
 attributes #2 = { nounwind "target-cpu"="x86-64-v3" "target-features"="+sha,+ssse3" }
 attributes #3 = { nounwind "target-cpu"="x86-64-v3" "target-features"="+pclmul" }
 """
-LINUX = SHARED + """
+
+
+def calls(names):
+    return "define void @calls() {\n" + "".join(f"  call i32 @{name}(i32 0)\n" for name in names) + "  ret void\n}\n"
+
+
+LINUX = SHARED + calls(linuxfns) + """
 @environ = external global ptr
 declare i64 @read(i32, ptr, i64) nounwind
 define void @start(i32 %f, ptr %b, i64 %n) #0 {
@@ -172,7 +190,7 @@ define void @start(i32 %f, ptr %b, i64 %n) #0 {
   br i1 %secure, label %disable, label %read_env
 }
 """
-WINDOWS = SHARED + """
+WINDOWS = SHARED + calls(winwrap.CRT + winwrap.SPECIAL + winwrap.SOCKETS) + """
 declare ptr @VirtualAlloc(ptr, i64, i32, i32) nounwind
 declare i32 @SetFilePointerEx(ptr, i64, ptr, i32) nounwind
 declare i32 @ReadFile(ptr, ptr, i32, ptr, ptr) nounwind
@@ -189,7 +207,10 @@ RESPELLED = [
     ("#2 = {", "#4 = {", '"target-features"="+sha,+ssse3"'),
     ("declare <4 x i32> @llvm.x86", "declare <4 x i32>  @fn(ptr) @llvm.x86", "@llvm.x86.sha256msg1"),
     ("define internal fastcc void @__blood_sha256_shani", "define hidden void @__blood_sha256_shani", "@__blood_sha256_shani"),
+    ("define internal fastcc void @__blood_sha256_avx2", "define hidden void @__blood_sha256_avx2", "@__blood_sha256_avx2"),
+    ("@__blood_sha256_dispatch", "@__blood_sha256_v2_dispatch", "@__blood_sha256_v2_dispatch"),
     ("@__blood_crc32_ieee_x86", "@__blood_crc32_fold_x86", "@__blood_crc32_fold_x86"),
+    ("@__blood_crc32_x86_clmul", "@__blood_crc32_fold_clmul", "@__blood_crc32_fold_clmul"),
     ("fastcc i1 @__blood_has_pclmul", "i1 @__blood_has_pclmul", "@__blood_has_pclmul"),
 ]
 RESPELLED_32 = [
@@ -207,9 +228,13 @@ RESPELLED_LINUX = [
     ("label %disable, label %read_env", "label %off, label %read_env", "%read_env"),
     ("label %disable, label %read_env", "label %disable, label %inspect", "%read_env"),
     ("@environ", "@__environ", "@environ"),
+    ("@fstat(", "@fstat64(", "@fstat("),
     ("@read(i32, ptr, i64) nounwind", "@read(i32, ptr, i64) nounwind\n@table = global ptr @read", "ptr @read"),
 ]
 RESPELLED_WINDOWS = [
+    ("@CreateFileW(", "@CreateFile2(", "@CreateFileW("),
+    ("@__p___argv(", "@__p___wargv(", "@__p___argv("),
+    ("@closesocket(", "@shutdown(", "@closesocket("),
     ("label %chk0, label %install", "label %check, label %install", "%has_env"),
     ("alternatename:blood", "alternatename:rt", "alternatename"),
     ("i64, i32, i32) nounwind", "i64, i32, i32) nounwind willreturn", "@VirtualAlloc"),
@@ -237,6 +262,10 @@ class CompilerOutput(unittest.TestCase):
         self.assertIn("call i32 @n_ReadFile(ptr %f", windows)
         self.assertIn("call x86_stdcallcc ptr @VirtualAlloc(ptr %x0, i32 %a1", windows)
         self.assertIn("br label %done", windows)
+
+    def test_a_generic_processor_build_is_rewritten_the_same_way(self):
+        for module, windows in ((LINUX, False), (WINDOWS, True)):
+            self.assertEqual(self.rewrite(module.replace("x86-64-v3", "x86-64"), windows), self.rewrite(module, windows))
 
     def test_a_changed_spelling_stops_a_32_bit_build(self):
         for module, windows, extra in ((LINUX, False, RESPELLED_LINUX), (WINDOWS, True, RESPELLED_WINDOWS)):

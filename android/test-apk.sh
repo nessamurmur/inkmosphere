@@ -13,7 +13,6 @@ sys.path.insert(0, str(Path("../portable").resolve()))
 from dependency import apksig
 apksig(Path(sys.argv[1]))
 PY
-printf '%s  %s\n' c070ed1394629d74641aa0906f60b2ffa1ee77e6366a1f93437f59717b1aeb89 "$sig" | sha256sum --check --quiet
 bash build-native.sh arm64-v8a
 bash build-native.sh x86_64
 read -r version build < <(python3 -IB -c 'import json; v=json.load(open("../portable/host/version.json")); print(v["version"], v["build"])')

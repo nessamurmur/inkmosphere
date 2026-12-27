@@ -23,8 +23,11 @@ def expect(modules, windows):
         from . import winwrap
 
         rules += [winwrap.RESTORE, winwrap.CRASH_GUARD]
+        wrapped = winwrap.CRT + winwrap.SPECIAL + winwrap.SOCKETS
     else:
         rules += [CRASH_GUARD, "@environ"]
+        wrapped = linuxfns
+    rules += [f"@{name}\\(" for name in wrapped]
     for rule in rules:
         if not any(re.search(rule, s, re.M) for s in modules):
             raise ValueError(CHANGED + "Not found: " + rule)
@@ -82,7 +85,7 @@ def plain(s):
     s = re.sub(
         r"^define internal fastcc i1 @__blood_has_pclmul[^\n]*\{\n(?:[^\n]*\n)*?\}\n", "", s, flags=re.M
     )
-    s = s.replace('"target-cpu"="x86-64-v3"', "")
+    s = re.sub(r'"target-cpu"="x86-64(?:-v3)?"', "", s)
     for n, name in [(16, "@llvm.x86.ssse3.pshuf.b.128"), (32, "@llvm.x86.avx2.pshuf.b")]:
         if name not in s:
             continue

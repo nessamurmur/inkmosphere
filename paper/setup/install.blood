@@ -53,7 +53,7 @@ pub fn plan(executable: str, version: str, args: [str]) -> Plan
     let invalid = "Set HOME to an absolute home directory."
     let home = user_home("HOME",invalid)?
     if home == "/" { fail ink.err(invalid) }
-    let data = if flags.unlink { "" } else { data_home(home)? }
+    let data = if flags.unlink { "" } else { data_home(home) }
     let source = parent(executable)
     check_path(source)?
     let bundle = load_bundle(source,version)?

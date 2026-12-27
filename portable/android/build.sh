@@ -33,8 +33,7 @@ PY
 printf '%s  %s\n' \
   34ffc4b2ab328bb255d5e4752a20d50f815a739dbe4340b6819057b2f56cc132 "$api" \
   028916a040b58f34c9c89984e1bc48f8da6581662014f2b66391860def8b9c36 "$aapt" \
-  58366f77067207c39a17d469de7b05701d2877212a9c55201bcb0af43e59e903 "$r8" \
-  c070ed1394629d74641aa0906f60b2ffa1ee77e6366a1f93437f59717b1aeb89 "$sig" | sha256sum --check --quiet
+  58366f77067207c39a17d469de7b05701d2877212a9c55201bcb0af43e59e903 "$r8" | sha256sum --check --quiet
 work="$(mktemp -d "$out/work.XXXXXXXX")"
 mkdir -p "$work/classes/com/android/tools" "$work/dex" "$work/home" "$work/speech"
 ln "$speech/model.tar.gz" "$work/speech/model.tar.gz" 2>/dev/null || cp "$speech/model.tar.gz" "$work/speech/model.tar.gz"

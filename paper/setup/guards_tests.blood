@@ -69,7 +69,7 @@ test "Client settings folders are absolute and fall back to the home directory" 
     }
 }
 
-test "Setup follows a linked home or data folder and no link below them" {
+test "Setup follows a linked home and no link below it" {
     provide { std.sys.MemFs, std.sys.Env.Test } {
         store.ensure_dir("/var/home/ada/disk")?
         std.sys.Fs.symlink("/var/home","/home")?
@@ -82,16 +82,16 @@ test "Setup follows a linked home or data folder and no link below them" {
             std.sys.Env.Test.set("HOME",home)
             assert (try user_home("HOME","")).is_err()
         }
-        std.sys.Fs.symlink("/var/home/ada/disk","/var/home/ada/.local")?
-        for data in ["","share"] {
+        std.sys.Env.Test.set("HOME","/home/ada/")
+        for (data,folder) in [("","/var/home/ada/.local/share"),("share","/var/home/ada/.local/share"),
+                              ("/home/ada","/var/home/ada"),("/home/ada/disk/share","/var/home/ada/disk/share"),
+                              ("/home/adam/share","/home/adam/share"),("/home/ada/../share","/var/home/ada/../share"),
+                              ("/data","/data")] {
             std.sys.Env.Test.set("XDG_DATA_HOME",data)
-            assert data_home("/var/home/ada")? == "/var/home/ada/.local/share"
+            assert data_home("/var/home/ada") == folder
         }
+        std.sys.Fs.symlink("/var/home/ada/disk","/var/home/ada/.local")?
         assert (try exists("/var/home/ada/.local/share")).is_err()
-        std.sys.Env.Test.set("XDG_DATA_HOME","/home/ada/.local/share")
-        assert data_home("/var/home/ada")? == "/var/home/ada/disk/share"
-        std.sys.Env.Test.set("XDG_DATA_HOME","/loop")
-        assert (try data_home("/var/home/ada")).is_err()
     }
 }
 

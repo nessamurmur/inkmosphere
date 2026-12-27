@@ -25,10 +25,12 @@ priv fn user_home(variable: str, unset: str) -> str needs { std.sys.Fs, std.sys.
     try { std.sys.Fs.resolve(path)? } catch { _ => fail ink.err("Check your home directory.") }
 }
 
-priv fn data_home(home: str) -> str needs { std.sys.Fs, std.sys.Env } fails { ink.Error } {
+priv fn data_home(home: str) -> str needs { std.sys.Env } {
     let path = store.env("XDG_DATA_HOME")
     if !std.path.OsPath.from_str(path).is_absolute() { return join(home,".local/share") }
-    try { std.sys.Fs.resolve(path)? } catch { _ => fail ink.err("Cannot inspect $path.") }
+    let named = store.clean(store.env("HOME"))
+    if path == named { return home.clone() }
+    try { join(home,std.text.strip_prefix(path,"$named/")?) } catch { std.NotFound { .. } => path }
 }
 
 priv fn exists(path: str) -> bool needs { std.sys.Fs } fails { ink.Error } {
