@@ -40,6 +40,7 @@ test "One rule finds the tip of an arrow in any direction, drawn from either end
                          pt(314,16),pt(327,0),pt(339,18)]
     let hooked: [Point] = [pt(0,0),pt(0,-60),pt(4,-98),pt(0,-100),pt(-11,-85),pt(0,-100),pt(11,-85)]
     let smallest: [Point] = [pt(0,0),pt(0,-18),pt(-4,-14),pt(0,-18),pt(4,-14)]
+    let overshot: [Point] = [pt(0,0),pt(0,-100),pt(-14,-86),pt(0,-101),pt(5,-96),pt(9,-91),pt(14,-86)]
     let two_heads: [Point] = [pt(90,9),pt(100,0),pt(90,-9),pt(100,0),pt(0,0),pt(10,-9),pt(0,0),pt(10,9)]
     for (points,pivot,outward) in [(right,1u64,true),(short,1,false),(up,1,true),(down,1,true),(diagonal,1,true),
                                    (left,1,true),(bent,6,true),(hooked,3,true),(smallest,1,true),(two_heads,4,true)] {
@@ -50,6 +51,9 @@ test "One rule finds the tip of an arrow in any direction, drawn from either end
         assert drawn_arrow(back.view_of()) == .Some(DrawnArrow { pivot, reversed: true, outward: false })
     }
     assert drawn_arrow(head_first) == .Some(DrawnArrow { pivot: 3, reversed: true, outward: false })
+    assert drawn_arrow(overshot) == .Some(DrawnArrow { pivot: 1, reversed: false, outward: false })
+    let back = mirrored(overshot.to_vec())
+    assert drawn_arrow(back.view_of()) == .Some(DrawnArrow { pivot: 5, reversed: true, outward: false })
 }
 
 test "Lines, loops, letters, marks and zigzags stay ordinary strokes in either direction" {
@@ -76,13 +80,46 @@ test "Lines, loops, letters, marks and zigzags stay ordinary strokes in either d
     }
 }
 
+test "The number 9 and a row of loops with a long last line are not arrows drawn head first" {
+    let shapes: Vec<Vec<Point>> = [
+        [pt(0,0),pt(-12,-3),pt(-21,7),pt(-17,22),pt(-5,26),pt(4,15),pt(0,0),pt(-12,-3),pt(-12,12),pt(-12,28),pt(-12,43),
+         pt(-12,59),pt(-13,74),pt(-13,90)],
+        [pt(0,0),pt(-3,4),pt(3,7),pt(4,-4),pt(-2,-6),pt(-3,5),pt(8,4),pt(14,7),pt(15,-3),pt(9,-6),pt(8,4),pt(20,4),
+         pt(32,3),pt(45,2),pt(57,2),pt(69,1),pt(81,0),pt(93,0)]
+    ]
+    for shape in shapes {
+        assert drawn_arrow(shape.view_of()).is_none()
+        assert heads_after_motion(shape.clone(),.None)? == 2
+    }
+}
+
+test "The desktop's right-pointing rule needs a line, two wings and a return to the tip" {
+    let kinked: [Point] = [pt(0,0),pt(92,0),pt(91,0),pt(100,0),pt(90,-9),pt(100,0),pt(90,9)]
+    let head_first: [Point] = [pt(90,9),pt(100,0),pt(90,-9),pt(100,0),pt(0,0)]
+    assert rightward_arrow(kinked) == .Some(DrawnArrow { pivot: 3, reversed: false, outward: false })
+    assert rightward_arrow(head_first) == .Some(DrawnArrow { pivot: 3, reversed: true, outward: false })
+    let line = pt(0,0)
+    let tip = pt(100,0)
+    let ordinary: [[Point]] = [
+        [line,pt(50,0),tip,pt(120,0),pt(140,0)],
+        [line,tip,pt(90,-9),tip,pt(99,9)],
+        [line,tip,pt(90,-9),tip,pt(90,1)],
+        [line,tip,pt(60,-9),tip,pt(90,9)],
+        [line,tip,pt(90,-40),tip,pt(90,9)],
+        [line,tip,pt(90,9),tip,pt(90,9)],
+        [line,tip,pt(90,-9),pt(85,0),pt(90,9)],
+        [line,tip,pt(90,-9),pt(90,9)]
+    ]
+    for points in ordinary { assert rightward_arrow(points).is_none() }
+}
+
 test "Ordinary strokes of any size, angle and pen speed are never arrows" {
     verify.property(seed: 9281, trials: 3000) { mut t =>
         let angle = t.pick(360).to_f64()*0.017453292519943295
         let size = t.uint_span(20,400).to_f64()
         let origin = xy(t.int_span(-900,900).to_f64(),t.int_span(-900,900).to_f64())
         let a = from(origin,angle,size)
-        let corners: Vec<Screen> = match t.pick(6) {
+        let corners: Vec<Screen> = match t.pick(7) {
             0 => [origin,a]
             1 => [origin,a,from(a,angle+t.uint_span(200,290).to_f64()/100.0,size*t.uint_span(7,12).to_f64()/10.0)]
             2 => [origin,a,from(a,angle+1.5707963267948966,size*t.uint_span(5,12).to_f64()/10.0)]
@@ -97,7 +134,8 @@ test "Ordinary strokes of any size, angle and pen speed are never arrows" {
                 }
                 path
             }
-            _ => [from(origin,angle+k.to_f64()*0.2617993877991494,size) for k in 0u64..=24]
+            5 => [from(origin,angle+k.to_f64()*0.2617993877991494,size) for k in 0u64..=24]
+            _ => [origin,a,from(a,angle+t.uint_span(200,250).to_f64()/100.0,size*t.uint_span(20,45).to_f64()/100.0)]
         }
         let points = pen(corners.view_of(),t.uint_span(2,12).to_f64())
         drawn_arrow(points.view_of()).is_none() && drawn_arrow(mirrored(points).view_of()).is_none()
@@ -113,11 +151,12 @@ test "An arrow drawn from either end at any angle keeps its single head in whole
         let wing = size*t.uint_span(14,32).to_f64()/100.0
         let spread = t.uint_span(35,90).to_f64()/100.0
         let back = angle+3.141592653589793
-        let points = pen([tail,tip,from(tip,back-spread,wing),tip,from(tip,back+spread,wing)],t.uint_span(2,12).to_f64())
+        let again = from(tip,t.pick(360).to_f64()*0.017453292519943295,t.uint_span(0,20).to_f64()/10.0)
+        let points = pen([tail,tip,from(tip,back-spread,wing),again,from(tip,back+spread,wing)],t.uint_span(2,12).to_f64())
         if t.pick(2) == 1 { points.reverse() }
         let .Some(a) = drawn_arrow(points.view_of()) else { return false }
         let around = Region.new(pt(-2000,-2000),pt(2000,2000))
-        a.route(points.view_of())[0].point() == tail.point() && points[a.pivot].screen().distance(tip) < 2.0 &&
+        a.route(points.view_of())[0].point() == tail.point() && points[a.pivot].screen().distance(tip) < size*0.045 &&
             (heads_after_motion(points.clone(),.None) ?? 0) == 1 && (heads_after_motion(points,around) ?? 0) == 1
     }
 }

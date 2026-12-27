@@ -61,6 +61,13 @@ test "Today a kept motion on a left-pointing arrow drawn from its tail runs to t
     assert rest.len() == 3 && ends(rest[1]) == (ink.pt(-100,0),ink.pt(0,0)) && rest[2].points[1].point() == ink.pt(0,0)
 }
 
+test "A kept motion on an upright arrow runs from its tail to its tip" {
+    let up: Vec<ink.Point> = [ink.pt(0,0),ink.pt(0,-100),ink.pt(-9,-90),ink.pt(0,-100),ink.pt(9,-90)]
+    let b = sheet([.Draw { points: up },.AnimateArrowRight { stroke_id: 1 }])?
+    let rest = paint(b,7000.0).paths
+    assert rest.len() == 3 && ends(rest[1]) == (ink.pt(0,0),ink.pt(0,-100)) && rest[2].points[1].point() == ink.pt(0,-100)
+}
+
 test "Today a reveal of a longer arrow drawn from its tail rests without its drawn head" {
     let right: Vec<ink.Point> = [ink.pt(0,0),ink.pt(100,0),ink.pt(90,-9),ink.pt(100,0),ink.pt(90,9)]
     let b = sheet([.Draw { points: right },.AnimateLeftToRight { stroke_id: 1 }])?

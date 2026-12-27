@@ -81,6 +81,17 @@ test "A left, up or down arrow moves its own head along its line and never shows
     } }
 }
 
+test "A moving arrowhead leaves the strokes painted after it in place" {
+    provide { std.Unsafe } { provide { Gtk, Pixels } {
+        let points: [ink.Point] = [ink.pt(20,100),ink.pt(180,100),ink.pt(160,85),ink.pt(180,100),ink.pt(160,115)]
+        let seen = drawn { cr =>
+            motion(cr,points,.AnimateArrowRight,0)
+            line(cr,[ink.pt(180,20)],INK,20.0)
+        }
+        assert color(seen,180,20) == 0x202d3b
+    } }
+}
+
 test "An arrow with a head at both ends still moves its right one" {
     provide { std.Unsafe } { provide { Gtk, Pixels } {
         let points: [ink.Point] = [ink.pt(160,115),ink.pt(180,100),ink.pt(160,85),ink.pt(180,100),ink.pt(20,100),
