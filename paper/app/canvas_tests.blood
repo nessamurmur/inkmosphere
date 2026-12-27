@@ -1,0 +1,112 @@
+namespace app
+
+test "A partial reveal cuts a slanted stroke where it crosses the edge, whichever way it was drawn" {
+    provide { std.Unsafe } { provide { Gtk, Pixels } {
+        let down: [ink.Point] = [ink.pt(0,0),ink.pt(200,200)]
+        let up: [ink.Point] = [ink.pt(200,200),ink.pt(0,0)]
+        for points in [down,up] {
+            let seen = drawn { cr => route(cr,points,INK,4.0,100.0) }
+            assert color(seen,50,50) == 0x202d3b && color(seen,96,96) == 0x202d3b
+            assert color(seen,110,110) == 0xffffff
+            assert color(seen,97,8) == 0xffffff && color(seen,97,190) == 0xffffff
+        }
+    } }
+}
+
+test "A stroke that leaves the revealed part and comes back lower is not joined along the edge" {
+    provide { std.Unsafe } { provide { Gtk, Pixels } {
+        let points: [ink.Point] = [ink.pt(20,20),ink.pt(180,20),ink.pt(180,180),ink.pt(20,180)]
+        let seen = drawn { cr => route(cr,points,INK,4.0,100.0) }
+        assert color(seen,60,20) == 0x202d3b && color(seen,60,180) == 0x202d3b
+        assert color(seen,97,20) == 0x202d3b && color(seen,97,180) == 0x202d3b
+        assert color(seen,140,20) == 0xffffff && color(seen,140,180) == 0xffffff
+        assert color(seen,99,100) == 0xffffff && color(seen,60,100) == 0xffffff
+    } }
+}
+
+test "A single tap paints a round dot as wide as the pen" {
+    provide { std.Unsafe } { provide { Gtk, Pixels } {
+        let seen = drawn { cr => line(cr,[ink.pt(100,100)],INK,20.0) }
+        assert color(seen,92,100) == 0x202d3b && color(seen,107,100) == 0x202d3b
+        assert color(seen,100,92) == 0x202d3b && color(seen,100,107) == 0x202d3b
+        assert color(seen,88,100) == 0xffffff && color(seen,112,100) == 0xffffff
+        assert color(seen,91,91) == 0xffffff && color(seen,108,108) == 0xffffff
+    } }
+}
+
+test "A left to right reveal finishes in 1.7 seconds, rests and starts over after 2.8" {
+    provide { std.Unsafe } { provide { Gtk, Pixels } {
+        let points: [ink.Point] = [ink.pt(20,100),ink.pt(180,100)]
+        for (elapsed,near,middle,far) in [
+            (0u64,false,false,false),(850_000_000,true,true,false),(1_700_000_000,true,true,true),
+            (2_799_999_999,true,true,true),(2_800_000_000,false,false,false)] {
+            let seen = drawn { cr => motion(cr,points,.AnimateLeftToRight,elapsed) }
+            assert (color(seen,40,100) == 0x202d3b) == near
+            assert (color(seen,95,100) == 0x202d3b) == middle
+            assert (color(seen,170,100) == 0x202d3b) == far
+        }
+    } }
+}
+
+test "A drawn arrowhead travels along its line for 1.8 seconds and rests where it was drawn" {
+    provide { std.Unsafe } { provide { Gtk, Pixels } {
+        let points: [ink.Point] = [ink.pt(20,100),ink.pt(100,100),ink.pt(180,100),ink.pt(160,85),
+            ink.pt(180,100),ink.pt(160,115)]
+        for (elapsed,at) in [(0u64,46u64),(900_000_000,113),(1_800_000_000,180),(2_649_999_999,180),(2_650_000_000,46)] {
+            let seen = drawn { cr => motion(cr,points,.AnimateArrowRight,elapsed) }
+            for tip in [46u64,113,180] {
+                assert (color(seen,tip-2,100) == 0x0d756c) == (tip == at)
+            }
+        }
+    } }
+}
+
+test "A left, up or down arrow moves its own head along its line and never shows a second one" {
+    provide { std.Unsafe } { provide { Gtk, Pixels } {
+        for turn in 0u64..3 {
+            let right = [ink.pt(20,100),ink.pt(100,100),ink.pt(180,100),ink.pt(160,85),ink.pt(180,100),ink.pt(160,115)]
+            let points: Vec<ink.Point> = []
+            for p in right {
+                points.push(if turn == 0 { ink.pt(200-p.x,p.y) } else if turn == 1 { ink.pt(p.y,200-p.x) } else { ink.pt(p.y,p.x) })
+            }
+            for (elapsed,at) in [(0u64,46u64),(900_000_000,113),(1_800_000_000,180),(2_649_999_999,180),(2_650_000_000,46)] {
+                let seen = drawn { cr => motion(cr,points.view_of(),.AnimateArrowRight,elapsed) }
+                for tip in [22u64,46,113,180] {
+                    let near = tip-2
+                    let shown = if turn == 0 { color(seen,199-near,100) } else if turn == 1 { color(seen,100,199-near) } else { color(seen,100,near) }
+                    assert (shown == 0x0d756c) == (tip == at)
+                }
+            }
+        }
+    } }
+}
+
+test "A moving arrowhead leaves the strokes painted after it in place" {
+    provide { std.Unsafe } { provide { Gtk, Pixels } {
+        let points: [ink.Point] = [ink.pt(20,100),ink.pt(180,100),ink.pt(160,85),ink.pt(180,100),ink.pt(160,115)]
+        let seen = drawn { cr =>
+            motion(cr,points,.AnimateArrowRight,0)
+            line(cr,[ink.pt(180,20)],INK,20.0)
+        }
+        assert color(seen,180,20) == 0x202d3b
+    } }
+}
+
+test "An arrow with a head at both ends still moves its right one" {
+    provide { std.Unsafe } { provide { Gtk, Pixels } {
+        let points: [ink.Point] = [ink.pt(160,115),ink.pt(180,100),ink.pt(160,85),ink.pt(180,100),ink.pt(20,100),
+            ink.pt(40,85),ink.pt(20,100),ink.pt(40,115)]
+        let seen = drawn { cr => motion(cr,points,.AnimateArrowRight,1_800_000_000) }
+        assert color(seen,166,89) == 0x0d756c && color(seen,34,89) != 0x0d756c
+    } }
+}
+
+test "The head of a bent arrow goes around the bend and leaves the rest of the line pale" {
+    provide { std.Unsafe } { provide { Gtk, Pixels } {
+        let points: [ink.Point] = [ink.pt(40,180),ink.pt(180,180),ink.pt(180,20),
+            ink.pt(168,38),ink.pt(180,20),ink.pt(192,38)]
+        let seen = drawn { cr => motion(cr,points,.AnimateArrowRight,900_000_000) }
+        assert color(seen,100,180) == 0x202d3b && color(seen,180,175) == 0x202d3b
+        assert color(seen,180,158) == 0x0d756c && color(seen,180,60) == 0xb8c9c6
+    } }
+}

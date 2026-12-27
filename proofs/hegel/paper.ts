@@ -3,8 +3,6 @@ import {actions, extract, registerCustomAction, weighted} from "@antithesishq/bo
 export {noHttpErrorCodes, noUncaughtExceptions, noUnhandledPromiseRejections}
   from "@antithesishq/bombadil/browser/defaults"
 
-// Explore ordinary drawing, viewport changes and playback, never Share or
-// Keep. No private URL, image content or text is returned by this extractor.
 const page = extract(({document,window}) => {
   const canvas = document.querySelector("canvas")
   const title = document.title.split(" · ")[0]
@@ -26,8 +24,6 @@ export const paperOnly = always(() => !page.current.ready || page.current.paperO
 export const noSubmission = always(() => !page.current.ready || page.current.passive)
 export const staysLocal = always(() => page.current.local)
 
-// The lost-modifier case used to be easy to miss with mouse-only actions.
-// A stale Control flag from another window must never submit this drawing.
 const interrupted = registerCustomAction("lostFocus",async (_document,window) => {
   const input = (type:string,key:string) => window.dispatchEvent(
     new KeyboardEvent(type,{key,ctrlKey:true,bubbles:true,cancelable:true}))
@@ -47,8 +43,6 @@ const released = registerCustomAction("lostShift",async (_document,window) => {
   input("keyup","Shift")
 })
 
-// Stop adding strokes before the driver stops. This lets pending saves
-// drain so the request count can be checked exactly against the journal.
 export const loading = actions(() => ["Wait"]).when(() => !page.current.ready)
 export const draw = weighted([
   [8,{MouseDrag:{from:{x:120,y:180},to:{x:650,y:390},steps:[3,18],delayMillis:2}}],

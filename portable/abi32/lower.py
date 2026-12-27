@@ -1,15 +1,42 @@
-"""Translate the Blood 0.0.20 amd64 bootstrap IR to 32-bit LLVM modules."""
-
 import re
+
+TEXT = r"\{ ptr, i64, i64 \}"
+INLINE_TEXT = (
+    r"%rtsp_(\d+) = inttoptr i64 ([^ ]+) to ptr\n  %rtsdp_\1 = select i1 %rtse_\1, ptr @.str_nl, ptr %rtsp_\1\n"
+    r"  %rtsv0_\1 = insertvalue " + TEXT + r" poison, ptr %rtsdp_\1, 0"
+)
+WORDS = {"%wp": "%w0", "%hwp": "%h0"}
+CONSTANT = r"^@qconst_val_\w+ = [^\n]*constant <\{[^\n]+"
+CRASH_GUARD = "br i1 %secure, label %disable, label %read_env"
+CHANGED = "The Blood compiler output has changed. Review the rewrites in portable/abi32. "
+
+
+def refuse(s, *leftovers):
+    found = re.search("|".join(leftovers), s, re.M)
+    if found:
+        raise ValueError(CHANGED + "Left over: " + found[0][:160])
+
+
+def expect(modules, windows):
+    rules = [INLINE_TEXT, CONSTANT, *(f"insertvalue {TEXT} [^,\\n]+, ptr {name}, 0" for name in WORDS)]
+    if windows:
+        from . import winwrap
+
+        rules += [winwrap.RESTORE, winwrap.CRASH_GUARD]
+        wrapped = winwrap.CRT + winwrap.SPECIAL + winwrap.SOCKETS
+    else:
+        rules += [CRASH_GUARD, "@environ"]
+        wrapped = linuxfns
+    rules += [f"@{name}\\(" for name in wrapped]
+    for rule in rules:
+        if not any(re.search(rule, s, re.M) for s in modules):
+            raise ValueError(CHANGED + "Not found: " + rule)
 
 
 def fields(s):
-    # Preserve the full first word of the 23-byte small-string union.
-    # The compiler also uses this triple for Vec. Pointer-to-word casts
-    # for that case zero-extend addresses. Field indices stay unchanged.
     def insert(m):
         key, head, ptr = m.groups()
-        source = {"%wp": "%w0", "%hwp": "%h0"}.get(ptr)
+        source = WORDS.get(ptr)
         if source:
             return f"{key} = {head}, i64 {source}, 0"
         return f"{key}.wide = ptrtoint ptr {ptr} to i64\n  {key} = {head}, i64 {key}.wide, 0"
@@ -19,18 +46,15 @@ def fields(s):
         return f"{key}.wide = {head}, 0\n  {key} = inttoptr i64 {key}.wide to ptr"
 
     s = re.sub(
-        r"%rtsp_(\d+) = inttoptr i64 ([^ ]+) to ptr\n  %rtsdp_\1 = select i1 %rtse_\1, ptr @.str_nl, ptr %rtsp_\1\n  %rtsv0_\1 = insertvalue \{ ptr, i64, i64 \} poison, ptr %rtsdp_\1, 0",
+        INLINE_TEXT,
         r"%rtsdp_\1 = select i1 %rtse_\1, i64 ptrtoint (ptr @.str_nl to i64), i64 \2\n  %rtsv0_\1 = insertvalue { ptr, i64, i64 } poison, i64 %rtsdp_\1, 0",
         s,
     )
-    # Blood's 23-byte inline strings use the entire pointer word for data.
-    t = r"\{ ptr, i64, i64 \}"
-    s = re.sub(r"(%[\w.]+) = (insertvalue " + t + r" [^,\n]+), ptr ([^,\n]+), 0", insert, s)
-    s = re.sub(r"(%[\w.]+) = (extractvalue " + t + r" [^,\n]+), 0\b", extract, s)
+    s = re.sub(r"(%[\w.]+) = (insertvalue " + TEXT + r" [^,\n]+), ptr ([^,\n]+), 0", insert, s)
+    s = re.sub(r"(%[\w.]+) = (extractvalue " + TEXT + r" [^,\n]+), 0\b", extract, s)
     s = s.replace("{ ptr, i64, i64 }", "{ i64, i64, i64 }")
-    # Packed constant records require an explicit high half after each relocation.
     s = re.sub(
-        r"^@qconst_val_\w+ = [^\n]*constant <\{[^\n]+",
+        CONSTANT,
         lambda m: re.sub(r"\bptr( @[^, ]+)?,", r"ptr\1, i32 0,", m[0]).replace("ptr, i32 0,", "ptr, i32,"),
         s,
         flags=re.M,
@@ -39,8 +63,6 @@ def fields(s):
 
 
 def plain(s):
-    # Use the scalar functions emitted by Blood in the same translation
-    # unit. x86-64 vector instructions are unavailable on these CPUs.
     for alg, variant, fallback in [
         ("sha256", "avx2|shani|dispatch", "scalar"),
         ("crc32", "ieee_dispatch|ieee_x86|x86_clmul", "ieee_sw"),
@@ -59,13 +81,11 @@ def plain(s):
             "@__blood_" + alg + ("_ieee_dispatch" if alg == "crc32" else "_dispatch"),
             "@__blood_" + alg + "_" + fallback,
         )
-    s = re.sub(r"^(?:attributes #[23] = .*|declare [^@\n]+@llvm\.x86.*)$", "", s, flags=re.M)
+    s = re.sub(r'^(?:attributes #[23] = .*"target-features".*|declare [^@\n]+@llvm\.x86.*)$', "", s, flags=re.M)
     s = re.sub(
         r"^define internal fastcc i1 @__blood_has_pclmul[^\n]*\{\n(?:[^\n]*\n)*?\}\n", "", s, flags=re.M
     )
-    s = s.replace('"target-cpu"="x86-64-v3"', "")
-    # Implement the x86 lane shuffle on fixed-width LLVM vectors. Top
-    # bit means zero. Indexing restarts every 16 bytes.
+    s = re.sub(r'"target-cpu"="x86-64(?:-v3)?"', "", s)
     for n, name in [(16, "@llvm.x86.ssse3.pshuf.b.128"), (32, "@llvm.x86.avx2.pshuf.b")]:
         if name not in s:
             continue
@@ -83,6 +103,13 @@ def plain(s):
             s += f"  %w{i} = insertelement {ty} {prev}, i8 %o{i}, i32 {i}\n"
             prev = f"%w{i}"
         s += f"  ret {ty} {prev}\n}}\n"
+    refuse(
+        s,
+        r'"target-(?:cpu|features)"[^ ]*',
+        r"@llvm\.x86\.\w+",
+        r"@__blood_(?:sha256|crc32)_\w*(?:avx2|shani|dispatch|x86|clmul)",
+        "@__blood_has_pclmul",
+    )
     return s
 
 
@@ -94,11 +121,16 @@ def lower(s, windows):
     if windows:
         from . import winwrap
 
-        return winwrap.wrap(s)
-    # Blood's crash printer decodes x86-64 ucontext and ELF headers.
-    # Keep OS default signals and the compiler's ordinary bounds checks.
-    s = s.replace("@environ", "@n_environ").replace(
-        "br i1 %secure, label %disable, label %read_env", "br label %disable"
+        s = winwrap.wrap(s)
+    else:
+        s = s.replace("@environ", "@n_environ").replace(CRASH_GUARD, "br label %disable")
+        s = re.sub(r"@(" + "|".join(linuxfns) + r")\(", r"@n_\1(", s)
+        refuse(s, r"\bptr @(?:" + "|".join(linuxfns) + r")\b")
+    refuse(
+        s,
+        r"\{\s*ptr,\s*i64,\s*i64\s*\}",
+        r"%rtsdp_\d+ = select i1 [^\n]*, ptr [^\n]*",
+        r'^@[^\n"]*<\{[^\n"]*\bptr(?!(?: @[^,\n]+)?, i32\b)',
+        r"^declare (?![^\n@]*@(?:_*blood|qfnthunk_|llvm\.|n_|strtou?ll\(|SetFilePointerEx\())[^\n]*\bi64\b[^\n]*",
     )
-    s = re.sub(r"@(" + "|".join(linuxfns) + r")\(", r"@n_\1(", s)
     return s

@@ -114,8 +114,6 @@ def renderer():
 
 def frame(proc):
     if os.name == "nt":
-        # Windows select() only accepts sockets. Ensure the test fails if
-        # the conversation blocks on its anonymous pipe.
         timer = threading.Timer(8, proc.kill)
         timer.start()
         try:
@@ -147,8 +145,6 @@ def launch(binary, root, settings, handler_timeout=4):
     env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"], HOME=str(root),
                XDG_CONFIG_HOME=str(root), HTTP_PROXY="http://127.0.0.1:1", NO_PROXY="")
     if os.name == "nt":
-        # Run under embeddable Windows Python (including under Wine). Use
-        # a private URL handler to capture the link without a real browser.
         runtime = Path(sys.executable).parent
         if not list(runtime.glob("python*._pth")):
             raise ValueError("Run with embeddable Windows Python.")
@@ -164,9 +160,6 @@ def launch(binary, root, settings, handler_timeout=4):
                           bufsize=0) as proc:
         try:
             assert frame(proc) == {"kind": "ready"}
-            # On Windows the synthetic URL handler starts a separate
-            # Python interpreter. Allow for software CPU emulation here
-            # without changing the app, pipe or HTTP deadlines.
             url = wait_for(lambda: link.exists() and link.read_text(), handler_timeout)
             assert url.startswith(ORIGIN + "/#")
             headers = {"X-Inkmosphere": url.split("#")[1], "Origin": ORIGIN}
@@ -275,6 +268,31 @@ def check(binary, handler_timeout=4):
             page("close")
         assert (root / "book/page.paper").read_bytes() == journal
         print("PASS unconfigured device fallback and no edits or private speech in the journal.")
+        if os.name != "nt":
+            reload(binary, root, settings, handler_timeout)
+
+
+def reload(binary, root, settings, handler_timeout):
+    path = root / "book/page.paper"
+    with launch(binary, root, settings, handler_timeout) as (_, headers):
+        def page(op, status=200, **kwargs):
+            return post("/paper", dict(op=op, tab=opened["tab"], **kwargs), status, **headers)
+
+        opened = {"tab": ""}
+        opened = page("open")
+        copy = path.with_suffix(".synced")
+        shutil.copy(path, copy)
+        copy.replace(path)
+        second = dict(EVENT, id="second", base=1)
+        assert page("save", 409, event=second) == {"error": "The sheet changed. Reopen it before writing again."}
+        assert "error" in page("save", 409, event=second)
+        opened = page("open")
+        assert opened["events"] == [EVENT]
+        assert page("save", event=second) == {"ok": True}
+        opened = page("open")
+        assert opened["events"] == [EVENT, second]
+        page("close")
+    print("PASS reloading the page opens a replaced paper again.")
 
 
 def discovery(binary):
@@ -289,8 +307,6 @@ def discovery(binary):
                             capture_output=True, check=True, timeout=8)
     replies = list(map(json.loads, result.stdout.splitlines()))
     assert [r["id"] for r in replies] == list(range(len(calls)))
-    # Check release identity against each package before comparing protocol
-    # behavior. The same transcript spans the 0.5.1 to 0.6.0 upgrade.
     version = json.loads(binary.with_name("version.json").read_bytes())["version"]
     for row in replies[:5]:
         server = row["result"]["serverInfo"]

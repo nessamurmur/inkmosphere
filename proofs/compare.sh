@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Rebuild a fixed, independent oracle from Git, never from the working tree.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077

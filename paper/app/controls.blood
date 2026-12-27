@@ -1,11 +1,8 @@
 namespace app
 
-pub const ESC: u32 = 0xff1b
-pub const ENTER: u32 = 0xff0d
-pub const HOME: u32 = 0xff50
-priv const CONTROL_L: u32 = 0xffe3
-priv const CONTROL_R: u32 = 0xffe4
-priv const MODS: u32 = 0x1c00000d
+priv const BTN_TOUCH: u32 = 330
+priv const BTN_STYLUS: u32 = 331
+priv const BTN_STYLUS2: u32 = 332
 
 @derive(Copy,Eq)
 pub enum Hit { Empty, Shortcuts, Browse, Swap, Open, Copy, Select(u64), Close }
@@ -46,24 +43,24 @@ priv fn Desk.cancel(mut a: Desk) needs { Gio, std.sys.Stdio } {
 priv fn key_input(mut a: Desk, pressed: bool, key: u32, mask: u32)
     needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, std.sys.Stdio, Gtk, Gio } fails { ink.Error } {
     let mods = mask & MODS
-    if key == CONTROL_L || key == CONTROL_R { a.control = pressed }
-    if key == 0xffe1 || key == 0xffe2 { a.pen.shift = pressed }
+    if is_control(key) { a.control = pressed }
+    if is_shift(key) { a.pen.shift = pressed }
     if a.mic.busy() {
-        let shift = key == 0xffe1 || key == 0xffe2
-        let modified = key == CONTROL_L || key == CONTROL_R || key == 0xffe9 || key == 0xffea || key == 0xffeb || key == 0xffec
+        let shift = is_shift(key)
+        let command = is_command(key)
         if !pressed && key == 'v' && a.mic.trigger != .Pen {
             a.release_voice(a.mic.trigger)
         } else if pressed && key == ESC {
             let _ = a.pen.send(.Cancel,a.surface.camera,a.surface.size)
             a.stop_voice(false)
             return
-        } else if pressed && (key == ENTER || key == 0xff8d) {
+        } else if pressed && is_enter(key) {
             return
         } else if (a.mic.stage == .Recording || a.mic.stage == .Armed) &&
-            ((shift && pressed != (a.mic.trigger == .Talk)) || (modified && pressed)) {
+            ((shift && pressed != (a.mic.trigger == .Talk)) || (command && pressed)) {
             let _ = a.pen.send(.Cancel,a.surface.camera,a.surface.size)
             a.stop_voice(false)
-        } else if pressed && key != 'v' && !shift && !modified { a.stop_voice(false) }
+        } else if pressed && key != 'v' && !shift && !command { a.stop_voice(false) }
     }
     if !pressed {
         for i in 0..a.pressed.len() {
@@ -71,8 +68,7 @@ priv fn key_input(mut a: Desk, pressed: bool, key: u32, mask: u32)
         }
         return
     }
-    // Never honor a held shortcut after focus moved from another app.
-    if mods & 4 != 0 && !a.control { return }
+    if mods & CONTROL != 0 && !a.control { return }
     if a.pressed.contains(key) {
         if a.panel != .Papers { return }
     } else { a.pressed.push(key) }
@@ -83,41 +79,41 @@ priv fn key_input(mut a: Desk, pressed: bool, key: u32, mask: u32)
         return
     }
     if a.panel == .Papers {
-        if (key == ENTER || key == 0xff8d) && mods == 4 { a.hit(.Copy)? }
-        if key == 0xff52 || key == 0xff54 {
-            a.papers.step(key == 0xff54)
+        if is_enter(key) && mods == CONTROL { a.hit(.Copy)? }
+        if key == UP || key == DOWN {
+            a.papers.step(key == DOWN)
             a.follow_row()
             a.dirty = true
         }
         return
     }
     if !a.idle() { return }
-    if key == 'h' && mods == 1 {
+    if key == 'h' && mods == SHIFT {
         a.hit(if a.panel == .Help { .Close } else { .Shortcuts })?
         return
     }
-    if key == 'o' && mods == 4 { a.hit(.Browse)?; return }
+    if key == 'o' && mods == CONTROL { a.hit(.Browse)?; return }
     if a.panel != .Canvas { return }
-    if key == CONTROL_L || key == CONTROL_R || key == 0xffe1 || key == 0xffe2 { return }
+    if is_control(key) || is_shift(key) { return }
     a.notice = ""
     a.dirty = true
-    if key == 'v' && (mods == 0 || mods == 1) {
-        a.press_voice(if mods == 1 { .Talk } else { .Dictate })?
+    if key == 'v' && (mods == 0 || mods == SHIFT) {
+        a.press_voice(if mods == SHIFT { .Talk } else { .Dictate })?
         return
     }
     if key == HOME { a.surface.camera = ink.Camera {}; return }
-    if mods == 4 && (key == ENTER || key == 0xff8d) { a.send()?; return }
-    if mods == 5 && key == 'c' { a.copy_ink()?; return }
-    if mods == 5 && key == 'v' { a.copy_words()?; return }
+    if mods == CONTROL && is_enter(key) { a.send()?; return }
+    if mods == CONTROL_SHIFT && key == 'c' { a.copy_ink()?; return }
+    if mods == CONTROL_SHIFT && key == 'v' { a.copy_words()?; return }
     if mods == 0 && (key == 'r' || key == 'l') && a.surface.draft().is_none() {
         a.surface.select(key == 'l')
         a.stop_voice(true)
         return
     }
-    if mods == 0 && key == 'f' { a.surface.camera.fit(a.sheet.page,a.surface.size); return }
-    let change: Option<ink.Change> = if mods == 4 && key == 'k' { a.surface.keep(a.sheet.page)? }
-        else if mods == 4 && key == 'z' { a.surface.undo(a.sheet.page) }
-        else if mods == 5 && key == 'z' && a.surface.drawing() { a.sheet.page.redo() }
+    if mods == 0 && key == 'f' { a.surface.camera.fit(a.sheet.page,a.surface.size,ink.FIT_MARGIN); return }
+    let change: Option<ink.Change> = if mods == CONTROL && key == 'k' { a.surface.keep(a.sheet.page)? }
+        else if mods == CONTROL && key == 'z' { a.surface.undo(a.sheet.page) }
+        else if mods == CONTROL_SHIFT && key == 'z' && a.surface.drawing() { a.sheet.page.redo() }
         else { .None }
     a.commit(move change)?
 }
@@ -140,40 +136,42 @@ priv fn intent(mut a: Desk, move action: ink.Intent)
     a.commit(move change)?
 }
 
-priv fn pointer(mut a: Desk, kind: i32, at: ink.Screen, button: u32, device: i32, mask: u32)
+priv fn pointer(mut a: Desk, kind: PointerKind, at: ink.Screen, button: u32, device: Device, mask: u32)
     needs { std.sys.Fs, std.sys.Random, std.sys.Env, Gtk, Gio } fails { ink.Error } {
-    // Track proximity even under an overlay. Otherwise leaving range
-    // while Help is visible could disable mouse input after it closes.
-    let source: ink.Pointer = if kind == 20 { .In }
-        else if kind == 21 || (kind == 11 && (device == 1 || device == 2)) { .Out }
-        else if device == 1 || device == 2 { .Tablet } else { .Mouse }
+    let tablet = device != .Mouse
+    let source: ink.Pointer = match kind {
+        .Near => .In
+        .Far => .Out
+        .Leave if tablet => .Out
+        _ => if tablet { .Tablet } else { .Mouse }
+    }
     if !a.pointers.accept(source,a.pen.drag != .Idle) { return }
-    if kind == 4 && a.mic.busy() && !a.pen.holding() { a.stop_voice(false) }
-    if kind == 4 && button == 1 && a.idle() {
+    if kind == .Down && a.mic.busy() && !a.pen.holding() { a.stop_voice(false) }
+    if kind == .Down && button == 1 && a.idle() {
         let hit = a.hit_test(at)
         if hit != .Empty { a.hit(hit)?; return }
     }
     if a.panel != .Canvas { return }
-    if a.contacts.active() && device != 1 && device != 2 { return }
-    let tool: ink.Tool = if device == 2 { .Eraser } else { .Stylus }
+    if a.contacts.active() && !tablet { return }
+    let tool: ink.Tool = if device == .Eraser { .Eraser } else { .Stylus }
     let cam = a.surface.camera
     let size = a.surface.size
-    let b: u32 = match button { 330 => 1, 331 => 2, 332 => 3, _ => button }
+    let b: u32 = match button { BTN_TOUCH => 1, BTN_STYLUS => 2, BTN_STYLUS2 => 3, _ => button }
     let input: ink.PenInput = match kind {
-        3 => {
+        .Move => {
             if a.pen.drag == .Idle { let _ = a.pen.send(.Hover(at),cam,size); return }
             .Move(at)
         }
-        20 => .Proximity(tool)
-        21 => .Out
-        11 => {
-            if device == 1 || device == 2 { .Leave }
+        .Near => .Proximity(tool)
+        .Far => .Out
+        .Leave => {
+            if tablet { .Leave }
             else if a.pen.holding() || a.pen.drag == .Erase { .Cancel }
             else { return }
         }
-        4 | 7 => {
-            let down = kind == 4
-            if down { a.contacts.cancel(); a.pen.shift = mask & 1 != 0 }
+        .Down | .Up => {
+            let down = kind == .Down
+            if down { a.contacts.cancel(); a.pen.shift = mask & SHIFT != 0 }
             if b == 1 { if down { .Down(tool,at) } else { .Up(at) } }
             else if b == 2 || b == 3 {
                 let pan = if a.swapped { b == 3 } else { b == 2 }
@@ -182,7 +180,6 @@ priv fn pointer(mut a: Desk, kind: i32, at: ink.Screen, button: u32, device: i32
                 .Button { pan, pressed: down }
             } else { return }
         }
-        _ => return
     }
     let action = a.pen.send(input,cam,size)
     intent(mut a,move action)?
@@ -215,13 +212,13 @@ pub fn Desk.handle(mut a: Desk, input: Raw)
             a.dirty = true
         }
         .Touch { kind,at,id } => {
-            if kind == 37 && a.mic.busy() { a.stop_voice(false) }
+            if kind == .Down && a.mic.busy() { a.stop_voice(false) }
             if a.panel != .Canvas || a.pen.drag != .Idle { return }
             let action: ink.Intent = match kind {
-                37 => { a.contacts.begin(id,.Finger,at,a.surface.camera); .Nothing }
-                38 => a.contacts.moved(id,at,a.surface.camera)
-                39 => a.contacts.end(id,at,a.surface.camera)
-                _ => { a.contacts.cancel(); .Nothing }
+                .Down => { a.contacts.begin(id,.Finger,at,a.surface.camera); .Nothing }
+                .Move => a.contacts.moved(id,at,a.surface.camera)
+                .Up => a.contacts.end(id,at,a.surface.camera)
+                .Cancel => { a.contacts.cancel(); .Nothing }
             }
             intent(mut a,move action)?
         }

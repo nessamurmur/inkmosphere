@@ -28,10 +28,7 @@ priv fn fixture(mut p: Page, drawing: models.Drawing) -> bool {
 
 priv fn project(s: Surface) -> Option<Proposal> {
     let .Preview(_,p) = s.stage else { return .None }
-    .Some(Proposal {
-        revision: p.revision, stroke_id: p.target
-        action: if p.change is .AnimateArrowRight { .. } { .AnimateArrowRight } else { .AnimateLeftToRight }
-    })
+    p.motion()
 }
 
 priv fn maybe_offer(o: Option<models.Offer>) -> Option<Proposal> { if o is .Some(v) { .Some(real_offer(v)) } else { .None } }
@@ -44,7 +41,7 @@ priv fn matches_review(state: models.Selection, input: models.ReviewInput, expec
     if state.draft is .Some(o) {
         let proposal = real_offer(o)
         let preview = Preview {
-            revision: proposal.revision, target: proposal.stroke_id
+            revision: proposal.revision
             change: proposal.change() ?? .Redo { edit: 0 }
         }
         s.stage = .Preview(Draft { revision: 2,target,circle: [] },move preview)
@@ -136,4 +133,13 @@ test "Cancel preserves the chosen crop through both delivery and review" {
     assert s.crop == crop && p.revision() == 1
     s.cancel()
     assert s.crop.is_none()
+}
+
+test "An upright line or a paper that already moves gets no preview" {
+    let p = Page.new()
+    assert apply_change(mut p,.Draw { points: [pt(0,1),pt(50,1)] }) && apply_change(mut p,.Draw { points: [pt(0,2),pt(0,50)] })
+    assert (try p.preview_motion(2,Proposal { revision: 2, stroke_id: 2, action: .AnimateArrowRight })).is_err()
+    assert (try p.preview_motion(1,Proposal { revision: 2, stroke_id: 1, action: .AnimateArrowRight })).is_ok()
+    assert apply_change(mut p,.AnimateArrowRight { stroke_id: 1 })
+    assert (try p.preview_motion(1,Proposal { revision: 3, stroke_id: 1, action: .AnimateLeftToRight })).is_err()
 }

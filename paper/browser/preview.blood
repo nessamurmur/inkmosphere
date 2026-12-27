@@ -69,7 +69,7 @@ priv fn poll(mut b: Board, epoch: u64, report: Report, now: f64, mut out: Update
 
 priv fn keep(mut b: Board, nonce: str, now: f64, mut out: Update) {
     let .Some(v) = b.preview.clone() else { return }
-    let target = if b.line is .Some(draft) { draft.target } else { 0u32 }
+    let target: Option<u32> = if b.line is .Some(draft) { .Some(draft.target) } else { .None }
     if (try v.check(b.page,target)).is_err() {
         out.warn("This selection is out of date. Send a fresh one.")
         return
@@ -77,5 +77,5 @@ priv fn keep(mut b: Board, nonce: str, now: f64, mut out: Update) {
     if !commit(mut b,move v.change,nonce,mut out) { return }
     b.started = now
     b.kept = b.page.revision()
-    b.keep_notice = if target == 0 { "Ink kept" } else { "Motion kept" }
+    b.keep_notice = if target.is_none() { "Ink kept" } else { "Motion kept" }
 }

@@ -1,5 +1,3 @@
-/// The only permanent reference crossing the boundary is an opaque
-/// generation-tagged Blood handle owned by the Activity's UI thread.
 namespace android
 
 pub fn root() {}

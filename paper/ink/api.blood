@@ -1,5 +1,3 @@
-/// The web and mobile engine contract. Load is transactional, all reads
-/// and previews are pure, and only Apply advances a live page.
 namespace ink
 
 @derive(std.Json)

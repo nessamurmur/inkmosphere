@@ -4,6 +4,7 @@ The Xcode project targets iOS 17 and newer. The handoff includes the generated
 folder with the same Blood WebAssembly paper, gesture logic and drawing example
 as the desktop app. Keep that folder beside the project. In a source checkout
 run the portable asset build first and use esbuild 0.25.12 to regenerate it.
+Another version prints a warning.
 
 ```sh
 python3 portable/ios/prepare.py
@@ -41,7 +42,8 @@ At equal quality it prefers the system choice and your English dialect.
 Personal and novelty voices are excluded.
 
 The native speech adapter requests mic and speech access only on a recording
-action. Repeat after each permission prompt. It checks for on-device US
+action. Repeat after each permission prompt. VoiceOver reads
+**Hold to talk after permission**. It checks for on-device US
 English recognition and requires that mode. No cloud fallback. The native
 journal stores only drawing events in app support files. Check restart,
 permission denial, local voice availability, audio feedback,

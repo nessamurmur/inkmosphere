@@ -1,0 +1,24 @@
+namespace browser
+
+test "Every request copied from the page can be pasted into a linked chat" {
+    let id = "11111111-2222-4333-a444-555555555555"
+    for line in [false,true] {
+        for note in ["","Make it (blue).\n\"Now\""] { assert ink.requested_id(request_text(id,line,note)) == id }
+    }
+}
+
+test "Each answer to a poll has its own notice, and only a failed or expired share stops the polling" {
+    for (answer,notice,again) in [("{\"ok\":true}","",true),("{\"delivery\":\"offered\"}","",true),
+        ("{\"delivery\":\"sending\"}","",true),
+        ("{\"delivery\":\"queued\"}","Queued in the linked chat. Check there for a reply",true),
+        ("{\"delivery\":\"unavailable\"}","Not sent. Check the linked chat and retry with Ctrl+Enter",false),
+        ("{\"delivery\":\"uncertain\"}","Check the linked chat before retrying",false),
+        ("{\"expired\":true}","Request expired. Share again",false)] {
+        let b = Board { opened: true, host: Host { connected: true } }
+        b.delivery.id = "shared"
+        b.delivery.phase = .Polling
+        let out = dispatch(mut b,.Poll { epoch: b.delivery.epoch, reply: std.json.decode<Report>(answer)? })?
+        assert (notice == "" && out.effects.len() == 1) || told(out,notice)
+        assert (b.delivery.phase == .Scheduled) == again && (b.delivery.id == "shared") == again
+    }
+}

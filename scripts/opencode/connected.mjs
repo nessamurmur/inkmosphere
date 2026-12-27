@@ -1,5 +1,3 @@
-// OpenCode SDK and child pipe bindings. All decisions about sessions,
-// grants, command arguments, prompts and callbacks run in client.wasm.
 import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { once } from "node:events"
@@ -100,7 +98,6 @@ export function connection(ctx, executable, {launch = spawn, enabled = false} = 
       const {window} = effect
       if (effect.kind === "close") {
         const child = children.get(window)
-        // EOF asks the process to close. Exit releases its file lock and loopback listener.
         const closed = child && once(child, "exit", {signal:AbortSignal.timeout(10000)})
         disconnect(window)
         try { await closed }

@@ -8,7 +8,9 @@ accessibility reports, small test cases, fixes and new experiments.
 
 1. Branch from the current `main` in your fork or local copy. Start at the project root.
 2. Run `python3 -B scripts/check.py` with Python 3.12. It checks local guide
-   links and runs the example worker's unit tests and state exploration.
+   links, runs the example worker's unit tests and state exploration, and
+   tests the build scripts. With Blood installed it also checks real compiler
+   output, which takes about 20 seconds.
    No account, microphone or paid API is involved.
 3. Follow the smallest path below that can reproduce the problem. For behavior
    changes, add a failing example before the fix. Keep the change focused and
@@ -53,6 +55,7 @@ A pull request is ready to merge when all of these are true:
 | Portable launcher and tools | [host](paper/host), [session](paper/portal) and [connection guide](portable/PROJECT.md) | `blood test --engine native paper/portal` then `bash portable/build.sh linux/amd64` |
 | Conversation binding | [client](paper/client) and [OpenCode adapter](scripts/opencode/index.js) | `blood test --engine native paper/client` then `bash proofs/verify.sh --logic` |
 | Installation | [setup](paper/setup) | `python3 -IB scripts/test_install.py` |
+| Build scripts | [downloads](portable/dependency.py) and [32-bit rewrites](portable/abi32/README.md) | `python3 -IB scripts/test_build.py` |
 | Device inputs | [Native Android](android/README.md), [Android WebView](portable/android/README.md) or [iOS](portable/ios/README.md) | Follow the platform checklist. Record the device and input source. |
 | Practice paper | [desk](paper/practice) and [site](site/README.md) | `blood test --engine native paper/practice` and `python3 -B site/test_build.py` |
 

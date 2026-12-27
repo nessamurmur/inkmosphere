@@ -2,8 +2,6 @@ import assert from "node:assert/strict"
 import {setImmediate as settle} from "node:timers/promises"
 import {wasm} from "./driver.mjs"
 
-// Run the public page entry point. DOM, native speech, clipboard and HTTP are
-// local fakes. The bindings, voice lifecycle, page and Wasm capture are real.
 export async function page(connected=false) {
   let captures = 0, active = false, spoken = 0, copied = 0
   const waiting = [], sent = []
@@ -29,8 +27,6 @@ export async function page(connected=false) {
     documentElement:{style:{}}, querySelector:()=>canvas, hidden:false,
     getElementById(id){return id === "paper-status" && status.isConnected ? status : null}
   })
-  // Wasm compilation may span arbitrarily many event-loop turns. Observe
-  // the actual first title so a startup error also fails immediately.
   const opened = Promise.withResolvers()
   Object.defineProperty(doc,"title",{
     get(){ return this.caption },

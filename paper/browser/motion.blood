@@ -1,49 +1,6 @@
-/// The portable player also animates vertical and leftward routes drawn
-/// by hand. Advance by arc length. A joint belongs to the incoming leg.
 namespace browser
 
-pub fn screens(points: [ink.Point]) -> Vec<ink.Screen> {
-    let out: Vec<ink.Screen> = []
-    for p in points { out.push(ink.xy(p.x.to_f64(),p.y.to_f64())) }
-    out
-}
-
-priv fn side(d: ink.Screen, unit: ink.Screen) -> f64 { d.x*unit.y-d.y*unit.x }
-priv fn back(d: ink.Screen, unit: ink.Screen) -> f64 { -d.x*unit.x-d.y*unit.y }
-
-pub fn tip_at(points: [ink.Screen]) -> Option<u64> {
-    let n = points.len
-    if n < 5 { return .None }
-    let origin = points[0]
-    let end = points[n-1]
-    let i: u64 = 1
-    let span = 0.0
-    for k in 1..(n-3) {
-        let length = origin.distance(points[k])
-        if length > span { span = length; i = k }
-    }
-    if span < 18.0 || end.distance(origin) < span*0.45 { return .None }
-    let tip = points[i]
-    let j = i-1
-    while j > 0 && tip.distance(points[j]) < span*0.22 { j -= 1 }
-    let d = tip.minus(points[j])
-    let last = tip.distance(points[j])
-    if last <= 0.0 { return .None }
-    let unit = ink.xy(d.x/last,d.y/last)
-    let wing = end.minus(tip)
-    let opposite = side(wing,unit)
-    if opposite.abs() < 2.0 || back(wing,unit) < 2.0 || tip.distance(end) > span*0.48 { return .None }
-    let first = false
-    let retraced = false
-    for k in (i+1)..(n-1) {
-        let distance = tip.distance(points[k])
-        if distance > span*0.48 { return .None }
-        let offset = points[k].minus(tip)
-        if back(offset,unit) > 2.0 && side(offset,unit)*opposite < -4.0 { first = true }
-        if first && distance < (span*0.045).max(3.0) { retraced = true }
-    }
-    if retraced { .Some(i) } else { .None }
-}
+pub fn screens(points: [ink.Point]) -> Vec<ink.Screen> { [p.screen() for p in points] }
 
 @derive(std.Json, std.Show)
 pub struct Path {
@@ -90,13 +47,16 @@ pub fn travel(mut out: Vec<Path>, points: [ink.Screen], progress: f64, reveal: b
 @derive(std.Json)
 @std.Json(tag: "op", rename_all: "snake_case")
 pub enum MotionQuery {
-    Tip { points: Vec<ink.Screen> }
+    Arrow { points: Vec<ink.Screen> }
     Frame { points: Vec<ink.Screen>, progress: f64, reveal: bool }
 }
 
 pub fn MotionQuery.render(q: MotionQuery) -> str {
     match q {
-        .Tip { points } => std.json.encode(tip_at(points.view_of()))
+        .Arrow { points } => {
+            let drawn = [p.point() for p in points]
+            std.json.encode(ink.drawn_arrow(drawn.view_of()))
+        }
         .Frame { points,progress,reveal } => {
             let paths: Vec<Path> = []
             travel(mut paths,points.view_of(),progress,reveal)

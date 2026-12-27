@@ -1,5 +1,3 @@
-/// Digital Paper 1 wire format. Coordinates are pairs in both the journal
-/// and the protocol. Compute in i64 to keep differences and products exact.
 namespace ink
 
 pub const LIMIT: i64 = 4_000_000
@@ -92,6 +90,14 @@ pub fn Proposal.change(p: Proposal) -> Change fails { Error } {
         .AnimateLeftToRight => .AnimateLeftToRight { stroke_id: p.stroke_id }
         .AnimateArrowRight => .AnimateArrowRight { stroke_id: p.stroke_id }
         .Unclear | .Unsupported => fail err("There is no motion to keep")
+    }
+}
+
+pub fn Change.motion(c: Change, revision: u32) -> Option<Proposal> {
+    match c {
+        .AnimateLeftToRight { stroke_id } => .Some(Proposal { revision, stroke_id, action: .AnimateLeftToRight })
+        .AnimateArrowRight { stroke_id } => .Some(Proposal { revision, stroke_id, action: .AnimateArrowRight })
+        _ => .None
     }
 }
 

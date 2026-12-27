@@ -1,4 +1,3 @@
-"""Package a launcher and its exact speech model with a minimal user guide."""
 from pathlib import Path
 import hashlib
 import json
@@ -7,6 +6,9 @@ import plistlib
 import stat
 import sys
 import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from install import TARGETS
 
 
 def write(archive, name, data, executable=False):
@@ -18,7 +20,6 @@ def write(archive, name, data, executable=False):
 
 
 def contents(out, system):
-    """One source for the install manifest and every packaged companion file."""
     root = Path(__file__).resolve().parents[1]
     metadata = (root/"portable/host/version.json").read_bytes()
     release = json.loads(metadata)
@@ -83,12 +84,10 @@ def main():
         path.write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")))
         return
     system, arch = sys.argv[2].split("/")
-    label = {"linux":"Linux","windows":"Windows","darwin":"macOS"}[system]
-    cpu = {"amd64":"x64","arm64":"ARM64","arm":"ARMv7","386":"x86"}[arch]
     ext = ".exe" if system == "windows" else ""
     binary = out/"bin"/(system+"-"+arch+ext)
     exe, files = contents(out, system)
-    artifact = out / f"Inkmosphere-{label}-{cpu}.zip"
+    artifact = out / f"Inkmosphere-{TARGETS[sys.argv[2]]}.zip"
     temp = artifact.with_suffix(".zip.part")
     with zipfile.ZipFile(temp, "w") as bundle:
         write(bundle, exe, binary.read_bytes(), True)

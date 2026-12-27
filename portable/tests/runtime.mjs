@@ -1,6 +1,4 @@
-import {readFileSync} from "node:fs"
 import {initialize} from "../web/runtime.js"
+import {paperWasm} from "./paper.mjs"
 
-const path = process.env.INK_WASM ?? new URL("../../target/blood/paper.wasm", import.meta.url)
-const module = new WebAssembly.Module(readFileSync(path))
-initialize(new WebAssembly.Instance(module).exports)
+initialize(new WebAssembly.Instance(new WebAssembly.Module(paperWasm())).exports)

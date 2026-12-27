@@ -1,7 +1,6 @@
-import "../../portable/tests/runtime.mjs"
 import assert from "node:assert/strict"
 import test from "node:test"
-import {travel} from "../../portable/web/motion.js"
+import {travel} from "../../portable/tests/motion.mjs"
 import {cases,int,pick,withFrontend} from "./driver.mjs"
 
 function render(points, progress, reveal) {
@@ -26,7 +25,6 @@ test("Hegel compares arrow direction and reveal distance on bent routes with Qui
   await withFrontend(oracle => cases(7110, async tc => {
     let x = int(tc,-3900000,3900000), y = int(tc,-3900000,3900000)
     const points = [[x,y]]
-    // Axis-aligned and 3-4-5 legs keep the exact joint distance representable.
     for (let n=int(tc,2,9); n>0; n--) {
       const [dx,dy] = pick(tc,[[1,0],[0,1],[3,4],[4,3]])
       const length = int(tc,1,1500)

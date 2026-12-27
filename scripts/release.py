@@ -16,13 +16,11 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import install
 VERSION = json.loads((ROOT / "portable/host/version.json").read_bytes())
 TAG = "v" + VERSION["version"]
-WEB_TARGETS = (
-    "Linux-x64", "Linux-ARM64", "Linux-ARMv7", "Linux-x86",
-    "Windows-x64", "Windows-ARM64", "Windows-x86", "macOS-ARM64",
-    "Android", "iOS-Xcode",
-)
+WEB_TARGETS = (*install.TARGETS.values(), "Android", "iOS-Xcode")
 TARGETS = WEB_TARGETS + ("Linux-x64-Portable",)
 PYTHON = [sys.executable, "-B"]
 
@@ -58,6 +56,19 @@ def verify_desktop(archive):
     check(not any(name.endswith(".paper") for name in archive.namelist()), "Unexpected paper in package")
 
 
+def check_install(archive):
+    with tempfile.TemporaryDirectory(dir=archive.parent.parent) as tmp, archive.open("rb") as stream:
+        home = Path(tmp) / "home"
+        home.mkdir()
+        try:
+            app = install.unpack(stream, Path(tmp), "linux/amd64")
+        except ValueError as error:
+            raise ValueError(f"{archive.name} cannot be installed. {error}") from None
+        result = subprocess.run([app, "install", "--dry-run"], capture_output=True, text=True,
+                                env=dict(os.environ, HOME=str(home), XDG_DATA_HOME=""))
+        check(result.returncode == 0, f"{archive.name} cannot be installed. {result.stderr.strip()}")
+
+
 def native_zip(checkout, assets, commit):
     archive = assets / filename("Linux-x64")
     with tempfile.TemporaryDirectory(dir=assets.parent) as work:
@@ -75,6 +86,7 @@ def native_zip(checkout, assets, commit):
     with zipfile.ZipFile(archive) as package:
         check(package.testzip() is None, "Damaged Linux archive")
         verify_desktop(package)
+    check_install(archive)
     print(sha(archive), archive.name)
 
 
@@ -122,7 +134,6 @@ def verify(folder):
 
 
 def pack(folder):
-    """Make a single offline delivery. Keep the GitHub assets unchanged."""
     manifest = verify(folder)
     assets = folder/"assets"
     prefix = f"Inkmosphere-{TAG}/"
@@ -177,7 +188,6 @@ def prepare(folder):
         git("archive", "--format=zip", f"--prefix=Inkmosphere-{TAG}/",
             "-o", assets / filename("source"), commit)
         env = dict(os.environ, PAPER_DIST=str(dist), PYTHONDONTWRITEBYTECODE="1")
-        env.setdefault("PAPER_SERIAL_CACHE", "1")
 
         def run(*cmd):
             subprocess.run(cmd, check=True, cwd=checkout, env=env)
@@ -194,8 +204,6 @@ def prepare(folder):
         run(*PYTHON, "scripts/test_offline.py")
         run(*PYTHON, "proofs/opencode/practice.py", "--verify")
         run(*PYTHON, "site/test_build.py")
-        # Exercise the actual download. The site rejects private checkout
-        # files that a small synthetic archive may not contain.
         run(*PYTHON, "site/build.py", "--source", assets / filename("source"), "--out", base / "site")
         check(sha(base / "site/assets/source.zip") == sha(assets / filename("source")),
               "The site download differs from the release source")
@@ -207,6 +215,9 @@ def prepare(folder):
         for target in WEB_TARGETS:
             label = "Linux-x64-Portable" if target == "Linux-x64" else target
             (dist / f"Inkmosphere-{target}.zip").rename(assets / filename(label))
+        check_install(assets / filename("Linux-x64-Portable"))
+        if Path("/lib/ld-linux.so.2").exists():
+            check_install(assets / filename("Linux-x86"))
         native_zip(checkout, assets, commit)
         manifest = dict(tag=TAG, release=VERSION, commit=commit,
                         platforms={t: filename(t) for t in TARGETS})

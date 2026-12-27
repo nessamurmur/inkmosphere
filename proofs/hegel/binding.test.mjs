@@ -84,7 +84,6 @@ test(`Hegel checks OpenCode prompt races, expiration and cross-chat attempts aga
       assert.equal(await outcomes[i],succeed[i])
       check(expected[step])
     }
-    // A late failure from an earlier prompt must not revoke a confirmed retry.
     if (succeed.at(-1)) tc.event("last attempt succeeded")
     assert.equal(expected.at(-2)[0],succeed.at(-1))
     now = age

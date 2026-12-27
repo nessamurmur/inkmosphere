@@ -17,6 +17,11 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = json.loads((ROOT / "portable/host/version.json").read_bytes())
+TARGETS = {
+    "linux/amd64": "Linux-x64", "linux/arm64": "Linux-ARM64", "linux/arm": "Linux-ARMv7", "linux/386": "Linux-x86",
+    "windows/amd64": "Windows-x64", "windows/arm64": "Windows-ARM64", "windows/386": "Windows-x86",
+    "darwin/arm64": "macOS-ARM64",
+}
 DESKTOP_CLIENTS = {
     "--codex": "ChatGPT Desktop and Codex CLI with the paper skill",
     "--claude-code": "Claude Code with the /paper skill",
@@ -29,14 +34,10 @@ def platform_target(system, machine):
         "amd64": "amd64", "x86_64": "amd64", "arm64": "arm64", "aarch64": "arm64",
         "x86": "386", "i386": "386", "i586": "386", "i686": "386", "armv7l": "arm",
     }.get(machine.lower())
-    os_name = {"Linux": "linux", "Windows": "windows", "Darwin": "darwin"}.get(system)
-    allowed = {"linux": ("amd64", "arm64", "386", "arm"),
-               "windows": ("amd64", "arm64", "386"), "darwin": ("arm64",)}
-    if cpu not in allowed.get(os_name, ()):
+    target = f"{system.lower()}/{cpu}"
+    if target not in TARGETS:
         raise ValueError(f"No supported desktop package for {system} {machine}. See PLATFORMS.md.")
-    label = {"amd64": "x64", "arm64": "ARM64", "386": "x86", "arm": "ARMv7"}[cpu]
-    name = "macOS" if system == "Darwin" else system
-    return os_name + "/" + cpu, f"{name}-{label}"
+    return target, TARGETS[target]
 
 
 def launcher(target):
@@ -46,7 +47,6 @@ def launcher(target):
 
 
 def unpack(stream, folder, target):
-    """Use an empty private directory. Never extract links or special paths."""
     with zipfile.ZipFile(stream) as archive:
         members = archive.infolist()
         if len(members) > 512 or sum(p.file_size for p in members) > 256 * 1024 * 1024:

@@ -1,14 +1,14 @@
-"""Alternate real writers on one journal, then exercise crash and import boundaries."""
 import argparse
-import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
-import zlib
 
 from desktop import CTRL, SHIFT, events, expect, isolated, launch, wait_for
 from session import close
+from sheet import encode
+from titles import rapid
 
 
 def refused(exe, env, path):
@@ -19,21 +19,16 @@ def refused(exe, env, path):
     assert path.read_bytes() == original, "refusing a file must not modify it"
 
 
-def encode(event):
-    data = json.dumps(event, separators=(",", ":")).encode()
-    return str(zlib.crc32(data)).encode()+b"\t"+data+b"\n"
-
-
 def cross_open(exe, reference, env, root, ui):
+    kept_apex = (235, 160)
+
     def recovered(name):
-        # Stroke 1 survives both operations. Use its apex and the paper
-        # above it to establish readiness independently of stroke 4.
-        return ui.painted(name, paper=(235, 144), ink=(235, 160))
+        return ui.painted(name, paper=(235, 144), ink=kept_apex)
 
     page = root.parent/"round trip.paper"
     with launch(reference, env, "--chat", page) as first:
         ui.focus()
-        ui.drag((80, 235), (235, 160), (360, 235))
+        ui.drag((80, 235), kept_apex, (360, 235))
         ui.drag((100, 415), (220, 440))
         expect(page, 2, "draw")
         refused(exe, env, page)
@@ -101,7 +96,7 @@ def legacy(exe, env, root, ui, page):
     old = Path(env["XDG_CONFIG_HOME"])/"Inkmosphere/sheets/page.paper"
     old.parent.mkdir(parents=True)
     old.write_bytes(page.read_bytes())
-    old.chmod(0o644)  # Source permissions must never carry over.
+    old.chmod(0o644)
     with launch(exe, env) as app:
         ui.focus()
         dest = root/"page.paper"
@@ -119,6 +114,97 @@ def legacy(exe, env, root, ui, page):
     print("PASS legacy XDG import is private, independent and never replaces an existing paper", flush=True)
 
 
+def lengthen(page):
+    with page.open("ab") as file:
+        file.write(b"1")
+
+
+def replace(page):
+    copy = page.with_suffix(".synced")
+    shutil.copy(page, copy)
+    os.replace(copy, page)
+
+
+def notice(ui):
+    return ui.frame(None).crop((15, 650, 760, 720)).tobytes()
+
+
+def outside_changes(exe, env, root, ui):
+    def first_stroke(page):
+        ui.focus()
+        ui.drag((80, 100), (200, 100))
+        expect(page, 1, "draw")
+        ui.painted(page.stem, paper=(140, 200), ink=(140, 100))
+        return notice(ui)
+
+    def refusal(name, change):
+        page = root.parent/(name+".paper")
+        with launch(exe, env, "--chat", page) as app:
+            quiet = first_stroke(page)
+            change(page)
+            changed = page.read_bytes()
+            ui.drag((80, 200), (200, 200))
+            first = wait_for(lambda: notice(ui) != quiet and notice(ui), f"refusal on a {name} paper")
+            ui.painted(name+"-refused", paper=(140, 200), ink=(140, 100))
+            ui.drag((80, 300), (200, 300))
+            wait_for(lambda: notice(ui) not in (quiet, first), f"second refusal on a {name} paper")
+            assert page.read_bytes() == changed
+            close(app, ui)
+        assert page.read_bytes() == changed
+        return page, first
+
+    def followed(name, change):
+        page, moved = (root.parent/(name+suffix) for suffix in (".paper", ".moved"))
+        with launch(exe, env, "--chat", page) as app:
+            quiet = first_stroke(page)
+            change(page, moved)
+            ui.drag((80, 200), (200, 200))
+            ui.painted(name+"-followed", paper=(140, 240), ink=(140, 200))
+            assert notice(ui) == quiet and not page.exists()
+            close(app, ui)
+        assert not page.exists()
+        return moved
+
+    _, sheet_changed = refusal("lengthened", lengthen)
+    page, shown = refusal("replaced", replace)
+    assert shown == sheet_changed, "a replaced paper must show the message of a lengthened one"
+    with launch(exe, env, "--chat", page) as app:
+        ui.focus()
+        ui.drag((80, 200), (200, 200))
+        expect(page, 2, "draw")
+        close(app, ui)
+    expect(followed("renamed", os.rename), 2, "draw")
+    assert not followed("deleted", lambda page, moved: page.unlink()).exists()
+    print("PASS a replaced paper refuses ink until reopened, renamed and deleted papers keep drawing", flush=True)
+
+
+def listed(exe, env, root, ui):
+    with launch(exe, env) as app:
+        ui.focus()
+        ui.press(CTRL, "o")
+        ui.panel("list")
+        rapid(ui, "s", "w", "a", "p", "Return")
+        ui.focus("swap · Inkmosphere")
+        page = root/"named/swap.paper"
+        for change in (replace, lengthen):
+            count = len(events(page))
+            quiet = notice(ui)
+            ui.drag((80, 100+80*count), (200, 100+80*count))
+            expect(page, count+1, "draw")
+            change(page)
+            ui.drag((80, 640), (200, 640))
+            wait_for(lambda: notice(ui) != quiet, "refusal before reopening from the list")
+            assert len(events(page)) == count+1
+            ui.press(CTRL, "o")
+            ui.panel("reopen")
+            rapid(ui, "s", "w", "a", "p", "Return")
+            ui.focus("swap · Inkmosphere")
+            ui.drag((80, 140+80*count), (200, 140+80*count))
+            expect(page, count+2, "draw")
+        close(app, ui)
+    print("PASS choosing a refused paper from the list opens the file again", flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("exe", type=Path)
@@ -129,4 +215,6 @@ if __name__ == "__main__":
     with isolated(args.frames) as (env, root, ui):
         page = cross_open(exe, (args.reference or exe).resolve(), env, root, ui)
         malformed(exe, env, root, page)
+        outside_changes(exe, env, root, ui)
         legacy(exe, env, root, ui, page)
+        listed(exe, env, root, ui)

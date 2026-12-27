@@ -18,6 +18,10 @@ module Journal_test {
   observation lockRefused = seen == Busy
   observation lockedByFailedWriter = lockRefused and writer(state, state.holder).failed
   observation reopened = seen == Opened and before.settled and committed != []
+  observation savedAfterRename = appended and state.name == Missing
+  observation savedBeforeReplacement = appended and replaced(state)
+  observation replacedRefused = seen == Changed
+  observation replacementOpened = seen == Opened and replaced(before)
 
   run firstAppendTest = init
     .then(openFile(1, Rust))
@@ -26,7 +30,6 @@ module Journal_test {
     .then(commit(1, 2))
     .expect(file == encode([1, 2]) and writer(state, 1).events == [1, 2])
 
-  // The first write can stop inside the header. Both readers refuse that file.
   run tornHeaderTest = init
     .then(openFile(1, Rust))
     .then(tear(1, 1, 1))
@@ -47,7 +50,6 @@ module Journal_test {
     .then(openFile(1, Rust))
     .expect(reopened and file == encode([2]))
 
-  // A torn first frame leaves the header. The next append must not repeat it.
   run tornFirstFrameTest = init
     .then(openFile(1, Rust))
     .then(tear(1, 1, 4))
@@ -57,7 +59,6 @@ module Journal_test {
     .then(commit(1, 2))
     .expect(file == encode([2]))
 
-  // Written but not synced. The writer stops, and the next reader decides.
   run syncFailedTest = init
     .then(openFile(1, Rust))
     .then(tear(1, 1, 6))
@@ -80,12 +81,10 @@ module Journal_test {
       (if (f == BadEvent and reader == Sheet) file == before.file.slice(0, 10)
        else file == before.file))
 
-  // Header, tab and checksum failures come before either reader cuts the tail.
   run badChecksumTest = damaged(BadChecksum, 1, Rust)
   run badDataTest = damaged(BadData, 0, Sheet)
   run missingTabTest = damaged(NoTab, 1, Sheet)
   run badHeaderTest = damaged(BadHeader, 1, Rust)
-  // The sheet cuts the unfinished tail before it decodes the JSON. Rust does not.
   run badEventRustTest = damaged(BadEvent, 0, Rust)
   run badEventSheetTest = damaged(BadEvent, 1, Sheet)
 
@@ -97,6 +96,37 @@ module Journal_test {
     .then(openFile(2, Sheet))
     .expect(seen == Opened and state.holder == 2)
 
+  run renamedPaperKeepsSavingTest = init
+    .then(openFile(1, Rust))
+    .then(commit(1, 1))
+    .then(move)
+    .then(commit(1, 2))
+    .expect(savedAfterRename and file == encode([1, 2]))
+    .then(openFile(2, Rust))
+    .expect(lockRefused)
+    .then(close(1))
+    .then(openFile(2, Rust))
+    .expect(seen == Opened and state.paper == [1, 2])
+
+  run replacedPaperRefusesTest = init
+    .then(openFile(1, Rust))
+    .then(commit(1, 1))
+    .then(replace)
+    .then(commit(1, 2))
+    .expect(replacedRefused and file == encode([1]) and not(canWrite(state, 1)))
+    .then(close(1))
+    .then(openFile(1, Rust))
+    .expect(seen == Opened and state.paper == [1])
+
+  run nameCheckNarrowsButDoesNotCloseTheWindowTest = init
+    .then(openFile(1, Rust))
+    .then(overtake(1, 1))
+    .expect(savedBeforeReplacement and committed == [1] and atPath(state) == [])
+    .then(commit(1, 2))
+    .expect(replacedRefused and committed == [1])
+    .then(openFile(2, Rust))
+    .expect(replacementOpened and state.paper == [])
+
   action opensRust = {
     nondet p = PROCS.oneOf()
     openFile(p, Rust)
@@ -104,7 +134,6 @@ module Journal_test {
 
   action stepRust = any { opensRust, writes, others }
 
-  // Inject one fault into an otherwise normal walk.
   action openWith(r: (List[str], Reader) => Recovery): bool = {
     nondet p = PROCS.oneOf()
     nondet reader = Set(Rust, Sheet).oneOf()
@@ -114,7 +143,6 @@ module Journal_test {
     }
   }
 
-  // Drops the last complete frame along with a torn tail.
   pure def pastFrame(f: List[str], reader: Reader): Recovery = {
     val r = recover(f, reader)
     if (r.ok and r.kept != f and r.events != [])
@@ -125,7 +153,6 @@ module Journal_test {
 
   action truncatePastFrame = any { openWith(pastFrame), writes, others }
 
-  // Cuts only one symbol of a torn tail, so the next open cuts again.
   pure def shortCut(f: List[str], reader: Reader): Recovery = {
     val r = recover(f, reader)
     if (r.ok and r.kept != f) { ...r, kept: f.slice(0, f.length() - 1) } else r
@@ -133,7 +160,6 @@ module Journal_test {
 
   action cutOneSymbol = any { openWith(shortCut), writes, others }
 
-  // A refusing reader also cuts its last symbol, which can end a complete frame.
   pure def refuseCut(f: List[str], reader: Reader): Recovery = {
     val r = recover(f, reader)
     if (not(r.ok) and r.kept.length() > header.length())
@@ -143,7 +169,6 @@ module Journal_test {
 
   action refusalCutsFrame = any { openWith(refuseCut), writes, others }
 
-  // Recomputes every checksum before reading, so no checksum can fail.
   pure def unchecked(f: List[str], reader: Reader): Recovery = {
     val fixed = range(0, f.length()).foldl([], (out, i) =>
       out.append(if (i + 2 < f.length() and f[i + 1] == "\t") checksum([f[i + 2]]) else f[i]))
@@ -163,7 +188,6 @@ module Journal_test {
     writes, others
   }
 
-  // Decides the header from the writer's paper instead of the file length.
   action headerByPaper = any {
     opens,
     {
@@ -175,7 +199,6 @@ module Journal_test {
     writes, others
   }
 
-  // Keeps writing after a failed write instead of waiting for a reopen.
   action writeAfterFailure = any {
     opens,
     {
@@ -185,6 +208,30 @@ module Journal_test {
       all {
         canWrite({ ...state, writers: state.writers.set(p, { ...writer(state, p), failed: false }) }, p),
         record(Commit({ p: p, e: e }), write(state, p, e, out, out.length(), true))
+      }
+    },
+    writes, others
+  }
+  action ignoreName = any {
+    opens,
+    {
+      nondet p = PROCS.oneOf()
+      nondet e = EVENTS.oneOf()
+      val out = bytes(file, e)
+      all { canWrite(state, p), record(Commit({ p: p, e: e }), write(state, p, e, out, out.length(), true)) }
+    },
+    writes, others
+  }
+
+  action refuseRenamed = any {
+    opens,
+    {
+      nondet p = PROCS.oneOf()
+      nondet e = EVENTS.oneOf()
+      all {
+        canWrite(state, p),
+        state.name == Missing,
+        record(Commit({ p: p, e: e }), save({ ...state, name: Replaced([]) }, p, e, []))
       }
     },
     writes, others

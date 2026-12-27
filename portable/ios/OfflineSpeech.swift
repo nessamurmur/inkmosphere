@@ -1,8 +1,6 @@
 import AVFoundation
 import Speech
 
-/// The only native audio path. Audio buffers go directly to an on-device
-/// recognizer and are never written to disk or forwarded to a coding client.
 final class OfflineSpeech: NSObject, AVSpeechSynthesizerDelegate {
     typealias Reply = (Any?, String?) -> Void
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
@@ -36,8 +34,6 @@ final class OfflineSpeech: NSObject, AVSpeechSynthesizerDelegate {
         previous?.reply(nil, "Readback cancelled")
     }
 
-    // WebKit's reply is the completion of this particular utterance. An
-    // earlier line may finish while its replacement is already speaking.
     private func endReading(_ line: AVSpeechUtterance, ok: Bool) {
         guard let pending = reading, pending.line === line else { return }
         reading = nil
@@ -96,12 +92,12 @@ final class OfflineSpeech: NSObject, AVSpeechSynthesizerDelegate {
         cancel()
         if audio.recordPermission == .undetermined {
             audio.requestRecordPermission { _ in }
-            reply(nil, "Repeat after microphone permission")
+            reply(nil, "early")
             return
         }
         if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
             SFSpeechRecognizer.requestAuthorization { _ in }
-            reply(nil, "Repeat after speech permission")
+            reply(nil, "early")
             return
         }
         guard audio.recordPermission == .granted,
@@ -145,7 +141,6 @@ final class OfflineSpeech: NSObject, AVSpeechSynthesizerDelegate {
             }
             capture.prepare()
             try capture.start()
-            // Also stop if the web content process stalls while holding the mic.
             DispatchQueue.main.asyncAfter(deadline: .now() + 31) { [weak self] in
                 guard let self, self.generation == id, self.engine != nil else { return }
                 self.cancel()

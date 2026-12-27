@@ -1,5 +1,3 @@
-/// The editor supplies complete title revisions. Button actions use the
-/// current draft. Only an unmodified Enter follows a highlighted row.
 namespace store
 
 @derive(Copy, Eq)

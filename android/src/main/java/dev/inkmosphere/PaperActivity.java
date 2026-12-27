@@ -52,7 +52,6 @@ public final class PaperActivity extends Activity {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
-        // Android can strip FLAG_CANCELED when dispatching to a child.
         if (paper != null && (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0 && !liftedPalm(event)) {
             paper.cancel();
         }

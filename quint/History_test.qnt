@@ -82,7 +82,6 @@ module History_test {
     .then(send("UndoInk", 1))
     .expect(invalidChange and paper.visible == Set(1, 2))
 
-  // Inject one fault into an otherwise normal walk.
   action bumpRetry = {
     nondet e = requests(paper).oneOf()
     val result = apply(paper, e)

@@ -1,0 +1,17 @@
+namespace ink
+
+pub const SHARE_MS: u64 = 300_000
+
+priv const OPENING: str = "Read my Inkmosphere image "
+
+pub fn request_line(id: str) -> str { "${OPENING}with the inkmosphere read_sheet MCP tool (share_id=$id)." }
+
+pub fn requested_id(message: str) -> str {
+    let text = message.trim()
+    if !text.starts_with(OPENING) || text.split("share_id=").len() != 2 { return "" }
+    let pieces = text.split("(share_id=")
+    if pieces.len() != 2 || pieces[0].contains("(") || pieces[0].contains(")") ||
+       pieces[0].contains("\n") || pieces[0].contains("\r") { return "" }
+    let end = pieces[1].split(").")
+    if end.len() < 2 { "" } else { end[0].clone() }
+}

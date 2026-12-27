@@ -1,8 +1,3 @@
-"""Drive the packaged browser sheet and its real stdio entry point.
-
-MCPorter (if provided) reads the project handoff. Canvas replies are deterministic
-test inputs. No account, model service or agent credentials are used.
-"""
 import argparse
 import base64
 import contextlib
@@ -12,10 +7,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import tempfile
 import time
 
 from playwright.sync_api import expect, sync_playwright
+
+from home import private_home
 
 
 def title(page, prefix, timeout=5500):
@@ -60,21 +56,16 @@ def circle(page, mid=230, radius=68):
 def clocked_audio(page, wav):
     if wav is None:
         return None
-    # On a busy host Chromium can skip 10 ms frames between its file-backed
-    # input and the worklet. Give each comparison identical sample timing.
-    # Keep the worklet, samples, Vosk and the application's result handling.
     encoded = base64.b64encode(wav.read_bytes()).decode("ascii")
     return page.evaluate_handle("""async encoded => {
         const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
         const offline = new OfflineAudioContext(1, 1, 16000)
         const audio = await offline.decodeAudioData(bytes.buffer)
-        const original = AudioContext.prototype.createMediaStreamSource
+        const captureFromDevice = AudioContext.prototype.createMediaStreamSource
         const clip = {complete: false}
         AudioContext.prototype.createMediaStreamSource = function(stream) {
-            // Apply to one capture only. Future turns need the real device,
-            // and an earlier completion must never release a later keypress.
-            AudioContext.prototype.createMediaStreamSource = original
-            const device = original.call(this, stream)
+            AudioContext.prototype.createMediaStreamSource = captureFromDevice
+            const device = captureFromDevice.call(this, stream)
             if (device.mediaStream.getAudioTracks()[0].readyState !== "live")
                 throw Error("microphone not active")
             const replay = this.createBufferSource()
@@ -113,7 +104,7 @@ def opened(opts, browser, sample, audio):
     flags = ["--disable-background-networking", "--use-fake-device-for-media-stream"]
     if audio:
         flags.append("--use-file-for-fake-audio-capture=" + str(audio.resolve()) + "%noloop")
-    with tempfile.TemporaryDirectory() as home:
+    with private_home() as home:
         env = dict(PATH=os.environ["PATH"], HOME=home, TMPDIR=home)
         args = opts.program + ["--no-open", "--data", str(folder)]
         process = subprocess.Popen(args+(["--sample"] if sample else []), cwd=opts.binary.parent,
@@ -247,7 +238,6 @@ def project(opts, page, folder, process):
     assert stdio(opts, "read_sheet", fresh)["isError"]
     print("PASS no stale voice, nine Client paths, retry exact, prior IDs revoked")
     if opts.recorder_clock and opts.wav and opts.line_wav:
-        # Same page and recorder, new recording and a smaller selection.
         speak(page, opts.line_wav)
         follow, text = request(page)
         reply = stdio(opts, "read_sheet", follow)["structuredContent"]
@@ -265,7 +255,6 @@ def project(opts, page, folder, process):
     page.close()
     time.sleep(.25)
     assert stdio(opts, "read_sheet", last)["isError"]
-    # The MCP subprocess must fail closed with no launcher.
     process.terminate()
     process.wait(timeout=5)
     assert stdio(opts, "read_sheet", last)["isError"]
@@ -306,7 +295,6 @@ def line_flow(opts, page, folder, process):
     assert stdio(opts, "read_ink", old)["isError"]
     (folder/"selection.png").write_bytes(base64.b64decode(first["content"][1]["data"]))
     print("PASS ambiguous lasso and bare circle blocked. Deliberate line read excludes unrelated ink.")
-    # Editing before the reply cancels the draft and revokes the old lease.
     gesture(page, [(710,380), (750,330), (810,390)])
     prior = dict(stroke_id=1, revision=2, read_id=info["read_id"], action="animate_arrow_right")
     assert stdio(opts, "propose_edit", old, **prior)["isError"]

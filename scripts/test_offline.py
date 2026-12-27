@@ -1,4 +1,3 @@
-"""Exercise the release packer with small local fixtures. No real installation."""
 import contextlib
 import io
 import json
@@ -11,7 +10,7 @@ import unittest
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import release  # noqa: E402
+import release
 
 
 def fake_release(folder):

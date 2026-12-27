@@ -32,7 +32,6 @@ PROBE = """
 
 
 def measure(browser, document, dest, source=None):
-    # Use a fresh page. A reload can inherit the earlier download section's scroll.
     p = browser.new_page()
     origin = "https://practice.test/"
     problems = []
@@ -54,9 +53,6 @@ def measure(browser, document, dest, source=None):
     p.evaluate("""async()=>{await document.fonts.ready
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))) }""")
 
-    # Firefox and WebKit round mouse inputs to whole CSS pixels. Set the
-    # same display scale and pixel origin on both layouts for this paired
-    # comparison. Keep the browser's actual events and canvas backing store.
     p.locator("#practice").evaluate("""el => {
         el.style.width = "640px"
         const r = el.getBoundingClientRect()
@@ -64,7 +60,6 @@ def measure(browser, document, dest, source=None):
     }""")
 
     def settle():
-        # The whole practice area, including the controls, stays visible.
         p.evaluate("""async () => {
             await document.fonts.ready
             const el=document.getElementById('practice')
@@ -151,8 +146,6 @@ if __name__ == "__main__":
                 flush=True,
             )
             if args.engine == "firefox":
-                # A new Firefox profile may use a different private ancillary PNG
-                # identifier. Check every pixel and all of the other chunks here.
                 other = context()
                 again, second = measure(other, args.prior, args.out / "other-profile")
                 other.close()

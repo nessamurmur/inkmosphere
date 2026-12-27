@@ -1,5 +1,3 @@
-/// The portable program embeds its companion manifest. Stage only those
-/// files, probe the installed binary, then publish the managed link.
 namespace setup
 
 @derive(std.Json)
@@ -18,23 +16,13 @@ pub struct Portable {
     priv previous: str = ""
 }
 
-priv fn version_id(version: str, target: str, digest: str) -> str {
-    let platform = target.replace("/","-")
-    let tag = digest[0..16].clone()
-    "$version-$platform-$tag"
-}
-
 priv fn match_prior(p: Portable, entry: str, bytes: str) -> bool needs { std.sys.Fs } {
     let folder = join(parent(p.dest),entry)
     if bytes != plugin(folder) { return false }
-    // Never run an old binary or evaluate JS to find a destination.
     try {
         let old = release(folder)?
-        let current = p.bundle.release
-        if old.version == current.version || old.version == "" || old.build < 1 ||
-           old.build >= current.build { return false }
+        if old.version == "" || !old.precedes(p.bundle.release) { return false }
         if old.version == "0.5.1" {
-            // Require the known adapter from the last pre-Blood release.
             if old.build != 12 || exists(join(folder,"opencode/client.wasm"))? ||
                digest(join(folder,"opencode/connected.mjs"))? != "99270691b93b0152e6b42ad292a628526fe094028bb698a79bb5600872d87f96" {
                 return false
@@ -65,11 +53,10 @@ priv fn project_link(p: Portable) -> (Option<Edit>,str) needs { std.sys.Fs } fai
 }
 
 priv fn check_target(target: str, exe: str) -> bool {
-    // Keep the installation ID in the same namespace as prior releases.
     match target {
         "linux/amd64" | "linux/arm64" | "linux/arm" | "linux/386" => exe == "inkmosphere"
         "windows/amd64" | "windows/arm64" | "windows/386" => exe == "inkmosphere.exe"
-        "darwin/arm64" | "darwin/amd64" => exe == "Inkmosphere.app/Contents/MacOS/inkmosphere"
+        "darwin/arm64" => exe == "Inkmosphere.app/Contents/MacOS/inkmosphere"
         _ => false
     }
 }
@@ -78,9 +65,8 @@ pub fn portable(executable: str, target: str, exe: str, companions: Map<str,Comp
     -> Portable needs { std.sys.Env, std.sys.Fs } fails { ink.Error } {
     let flags = Flags.parse(args)?
     if flags.linked() { fail ink.err("Use --project DIR to link this edition to OpenCode.") }
-    let user = store.env(if std.os.target() is .Windows { "USERPROFILE" } else { "HOME" })
-    if !std.path.OsPath.from_str(user).is_absolute() { fail ink.err("Set a valid user home directory.") }
-    let home = try { std.sys.Fs.resolve(user)? } catch { _ => fail ink.err("Check your home directory.") }
+    let variable = if std.os.target() is .Windows { "USERPROFILE" } else { "HOME" }
+    let home = user_home(variable,"Set a valid user home directory.")?
     if !check_target(target,exe) || companions.len() > 512 || !asset_name(current.version) ||
        current.version.contains("/") { fail ink.err("Check this installation package.") }
     let source = executable.clone()

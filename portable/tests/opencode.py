@@ -1,4 +1,3 @@
-"""Use a private X11 display, a real OpenCode SDK and a scripted local provider."""
 import argparse
 import os
 from pathlib import Path

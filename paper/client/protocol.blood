@@ -1,6 +1,3 @@
-/// OpenCode supplies the clock, NFC normalization, opaque chat IDs and SDK calls.
-/// Synchronous state transitions bracket every await. Only a matching ticket
-/// may finish the transition which scheduled it.
 namespace client
 
 @derive(std.Json)
@@ -58,20 +55,9 @@ priv fn uuid(id: str) -> bool {
         (b[19] == '8' || b[19] == '9' || b[19] == 'a' || b[19] == 'b')
 }
 
-priv fn copied_request(value: str) -> str {
-    let text = value.trim()
-    let first = "Read my Inkmosphere image "
-    if !text.starts_with(first) || text.split("share_id=").len() != 2 { return "" }
-    let pieces = text.split("(share_id=")
-    if pieces.len() != 2 || pieces[0].contains("(") || pieces[0].contains(")") ||
-       pieces[0].contains("\n") || pieces[0].contains("\r") { return "" }
-    let end = pieces[1].split(").")
-    if end.len() < 2 || !uuid(end[0]) { return "" }
-    end[0].clone()
-}
-
 priv fn guarded(tool: str) -> bool {
-    tool == "inkmosphere_read_sheet" || tool == "inkmosphere_read_ink" ||
-    tool == "inkmosphere_propose_edit" || tool == "inkmosphere_propose_ink" ||
-    tool == "inkmosphere_reply_on_paper"
+    for name in ink.TOOL_NAMES {
+        if tool == "inkmosphere_$name" { return true }
+    }
+    false
 }

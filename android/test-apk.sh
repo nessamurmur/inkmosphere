@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Optional device build for android/verify-linux.sh. Test identity only.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
@@ -7,11 +6,13 @@ run=$(cd "$1" && pwd -P)
 out=$(dirname "$run")
 api="$2/android-all-15-robolectric-14663667-2.jar"
 sig=${PAPER_APKSIG:-$out/apksig.jar}
-if [[ ! -f "$sig" ]]; then
-  curl --fail --location --output "$sig" \
-    https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.7.3/apksig-8.7.3.jar
-fi
-printf '%s  %s\n' c070ed1394629d74641aa0906f60b2ffa1ee77e6366a1f93437f59717b1aeb89 "$sig" | sha256sum --check --quiet
+python3 -IB - "$sig" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path("../portable").resolve()))
+from dependency import apksig
+apksig(Path(sys.argv[1]))
+PY
 bash build-native.sh arm64-v8a
 bash build-native.sh x86_64
 read -r version build < <(python3 -IB -c 'import json; v=json.load(open("../portable/host/version.json")); print(v["version"], v["build"])')

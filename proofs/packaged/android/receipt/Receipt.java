@@ -14,7 +14,6 @@ import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 
-/** Offline test receiver for synthetic pictures on a disposable Android emulator. */
 public final class Receipt extends Activity {
     private void verify(boolean condition) {
         if (!condition) throw new IllegalArgumentException("unexpected picture");

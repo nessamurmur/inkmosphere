@@ -62,16 +62,12 @@ def run(binary, chromium):
             page.mouse.up()
         assert saved.value.ok
 
-        # Withdraw reaches the launcher first. Releasing the held packet
-        # must not create a share, even though the drawing has not changed.
         first = submit(1)
         escape(1)
         with response("ask") as late:
             first.continue_()
         assert late.value.status == 409
 
-        # The server now gets the offer first. Its reply with the ID has
-        # not yet reached the browser when Esc cancels the share.
         second = submit(2)
         reply = second.fetch()
         assert reply.ok
@@ -81,8 +77,6 @@ def run(binary, chromium):
         assert frame(proc) == {"kind": "cancel", "id": old}
         send(proc, id=old, kind="claim")
 
-        # Send another request for the same ink. Even a late success for
-        # the prior request must leave the new offer usable.
         third = submit(3)
         ok = third.fetch()
         current = ok.json()["id"]
@@ -100,7 +94,6 @@ def run(binary, chromium):
         assert ended.value.ok
         assert frame(proc) == {"kind": "cancel", "id": current}
 
-        # The server saw the request but the browser lost the response.
         fourth = submit(4)
         unknown = fourth.fetch().json()["id"]
         assert frame(proc) == {"kind": "offer", "id": unknown}

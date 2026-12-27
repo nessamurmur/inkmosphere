@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Real package and client, scripted provider, synthetic input and no live chat.
 set -euo pipefail
 umask 077
 clock=()

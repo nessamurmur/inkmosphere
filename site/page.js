@@ -1,8 +1,4 @@
-// Blood owns the practice sheet, controls and review. The browser owns
-// pointer capture, scheduling, canvas drawing, focus and PNG downloads.
 const $ = selector => document.querySelector(selector)
-// Follow the reader’s system preference until they choose a paper color.
-// Keep this preference in the current document only, including offline.
 const theme = $("#theme")
 const dark = matchMedia("(prefers-color-scheme: dark)")
 function setTheme() {
@@ -26,7 +22,6 @@ try {
   practice = openPractice()
   $("#practice-unavailable").hidden = true
 } catch (err) {
-  // Some browsers disable WebAssembly. Keep the film and guides available.
   console.warn("Drawing pad unavailable", err)
 }
 document.documentElement.classList.remove("static")
@@ -49,17 +44,7 @@ function paint(paths) {
   ctx.fillStyle = "#fdfcf8"
   ctx.fillRect(0, 0, 1024, 600)
   ctx.lineCap = ctx.lineJoin = "round"
-  for (const {points, color, width} of paths) {
-    if (!points.length) continue
-    const [first] = points
-    ctx.strokeStyle = color
-    ctx.lineWidth = width
-    ctx.beginPath()
-    ctx.moveTo(first.x, first.y)
-    if (points.length === 1) ctx.lineTo(first.x + .01, first.y)
-    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y)
-    ctx.stroke()
-  }
+  for (const path of paths) drawPath(ctx, path)
 }
 
 function dispatch(op, data) {
@@ -120,7 +105,6 @@ for (const [button, op] of [[run, "play"], [undo, "undo"], [blank, "clear"], [re
 }
 dispatch("load", {example: sample})
 
-// Arrow keys move between all three parts of the worked example.
 const tabs = Array.from(document.querySelectorAll('[role="tab"]'))
 function select(tab) {
   for (const button of tabs) {
@@ -198,8 +182,6 @@ function desktopSetup() {
   const native = desktop.value === "linux"
   const windows = desktop.value === "windows"
   const path = windows ? ' "C:\\path\\to\\project"' : ' "/path/to/project"'
-  // Wrap before an option on small screens. Copy the exact command,
-  // including the two ordinary hyphens and spaces.
   function command(selector, base) {
     const block = $(selector)
     block.textContent = base
@@ -272,8 +254,6 @@ if (film) {
   $("#download-film").href = video.querySelector("source").getAttribute("src")
   const track = video.querySelector("track")
   $("#download-captions").href = track.getAttribute("src")
-  // Some players start with captions disabled even on a default track.
-  // Respect that choice and keep this button in sync with native controls.
   const captions = $("#captions")
   function updateCaptions() {
     const visible = track.track.mode === "showing"

@@ -27,7 +27,6 @@ TOOLS = {"mcp__inkmosphere__" + name for name in (
 
 
 def response(model, step, block):
-    """Emit one Messages API response with a single tool call or text block."""
     tool = block["type"] == "tool_use"
     usage = {"input_tokens": 45, "output_tokens": 15}
     header = dict(id="msg_fixture_" + str(step), model=model, type="message",
@@ -121,7 +120,6 @@ def proposal(proc, incoming, ui, path):
         r, g, b = ui.frame(None).getpixel((112, 120))
         return r < 40 and g > 90 and b > 85
 
-    # Proposing the edit and painting it on the desktop are separate steps.
     wait_for(preview, "teal preview of the proposed stroke")
     assert len(events(path)) == 2
     ui.press(CTRL, "k")
@@ -172,7 +170,6 @@ def exercise(exe, cli, cancel):
     with isolated(None) as (raw, storage, ui), provider() as (url, incoming):
         project = storage.parent / "empty project"
         project.mkdir()
-        # Pass only the private display, temporary profile and local fixture.
         env = {k: raw[k] for k in ("PATH", "DISPLAY", "TMPDIR", "HOME", "XDG_DATA_HOME",
                                    "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "GDK_BACKEND", "NO_AT_BRIDGE")}
         env.update(LANG="C.UTF-8", ICED_TEST_BACKEND="tiny-skia", ANTHROPIC_BASE_URL=url,

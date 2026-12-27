@@ -1,4 +1,3 @@
-/// Every preview stays local until the user accepts it on the live page.
 namespace ink
 
 @derive(Eq,std.Show)
@@ -23,11 +22,22 @@ pub const STALE_PICTURE: str = "Use the revision of the picture you read."
 pub const INVALID_INK: str = "Use one visible stroke inside the shared picture."
 pub const INVALID_TEXT: str = "Use a single line of plain text up to 240 characters."
 
+priv fn deceptive(c: std.text.Char) -> bool {
+    if c < 127 { return false }
+    c <= 159 || std.text.is_whitespace(c) || c == 0x00ad || (c >= 0x0600 && c <= 0x0605) || c == 0x061c ||
+        c == 0x06dd || c == 0x070f || (c >= 0x0890 && c <= 0x0891) || c == 0x08e2 || c == 0x180e ||
+        (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2060 && c <= 0x206f) ||
+        (c >= 0xe000 && c <= 0xf8ff) || c == 0xfeff || (c >= 0xfff9 && c <= 0xfffb) || c == 0xfffd ||
+        c == 0x110bd || c == 0x110cd || (c >= 0x13430 && c <= 0x1343f) ||
+        (c >= 0x1bca0 && c <= 0x1bca3) || (c >= 0x1d173 && c <= 0x1d17a) ||
+        (c >= 0xe0000 && c <= 0xe007f) || c >= 0xf0000 || c%65536 >= 65534
+}
+
 pub fn valid_reply(text: str) -> bool {
     if text != std.text.trim_view(text) || std.text.char_count(text) > 240 { return false }
     let letters = false
     for c in text.chars() {
-        if c < 32 || (c >= 127 && c <= 159) || c == 60 || c == 62 { return false }
+        if c < 32 || c == '<' || c == '>' || deceptive(c) { return false }
         if std.text.is_alphanumeric(c) { letters = true }
     }
     letters
@@ -78,32 +88,31 @@ pub fn DrawingOffer.review(move a: DrawingOffer, revision: u32, size: Point) -> 
 
 pub struct Preview {
     pub revision: u32
-    pub target: u32
     pub change: Change
 }
+
+pub fn Preview.motion(v: Preview) -> Option<Proposal> { v.change.motion(v.revision) }
 
 pub fn Page.preview_motion(p: Page, target: u32, proposal: Proposal) -> Preview fails { Error } {
     proposal.check(p.revision(),target)?
     let change = proposal.change()?
-    if target == 0 || !p.shows(target) || p.animation().is_some() || !has_width(p.points(target)) {
-        fail err("Circle a fresh line and try again.")
-    }
-    Preview { revision: proposal.revision, target, change }
+    if !p.valid(change) { fail err("Circle a fresh line and try again.") }
+    Preview { revision: proposal.revision, change }
 }
 
 pub fn Page.preview_response(p: Page, crop: Option<Region>, move response: Response) -> Preview fails { Error } {
     let .Ink { revision,points } = move response else { fail err("There is no ink to keep.") }
     let change = p.preview_ink(crop,revision,move points)?
-    Preview { revision, target: 0, change }
+    Preview { revision, change }
 }
 
-pub fn Preview.check(preview: Preview, p: Page, target: u32) fails { Error } {
-    if p.revision() != preview.revision || target != preview.target {
+pub fn Preview.check(preview: Preview, p: Page, target: Option<u32>) fails { Error } {
+    let moved: Option<u32> = if preview.motion() is .Some(m) { .Some(m.stroke_id) } else { .None }
+    if p.revision() != preview.revision || target != moved {
         fail err("This selection is out of date. Send a fresh one.")
     }
 }
 
-// The existing Reply variant is a scalar, not a nested positional record.
 @derive(std.Json)
 @std.Json(deny_unknown_fields)
 priv struct ReplyWire { @std.Json(rename: "Reply") text: str }

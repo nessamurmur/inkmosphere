@@ -1,5 +1,3 @@
-// The two implementations are included from examples/search by build.py.
-// Resolve promises in a known order for the replay. Typing works too.
 function gardenSearch() {
   const field = $("#query")
   const clear = $("#clear-query")
@@ -48,7 +46,6 @@ function gardenSearch() {
     plants.replaceChildren()
     status.textContent = "Search for “rose”, then “rosemary”."
     outcome.textContent = "Local example · Simulated delay"
-    // A new run owns a new search field, isolated from earlier runs.
     const signal = cancel.signal
     let interaction = 0
     const run = (fixed ? createSearch : createOriginalSearch)(async query => {

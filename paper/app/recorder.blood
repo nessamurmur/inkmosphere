@@ -1,5 +1,7 @@
 namespace app
 
+priv const VOICE_LIMIT: u64 = protocol.VOICE_SECONDS*1_000_000_000
+
 @derive(Copy,Eq)
 pub enum Trigger { Pen, Dictate, Talk }
 
@@ -39,7 +41,7 @@ priv fn Recorder.record(mut v: Recorder, time: u64) needs { std.sys.Fs, Gio } fa
             catch { _ => fail ink.err("Install pw-record or arecord for voice.") } }
     v.process = move next
     v.ticket = v.gate.start()
-    v.deadline = time+30_000_000_000
+    v.deadline = time+VOICE_LIMIT
     v.stage = .Recording
 }
 
@@ -83,7 +85,7 @@ pub fn Desk.release_voice(mut a: Desk, trigger: Trigger) needs { Gio } {
         return
     }
     a.mic.gate.stop(trigger != .Dictate)
-    a.mic.process.signal(15)
+    a.mic.process.signal(std.os.SIGTERM)
     a.mic.stage = .Stopping
     a.mic.deadline = a.time+2_000_000_000
     a.dirty = true
@@ -127,7 +129,7 @@ priv fn normal_stop(p: Child) -> bool needs { Gio } {
         let code = Gio.exit_code(p.handle)
         return code == 0 || code == 1
     }
-    Gio.signaled(p.handle) != 0 && Gio.term_signal(p.handle) == 15
+    Gio.signaled(p.handle) != 0 && Gio.term_signal(p.handle) == std.os.SIGTERM
 }
 
 priv fn Recorder.advance(mut v: Recorder, time: u64) -> bool
@@ -151,7 +153,7 @@ priv fn Recorder.advance(mut v: Recorder, time: u64) -> bool
         v.process.detach()
         v.process = start_audio([executable()?,"--decode-voice"],true)?
         v.eof = false
-        v.deadline = time+30_000_000_000
+        v.deadline = time+VOICE_LIMIT
         v.stage = .Decoding
         return false
     }

@@ -1,4 +1,3 @@
-"""A small, single-owner in-memory Client → API → Worker example."""
 from dataclasses import dataclass, replace
 from time import monotonic_ns
 from typing import Callable, Literal
@@ -8,7 +7,7 @@ DELAY_NS = 2_000_000_000
 
 
 class Retryable(Exception):
-    """The operation can safely be tried again."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -22,8 +21,6 @@ class Job:
 
 
 class JobAPI:
-    """Run on one event loop. Keys stay reserved for the life of this instance."""
-
     def __init__(self, clock: Callable[[], int] = monotonic_ns):
         self._now = clock
         self._jobs: dict[str, Job] = {}
@@ -44,7 +41,6 @@ class JobAPI:
         return self._jobs[key]
 
     def wait_seconds(self, key: str) -> int | None:
-        """Seconds until eligible, rounded up. Finished jobs have no next attempt."""
         job = self.get(key)
         if job.status != "queued":
             return None
@@ -52,12 +48,10 @@ class JobAPI:
         return (remaining + 999_999_999) // 1_000_000_000
 
     def next_delay_ns(self) -> int | None:
-        """How long the caller may wait, or None when there is no pending work."""
         due = min((j.ready_at for j in self._jobs.values() if j.status == "queued"), default=None)
         return None if due is None else max(0, due - self._now())
 
     def dispatch_one(self, worker: Callable[[str], str]) -> Job | None:
-        """Handle the oldest eligible request. Sleeping jobs do not block later jobs."""
         if self._dispatching:
             raise RuntimeError("Already running a job")
         now = self._now()

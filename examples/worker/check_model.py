@@ -1,4 +1,3 @@
-"""Check every reachable two-job state against actual JobAPI calls."""
 from collections import deque
 from copy import deepcopy
 from dataclasses import dataclass

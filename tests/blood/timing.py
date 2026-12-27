@@ -15,9 +15,12 @@ from PIL import Image
 from Xlib import X, XK
 from Xlib.ext import xtest
 
-from desktop import CTRL, SHIFT, events, isolated, launch
+from desktop import CTRL, SHIFT, isolated, launch
 from session import close
+from sheet import records
 from volume import COUNT, fixture
+
+COLUMN_GAP = 300
 
 
 def wait(check):
@@ -30,7 +33,6 @@ def wait(check):
 
 
 def memory(pid):
-    """Point-in-time proportional resident set for the app and its descendants."""
     todo, seen, kib = [pid], set(), 0
     try:
         while todo:
@@ -56,15 +58,11 @@ def visible(ui):
     if window is None:
         return False
     ui.window = window
-    # The fixture fills the upper left with little chevrons. Require ink
-    # and paper to avoid timing the window allocation or a black surface.
     hist = ui.frame(None).crop((40, 40, 420, 320)).convert("L").histogram()
     return sum(hist[:110]) > 400 and sum(hist[240:]) > 50000
 
 
 def send(ui, *keys):
-    # The ordinary interactive test driver pauses between key presses.
-    # Here send the same sequence directly so those pauses are not timed.
     codes = [ui.display.keysym_to_keycode(XK.string_to_keysym(k)) for k in keys]
     assert all(codes)
     for kind, sequence in ((X.KeyPress, codes), (X.KeyRelease, reversed(codes))):
@@ -78,18 +76,14 @@ def elapsed(start):
 
 
 def draw(ui):
-    """Wait for the ink to reach each new XTest position before moving on."""
     origin = ui.root.translate_coords(ui.window, 0, 0)
 
     def move(y):
-        # x=300 runs through a blank gap between two columns of chevrons.
-        xtest.fake_input(ui.display, X.MotionNotify, x=origin.x + 300, y=origin.y + y)
+        xtest.fake_input(ui.display, X.MotionNotify, x=origin.x + COLUMN_GAP, y=origin.y + y)
         ui.display.sync()
 
     def marked(y):
-        # Sample four pixels behind the tip on the same Xvfb BGRX surface
-        # read by desktop.Screen.frame. Avoid transferring a full window here.
-        return ui.window.get_image(300, y - 4, 1, 1, X.ZPixmap, 0xffffffff).data[2] < 110
+        return ui.window.get_image(COLUMN_GAP, y - 4, 1, 1, X.ZPixmap, 0xffffffff).data[2] < 110
 
     move(90)
     xtest.fake_input(ui.display, X.ButtonPress, 1)
@@ -152,12 +146,12 @@ def measure(executable):
             moving = draw(ui)
             close(app, ui)
         assert path.read_bytes().startswith(prefix)
-        log = events(path)
+        log = records(path.read_bytes())
         assert len(log) == COUNT + 9
         assert [e["change"] for e in log[-8:-2]] == [
             {"kind": "undo_ink", "edit": COUNT + 1}, {"kind": "redo", "edit": COUNT + 1}] * 3
         stroke = log[-2]["change"]
-        assert stroke["kind"] == "draw" and stroke["points"][-1] == [300, 600]
+        assert stroke["kind"] == "draw" and stroke["points"][-1] == [COLUMN_GAP, 600]
         assert log[-1]["change"] == {"kind": "undo_ink", "edit": COUNT + 8}
         return dict(first_ink_ms=first, motion_ms=moving, clipboard_ms=copy,
                     repeat_ms=repeat, undo_ms=median(times[::2]),

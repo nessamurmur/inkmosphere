@@ -1,4 +1,3 @@
-"""Drive GTK's native Wayland backend inside a private nested Weston compositor."""
 import argparse
 from io import BytesIO
 from pathlib import Path
@@ -13,8 +12,6 @@ from desktop import CTRL, SHIFT, expect, isolated, launch, wait_for
 
 def verify(exe, frames):
     with isolated(frames) as (env, root, ui):
-        # Only Weston has access to the outer X display. Every app and the
-        # clipboard reader have a fresh, private Wayland socket and no DISPLAY.
         name = "ink-test"
         socket = root.parent / name
         with subprocess.Popen(["weston", "--no-config", "--backend=x11", "--renderer=pixman",

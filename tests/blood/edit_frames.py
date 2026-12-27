@@ -13,9 +13,10 @@ import time
 from Xlib import X
 from Xlib.ext import xtest
 
-from desktop import CTRL, SHIFT, events, isolated, launch
+from desktop import CTRL, SHIFT, isolated, launch
 from session import close
-from timing import send, visible, wait
+from sheet import records
+from timing import COLUMN_GAP, send, visible, wait
 from volume import COUNT, fixture
 
 
@@ -31,19 +32,18 @@ def sample(exe):
             origin = ui.root.translate_coords(ui.window, 0, 0)
 
             def move(y):
-                xtest.fake_input(ui.display, X.MotionNotify, x=origin.x + 300, y=origin.y + y)
+                xtest.fake_input(ui.display, X.MotionNotify, x=origin.x + COLUMN_GAP, y=origin.y + y)
                 ui.display.sync()
 
             def ink():
-                # Sample two vertical strips in the gap between columns.
-                # The untouched strip must still show paper in this frame.
-                pixels = ui.window.get_image(300, 320, 10, 24, X.ZPixmap, 0xffffffff)
+                pixels = ui.window.get_image(COLUMN_GAP, 320, 10, 24, X.ZPixmap, 0xffffffff)
                 red = pixels.data[2::4]
-                if sum(c > 236 for c in red[9::10]) < 20:
+                drawn, untouched = red[::10], red[9::10]
+                if sum(c > 236 for c in untouched) < 20:
                     return None
-                if sum(c < 110 for c in red[::10]) >= 20:
+                if sum(c < 110 for c in drawn) >= 20:
                     return True
-                if sum(c > 236 for c in red[::10]) >= 20:
+                if sum(c > 236 for c in drawn) >= 20:
                     return False
                 return None
 
@@ -88,11 +88,11 @@ def sample(exe):
             time.sleep(.25)
             assert ink() is True
             close(app, ui)
-        log = events(path)
+        log = records(path.read_bytes())
         assert path.read_bytes().startswith(prefix)
         assert len(log) == COUNT + 14
         assert log[-13]["change"]["kind"] == "draw"
-        assert log[-13]["change"]["points"][-1] == [300, 420]
+        assert log[-13]["change"]["points"][-1] == [COLUMN_GAP, 420]
         assert [e["change"] for e in log[-12:]] == [
             {"kind": "undo_ink", "edit": COUNT + 2}, {"kind": "redo", "edit": COUNT + 2}] * 6
         return samples
@@ -118,8 +118,8 @@ def main():
             print(json.dumps(dict(pair=i+1, app=name, sha256=digest,
                                   medians=by_action, samples=rows)), flush=True)
         programs.reverse()
-    for name, records in launches.items():
-        overall = {k: round(median(r[k] for r in records), 3) for k in records[0]}
+    for name, medians in launches.items():
+        overall = {k: round(median(row[k] for row in medians), 3) for k in medians[0]}
         print(json.dumps(dict(median=name, pairs=args.pairs, **overall)))
 
 

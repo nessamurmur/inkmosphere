@@ -1,5 +1,3 @@
-// Compare the speech copy, phonemes and exact input tensor against 119eba2.
-// No microphone or network is used. Dictionary files are the pinned build inputs.
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {resolve} from "node:path"

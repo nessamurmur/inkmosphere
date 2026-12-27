@@ -37,7 +37,6 @@ def run(opts):
     def shell(*args):
         return adb("shell", *args).decode().strip()
 
-    # Never tap on an unrelated target. All papers and apps are test fixtures.
     assert shell("getprop", "ro.kernel.qemu") == "1"
     assert adb("emu", "avd", "name").decode().splitlines()[0] == opts.avd
     assert (opts.avd, opts.paths) in {("Paper37", 47), ("Paper372", 1)}
@@ -87,8 +86,6 @@ def run(opts):
                 for node in root.iter("node"):
                     if "Ink Receipt" not in (node.get("text", ""), node.get("content-desc", "")):
                         continue
-                    # Android can put the text under the navigation bar. Match the
-                    # receiver by its exact label and tap the icon in its own cell.
                     if node.get("clickable") != "true":
                         node = parent.get(node)
                     if node is None or node.get("clickable") != "true":

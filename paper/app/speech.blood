@@ -1,6 +1,3 @@
-/// Offline recognizer. A short-lived instance of the same executable reads
-/// bounded PCM on stdin. Its process owns the model and Vosk's global hooks.
-/// Killing the child cancels inference without persisting recorded samples.
 namespace app
 
 pub extern service Speech {
@@ -45,7 +42,6 @@ priv fn recognize(lib: u64, model_path: std.ffi.CStr, pcm: [u8]) -> str needs { 
     let r = Speech.recognizer(new_rec,model,16000.0)
     if r == 0 { fail ink.err("Cannot initialize speech recognition.") }
     defer Speech.release(drop_rec,r)
-    // vosk_recognizer_accept_waveform takes the number of bytes (16-bit, mono).
     let status = Speech.accept(accept,r,pcm,pcm.len.to_i32())
     if status != 0 && status != 1 { fail ink.err("Cannot recognize this recording.") }
     let .Some(text) = Speech.result(finish,r) else { fail ink.err("No recognition result.") }

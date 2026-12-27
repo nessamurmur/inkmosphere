@@ -1,5 +1,3 @@
-"""Drive the real desktop on an isolated X server. No test hooks or client accounts."""
-
 import argparse
 import base64
 from contextlib import contextmanager
@@ -10,17 +8,18 @@ from pathlib import Path
 import queue
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
-import zlib
 
 from PIL import Image
 from Xlib import X, XK, display, protocol
 from Xlib.error import BadWindow
 from Xlib.ext import xtest
 
-HEADER = b"Digital Paper 1\t"
+from sheet import records
+
 KEY = "b" * 64
 CTRL, SHIFT = "Control_L", "Shift_L"
 
@@ -36,22 +35,7 @@ def wait_for(check, label, timeout=8):
 
 
 def events(path):
-    if not path.exists() or not path.stat().st_size:
-        return []
-    data = path.read_bytes()
-    assert data.startswith(HEADER)
-    records = []
-    known = set()
-    for row in data[len(HEADER):].split(b"\n")[:-1]:
-        crc, body = row.split(b"\t", 1)
-        assert crc == str(zlib.crc32(body)).encode()
-        event = json.loads(body)
-        assert event["base"] == len(records)
-        assert 0 < len(event["id"].encode()) <= 64
-        assert event["id"] not in known
-        known.add(event["id"])
-        records.append(event)
-    return records
+    return records(path.read_bytes(), growing=True) if path.exists() else []
 
 
 def expect(path, count, kind):
@@ -71,7 +55,8 @@ class Peer:
                 self.lines.put(line)
             self.lines.put(None)
 
-        threading.Thread(target=read, daemon=True).start()
+        self.reader = threading.Thread(target=read, daemon=True)
+        self.reader.start()
 
     def send(self, **packet):
         self.proc.stdin.write(json.dumps(packet).encode()+b"\n")
@@ -90,7 +75,7 @@ class Peer:
 
     def quiet(self):
         time.sleep(0.18)
-        assert self.lines.empty(), "spurious receipt or disclosure"
+        assert self.lines.empty(), f"spurious receipt or disclosure {self.lines.get()}"
 
     def request(self, method, **params):
         self.n += 1
@@ -104,11 +89,12 @@ class Peer:
 
 
 @contextmanager
-def launch(exe, env, *args, cwd=None):
+def running(exe, env, *args, **options):
     proc = subprocess.Popen([exe, *args], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            start_new_session=True, cwd=cwd)
+                            start_new_session=True, **options)
+    peer = Peer(proc)
     try:
-        yield Peer(proc)
+        yield peer
     finally:
         proc.stdin.close()
         try:
@@ -117,7 +103,16 @@ def launch(exe, env, *args, cwd=None):
             os.killpg(proc.pid, signal.SIGTERM)
             proc.wait(timeout=5)
         finally:
+            peer.reader.join()
             proc.stdout.close()
+
+
+@contextmanager
+def launch(exe, env, *args, **options):
+    with running(exe, env, *args, **options) as peer:
+        yield peer
+    unread = peer.lines.get_nowait()
+    assert unread is None, ("unread output", unread)
 
 
 class Screen:
@@ -137,7 +132,6 @@ class Screen:
                 if name == title and w.get_geometry().width >= 480:
                     return w
             except BadWindow:
-                # The previous paper can disappear between any two X requests.
                 continue
 
     def focus(self, title="Inkmosphere"):
@@ -204,9 +198,6 @@ class Screen:
         return self.capture(name, im)
 
     def painted(self, name, *, paper, ink=None):
-        """Return the first frame containing the known paper and reference ink."""
-        # X11 can expose a black window and then an empty background before
-        # painting the journal. Check both landmarks in the same image.
         def ready():
             image = self.frame(None)
             if image.getpixel(paper)[0] < 245:
@@ -224,10 +215,20 @@ class Screen:
         return im
 
 
+def check_saved(folder):
+    for path in (folder, *folder.rglob("*")) if folder.exists() else ():
+        if path != folder/"pan-button":
+            assert not path.stat().st_mode & 0o077, f"other users can read {path}"
+        if path.suffix == ".paper":
+            records(path.read_bytes())
+
+
 @contextmanager
 def isolated(frames):
+    os.umask(0o022)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
+        data = root/"digital-paper"
         env = {**os.environ, "TMPDIR": tmp, "HOME": tmp, "XDG_DATA_HOME": tmp,
                "XDG_CONFIG_HOME": str(root/"config"), "XDG_RUNTIME_DIR": tmp,
                "GDK_BACKEND": "x11", "NO_AT_BRIDGE": "1"}
@@ -241,7 +242,7 @@ def isolated(frames):
                 env["DISPLAY"] = ":" + number
                 screen = Screen(env["DISPLAY"], frames)
                 try:
-                    yield env, root/"digital-paper", screen
+                    yield env, data, screen
                 except BaseException:
                     if hasattr(screen, "window") and frames:
                         try:
@@ -253,6 +254,7 @@ def isolated(frames):
                     screen.display.close()
             finally:
                 x.terminate()
+        check_saved(data)
 
 
 def png(data):
@@ -262,8 +264,6 @@ def png(data):
 
 
 def disappearing_window(ui):
-    # Hold the X server's list, close a window, then read the stale list
-    # exactly as a search during a transition between two papers would.
     from unittest.mock import patch
 
     def opened():
@@ -283,6 +283,20 @@ def disappearing_window(ui):
     print("PASS window search skips a closed paper and still requires a live match", flush=True)
 
 
+def late_output():
+    script = "import sys; print('{}', flush=True); sys.stdin.read(); print('private drawing', flush=True)"
+    for ending in ("", "; import signal; signal.pause()"):
+        try:
+            with launch(sys.executable, os.environ, "-c", script+ending) as app:
+                app.read()
+                app.quiet()
+        except AssertionError as error:
+            assert "private drawing" in str(error), error
+        else:
+            raise AssertionError("output at shutdown went unnoticed")
+    print("PASS output at shutdown fails the test, whether the app exits or has to be stopped", flush=True)
+
+
 def drawing(exe, env, root, ui):
     page = root/"page.paper"
 
@@ -297,6 +311,14 @@ def drawing(exe, env, root, ui):
         path = expect(page,1,"draw")["points"]
         assert path[0] == [120,250] and path[-1] == [360,250], path
         check_ink("drawing")
+        ui.drag((240,250), button=4)
+        ui.painted("wheel-up", paper=(240,280), ink=(105,250))
+        ui.drag((240,250), button=5)
+        ui.painted("wheel-down", paper=(105,250), ink=(240,250))
+        ui.press("f")
+        ui.painted("centered", paper=(240,250), ink=(512,360))
+        ui.press("Home")
+        ui.painted("home", paper=(512,360), ink=(240,250))
         ui.key(SHIFT)
         ui.drag((225,250))
         ui.key(SHIFT,False)
@@ -328,7 +350,7 @@ def drawing(exe, env, root, ui):
         assert expect(page,7,"undo_ink")["edit"] == 6
         ui.close()
         assert app.proc.wait(timeout=6) == 0
-    print("PASS blank, draw, erase, undo, redo, pan, reopen and undo across restart", flush=True)
+    print("PASS blank, draw, zoom, center, erase, undo, redo, pan, reopen and undo across restart", flush=True)
 
 
 def linked(exe, env, root, ui):
@@ -337,6 +359,14 @@ def linked(exe, env, root, ui):
         mcp.request("initialize",protocolVersion="2025-06-18")
         assert app.read("ready") == {"kind":"ready"}
         ui.focus()
+        blank = ui.frame(None).tobytes()
+        ui.press(SHIFT,"h")
+        wait_for(lambda: ui.frame(None).tobytes() != blank,"Help over a linked paper")
+        help_open = ui.frame(None).tobytes()
+        ui.drag((230,435))
+        ui.press(SHIFT,"h")
+        wait_for(lambda: ui.frame(None).tobytes() != help_open,"Help to close")
+        assert ui.frame(None).tobytes() == blank, "Cancel in Help left a notice"
         ui.drag((120,240), (380,240))
         ui.drag((630,350),(670,350))
         expect(page,2,"draw")
@@ -422,6 +452,7 @@ if __name__ == "__main__":
     parser.add_argument("exe",type=Path)
     parser.add_argument("--frames", type=Path)
     args = parser.parse_args()
+    late_output()
     with isolated(args.frames) as resources:
         disappearing_window(resources[2])
         drawing(args.exe.resolve(), *resources)

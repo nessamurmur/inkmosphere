@@ -1,5 +1,4 @@
 import {android,mobile} from "./engine.js"
-// No microphone is acquired or model opened until a push-to-talk gesture.
 let context, model, current
 const localSpeech=window.webkit?.messageHandlers?.offlineSpeech
 export function tone(hz) {
@@ -12,7 +11,7 @@ export function tone(hz) {
     v.gain.exponentialRampToValueAtTime(.0001,context.currentTime+.12)
     o.connect(v).connect(context.destination)
     o.start(); o.stop(context.currentTime+.13)
-  } catch { /* Sound is optional for pen and keyboard. */ }
+  } catch {}
 }
 function timeout(promise,ms) {
   let timer
@@ -24,7 +23,6 @@ function timeout(promise,ms) {
 async function loadModel() {
   const url=new URL("./model.tar.gz",location.href)
   if(!android)return Vosk.createModel(url.href,-1)
-  // WebView intercepts bundled assets for the page, but not the Vosk worker.
   const archive=await fetch(url)
   if(!archive.ok)throw Error("Speech model unavailable")
   const blob=URL.createObjectURL(await archive.blob())
@@ -40,7 +38,6 @@ async function decode(chunks,rate) {
     try {
       return await timeout(new Promise((resolve,reject)=>{
         const words=[]
-        // Submit one buffer. A complete result may precede the final flush.
         let settle
         recognizer.on("error",()=>reject(Error("Could not recognize speech")))
         recognizer.on("result",({result})=>{
@@ -66,6 +63,14 @@ function close(capture) {
   capture.stream?.getTracks().forEach(track=>track.stop())
 }
 let worklet
+function loadRecorder() {
+  if (!worklet) worklet = context.audioWorklet.addModule("./record.js").catch(err=>{
+    context.close().catch(()=>{})
+    context=worklet=undefined
+    throw err
+  })
+  return worklet
+}
 export function listening() {return Boolean(current)}
 export async function start(job,emit) {
   const capture={chunks:[],job}
@@ -89,8 +94,6 @@ export async function start(job,emit) {
     await context.resume()
     if(current!==capture){close(capture);return}
     if(mobile && typeof MediaRecorder!=="undefined") {
-      // WebView worklets can load outside a wrapper's asset handler.
-      // Keep the compressed clip in memory only until it has been decoded.
       const recorder=capture.recorder=new MediaRecorder(mic)
       capture.clip=new Promise(resolve=>{
         const parts=[]
@@ -100,8 +103,7 @@ export async function start(job,emit) {
       })
       recorder.start()
     }else{
-      if (!worklet) worklet = context.audioWorklet.addModule("./record.js")
-      await worklet
+      await loadRecorder()
       if(current!==capture){close(capture);return}
       capture.node=new AudioWorkletNode(context,"ink-recorder")
       capture.node.port.onmessage=e=>{if(current===capture && !capture.done)capture.chunks.push(e.data)}
@@ -109,10 +111,10 @@ export async function start(job,emit) {
       capture.input.connect(capture.node).connect(context.destination)
     }
     ready()
-  } catch {
+  } catch(err) {
     close(capture)
     if(current===capture)current=null
-    emit({op:"transcript",job,words:"",error:"permission"})
+    emit({op:"transcript",job,words:"",error:err.message==="early"?"early":"permission"})
   }
 }
 

@@ -1,9 +1,3 @@
-"""Replay Chromium touch input on assets taken from a signed Android APK.
-
-The Android bridge and microphone are simulated. The drawing, media recorder,
-recognizer, event storage, gesture code, playback and exported PNGs run here.
-No emulator or remote page. Every resource is fulfilled from the APK.
-"""
 import argparse
 import base64
 import json
@@ -106,7 +100,6 @@ def readback(page, count=1):
 
 
 def schedule(page, wav):
-    """Feed one WAV to a real MediaRecorder on the Web Audio clock."""
     if wav is None:
         return None
     return page.evaluate_handle("""async encoded => {
@@ -357,7 +350,6 @@ def conversation(page, args, mic):
         (args.output/(label+".txt")).write_text(text)
         tap.share(args.output/(label+".png"))
         with Image.open(args.output/(label+".png")) as offered, Image.open(args.compare/(label+".png")) as mcp:
-            # Android centers the image above an additional voice caption.
             left = (offered.width - mcp.width)//2
             assert left >= 0 and offered.height > mcp.height
             ink = offered.crop((left,0,left+mcp.width,mcp.height))

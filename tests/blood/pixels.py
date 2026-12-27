@@ -57,8 +57,6 @@ if __name__ == "__main__":
     curves = [s for s, _, op in samples if op.startswith("wave.")]
     original = [s for s, _, op in samples if not op.startswith("wave.")]
     assert len(original) == 582 and len(curves) == 1935
-    # Extra successes cannot hide a regression in the original seed or
-    # the earlier static cases. Check every generated group separately.
     groups = {}
     for score, _, operation in samples:
         if operation.startswith("wave."):

@@ -29,13 +29,10 @@ pub fn Desk.help_box(a: Desk) -> Box {
 
 pub fn Desk.help_height(a: Desk) -> f64 { if a.surface.size.x > 640.0 { 580.0 } else { 884.0 } }
 
-// Keep the title editor and the actions fixed. Only the list scrolls.
 pub fn Box.compact(r: Box) -> f64 { if r.h < 300.0 { 50.0 } else { 0.0 } }
 
 pub fn Desk.follow_row(mut a: Desk) {
     let r = a.papers_box()
-    // Leave room for the entire 34-pixel highlight even if the list
-    // viewport (below the actions and above the footer) fits only one row.
     let height = r.h+r.compact()-260.0
     let inset = ((height-34.0)*0.5).clamp(0.0,32.0)
     a.scroll = (a.papers.selected.to_f64()*36.0-inset).clamp(0.0,a.scroll_limit())
@@ -59,7 +56,7 @@ pub fn Desk.hit_test(a: Desk, at: ink.Screen) -> Hit {
     let shifted = y+a.scroll.min(a.scroll_limit())
     if a.panel == .Help {
         if x > r.w-178.0 && shifted >= a.help_height()-181.0 && shifted <= a.help_height()-142.0 { return .Swap }
-        if shifted >= 349.0 && shifted <= 384.0 && (r.w <= 600.0 || x < r.w*0.5) { return .Browse }
+        if a.launch.mode != .Conversation && shifted >= 349.0 && shifted <= 384.0 && (r.w <= 600.0 || x < r.w*0.5) { return .Browse }
     } else {
         let body = y+r.compact()
         if body >= 175.0 && body <= 218.0 {

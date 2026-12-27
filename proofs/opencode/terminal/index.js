@@ -1,5 +1,3 @@
-// Offline provider for portable/tests/terminal.py only. It scripts the response
-// at the provider boundary. OpenCode routes every command, user turn and tool.
 import { appendFileSync, existsSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"

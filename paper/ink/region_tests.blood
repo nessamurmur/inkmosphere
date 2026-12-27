@@ -1,0 +1,37 @@
+namespace ink
+
+priv fn crossed(across: [Point], outside: [Point]) -> Page {
+    let p = Page {}
+    let _ = draw(mut p,across.to_vec())
+    let _ = draw(mut p,outside.to_vec())
+    p
+}
+
+priv fn picture(mut p: Page, area: Option<Vec<Point>>) -> str {
+    p.request("{\"op\":\"capture\",\"region\":${std.json.encode(area)}}")
+}
+
+test "Ink outside a region changes neither its picture nor its points" {
+    verify.property(seed: 7105, trials: 500) { mut t =>
+        let a = pt(t.int_span(-3_900_000,3_900_000),t.int_span(-3_900_000,3_900_000))
+        let w = t.int_span(16,250)
+        let h = t.int_span(16,190)
+        let b = pt(a.x+w,a.y+h)
+        let level = t.int_span(2,h-2)
+        let across = [pt(a.x-t.int_span(1,9999),a.y+level),pt(b.x+t.int_span(1,9999),a.y+level)]
+        let over = a.y-t.int_span(1,9000)
+        let under = b.y+t.int_span(1,9000)
+        let above = crossed(across,[pt(a.x+1,over),pt(b.x-1,over)])
+        let below = crossed(across,[pt(a.x+1,under),pt(b.x-1,under)])
+        let seen = picture(mut above,.Some([a,b]))
+        let inside = "\"ink\":{\"scope\":\"region\",\"revision\":2,\"size\":[$w,$h],\"strokes\":[{\"id\":1,\"points\":[[0,$level],[$w,$level]]}]}}"
+        seen == picture(mut below,.Some([b,a])) && seen.ends_with(inside) &&
+            picture(mut below,.Some([a,pt(a.x+3,b.y)])) == "{\"error\":\"Select a larger area\"}" &&
+            picture(mut below,.Some([pt(a.x,a.y-10),pt(b.x,a.y-1)])) == "{\"error\":\"No ink in this area.\"}"
+    }
+}
+
+test "A capture without a region keeps every stroke" {
+    let p = crossed([pt(0,5),pt(40,5)],[pt(9,70),pt(31,70)])
+    assert picture(mut p,.None).ends_with("\"ink\":{\"scope\":\"sheet\",\"revision\":2,\"size\":[76,101],\"strokes\":[{\"id\":1,\"points\":[[18,18],[58,18]]},{\"id\":2,\"points\":[[27,83],[49,83]]}]}}")
+}

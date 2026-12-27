@@ -1,8 +1,3 @@
-"""Bundle just the signed test APK or prepared Xcode project and sample code.
-
-Usage after building assets and the desired platform:
-  python3 portable/mobile_package.py portable/dist android ios
-"""
 from argparse import ArgumentParser
 from pathlib import Path
 import zipfile

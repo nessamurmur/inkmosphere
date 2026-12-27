@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Build the original native Android app with the same test identity as Blood.
-# Run from the Blood checkout after android/verify-linux.sh --apk and prepare.sh.
 set -euo pipefail
 umask 077
 tree=$(realpath "${1:?Pass the original source tree from prepare.sh}")

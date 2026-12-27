@@ -1,10 +1,3 @@
-"""Build a launcher with Blood, Clang and the target libraries in Zig.
-
-Use the compiler's target-specific IR and machine flags. No target SDK is
-needed on the release builder. The Mach-O image must include its resources
-before the linker signs it, so use a read-only section there.
-"""
-
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
@@ -14,6 +7,7 @@ from tempfile import TemporaryDirectory
 
 import abi32
 import embed
+from install import TARGETS
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = {
@@ -23,6 +17,8 @@ PROFILES = {
     "windows/arm64": ("windows-arm64", "aarch64-windows-gnu"),
     "darwin/arm64": ("macos-arm64", "aarch64-macos.15.0"),
 }
+if sorted([*PROFILES, *abi32.PROFILES]) != sorted(TARGETS):
+    raise ValueError("Give each desktop target in scripts/install.py one compiler profile.")
 
 
 def run(*args, cwd=ROOT, env=None):
@@ -33,8 +29,6 @@ def machine_flags(directory, target):
     manifest = (directory / "MANIFEST.txt").read_text().splitlines()
     flags = shlex.split(next(line for line in manifest if line.startswith("cflags: "))[8:])
     if target.startswith("windows/"):
-        # The Windows Blood profile normally links against the MSVC CRT.
-        # Select MinGW consistently for both the objects and the link.
         cpu = PROFILES[target][1].split("-")[0]
         flags = [flag for flag in flags if not flag.startswith(("-fms-runtime-lib=", "--target="))]
         flags.append("--target=" + cpu + "-w64-windows-gnu")
@@ -58,10 +52,6 @@ def build(target, binary):
     system = target.split("/")[0]
     with TemporaryDirectory(dir=binary.parent, prefix="blood.") as temp:
         folder = Path(temp) / "ir"
-        # Blood's defaults require x86-64-v3 or newer ARM instructions
-        # such as LSE. Set the CPU when generating the IR so it applies
-        # to runtime code, functions and the manifest's compiler flags.
-        # Apple and the 32-bit emitters have their own target profiles.
         env = None
         if not small and system in ("linux", "windows"):
             env = dict(os.environ, BLOOD_CPU="generic")

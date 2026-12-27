@@ -35,7 +35,6 @@ module Review {
   }
   pure def undo(p: Page): Page = { ...p, effect: Still, revision: p.revision + 1 }
 
-  // Offers refer to one snapshot. Selection or revision may change before Keep.
   pure val arrow: Offer = { revision: 2, stroke: 1, kind: ArrowRight }
   pure val offers = Set(arrow, { ...arrow, kind: Reveal }, { ...arrow, stroke: 2 },
     { ...arrow, kind: Unclear }, { ...arrow, kind: Unsupported }, { ...arrow, revision: 1 })

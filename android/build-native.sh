@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Cross-compile the same Blood JNI adapter used by verify-linux.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 abi=${1:-arm64-v8a}

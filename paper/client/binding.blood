@@ -1,5 +1,3 @@
-/// A reservation belongs to its first chat until expiry. Retry attempts
-/// within a reservation own their own acknowledgements.
 namespace client
 
 priv const EXPIRED: str = "No prompt submitted. Copy a fresh request from the paper."
@@ -48,8 +46,8 @@ priv fn guard(c: Client, session: str, tool: str, id: str, now: u64) -> Effect {
 
 priv fn paste(mut c: Client, session: str, text: str, now: u64) -> Effect {
     if !c.enabled { return denied("Check /mcps. Use the Inkmosphere plugin without a separate inkmosphere server entry.") }
-    let id = copied_request(text)
-    if session == "" || id == "" { return denied("After /ink paste one request copied with Ctrl+Enter on the paper.") }
+    let id = ink.requested_id(text)
+    if session == "" || !uuid(id) { return denied("After /ink paste one request copied with Ctrl+Enter on the paper.") }
     if find(c,id) is .Some(i) {
         let g = c.grants[i]
         if g.session != session {
@@ -60,7 +58,7 @@ priv fn paste(mut c: Client, session: str, text: str, now: u64) -> Effect {
     }
     if c.link.id == id { return denied("This turn came from the linked sheet. Retry there.") }
     c.sequence += 1
-    c.grants.push(Grant { id: id.clone(), session: session.clone(), ticket: c.sequence, expires: now+300_000 })
+    c.grants.push(Grant { id: id.clone(), session: session.clone(), ticket: c.sequence, expires: now+ink.SHARE_MS })
     .Reserve { ticket: c.sequence, id }
 }
 

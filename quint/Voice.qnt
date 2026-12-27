@@ -3,7 +3,6 @@ module Voice {
   type Input = Start | Stop | ReleaseToChat | Cancel | Blur | ChangeScope | Share
     | Complete({ job: int, success: bool })
   type Voice = { phase: Phase, ticket: int, note: int, sends: int }
-  // Stopping a capture owes exactly one result for its ticket.
   type Callback = Delivered | Owed(bool)
 
   var state: Voice
@@ -40,7 +39,6 @@ module Voice {
       else match input { | Complete(r) => if (r.job == state.ticket) Delivered else callback | _ => callback }
   }
 
-  // Up to four tickets. Old callbacks can still arrive after the last capture.
   action step = {
     nondet job = 0.to(state.ticket).oneOf()
     nondet success = Set(true, false).oneOf()
@@ -62,7 +60,6 @@ module Voice {
     last == ChangeScope implies state.note == 0
   }
 
-  // Inductive across any suffix without Share or ReleaseToChat.
   invariant noImplicitSharing =
     (before.phase != ForChat and last != Share and last != ReleaseToChat) implies
       (state.phase != ForChat and state.sends == before.sends)
@@ -80,7 +77,6 @@ module Voice {
     | _ => true
   }
 
-  // Tickets never decrease. Interrupting a capture makes its callback old forever.
   invariant oldResultIgnored = match last {
     | Complete(r) => r.job < before.ticket implies state == before
     | _ => true

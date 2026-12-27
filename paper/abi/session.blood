@@ -1,5 +1,3 @@
-/// Each WebAssembly handle owns its state and the last unconsumed reply.
-/// The caller allocates buffers in the same linear memory as the module.
 namespace abi
 
 pub struct Session<T> {
@@ -9,6 +7,14 @@ pub struct Session<T> {
 
 pub fn create<T: std.Storable>(move state: T) -> u64 {
     std.hot.box_new(Session<T> { state })
+}
+
+pub fn step<T: std.Storable>(handle: u64, work: (mut T) -> str) -> u32 {
+    let session = std.hot.box_take<Session<T>>(handle)
+    session.output = work(mut session.state)
+    let n = session.output.len().to_u32()
+    std.hot.box_put(handle,move session)
+    n
 }
 
 pub fn copy<T: std.Storable>(handle: u64, mut dest: [u8]) -> u32 {

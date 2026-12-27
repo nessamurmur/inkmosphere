@@ -1,5 +1,3 @@
-"""Exercise the native Activity in the disposable Paper372 profile."""
-
 import json
 import re
 import subprocess

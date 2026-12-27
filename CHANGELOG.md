@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+If another program replaces the file of an open paper, the next stroke is
+refused with a request to reopen the sheet. Earlier versions kept drawing
+and lost every later stroke. Renamed and deleted papers still accept
+strokes until another file takes their old name. To open the file again
+after a refused or failed save, choose the paper from the list or reload
+the page. Before, you had to quit the app.
+
+On the web and in the Android WebView edition, a pen stroke now stays when
+the system cancels a palm touch beside it. A cancelled touch stops a voice
+recording only if its own gesture started it. After the first permission
+prompt on an iPhone, VoiceOver now asks for another hold instead of a
+permission check. If the recorder fails to load, the next press tries
+again without a page reload.
+
+The desktop app now refuses agent replies that contain hidden or
+text-reversing characters, as the portable edition already did. The same
+rule turns away joined emoji, some Persian text and wide Japanese spaces.
+In the Help of a linked paper, a click on **Cancel** no longer leaves an
+unrelated notice.
+
+An arrow drawn by hand now keeps its single head in shared pictures when it
+points up, down, left or diagonally. Before, accepting its motion added a
+second head. The desktop, the web paper, practice and shared pictures now
+use one rule to decide what counts as an arrow. The desktop moves the drawn
+head of these arrows along their own line. The web paper and practice also
+play arrows whose head was drawn first.
+
+The native Linux installer works again when your home folder is a symbolic
+link. It installs into the real folder, as version 0.5.1 did. Links inside
+the home folder are still refused.
+
+Source builds download a damaged or incomplete dependency again. If the new
+copy is wrong too, the build stops and names the file with its expected and
+actual checksum. The 32-bit and Android emulator builds stop when they meet
+compiler output they do not know. Another esbuild version now only prints a
+warning. Preparing a release checks that each Linux package it can run
+passes its own installer.
+
 The website follows [Nessa Jane’s garden](https://blog.nessajane.tech/brand-kit/)
 in light and dark themes. Try the Blood practice sheet, watch a staged
 OpenCode session about a late search result, then run the

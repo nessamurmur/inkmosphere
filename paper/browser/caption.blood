@@ -1,6 +1,3 @@
-/// Clipboard and system-chooser images can include a spoken note. The
-/// host supplies exact font measurements. Blood chooses all line breaks,
-/// margins and positions without changing the underlying page.
 namespace browser
 
 @derive(std.Json)

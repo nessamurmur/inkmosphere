@@ -1,0 +1,153 @@
+namespace app
+
+priv fn answer(mut a: Desk, input: Raw) -> str
+    needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, std.sys.Stdio, Gtk, Gio } {
+    try { a.handle(input)?; "" } catch { ink.Error { message } => message }
+}
+
+priv fn press(mut a: Desk, key: u32, mask: u32) -> str
+    needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, std.sys.Stdio, Gtk, Gio } {
+    let message = answer(mut a,.Key { pressed: true, key, mask })
+    let _ = answer(mut a,.Key { pressed: false, key, mask })
+    message
+}
+
+test "The wheel enlarges and shrinks the paper around the pointer" {
+    provide { std.sys.Host, Gtk, Gio } { provide { std.sys.MemFs } {
+        let a = desk(1024.0,720.0,.Canvas)?
+        let at = ink.xy(300.0,200.0)
+        assert answer(mut a,.Wheel { at, steps: 1.0 }) == ""
+        assert a.surface.camera.world(at) == ink.pt(300,200)
+        assert a.surface.camera.world(ink.xy(420.0,320.0)) == ink.pt(400,300)
+        assert answer(mut a,.Wheel { at, steps: -1.0 }) == ""
+        assert a.surface.camera.world(ink.xy(420.0,320.0)) == ink.pt(420,320)
+        discard(move a)
+    } }
+}
+
+test "The wheel scrolls a panel one row at a time and stops at both ends" {
+    provide { std.sys.Host, Gtk, Gio } { provide { std.sys.MemFs } {
+        let a = desk(600.0,500.0,.Help)?
+        let at = ink.xy(300.0,200.0)
+        for (steps,scroll) in [(-1.0f64,36.0f64),(2.0,0.0),(-50.0,428.0)] {
+            assert answer(mut a,.Wheel { at, steps }) == "" && a.scroll == scroll
+        }
+        assert a.surface.camera.scale == 1.0
+        discard(move a)
+    } }
+}
+
+test "F brings distant ink into view and Home returns to the first page" {
+    provide { std.sys.Host, Gtk, Gio } { provide { std.sys.MemFs } {
+        let a = desk(1024.0,720.0,.Canvas)?
+        let ends = [ink.pt(5000,4000),ink.pt(9000,8000)]
+        assert (try a.commit(.Some(.Draw { points: [ends[0],ends[1]] }))).is_ok()
+        let view = ink.Region.span(ink.pt(0,0),ink.pt(1024,720))
+        assert !view.contains(a.surface.camera.screen(ends[0]).point())
+        assert press(mut a,'f',0) == ""
+        for p in ends { assert view.contains(a.surface.camera.screen(p).point()) }
+        assert press(mut a,0xff50,0) == ""
+        assert a.surface.camera.screen(ink.pt(7,9)).point() == ink.pt(7,9)
+        discard(move a)
+    } }
+}
+
+test "Return and keypad Enter both share the paper and both save a copy" {
+    provide { std.sys.Host, Gtk, Gio } { provide { std.sys.MemFs } {
+        let a = desk(1024.0,720.0,.Canvas)?
+        a.control = true
+        for enter in [0xff0du32,0xff8d] {
+            assert press(mut a,enter,0) == "" && press(mut a,enter,4) == "Draw something first."
+            a.panel = .Papers
+            assert press(mut a,enter,0) == "" && press(mut a,enter,4) == "Choose a new name for the copy."
+            a.panel = .Canvas
+        }
+        discard(move a)
+    } }
+}
+
+test "Arrow keys move the highlight in the paper list" {
+    provide { std.sys.Host, Gtk, Gio } { provide { std.sys.MemFs } {
+        let a = desk(1024.0,720.0,.Papers)?
+        a.papers.list = ["one","two"]
+        for (key,row) in [(0xff54u32,0i64),(0xff54,1),(0xff54,2),(0xff52,1)] {
+            assert press(mut a,key,0) == "" && a.papers.selected == row
+        }
+        discard(move a)
+    } }
+}
+
+test "Holding Shift or Control keeps the message on screen and any other key clears it" {
+    provide { std.sys.Host, Gtk, Gio } { provide { std.sys.MemFs } {
+        let a = desk(1024.0,720.0,.Canvas)?
+        for (key,shift,control) in [(0xffe1u32,true,false),(0xffe2,true,false),(0xffe3,false,true),(0xffe4,false,true)] {
+            a.tell("Voice note cleared")
+            assert answer(mut a,.Key { pressed: true, key, mask: 0 }) == ""
+            assert a.notice == "Voice note cleared" && a.pen.shift == shift && a.control == control
+            assert answer(mut a,.Key { pressed: false, key, mask: 0 }) == ""
+            assert !a.pen.shift && !a.control
+        }
+        for key in [0xffe9u32,'x'] {
+            a.tell("Voice note cleared")
+            assert press(mut a,key,0) == "" && a.notice == ""
+        }
+        discard(move a)
+    } }
+}
+
+priv fn recording(mut a: Desk, key: u32, pressed: bool, trigger: Trigger, stage: Mic) -> bool
+    needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, std.sys.Stdio, Gtk, Gio } {
+    a.mic = Recorder { stage, trigger }
+    let _ = answer(mut a,.Key { pressed, key, mask: 0 })
+    a.pressed.clear()
+    a.mic.busy()
+}
+
+test "While recording every modifier but a held Talk Shift cancels, and Enter is ignored" {
+    provide { std.sys.Host, Gtk, Gio } { provide { std.sys.MemFs } {
+        let a = desk(1024.0,720.0,.Canvas)?
+        for enter in [0xff0du32,0xff8d] { assert recording(mut a,enter,true,.Dictate,.Recording) }
+        for key in [0xff1bu32,'x',0xffe3,0xffe4,0xffe9,0xffea,0xffeb,0xffec] {
+            assert !recording(mut a,key,true,.Dictate,.Recording)
+        }
+        for shift in [0xffe1u32,0xffe2] {
+            assert !recording(mut a,shift,true,.Dictate,.Recording) && recording(mut a,shift,false,.Dictate,.Recording)
+            assert recording(mut a,shift,true,.Talk,.Recording) && !recording(mut a,shift,false,.Talk,.Recording)
+        }
+        for key in [0xffe1u32,0xffe2,0xffe3,0xffe4,0xffe9,0xffea,0xffeb,0xffec] {
+            assert recording(mut a,key,true,.Dictate,.Decoding)
+        }
+        assert !recording(mut a,'x',true,.Dictate,.Decoding)
+        discard(move a)
+    } }
+}
+
+priv fn click(mut a: Desk, x: f64, y: f64) -> str
+    needs { std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock, std.sys.Stdio, Gtk, Gio } {
+    let at = ink.xy(x,y)
+    let message = answer(mut a,.Pointer { kind: .Down, at, button: 1, device: .Mouse, mask: 0 })
+    let _ = answer(mut a,.Pointer { kind: .Up, at, button: 1, device: .Mouse, mask: 0 })
+    message
+}
+
+test "Clicks open Help, swap the pen buttons, close Help and list the papers" {
+    provide { std.sys.Host, Gtk, Gio } { provide { std.sys.MemFs } {
+        let a = desk(1024.0,720.0,.Canvas)?
+        assert click(mut a,930.0,690.0) == "" && a.panel == .Help
+        assert click(mut a,720.0,485.0) == "" && a.swapped
+        assert (std.sys.Fs.read_text("/pan-button") ?? "") == "right"
+        assert click(mut a,780.0,105.0) == "" && a.panel == .Canvas
+        a.panel = .Help
+        assert click(mut a,230.0,435.0) == "" && a.panel == .Papers
+        discard(move a)
+    } }
+}
+
+test "A click on Cancel in linked Help does nothing" {
+    provide { std.sys.Host, Gtk, Gio } { provide { std.sys.MemFs } {
+        let a = desk(1024.0,720.0,.Help)?
+        a.launch.mode = .Conversation
+        assert click(mut a,230.0,435.0) == "" && a.panel == .Help && a.notice == ""
+        discard(move a)
+    } }
+}

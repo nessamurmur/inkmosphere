@@ -1,23 +1,21 @@
-/// In-memory example on the landing page. No paths, accounts, speech or
-/// storage capabilities. An unfinished stroke never becomes a download.
 namespace practice
 
 priv struct Stroke {
     path: browser.Path
-    tip: Option<u64>
+    route: Option<Vec<ink.Screen>>
 }
 
-priv fn stroke(move points: Vec<ink.Screen>, blue: bool) -> Stroke {
-    let tip = browser.tip_at(points.view_of())
+priv fn stroke(points: [ink.Point], blue: bool) -> Stroke {
     let color = if blue { "#244bdd" } else { "#202d3b" }
-    Stroke { path: browser.Path { points, color }, tip }
+    let route: Option<Vec<ink.Screen>> = if ink.drawn_arrow(points) is .Some(a) { .Some(a.route(points)) } else { .None }
+    Stroke { path: browser.Path { points: browser.screens(points), color }, route }
 }
 
 priv fn example_arrow() -> Stroke {
     let points: Vec<ink.Point> = [ink.pt(610,389),ink.pt(587,385),ink.pt(571,378),ink.pt(558,364),ink.pt(554,346),
         ink.pt(558,333),ink.pt(568,323),ink.pt(583,317),ink.pt(610,314),ink.pt(725,312),ink.pt(749,306),
         ink.pt(765,296),ink.pt(775,277),ink.pt(777,249),ink.pt(764,265),ink.pt(777,249),ink.pt(789,267)]
-    stroke(browser.screens(points.view_of()),false)
+    stroke(points.view_of(),false)
 }
 
 @derive(Copy,Eq)
@@ -30,7 +28,7 @@ priv struct Sheet {
 }
 
 priv fn Sheet.add(mut s: Sheet, move item: Stroke) {
-    if item.tip.is_some() { s.routes.push(s.ink.len()) }
+    if item.route.is_some() { s.routes.push(s.ink.len()) }
     s.ink.push(move item)
 }
 
@@ -48,7 +46,7 @@ priv struct Desk {
     preview: bool = false
     playing: bool = false
     start: f64 = 0.0
-    path: Vec<ink.Screen> = []
+    path: Vec<ink.Point> = []
     pointer: i64 = 0
     check: Option<Check> = .None
     message: str = ""
@@ -60,7 +58,7 @@ priv struct Desk {
 priv fn load(mut d: Desk, example: Vec<Vec<ink.Point>>) {
     d = Desk { limit: d.limit }
     d.original.source = .Original
-    for points in example { d.original.add(stroke(browser.screens(points.view_of()),false)) }
+    for points in example { d.original.add(stroke(points.view_of(),false)) }
     d.page = d.original.clone()
 }
 
@@ -89,7 +87,7 @@ priv fn back(mut d: Desk) {
         .Some(.Remove(source)) => {
             let value: Option<Stroke> = try d.page.ink.pop()
             let .Some(last) = value else { return }
-            if last.tip.is_some() { let _ = d.page.routes.pop() ?? 0 }
+            if last.route.is_some() { let _ = d.page.routes.pop() ?? 0 }
             d.page.source = source
         }
     }

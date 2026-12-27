@@ -32,7 +32,7 @@ test("Hegel keeps lasso arming separate from pan, region, ink and delivery", asy
     touch("up",1-first)
     const expect=interrupted!=="none"?[]:time<350&&drift<=10?["select"]:
       linked&&join<=230&&held>=600&&time<1800&&drift<=8?["line"]:[]
-    assert.deepEqual(calls.filter(c=>!["begin","cancelStroke","pinch","cancelVoice"].includes(c)),expect)
+    assert.deepEqual(calls.filter(c=>!["begin","cancelStroke","pinch","cancelVoice","interrupt"].includes(c)),expect)
     const result=expect[0]||"neither"
     tc.event(result)
     seen.add(result)
@@ -114,8 +114,6 @@ test("Hegel separates Share, Copy and Keep across focus loss and key repeats", a
       case "keyup": dispatch("keyup",command); break
       }
     }
-    // No deliberate action in the prefix, even if stale modifier bits or
-    // repeat events survive a trip to another app.
     for (let n=int(tc,1,12); n>0; n--) {
       key(command,pressed)
       key(pick(tc,["a","f","r","q","t","v"," ","ArrowDown"]),pressed)
@@ -128,8 +126,6 @@ test("Hegel separates Share, Copy and Keep across focus loss and key repeats", a
       key("Enter")
       assert.deepEqual(dangerous(),[])
     }
-    // Regain focus and use exactly one of the real routes. Repeating a key
-    // while held must never repeat the consent or promote Copy to Share.
     const [value,shiftKey,action] = pick(tc,[
       ["Enter",false,"share"],["Enter",true,"copy"],["c",true,"copy"],
       ["k",false,"keep"],["named",false,"share"]

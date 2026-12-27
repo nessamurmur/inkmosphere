@@ -1,8 +1,3 @@
-"""Inspect desktop archives from the release build and check shared mobile files.
-
-This verifies the target headers, support files and program links. It does
-not launch any program, install an app or confer trust in a signing key.
-"""
 import argparse
 import base64
 import gzip
@@ -29,7 +24,6 @@ web = ("abi.js", "answers.js", "engine.js", "index.html", "input.js", "motion.js
 
 
 def inventory(archive, tag, binary, exe):
-    """Independently parse Blood's resource section, including on signed Mach-O."""
     system, arch = tag.split("-")
     platform = {"Windows": "windows", "Linux": "linux", "macOS": "darwin"}[system]
     cpu = {"x64": "amd64", "ARM64": "arm64", "ARMv7": "arm", "x86": "386"}[arch]

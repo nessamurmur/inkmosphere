@@ -16,7 +16,8 @@ python3 -IB scripts/release.py desktop ../linux-build
 ```
 
 Extract the ZIP. Verify `./inkmosphere --check` and `./inkmosphere --version`.
-Exercise `install --dry-run`, a clean profile and an upgrade. Confirm the
+The script has already run `install --dry-run` on the package. Exercise a
+clean profile and an upgrade. Confirm the
 version, blank canvas, Shift+H, named paper, pen, voice and chat behavior
 from the actual package. Do not move a tag to a candidate build.
 

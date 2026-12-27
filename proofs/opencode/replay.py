@@ -94,9 +94,8 @@ def verify(package, tools, out, variant):
         return Image.frombytes("RGB", (1024, 720), data, "raw", "BGRX")
 
     def ink(frame):
-        # The footer reports the active selection and whether a preview is pending.
-        # All synthetic strokes and their test viewports are above this strip.
-        return frame.crop((0, 0, 1024, 660))
+        footer_top = 660
+        return frame.crop((0, 0, 1024, footer_top))
 
     def count():
         return log.read_text().count("Copied MCP request")
@@ -119,7 +118,6 @@ def verify(package, tools, out, variant):
         proceed(label)
 
     def check_ink(label, left, top, ids):
-        # Independently compare every point with the known world coordinates.
         actual = json.loads((out / (label + ".json")).read_text())
         expected = [{"id": i, "points": [[x - left, y - top] for x, y in strokes[i-1]]}
                     for i in ids]
@@ -140,9 +138,9 @@ def verify(package, tools, out, variant):
                 assert ink.crop((300, 0, 1300, 181)).getbbox() is None
                 assert ink.crop((0, 0, 300, 181)).getbbox() and ink.crop((1300, 0, 1600, 181)).getbbox()
             else:
-                # The crop has 28 units of padding. At 2x, the brush leaves 52 px on each edge.
                 assert rgb.size == tuple(2 * n for n in actual["size"])
-                assert ink.getbbox() == (52, 52, rgb.width - 52, rgb.height - 52)
+                margin = 52
+                assert ink.getbbox() == (margin, margin, rgb.width - margin, rgb.height - margin)
             print("PASS", label, rgb.size, "PNG framing")
         key("Escape")
         assert not list(home.glob("inkmosphere-*/snapshot.json"))
@@ -214,14 +212,12 @@ def verify(package, tools, out, variant):
             submit(region, total)
             ready(line)
             check_ink(region, 394, 175, ids)
-            # Only the circled connector can request an edit. The region is independent of the line request.
             key("l")
             drag([(628, 250), (636, 215), (681, 207), (727, 215), (734, 250),
                   (726, 279), (682, 287), (636, 278), (628, 250)])
             drag([(650, 312), (674, 314), (709, 312), (697, 303), (709, 312), (697, 322)])
             submit(line, total + 1)
 
-        # Trace the shaft and head together, as one editable API → Worker arrow.
         original = draw(paths[:18] + [paths[18] + paths[19]] + paths[20:], 0, 0, 0)
         original.save(out / "original.png")
         baseline = page.read_bytes()
@@ -229,7 +225,6 @@ def verify(package, tools, out, variant):
         request("before", "old", 1, range(12, 47))
         ready("correct")
         assert page.read_bytes() == baseline
-        # Draw a rising route while the answer is pending, then erase the old shaft.
         draw([[(638, 262), (657, 243), (675, 230), (695, 226), (723, 226),
                (710, 216), (723, 226), (710, 236)]], 0, 0, 0)
         press("Shift_L", True)
@@ -256,7 +251,6 @@ def verify(package, tools, out, variant):
         wait()
         assert page.read_bytes() == saved and log.read_text().count("Preview only") == 1
         with Image.open(out / "before.png") as before, Image.open(out / "after.png") as after:
-            # Same area as the paper check, translated and rendered at twice the resolution.
             changed_only(before, after, (472, 70, 676, 190))
         preview = canvas()
         changed_only(corrected, preview, (625, 202, 738, 328))
@@ -288,7 +282,6 @@ def verify(package, tools, out, variant):
         if variant == "race":
             return race(paths)
         if distant:
-            # Client → API to the left of Home. API → Worker and the note to the right.
             pan(2, 720)
             left = draw(paths[:18], 170, 80, 1440)
             left.save(out / "left.png")

@@ -5,8 +5,6 @@ priv fn turn(base: u32, value: u64) -> ink.Event {
     ink.Event { id: "row-$base", base, change: .Draw { points } }
 }
 
-// Symbol boundaries in the model become distinct byte ranges here. A
-// wrong sum is independent of a damaged event with a *correct* checksum.
 priv fn disk_bytes(file: Vec<models.Symbol>) -> Vec<u8> {
     let bytes: Vec<u8> = []
     let base: u32 = 0
@@ -51,10 +49,10 @@ priv fn decode_matches(file: Vec<models.Symbol>, step: u64, portable: bool) -> b
     true
 }
 
-test "Incremental byte decoder refines all 9719 Journal states" {
+test "Incremental byte decoder refines all 12577 Journal states" {
     let graph = verify.spec<models.Journal,models.JournalState,models.DiskOp>(models.Journal.new())
         .explore(.{ name: "Journal", deadlock: true })
-    assert graph.states_len() == 9719
+    assert graph.states_len() == 12577
     for i in 0..graph.states_len() {
         let s = graph.get_cloned(i) ?? models.JournalState {}
         assert decode_matches(s.disk.file,1+i%103,false)
@@ -118,6 +116,27 @@ test "A failed write or sync blocks further edits until reopen" {
             }
         }
         assert ok
+    }
+}
+
+priv fn resize(path: str, size: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path,.ReadWrite)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.truncate(fd,size)?
+}
+
+test "A paper lengthened or shortened by another program refuses the next stroke and keeps its bytes" {
+    provide { std.sys.MemFs } {
+        for longer in [true,false] {
+            let path = if longer { "/longer.paper" } else { "/shorter.paper" }
+            let j = Journal.open(path)?
+            defer Journal.close(move j)
+            assert j.commit(turn(0,1))? == 1
+            let size = std.sys.Fs.lstat(path)?.len
+            resize(path,if longer { size+1 } else { size-1 })?
+            let changed = std.sys.Fs.read(path)?
+            assert (try j.commit(turn(1,2))).is_err() && j.failed() && std.sys.Fs.read(path)? == changed
+        }
     }
 }
 

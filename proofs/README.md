@@ -1,8 +1,8 @@
 # Verifying the Blood implementation
 
 Start with [the executable specifications](../paper/models/README.md).
-Their package imports no app code. The 24 bounded graphs cover 70,818
-distinct states in total, with 117 safety checks and four fair-progress
+Their package imports no app code. The 24 bounded graphs cover 73,676
+distinct states in total, with 119 safety checks and four fair-progress
 properties. The counts add separate graphs. They do not describe every
 possible combined state of an operating system, device and application.
 See the [verification results](RESULTS.md) for the tested revisions,
@@ -18,9 +18,9 @@ earlier checks.
 | Command | What runs |
 | --- | --- |
 | `blood pkg fetch` then `BLOOD_NO_VERDICT_CACHE=1 blood test --engine native paper/models --timeout 300` | Model exploration, progress, generated cases and named negative controls |
-| `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, nineteen faulty implementations in scratch copies |
+| `bash proofs/verify.sh --blood` | Check, lint, native tests, oracle and Wasm builds, faulty implementations in scratch copies |
 | `bash proofs/verify.sh --logic` | Adds Node, Hegel, two more Wasm controls, example exercises, installer, offline delivery and site build tests |
-| `bash proofs/verify.sh` | Adds the standalone site, extracted Linux desktop and portable apps, subprocesses, forced restarts, GUI, local speech, Chromium and Bombadil |
+| `bash proofs/verify.sh` | Adds the standalone site, extracted Linux desktop and portable apps, subprocesses, forced restarts, GUI, local speech, Chromium with simulated Android and Apple bridges, and Bombadil |
 | `bash proofs/verify.sh --recorder-clock` | Same full suite with clocked WAV playback for busy CI machines |
 
 The first fetch verifies the seven pinned packages in [package.lock](../package.lock).
@@ -59,18 +59,19 @@ OpenCode, Codex and Claude Code command-line checks below are separate.
 | Typing a new name clears any highlighted row. Saving a copy requires a name and keeps the original file intact. | [All 513 Picker transitions](../paper/store/picker_tests.blood), [Unicode clipboard, editing and rapid submit in GTK](../tests/blood/titles.py) |
 | Repeated pastes keep the exact selection until the clipboard changes owners or a new copy succeeds. | [All 30 Clipboard transitions](../tests/blood/clipboard.py) replayed on X11, [a delayed request after editing](../tests/blood/session.py), [successive reads of a long drawing](../tests/blood/repeated_paste.py) and [a Wayland paste](../tests/blood/wayland.py) |
 | Every pasted pixel matches the same drawing requested through MCP. Transparency or more than 256 colors uses the regular encoder. | [Palette model](../paper/models/palette.blood), [4,096 small drawings, generated cases and overflow checks](../paper/clip/encode_tests.blood) and [eight real X11 pastes into Chromium](../tests/blood/clipboard_png.py) |
-| Acknowledged edits survive loss of the writer. A failed write stops accepting new edits. A corrupt record cannot silently disappear. | [9,719 Journal states](../paper/store/journal_tests.blood), every final byte cut and single-bit corruption in a test frame, generated power loss, [real process kills and file locks](../tests/blood/journal.py) |
+| Acknowledged edits survive loss of the writer. A failed write stops accepting new edits. A corrupt record cannot silently disappear. Once another file has the name of an open paper, the next stroke is refused. A replacement during a write can still lose that one stroke. | [12,577 Journal states](../paper/store/journal_tests.blood), [a paper moved, deleted or replaced while open](../paper/store/replaced_tests.blood), every final byte cut and single-bit corruption in a test frame, generated power loss, [real process kills and file locks](../tests/blood/journal.py) |
 | Loading errors stay visible. A failed save keeps the existing ink visible and stops pending recording. | [175 Availability transitions](../paper/browser/availability_tests.blood) and [four startup or storage failures in Chromium](../tests/blood/availability.py) |
 | A crop shares only in-bounds ink. The world origin stays private. An offer needs the right picture, target, revision and a deliberate Keep. | [Exact crop comparisons](../paper/ink/crop_tests.blood), [review gate](../paper/ink/review_tests.blood), [12,348 line transitions through MCP](../paper/portal/line_tests.blood), [desktop clipboard and chat](../tests/blood/session.py) |
-| Expiry, disconnect, cancellation and a newer request invalidate old work. A private claim delivers once. | [Delivery frames](../paper/ink/delivery_tests.blood), [chat binding](../paper/client/binding_tests.blood), [receipt and readback policy](../paper/portal/policy_tests.blood), [ADB transport and tunnel checks](../tests/blood/phone.py) |
-| Dictation cannot submit itself. Delayed callbacks and interrupted playback stay silent. | [Recording](../paper/ink/voice_tests.blood), [playback](../paper/browser/playback_tests.blood), [local Vosk decoding](../tests/blood/voice.py), [browser interruptions](../portable/tests/interruptions.py) |
-| Repeated setup preserves user files and existing client settings. | [All eight ownership decisions](../paper/setup/ownership_tests.blood), [native package](../tests/blood/installation.py), [portable package](../tests/blood/portable_install.py) and [upgrade replay](../portable/tests/upgrade.py) |
+| Expiry, disconnect, cancellation and a newer request invalidate old work. A private claim delivers once. | [Delivery frames](../paper/ink/delivery_tests.blood), [chat binding](../paper/client/binding_tests.blood), [receipt and readback policy](../paper/portal/policy_tests.blood), [the characters a reply may use](../paper/ink/reply_tests.blood), [ADB transport and tunnel checks](../tests/blood/phone.py) |
+| Dictation cannot submit itself. Delayed callbacks and interrupted playback stay silent. | [Recording](../paper/ink/voice_tests.blood), [playback](../paper/browser/playback_tests.blood), [local Vosk decoding](../tests/blood/voice.py), [browser interruptions](../portable/tests/interruptions.py), [refused and retried recordings](../portable/tests/refusals.test.mjs), [a failed recorder download](../portable/tests/recovery.py) |
+| Repeated setup preserves user files and existing client settings. | [All eight ownership decisions](../paper/setup/ownership_tests.blood), [the text and folders of release 0.5.1](../paper/setup/released_tests.blood), [refused packages and folders](../paper/setup/guards_tests.blood), [native package](../tests/blood/installation.py), [portable package](../tests/blood/portable_install.py) and [upgrade replay](../portable/tests/upgrade.py) |
 | Practice approval, playback, draft privacy and eviction work offline. | [45,900 transitions](../paper/practice/practice_tests.blood), 100 real Undo slots and [Chromium checks](../site/test_practice.py) with external requests blocked |
 
 Blood properties use fixed seeds, tapes and shrinking. The CI gates fail
 on refused cases, missing witnesses or unexpected graph sizes. The
-[negative controls](controls.sh) require the intended test to run and
-fail. A compiler error cannot stand in for a detected defect.
+[negative controls](controls.sh) plant one fault at a time in every package
+the app is built from and require the intended test to run and fail. The
+models carry their own. A compiler error cannot stand in for a detected defect.
 [Hegel](hegel) runs 500 generated cases per property in the verification
 script. [Bombadil](hegel/browser.py) tries a deliberately false property
 before driving the packaged browser in linked and unlinked modes. It
@@ -101,7 +102,9 @@ bash proofs/compare.sh --all
 ```
 
 The short form compares the public engine, gestures, speech preparation,
-captions and offline practice. The full form adds both desktop packages,
+captions and offline practice. Gestures may differ from 0.5.1 only when
+the system cancels a touch. The [comparison](../tests/blood/gestures.mjs)
+names each allowed difference and counts it. The full form adds both desktop packages,
 cross-version file access, linked sharing, speech, restart and setup.
 A successful full run writes a self-contained visual comparison to
 `target/blood/comparison.html`. Open it offline to inspect the two lowest
@@ -333,7 +336,8 @@ and speech callbacks after the old WebView is detached. Other tests cover
 speech failure, completion and a late callback with a reused job number.
 These host tests use the SDK interfaces and do not run Chromium's Android
 renderer. The [Apple bridge test](../portable/tests/apple_bridge.py)
-checks the bundled editor with simulated WebKit messages in Chromium.
+checks the bundled editor with simulated WebKit messages in Chromium,
+including the notice after a first permission prompt and after a refusal.
 
 The [packaged comparisons](packaged/README.md) include Chromium,
 Firefox and WebKit practice exports, both iOS editor versions in

@@ -1,8 +1,3 @@
-"""Drive the linked paper launched by a real OpenCode plugin command.
-
-The browser, existing test histories and model responses are disposable.
-No clipboard transfer, external service, real chat or human recording is used.
-"""
 import argparse
 import base64
 import difflib
@@ -40,7 +35,6 @@ def touch_review(fingers,complete=True):
 
 
 def listen(page,folder):
-    # The bundled CPU voice must work even if the only system voice is online.
     question=(folder/"question.txt").read_text()
     assert question=="After three retries, should the worker send the failure back to the API?"
     page.evaluate("""()=>{
@@ -73,7 +67,6 @@ def listen(page,folder):
       return btoa(data)
     }"""),validate=True)
     assert len(pcm)>48000
-    # This exact line measured -26.5 and -23.7 dBFS RMS on the two host voices.
     level=page.evaluate("""()=>{
       const data=samples[0].getChannelData(0)
       return 10*Math.log10(data.reduce((sum,x)=>sum+x*x,0)/data.length)
@@ -103,8 +96,6 @@ def job(folder, *command):
 
 
 def worker(opts, home):
-    # Start with a copy that retries once too often and too soon. Only the
-    # client edits worker.py. The independent checks stay outside its project.
     reference=Path(__file__).resolve().parents[2]/"examples/worker"
     checkdir=home/"review"
     checkdir.mkdir()
@@ -130,8 +121,6 @@ def worker(opts, home):
         diff="".join(difflib.unified_diff(before.splitlines(True),after.splitlines(True),
                                            fromfile="a/worker.py",tofile="b/worker.py"))
         (opts.output/"worker.diff").write_text(diff)
-        # Never run arbitrary agent output. Require exact reference bytes
-        # above before putting that file beside the independent checks.
         (checkdir/"worker.py").write_text(after)
         log=[]
         suites=[["-m","unittest","-v"],["check_model.py"]]
@@ -158,8 +147,6 @@ def check(opts, home, pw):
         path=home/key
         path.mkdir(mode=0o700)
         env["XDG_"+key]=str(path)
-    # Capture only this disposable launch for an instrumented browser. The
-    # production process, browser page, session, prompt and MCP tools are real.
     entry = home/"open"
     entry.write_text('#!/bin/sh\numask 077\nprintf "%s\\n" "$1" >"$HOME/browser-url"\n')
     entry.chmod(0o700)
@@ -180,7 +167,6 @@ def check(opts, home, pw):
         discovery.append("--switch")
     audio=home/"test.wav"
     shutil.copyfile(opts.audio/"voice.wav",audio)
-    # Each turn can replace the contents of the same file.
     fixture=audio if opts.recorder_clock else None
     browser = pw.chromium.launch(executable_path="/usr/bin/chromium", chromium_sandbox=True, headless=False,
         args=["--disable-background-networking", "--use-fake-device-for-media-stream",

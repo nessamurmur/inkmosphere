@@ -1,7 +1,7 @@
 namespace host
 
 priv struct Server {
-    key: str
+    key: Option<str>
     window: portal.Window
     quit_on_close: bool
     speaker: Option<Speaker> = .None
@@ -13,7 +13,10 @@ priv fn paper(mut s: Server, mut book: store.Journal, body: [u8], now: u64) -> p
     let cmd = try { std.json.decode_bytes<portal.Command>(body)? }
         catch { std.json.Bad { .. } => fail ink.err("bad input") }
     let keys = portal.Keys {}
-    if cmd.op == "open" { keys.id = store.uuid()? }
+    if cmd.op == "open" {
+        keys.id = store.uuid()?
+        book.reopen_failed()?
+    }
     if cmd.op == "ask" || cmd.op == "share" {
         keys.id = store.uuid()?
         keys.read = store.uuid()?
@@ -51,7 +54,7 @@ priv fn respond(mut s: Server, mut book: store.Journal, bundle: Resources,
                 match move work {
                     .Done(text) => packet(200,JSON,text)
                     .Listen(job) => {
-                        if s.speaker is .Some(voice) && portal.plain(job.text) {
+                        if s.speaker is .Some(voice) && ink.valid_reply(job.text) {
                             let request = speech_request(voice,job.text)
                             return .Later(Sound { job, request })
                         }

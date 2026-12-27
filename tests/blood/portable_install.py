@@ -1,4 +1,3 @@
-"""Install and unlink a real distribution under an isolated temporary HOME."""
 import hashlib
 import os
 from pathlib import Path
@@ -135,4 +134,5 @@ def test(source, legacy):
 
 
 if __name__ == "__main__":
+    os.umask(0o022)
     test(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None)

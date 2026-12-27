@@ -13,7 +13,6 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.UUID;
 
-// One immutable image in memory. Neither the journal nor a file path is addressable.
 public final class SnapshotProvider extends ContentProvider {
     private static final class Picture {
         final Uri uri;
@@ -56,7 +55,6 @@ public final class SnapshotProvider extends ContentProvider {
             try (var stream = new ParcelFileDescriptor.AutoCloseOutputStream(pipe)) {
                 stream.write(png);
             } catch (IOException ignored) {
-                // The chooser can dismiss its thumbnail while it is being drawn.
             }
         });
     }

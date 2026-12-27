@@ -1,6 +1,3 @@
-// The private pipe between a canvas and its launching chat. The offer has
-// only an opaque ID. A prompt contains the frozen pixels and/or transcript.
-// IDs are fresh. Expire denotes an observed timeout, not a reliable clock.
 module Delivery {
   type Link = { id: int, phase: str }
   type Input = { kind: str, id: int }
@@ -55,7 +52,6 @@ module Delivery {
   action step = any {
     all { issued < 3, offer },
     { nondet k = revoke.union(Set("disconnect")).oneOf() receive(event(k, 0)) },
-    // An unknown peer, a repeated receipt, or an older receipt can arrive at any time.
     { nondet k = receipts.oneOf()
       nondet i = 1.to(4).oneOf()
       receive(event(k, i)) }

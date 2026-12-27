@@ -6,7 +6,6 @@ runs:
     - name: Install Clang and LLD 19
       shell: bash
       run: |
-        # Blood 0.0.20 emits getelementptr nuw for Wasm32, which Clang 18 rejects.
         sudo apt-get update
         sudo apt-get install -y clang-19 lld-19
         echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"

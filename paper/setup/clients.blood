@@ -80,8 +80,6 @@ priv fn claude_server(folder: str, code: bool) -> std.json.Value {
     std.json.Value.parse("{\"command\":$binary,\"args\":[\"mcp\",\"--desktop\"]$fields}") ?? std.json.Value.Null
 }
 
-// Compare the managed members irrespective of object order. Any extra
-// member, including disabled or env settings, makes the entry user-owned.
 priv fn same_server(left: std.json.Value, right: std.json.Value) -> bool {
     if !left.is_object() || left.len() != right.len() { return false }
     if right is .Object { keys,values } {

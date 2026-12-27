@@ -1,9 +1,3 @@
-"""Executable specification, written independently from the queue.
-
-A missing entry is a job that has never been submitted. A queued entry
-has an integer countdown. An attempt is atomic. Time passes only by tick.
-The model has no file system, clock, network or dependency on the program.
-"""
 from dataclasses import dataclass, replace
 
 
@@ -15,7 +9,6 @@ class State:
     status: str = "queued"
 
 
-# Ordered by first submission. A duplicate request does not add a new job.
 def transition(states, action, elapsed=0, *, second=1):
     if action == "submit":
         if any(s.name == elapsed for s in states):

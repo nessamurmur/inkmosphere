@@ -12,9 +12,9 @@ from PIL import Image
 from Xlib import X
 
 from android import example, read_sheet
-from desktop import CTRL, SHIFT, HEADER, events, isolated, launch, wait_for
-from journal import encode
+from desktop import CTRL, SHIFT, isolated, launch, wait_for
 from session import close
+from sheet import HEADER, encode, records
 from volume import fixture
 
 
@@ -26,8 +26,6 @@ def pictures():
     yield "diagram", example()
     dice = random.Random(147)
     strokes = [[[dice.randrange(280), dice.randrange(280)] for _ in range(5)] for _ in range(100)]
-    # Adding more strokes can cover intermediate shades. Keep candidates
-    # on opposite sides of the 256-color boundary.
     yield "overlap", strokes[:80]
     yield "dense", strokes
     yield "long", None
@@ -40,8 +38,6 @@ def pixels(blob):
 
 
 def paste_in_browser(chromium, env, expected):
-    # Use a real X11 paste into a separate app on the same private display.
-    # Browsers may re-encode the PNG when placing it on the paste event.
     from playwright.sync_api import sync_playwright
 
     program = shutil.which(chromium)
@@ -90,7 +86,7 @@ def exercise(exe, save=None, chromium=None):
             path = root.parent / "drawing.paper"
             if lines is None:
                 original = fixture(path)
-                lines = [e["change"]["points"] for e in events(path)]
+                lines = [e["change"]["points"] for e in records(original)]
             else:
                 original = HEADER + b"".join(
                     encode({"id": str(uuid.UUID(int=i+1)), "base": i,

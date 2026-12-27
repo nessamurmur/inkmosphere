@@ -1,5 +1,3 @@
-/// Wait for one explicit send. Poll the parent and the child together, so
-/// the parent can cancel while the sheet remains open for local drawing.
 namespace app
 
 priv const NO_PICTURE: str = "No image received. If the paper is already open, ask the user to paste a Ctrl+Enter request."

@@ -1,5 +1,3 @@
-"""Exercise a real portable installer in an isolated profile, including on Windows."""
-
 import os
 import subprocess
 import sys

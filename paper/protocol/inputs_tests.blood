@@ -1,0 +1,63 @@
+namespace protocol
+
+priv fn sample(name: str) -> str {
+    match name {
+        "revision" => "3"
+        "points" => "[[0,0],[30,40]]"
+        "arrow" => "true"
+        _ => "\"Yes\""
+    }
+}
+
+priv fn accepted(tool: str, names: Vec<str>) -> bool {
+    let fields = std.text.join(["\"$name\":${sample(name)}" for name in names],",")
+    let args = tool_args(std.json.Value.parse("{$fields}") ?? std.json.Value.Null)
+    match tool {
+        "read" => args == "{}"
+        "ink" => (try std.json.decode<ink.DrawingOffer>(args)).is_ok()
+        _ => (try std.json.decode<ink.AnswerOffer>(args)).is_ok()
+    }
+}
+
+priv fn names(v: std.json.Value) -> Vec<str> {
+    match v {
+        .Object { keys,.. } => [keys.get(i).clone() for i in 0..keys.len()]
+        .List { items } => [items.get(i).as_str() ?? "" for i in 0..items.len()]
+        _ => []
+    }
+}
+
+test "Each tool schema names exactly the fields the paper accepts and needs" {
+    for (tool,text) in [("read",READ_INPUT),("ink",INK_INPUT),("reply",REPLY_INPUT)] {
+        let schema = std.json.Value.parse(text)?
+        let needed = names(field(schema,"required"))
+        assert accepted(tool,names(field(schema,"properties"))) && accepted(tool,needed)
+        assert needed[0] == "share_id" && (tool == "read" || needed[1] == "read_id")
+        for absent in needed {
+            if absent == "share_id" || absent == "read_id" { continue }
+            assert !accepted(tool,[name.clone() for name in needed if name != absent])
+        }
+    }
+}
+
+priv fn limit(text: str, name: str, key: str) -> u64 {
+    let schema = std.json.Value.parse(text) ?? std.json.Value.Null
+    field(field(field(schema,"properties"),name),key).as_u64() ?? 0
+}
+
+priv fn takes_points(count: u64) -> bool {
+    let a = ink.DrawingOffer { revision: 3, points: [ink.pt(i.to_i64(),0) for i in 0..count] }
+    (try ink.DrawingOffer.review(move a,3,ink.pt(1000,1000))).is_ok()
+}
+
+priv fn takes_text(length: u64) -> bool {
+    let a = ink.AnswerOffer { revision: 3, text: "a".repeat(length) }
+    (try ink.AnswerOffer.review(move a,3)).is_ok()
+}
+
+test "The published point and character limits are the ones the paper enforces" {
+    let (least,most) = (limit(INK_INPUT,"points","minItems"),limit(INK_INPUT,"points","maxItems"))
+    assert takes_points(least) && !takes_points(least-1) && takes_points(most) && !takes_points(most+1)
+    let (short,long) = (limit(REPLY_INPUT,"text","minLength"),limit(REPLY_INPUT,"text","maxLength"))
+    assert takes_text(short) && !takes_text(short-1) && takes_text(long) && !takes_text(long+1)
+}

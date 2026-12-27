@@ -1,5 +1,3 @@
-"""Host ABI adaptation for platforms outside Blood's native target list."""
-
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
@@ -7,7 +5,7 @@ import shlex
 import shutil
 import subprocess
 
-from .lower import lower
+from .lower import expect, lower
 
 HERE = Path(__file__).resolve().parent
 PROFILES = {
@@ -53,16 +51,18 @@ def objects(folder, target, workers):
     codegen = emitter(folder)
     windows = target.startswith("windows/")
     sources = sorted(folder.glob("*.ll"))
+    modules = [source.read_text(encoding="utf-8") for source in sources]
+    expect(modules, windows)
 
-    def compile_one(source):
+    def compile_one(source, module):
         ir = source.with_suffix(".32.ll")
         obj = source.with_suffix(".o")
-        ir.write_text(lower(source.read_text(encoding="utf-8"), windows), encoding="utf-8")
+        ir.write_text(lower(module, windows), encoding="utf-8")
         subprocess.run([codegen, triple, cpu, features, ir, obj], check=True)
         return obj.name
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        units = list(pool.map(compile_one, sources))
+        units = list(pool.map(compile_one, sources, modules))
     units.extend(
         [
             "-ffunction-sections",

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Mutate only a disposable Blood checkout. Execute the same DOM/canvas
-# tests and independent Quint oracle used by the unmodified application.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 work=$(mktemp -d)

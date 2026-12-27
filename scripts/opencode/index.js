@@ -12,7 +12,6 @@ export default {
     if (linked) await ctx.session.hook("context", paper.context)
     await ctx.tool.hook("execute.before", paper.guard)
     await ctx.mcp.transform(editor => {
-      // Respect an existing definition, including a deliberately disabled one.
       const enabled = !editor.get("inkmosphere")
       paper.configure(enabled)
       if (enabled) editor.set("inkmosphere", {type:"local", command:[executable, "mcp"], codemode:false})

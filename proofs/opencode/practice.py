@@ -24,7 +24,8 @@ CASES = {
         "member": "client",
         "files": ["paper/client/binding.blood", "paper/client/retry_tests.blood",
                   "paper/client/protocol.blood", "paper/client/state.blood",
-                  "paper/client/delivery.blood", "paper/ink/delivery.blood"],
+                  "paper/client/delivery.blood", "paper/ink/delivery.blood",
+                  "paper/ink/request.blood", "paper/ink/tools.blood"],
         "undo": [("g.attempt == attempt && !success", "!success")],
         "failure": "Earlier failure cannot cancel a successful overlapping retry",
     },
@@ -43,7 +44,6 @@ def copy_files(dest, name):
         path = dest / filename
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / filename, path)
-    # Keep the exercise independent of GUI bindings and external packages.
     (dest / "workspace.blood").write_text('Workspace { members: ["paper/*"], toolchain: "0.0.20" }\n')
     member = CASES[name]["member"]
     (dest / "paper/ink/package.blood").write_text('Package { name: "ink", caps: [] }\n')

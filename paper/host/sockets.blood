@@ -1,5 +1,3 @@
-/// A bounded, nonblocking set of one-request peers. A client stalled in
-/// a read or a large model download must not stall withdrawal or saving.
 namespace host
 
 priv const PEERS: u64 = 48
@@ -93,8 +91,6 @@ priv fn advance(mut c: Channel, fd: std.os.Fd, slot: u64, mut poller: std.sys.Po
     n > 0 && c.sent < c.output.len()
 }
 
-// Finish only after processing browser events from this poll batch, so
-// withdrawal and edits take precedence over simultaneous voice results.
 priv fn render(i: u64, mut c: Channel, mut fds: Vec<Option<std.os.Fd>>, mut poller: std.sys.Poller,
     mut s: Server, now: u64, revision: u32, events: Vec<std.sys.PollEvent>)
     needs { std.sys.Net, std.sys.Poll } fails { std.sys.IoError } {
@@ -125,6 +121,19 @@ priv fn render(i: u64, mut c: Channel, mut fds: Vec<Option<std.os.Fd>>, mut poll
     c.expires = now+90000
     if fds[i] is .Some(client) {
         std.sys.Poll.modify_fd(mut poller,client.borrow(),std.sys.Token { raw: i },std.sys.Interest.of(.Writable))?
+    }
+}
+
+priv fn settle(mut fds: Vec<Option<std.os.Fd>>, mut peers: Vec<Channel>, mut poller: std.sys.Poller,
+    mut s: Server, now: u64, revision: u32, events: Vec<std.sys.PollEvent>) needs { std.sys.Net, std.sys.Poll } {
+    for i in 0..PEERS {
+        if peers[i].audio.is_some() {
+            let status = try render(i,mut peers[i],mut fds,mut poller,mut s,now,revision,events)
+            if status.is_err() { disconnect(i,mut fds,mut peers,mut poller,mut s.window) }
+        }
+        if peers[i].expires != 0 && now >= peers[i].expires {
+            disconnect(i,mut fds,mut peers,mut poller,mut s.window)
+        }
     }
 }
 
@@ -175,15 +184,7 @@ priv fn serve(listener: std.os.Fd, phone: Option<std.os.Fd>, mut s: Server, mut 
             if !s.chat.flush(s.window.frames()) { return }
         }
         let after = millis()
-        for i in 0..PEERS {
-            if peers[i].audio.is_some() {
-                let status = try render(i,mut peers[i],mut fds,mut poller,mut s,after,book.page.revision(),events)
-                if status.is_err() { disconnect(i,mut fds,mut peers,mut poller,mut s.window) }
-            }
-            if peers[i].expires != 0 && after >= peers[i].expires {
-                disconnect(i,mut fds,mut peers,mut poller,mut s.window)
-            }
-        }
+        settle(mut fds,mut peers,mut poller,mut s,after,book.page.revision(),events)
         if listening { accept(listener,mut fds,mut peers,mut poller,after)? }
     }
 }

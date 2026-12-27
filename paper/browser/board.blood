@@ -1,6 +1,3 @@
-/// Browser application protocol. External operations are requests, never
-/// completions. In particular an edit must reach stable storage before a
-/// capture of that revision may be offered to a chat.
 namespace browser
 
 @derive(Copy, std.Json)
@@ -151,21 +148,13 @@ pub struct Board {
     priv delivery: Delivery = Delivery {}
     priv voice: ink.Voice = ink.Voice {}
     priv ticket: u64 = 0
-    priv tips: Vec<u64> = []
+    priv arrows: Vec<Option<ink.DrawnArrow>> = []
 }
 
 pub fn Board.new() -> Board { Board {} }
 
-priv fn refresh_tips(mut b: Board) {
-    b.tips.clear()
-    for id in b.page.strokes() {
-        let points = b.page.points(id)
-        if points.len < 5 { b.tips.push(0) }
-        else {
-            let data = screens(points)
-            b.tips.push(tip_at(data.view_of()) ?? 0)
-        }
-    }
+priv fn refresh_arrows(mut b: Board) {
+    b.arrows = [ink.drawn_arrow(b.page.points(id)) for id in b.page.strokes()]
 }
 
 pub fn Board.update(mut b: Board, input: BoardInput) -> Update fails { ink.Error } {

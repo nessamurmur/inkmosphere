@@ -1,0 +1,193 @@
+namespace ink
+
+priv fn pen(corners: [Screen], step: f64) -> Vec<Point> {
+    let path = [corners[0].point()]
+    for i in 1..corners.len {
+        let d = corners[i].minus(corners[i-1])
+        let n = (corners[i].distance(corners[i-1])/step).ceil().max(1.0)
+        let k = 1.0
+        while k <= n {
+            sample(mut path,xy(corners[i-1].x+d.x*k/n,corners[i-1].y+d.y*k/n).point())
+            k += 1.0
+        }
+    }
+    path
+}
+
+priv fn from(a: Screen, angle: f64, length: f64) -> Screen { xy(a.x+length*angle.cos(),a.y+length*angle.sin()) }
+
+priv fn mirrored(points: Vec<Point>) -> Vec<Point> {
+    let back = points.clone()
+    back.reverse()
+    back
+}
+
+priv fn heads_after_motion(move points: Vec<Point>, crop: Option<Region>) -> u64 fails { Error } {
+    let p = drawing([points])
+    assert apply_change(mut p,.AnimateArrowRight { stroke_id: 1 })
+    p.capture(crop)?.strokes.len()
+}
+
+test "One rule finds the tip of an arrow in any direction, drawn from either end" {
+    let right: [Point] = [pt(0,0),pt(100,0),pt(90,-9),pt(100,0),pt(90,9)]
+    let head_first: [Point] = [pt(90,9),pt(100,0),pt(90,-9),pt(100,0),pt(0,0)]
+    let short: [Point] = [pt(0,0),pt(12,0),pt(9,-3),pt(12,0),pt(9,3)]
+    let up: [Point] = [pt(0,0),pt(5,-100),pt(-10,-85),pt(5,-100),pt(20,-85)]
+    let down: [Point] = [pt(0,0),pt(5,100),pt(-10,85),pt(5,100),pt(20,85)]
+    let diagonal: [Point] = [pt(0,0),pt(80,80),pt(60,78),pt(80,80),pt(78,60)]
+    let left: [Point] = [pt(0,0),pt(-100,0),pt(-90,-9),pt(-100,0),pt(-90,9)]
+    let bent: [Point] = [pt(160,140),pt(110,120),pt(104,90),pt(130,68),pt(280,60),pt(320,40),pt(327,0),
+                         pt(314,16),pt(327,0),pt(339,18)]
+    let hooked: [Point] = [pt(0,0),pt(0,-60),pt(4,-98),pt(0,-100),pt(-11,-85),pt(0,-100),pt(11,-85)]
+    let smallest: [Point] = [pt(0,0),pt(0,-18),pt(-4,-14),pt(0,-18),pt(4,-14)]
+    let overshot: [Point] = [pt(0,0),pt(0,-100),pt(-14,-86),pt(0,-101),pt(5,-96),pt(9,-91),pt(14,-86)]
+    let two_heads: [Point] = [pt(90,9),pt(100,0),pt(90,-9),pt(100,0),pt(0,0),pt(10,-9),pt(0,0),pt(10,9)]
+    for (points,pivot,outward) in [(right,1u64,true),(short,1,false),(up,1,true),(down,1,true),(diagonal,1,true),
+                                   (left,1,true),(bent,6,true),(hooked,3,true),(smallest,1,true),(two_heads,4,true)] {
+        assert drawn_arrow(points) == .Some(DrawnArrow { pivot, reversed: false, outward })
+    }
+    for (points,pivot) in [(right,3u64),(up,3),(down,3),(diagonal,3),(left,3),(bent,3),(hooked,3),(smallest,3)] {
+        let back = mirrored(points.to_vec())
+        assert drawn_arrow(back.view_of()) == .Some(DrawnArrow { pivot, reversed: true, outward: false })
+    }
+    assert drawn_arrow(head_first) == .Some(DrawnArrow { pivot: 3, reversed: true, outward: false })
+    assert drawn_arrow(overshot) == .Some(DrawnArrow { pivot: 1, reversed: false, outward: false })
+    let back = mirrored(overshot.to_vec())
+    assert drawn_arrow(back.view_of()) == .Some(DrawnArrow { pivot: 5, reversed: true, outward: false })
+}
+
+test "Lines, loops, letters, marks and zigzags stay ordinary strokes in either direction" {
+    let shapes: Vec<Vec<Point>> = [
+        [pt(0,0),pt(25,0),pt(50,1),pt(75,0),pt(100,0)],
+        [pt(100,0),pt(87,50),pt(50,87),pt(0,100),pt(-50,87),pt(-87,50),pt(-100,0),pt(-50,-87),pt(0,-100),pt(50,-87),pt(100,0)],
+        [pt(0,60),pt(10,72),pt(20,84),pt(30,95),pt(60,50),pt(90,0)],
+        [pt(0,0),pt(25,50),pt(50,100),pt(75,50),pt(100,0)],
+        [pt(0,0),pt(0,50),pt(0,100),pt(30,100),pt(60,100)],
+        [pt(0,0),pt(50,0),pt(100,0),pt(50,50),pt(0,100),pt(50,100),pt(100,100)],
+        [pt(0,100),pt(0,50),pt(0,0),pt(50,50),pt(100,100),pt(100,50),pt(100,0)],
+        [pt(0,0),pt(20,30),pt(40,0),pt(60,30),pt(80,0),pt(100,30),pt(120,0)],
+        [pt(0,0),pt(100,0),pt(90,-9),pt(85,0),pt(90,9)],
+        [pt(0,0),pt(100,0),pt(90,-9),pt(94,0),pt(90,9)],
+        [pt(0,0),pt(100,0),pt(95,-60),pt(100,0),pt(95,60)],
+        [pt(0,0),pt(0,-17),pt(-4,-13),pt(0,-17),pt(4,-13)],
+        [pt(0,0),pt(80,0),pt(80,60),pt(0,60),pt(0,0)],
+        [pt(0,0),pt(70,20),pt(15,45),pt(80,60),pt(5,30),pt(60,70),pt(20,5)],
+        [pt(0,0),pt(50,0),pt(100,0),pt(90,-9),pt(100,0)]
+    ]
+    for shape in shapes {
+        assert drawn_arrow(shape.view_of()).is_none() && drawn_arrow(mirrored(shape).view_of()).is_none()
+        assert heads_after_motion(shape.clone(),.None)? == 2
+    }
+}
+
+test "The number 9 and a row of loops with a long last line are not arrows drawn head first" {
+    let shapes: Vec<Vec<Point>> = [
+        [pt(0,0),pt(-12,-3),pt(-21,7),pt(-17,22),pt(-5,26),pt(4,15),pt(0,0),pt(-12,-3),pt(-12,12),pt(-12,28),pt(-12,43),
+         pt(-12,59),pt(-13,74),pt(-13,90)],
+        [pt(0,0),pt(-3,4),pt(3,7),pt(4,-4),pt(-2,-6),pt(-3,5),pt(8,4),pt(14,7),pt(15,-3),pt(9,-6),pt(8,4),pt(20,4),
+         pt(32,3),pt(45,2),pt(57,2),pt(69,1),pt(81,0),pt(93,0)]
+    ]
+    for shape in shapes {
+        assert drawn_arrow(shape.view_of()).is_none()
+        assert heads_after_motion(shape.clone(),.None)? == 2
+    }
+}
+
+test "The desktop's right-pointing rule needs a line, two wings and a return to the tip" {
+    let kinked: [Point] = [pt(0,0),pt(92,0),pt(91,0),pt(100,0),pt(90,-9),pt(100,0),pt(90,9)]
+    let head_first: [Point] = [pt(90,9),pt(100,0),pt(90,-9),pt(100,0),pt(0,0)]
+    assert rightward_arrow(kinked) == .Some(DrawnArrow { pivot: 3, reversed: false, outward: false })
+    assert rightward_arrow(head_first) == .Some(DrawnArrow { pivot: 3, reversed: true, outward: false })
+    let line = pt(0,0)
+    let tip = pt(100,0)
+    let ordinary: [[Point]] = [
+        [line,pt(50,0),tip,pt(120,0),pt(140,0)],
+        [line,tip,pt(90,-9),tip,pt(99,9)],
+        [line,tip,pt(90,-9),tip,pt(90,1)],
+        [line,tip,pt(60,-9),tip,pt(90,9)],
+        [line,tip,pt(90,-40),tip,pt(90,9)],
+        [line,tip,pt(90,9),tip,pt(90,9)],
+        [line,tip,pt(90,-9),pt(85,0),pt(90,9)],
+        [line,tip,pt(90,-9),pt(90,9)]
+    ]
+    for points in ordinary { assert rightward_arrow(points).is_none() }
+}
+
+test "Ordinary strokes of any size, angle and pen speed are never arrows" {
+    verify.property(seed: 9281, trials: 3000) { mut t =>
+        let angle = t.pick(360).to_f64()*0.017453292519943295
+        let size = t.uint_span(20,400).to_f64()
+        let origin = xy(t.int_span(-900,900).to_f64(),t.int_span(-900,900).to_f64())
+        let a = from(origin,angle,size)
+        let corners: Vec<Screen> = match t.pick(7) {
+            0 => [origin,a]
+            1 => [origin,a,from(a,angle+t.uint_span(200,290).to_f64()/100.0,size*t.uint_span(7,12).to_f64()/10.0)]
+            2 => [origin,a,from(a,angle+1.5707963267948966,size*t.uint_span(5,12).to_f64()/10.0)]
+            3 => {
+                let b = from(a,angle+t.uint_span(210,270).to_f64()/100.0,size*1.2)
+                [origin,a,b,from(b,angle,size)]
+            }
+            4 => {
+                let path = [origin]
+                for i in 0..(3+t.pick(9)) {
+                    path.push(from(path[i],if i%2 == 0 { angle+1.0 } else { angle-1.0 },size))
+                }
+                path
+            }
+            5 => [from(origin,angle+k.to_f64()*0.2617993877991494,size) for k in 0u64..=24]
+            _ => [origin,a,from(a,angle+t.uint_span(200,250).to_f64()/100.0,size*t.uint_span(20,45).to_f64()/100.0)]
+        }
+        let points = pen(corners.view_of(),t.uint_span(2,12).to_f64())
+        drawn_arrow(points.view_of()).is_none() && drawn_arrow(mirrored(points).view_of()).is_none()
+    }
+}
+
+test "An arrow drawn from either end at any angle keeps its single head in whole and cropped pictures" {
+    verify.property(seed: 5527, trials: 1500) { mut t =>
+        let angle = t.pick(360).to_f64()*0.017453292519943295
+        let size = t.uint_span(100,600).to_f64()
+        let tail = xy(t.int_span(-900,900).to_f64(),t.int_span(-900,900).to_f64())
+        let tip = from(tail,angle,size)
+        let wing = size*t.uint_span(14,32).to_f64()/100.0
+        let spread = t.uint_span(35,90).to_f64()/100.0
+        let back = angle+3.141592653589793
+        let again = from(tip,t.pick(360).to_f64()*0.017453292519943295,t.uint_span(0,20).to_f64()/10.0)
+        let points = pen([tail,tip,from(tip,back-spread,wing),again,from(tip,back+spread,wing)],t.uint_span(2,12).to_f64())
+        if t.pick(2) == 1 { points.reverse() }
+        let .Some(a) = drawn_arrow(points.view_of()) else { return false }
+        let around = Region.new(pt(-2000,-2000),pt(2000,2000))
+        a.route(points.view_of())[0].point() == tail.point() && points[a.pivot].screen().distance(tip) < size*0.045 &&
+            (heads_after_motion(points.clone(),.None) ?? 0) == 1 && (heads_after_motion(points,around) ?? 0) == 1
+    }
+}
+
+test "Drawn arrows agree with the Motion specification on the tip, the tail and the number of heads" {
+    let m = models.Motion.new()
+    for want in models.drawn_arrows() {
+        let points = [local_point(p) for p in want.path()]
+        let found = drawn_arrow(points.view_of())
+        assert heads_after_motion(points.clone(),.None)? == m.heads(want)
+        let .Some(a) = found else { assert false; return }
+        let route = a.route(points.view_of())
+        assert a.reversed == want.head_first
+        assert route[0].point() == pt(0,0) && route[route.len()-1].point() == local_point(want.tip())
+    }
+}
+
+test "A drawn head starts near the tail, follows the line and stops at the tip for either pen direction" {
+    let straight: Vec<Point> = [pt(0,0),pt(200,0),pt(180,-15),pt(200,0),pt(180,15)]
+    let reversed = mirrored(straight)
+    let up: [Point] = [pt(0,0),pt(0,-200),pt(-15,-180),pt(0,-200),pt(15,-180)]
+    let bent: [Point] = [pt(0,0),pt(-100,0),pt(-100,100),pt(-115,80),pt(-100,100),pt(-85,80)]
+    for (progress,x) in [(-1.0f64,26.25f64),(0.0,26.25),(0.5,113.125),(1.0,200.0),(1.4,200.0)] {
+        for (points,at) in [(straight.view_of(),xy(x,0.0)),(reversed.view_of(),xy(x,0.0)),(up,xy(0.0,-x)),
+                            (bent,if x <= 100.0 { xy(-x,0.0) } else { xy(-100.0,x-100.0) })] {
+            let .Some(a) = drawn_arrow(points) else { assert false; return }
+            let trail = a.trail(points,progress)
+            let tip = trail[trail.len()-1]
+            assert tip.distance(at) < 0.0000001 && trail[0].point() == pt(0,0)
+        }
+        let .Some(added) = arrow([pt(0,0),pt(200,0)],progress) else { assert false; return }
+        assert (added.tip.x-x).abs() < 0.0001
+    }
+}

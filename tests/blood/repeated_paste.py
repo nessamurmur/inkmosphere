@@ -37,7 +37,6 @@ def poll(exe, count):
             assert image.format == "PNG" and 1599 <= image.width <= 1601
             image.verify()
             observations = []
-            # Each fresh xclip process asks the existing owner for the same bytes.
             for _ in range(count):
                 start = perf_counter()
                 again = subprocess.check_output(cmd, env=env, timeout=20)
@@ -69,7 +68,6 @@ def main():
         versions.reverse()
     for name, values in samples.items():
         values.sort()
-        # Use the nearest-rank percentile.
         p95 = values[(len(values) * 95 + 99) // 100 - 1]
         print(json.dumps(dict(app=name, count=len(values), median_first_ms=round(median(firsts[name]), 3),
                               median_ms=round(median(values), 3), p95_ms=p95, max_ms=values[-1],

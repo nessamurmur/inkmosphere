@@ -5,8 +5,6 @@ module Motion {
   var route: List[Leg]
   var time: int
 
-  // Directions are in fifths. Keep 1/1024 frames, 11/50 width, 3/5 wings
-  // and the direction products exact until the canvas comparison.
   pure val scale = 1024 * 50 * 5 * 5
   pure def normal(u: Vec): Vec = (u._2, -u._1)
   pure def advance(a: Vec, u: Vec, distance: int): Vec =
@@ -76,7 +74,6 @@ module Motion {
   invariant headFacesForward = and {
     (distance > 0) == (w > 0), 0 <= w and w <= distance, w <= 18*scale,
     facesForward(arrow, u, w),
-    // Also check zero travel on a new leg after a positive approach.
     distance == route.nth(1).start*scale implies
       facesForward(arrowhead(route.nth(1), total, distance), route.nth(1).unit, w)
   }

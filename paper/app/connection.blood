@@ -19,10 +19,15 @@ pub fn Connection.poll(mut c: Connection) -> ink.Delivery needs { std.os.Libc, p
     if !c.active { return .None }
     if !c.transport.flush(c.link.take()) { return .Disconnected }
     let rows = try { c.transport.receive()? } catch { ink.Error { .. } => return .Disconnected }
+    let result = received(mut c.link,move rows)
+    if c.transport.flush(c.link.take()) { result } else { .Disconnected }
+}
+
+priv fn received(mut link: ink.Link, move rows: Vec<ink.Receipt>) -> ink.Delivery {
     let result: ink.Delivery = .None
     for r in move rows {
-        let outcome = c.link.receive(.Some(move r))
+        let outcome = link.receive(.Some(move r))
         if outcome != .None { result = outcome }
     }
-    if c.transport.flush(c.link.take()) { result } else { .Disconnected }
+    result
 }

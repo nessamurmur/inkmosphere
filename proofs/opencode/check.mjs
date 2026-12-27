@@ -1,4 +1,3 @@
-// Run only via replay.py in its disposable home. No remote provider, port or login.
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
@@ -26,8 +25,6 @@ const stage = async name => {
   assert.equal((await input.next()).value, name)
 }
 
-// Only the response to a provider request is scripted. OpenCode runs its own
-// command, session, tool hooks, permissions, MCP transport and media encoding.
 const installedPlugin = variant === "connected" && process.argv[6] === "--installed"
 if (installedPlugin) assert.ok(existsSync(".opencode/plugins/inkmosphere.js"))
 writeFileSync("opencode.json", JSON.stringify({
@@ -85,7 +82,6 @@ const host = await OpenCode.create({
     await c.session.hook("http.request", async event => {
       try { await respond(event) }
       catch (error) {
-        // Keep fixture assertion failures distinct from an SDK interruption.
         if (current) current.failure = error
         throw error
       }
@@ -177,8 +173,6 @@ async function check(label, to, other, expected) {
     await assert.rejects(host.session.command({ sessionID: other, name: "ink", text }), /another chat/)
     console.log("PASS disconnected server blocked the prompt, both chats unchanged, original chat retained")
 
-    // A connected MCP server does not imply that the model read the paper.
-    // The offline fixture disables the host's provider retries.
     current = { sessionID: to, calls: [], requests: [], outage: true }
     await host.session.command({ sessionID: to, name: "ink", text, delivery: "queue" })
     await host.experimental.session.wait({ sessionID: to })
@@ -222,7 +216,6 @@ async function check(label, to, other, expected) {
 
   await assert.rejects(host.session.command({ sessionID: other, name: "ink", text }), /another chat/)
   assert.deepEqual(await host.session.context({ sessionID: other }), otherBefore)
-  // Supply the exact ID to the scripted response in the wrong session.
   for (const attempt of await run(other, "Check that foreign calls fail.", calls)) {
     assert.match(attempt.result.error.message, /No matching share/)
     assert.equal(attempt.png.length, 0)
@@ -268,7 +261,6 @@ async function checkRace(to, other) {
       const { read_id, ...target } = result
       assert.ok(read_id)
       assert.deepEqual(target, { scope: "line", revision, stroke_id: stroke })
-      // Hold the actual turn after the read. Release only once the correction is on disk.
       const edit = proposal({ ...args, read_id, revision, stroke_id: stroke, action: "animate_arrow_right" })
       if (label === "old") await stage("correct")
       return edit
@@ -300,8 +292,6 @@ async function checkRace(to, other) {
   await stage("reviewed")
 }
 
-// These responses are a conversation fixture. Only the installed client
-// can supply its own earlier turns. No answer is pasted into the drawing.
 const problems = {
   late: {
     context: "Two prompts can overlap. Preserve the original five-minute deadline and chat.",
@@ -370,8 +360,6 @@ async function dialogue(to, other, problem) {
   }
   await verifyHistory(to, ...pictures)
   await stage("done")
-  // A final, text-only request checks that the answer made it into the
-  // same history. The former share IDs are already revoked.
   await run(to, "Summarize the test plan.", [], false, { prior, reply: "End of offline check." })
   assert.deepEqual(await host.session.context({ sessionID: other }), untouched)
   writeFileSync(join(out, "dialogue.json"), JSON.stringify(record, null, 2) + "\n")
@@ -449,9 +437,6 @@ async function connected(sessionID, other) {
       console.log("PASS",label,"one user prompt with dictated text and inline PNG, equal MCP image, original constraint retained")
       return {share_id, sheet:sheet.result, last:lastTool(requests.at(-1).messages).result}
     }
-    // Use the host's ordinary read and edit tools on a disposable checkout.
-    // The scripted provider knows this answer. Python independently verifies
-    // the exact file diff and reruns failing tests after the host's edit.
     const whole=await say("speak","please implement the retry policy and run the tests",[
       ({result})=>{
         assert.equal(result.scope,"sheet")

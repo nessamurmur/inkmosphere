@@ -1,16 +1,18 @@
-"""Build offline, local-file resources for an Xcode checkout, with esbuild 0.25.12."""
 import base64
 import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 here = Path(__file__).resolve().parent
+sys.path.insert(0, str(here.parent))
+from dependency import check_esbuild
+
 assets = here.parent / "host/assets"
 site = here / "generated"
 site.mkdir(exist_ok=True)
-if subprocess.check_output(["esbuild", "--version"], text=True).strip() != "0.25.12":
-    raise SystemExit("Use esbuild 0.25.12")
+check_esbuild()
 resources = dict(
     wasm=base64.b64encode((assets/"paper.wasm").read_bytes()).decode(),
     example=json.loads((assets/"sample.json").read_bytes()),

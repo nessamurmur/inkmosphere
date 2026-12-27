@@ -28,8 +28,6 @@ test "Wide brush masks match integer geometry for every local segment and radius
 
 test "Long, short, reversed and degenerate wide strokes have the exact sample mask" {
     verify.property(seed: 6639, trials: 12000) { mut t =>
-        // Sample centers lie at odd eighths. Even endpoints and radii
-        // keep the generated tests off ambiguous floating-point tangencies.
         let a = models.xy(2*t.int_span(-20,20),2*t.int_span(-20,20))
         let reach = if t.bool() { 6400i64 } else { 20i64 }
         let b = if t.pick(12) == 0 { a } else {
@@ -51,8 +49,6 @@ priv fn brush_picture(move points: Vec<Point>) -> Vec<u8> fails { Error } {
 }
 
 test "Extra pen samples cannot change the shape of a straight wide stroke" {
-    // At this scale, rounding a separately projected midpoint changes
-    // the sample at (277.875,275.375), despite the paper being identical.
     let a = pt(760,760)
     let mid = pt(764,756)
     let b = pt(768,752)

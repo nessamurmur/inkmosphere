@@ -35,7 +35,6 @@ int main(int argc, char **argv) {
     auto tm = std::unique_ptr<TargetMachine>(t->createTargetMachine(
         triple, argv[2], argv[3], opts, Reloc::PIC_, std::nullopt, CodeGenOptLevel::Default));
     m->setTargetTriple(triple);
-    // Unlike Clang, preserve 8-byte alignment of words and doubles on i686 Linux.
     m->setDataLayout(tm->createDataLayout().getStringRepresentation() + "-p:32:32-i64:64-f64:64");
     if (verifyModule(*m, &errs()))
         return 1;

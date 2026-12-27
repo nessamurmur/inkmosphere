@@ -1,4 +1,3 @@
-"""Run each generated trace against the example worker and its retry model."""
 import json
 import sys
 from pathlib import Path

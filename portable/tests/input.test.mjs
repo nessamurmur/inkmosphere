@@ -1,9 +1,8 @@
-// Exercise the production gesture recognizer against an independent table of
-// intended actions. This simulates the DOM, not physical assistive technology.
 import test from "node:test"
 import assert from "node:assert/strict"
 import {surface} from "./surface.mjs"
-import {arrow, travel} from "../web/motion.js"
+import {arrow, travel} from "./motion.mjs"
+import {drawPath} from "../web/motion.js"
 
 const releaseOrders = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]]
 const up = [0,-95], down = [0,95]
@@ -76,7 +75,6 @@ test("a downward hold alone is private and a deliberate turn uses only its own l
 })
 
 test("three fingers agree on one direction, independently of lift order", () => {
-  // Include just-short, diagonal, horizontal and still contacts.
   const choices = [up,down,[0,0],[0,-75],[0,75],[45,-99],[45,99],[113,0],[-113,0]]
   const {calls,chord} = surface()
   for (const a of choices) for (const b of choices) for (const c of choices) {
@@ -103,9 +101,58 @@ test("an interruption cancels a held recording or pending share before any finge
         } else if (event==="cancel") signal("inkcommand","cancel")
         else signal(event,true)
       })
-      assert.ok(calls.includes("cancelVoice"))
+      const started = direction===down
+      assert.ok(calls.includes(event==="pointercancel" && !started ? "interrupt" : "cancelVoice"))
       assert.ok(!calls.some(x=>["share","copy","stopVoice","keep"].includes(x)))
     }
+  }
+})
+
+test("a cancelled palm leaves the pen drawing and a cancelled pen drops its stroke", () => {
+  for (const landed of ["first","later"]) for (const cancelled of ["palm","pen"]) {
+    const {calls,touch,canvas} = surface()
+    const pen = (type,x) => canvas.dispatchEvent(Object.assign(new Event("pointer"+type), {
+      pointerType:"pen",pointerId:7,button:0,clientX:x,clientY:180
+    }))
+    if (landed==="first") touch("down",2)
+    pen("down",60)
+    if (landed==="later") touch("down",2)
+    calls.length = 0
+    pen("move",90)
+    if (cancelled==="palm") touch("cancel",2)
+    else pen("cancel",90)
+    pen("move",130)
+    pen("up",150)
+    assert.deepEqual(calls,cancelled==="palm"?["extend","interrupt","extend","extend","end"]:
+      ["extend","interrupt","cancelStroke"],landed)
+  }
+})
+
+test("cancelling a touch leaves a recording it did not start", () => {
+  for (const exploring of [true,false]) for (const by of ["key","command"]) {
+    const {calls,signal,touch,key} = surface()
+    signal("inkexplore",exploring)
+    if (by==="key") key("down","v")
+    else signal("inkcommand","start")
+    touch("down",1)
+    calls.length = 0
+    touch("cancel",1)
+    if (by==="key") key("up","v")
+    else signal("inkcommand","stop")
+    assert.deepEqual(calls,exploring?["interrupt","stopVoice"]:["interrupt","cancelStroke","stopVoice"],by)
+  }
+})
+
+test("cancelling any finger of a gesture ends it for the others", () => {
+  for (const fingers of [1,2,3,4]) for (let lost=0;lost<fingers;lost++) {
+    const {calls,touch} = surface()
+    const all = Array.from({length:fingers},(_,i)=>i)
+    for (const i of all) touch("down",i)
+    calls.length = 0
+    touch("cancel",lost)
+    for (const i of all) touch("move",i,up)
+    for (const i of all) touch("up",i,up)
+    assert.deepEqual(calls,["interrupt","cancelStroke"],`${lost} of ${fingers}`)
   }
 })
 
@@ -130,6 +177,23 @@ test("touch exploration leaves the event uncaptured and uses separate named comm
   assert.equal(calls.length,4)
 })
 
+test("a path keeps its own color and width, a single point leaves a dot and no points leave nothing", () => {
+  const drawn = points => {
+    const calls = []
+    const context = new Proxy({}, {
+      get:(_,method) => (...args) => { calls.push([method,...args]) },
+      set:(_,name,value) => calls.push([name,value])
+    })
+    drawPath(context,{points,color:"#0d756c",width:4.5})
+    return calls
+  }
+  const pen = [["strokeStyle","#0d756c"],["lineWidth",4.5],["beginPath"]]
+  assert.deepEqual(drawn([{x:3,y:4},{x:8,y:9},{x:1,y:2}]),
+    [...pen,["moveTo",3,4],["lineTo",8,9],["lineTo",1,2],["stroke"]])
+  assert.deepEqual(drawn([{x:3,y:4}]),[...pen,["moveTo",3,4],["lineTo",3.01,4],["stroke"]])
+  assert.deepEqual(drawn([]),[])
+})
+
 test("an arrowhead advances along its shaft in every orientation", () => {
   const near = (a,b) => assert.ok(Math.abs(a-b)<1e-7)
   for (let deg=0;deg<360;deg++) for (const scale of [.4,1,3]) {
@@ -138,6 +202,7 @@ test("an arrowhead advances along its shaft in every orientation", () => {
     const ink=[[0,0],[45,0],[100,0],[85,11],[100,0],[85,-11]].map(project)
     const route=arrow(ink)
     assert.deepEqual(route,ink.slice(0,3))
+    if(deg===0)assert.deepEqual(arrow(ink.toReversed()),route)
     for(const fraction of [.15,.4,.5,.8,1]) {
       const paths=[]
       const ctx={beginPath(){paths.push([])}, moveTo(...p){paths.at(-1).push(p)},

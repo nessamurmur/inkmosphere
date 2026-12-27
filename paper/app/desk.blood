@@ -105,11 +105,13 @@ pub fn Desk.switch(mut a: Desk, action: store.Submit)
             _ => fail ink.err("Cannot save a copy here.")
         }
     }
-    if path != a.sheet.path {
-        let sheet = store.Journal.open(path)?
+    if path != a.sheet.path || a.sheet.failed() {
+        if path == a.sheet.path { a.sheet.reopen_failed()? } else {
+            let sheet = store.Journal.open(path)?
+            let previous = std.mem.replace(mut a.sheet,move sheet)
+            store.Journal.close(move previous)
+        }
         a.revoke()
-        let previous = std.mem.replace(mut a.sheet,move sheet)
-        store.Journal.close(move previous)
         a.surface = ink.Surface.open(a.sheet.page,a.surface.size)
         a.started = a.time
         a.launch = Launch { mode: if a.connection.active { .Receive } else { .Chat }, title }

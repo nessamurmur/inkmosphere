@@ -1,7 +1,3 @@
-/// A browser can cancel before the server assigns an ID. Requests and
-/// withdrawals can overtake one another or be delivered twice. A tab
-/// numbers submissions in order, including two pictures of one revision.
-/// Only a claim processed before withdrawal can obtain the picture.
 namespace models
 
 @derive(Copy, Eq, Hash, std.Show)
@@ -88,8 +84,6 @@ impl verify.Model<TransitEdge,Arrival> for Transit {
 test "Transit checks request, withdrawal and claim with all three tickets in any order" {
     let graph = verify.spec<Transit,TransitEdge,Arrival>(Transit.new())
         .explore(.{ name: "Transit", deadlock: true })
-    // Each of the three ticket numbers may be current, claimed or retired.
-    // Include the empty mailbox, all nine inputs and the initial state.
     assert graph.states_len() == 91 && graph.generated_edges() == 819
 }
 

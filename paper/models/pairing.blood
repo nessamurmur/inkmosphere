@@ -1,6 +1,3 @@
-/// Linux-to-Android pairing. Device IDs name transports, not reusable
-/// serial numbers. An attempt to create a tunnel may have side effects
-/// even if adb times out. Cleanup here means a removal was requested.
 namespace models
 
 @derive(Copy, Eq, Hash, std.Show)

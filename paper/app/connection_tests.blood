@@ -1,0 +1,10 @@
+namespace app
+
+priv fn receipt(kind: ink.ReceiptKind) -> ink.Receipt { ink.Receipt { id: "one", kind } }
+
+test "A delivered message is still reported when a repeated receipt arrives with it" {
+    let link = ink.Link.new()
+    link.offer("one",ink.Prompt { scope: "sheet", voice: "" })
+    assert received(mut link,[receipt(.Claim),receipt(.Queued),receipt(.Queued)]) == .Queued
+    assert link.phase == .Shared && received(mut link,[receipt(.Uncertain)]) == .None
+}

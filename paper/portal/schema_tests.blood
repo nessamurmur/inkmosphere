@@ -1,0 +1,29 @@
+namespace portal
+
+priv fn answer(line: str) -> str {
+    match rpc(line,"1") { .Answer(text) => text, _ => "" }
+}
+
+test "The portable server lists its tools with the released bytes" {
+    let hash = std.crypto.sha256(answer("{\"id\":1,\"method\":\"tools/list\"}"))
+    assert std.enc.hex_str(hash[0..32]) == "b22d74205ac6d871ef44655b41148a8f9d4f8e194c37816c1417daa76358a20f"
+}
+
+test "The portable server lists exactly the shared tools" {
+    let reply = std.json.Value.parse(answer("{\"id\":1,\"method\":\"tools/list\"}"))?
+    let rows = protocol.field(protocol.field(reply,"result"),"tools")
+    let names = [protocol.string_field(rows.at(i)?,"name") for i in 0..rows.len()]
+    assert names.len() == ink.TOOL_NAMES.len
+    for name in ink.TOOL_NAMES { assert names.contains(name) }
+}
+
+priv fn negotiated(asked: str) -> str {
+    let reply = answer("{\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"$asked\"}}")
+    let v = std.json.Value.parse(reply) ?? std.json.Value.Null
+    protocol.string_field(protocol.field(v,"result"),"protocolVersion")
+}
+
+test "The portable server keeps a known protocol version and offers 2025-06-18 for any other" {
+    for version in ["2024-11-05","2025-03-26","2025-06-18","2025-11-25"] { assert negotiated(version) == version }
+    assert negotiated("unknown") == "2025-06-18" && negotiated("") == "2025-06-18"
+}

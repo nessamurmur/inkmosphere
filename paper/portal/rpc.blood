@@ -1,5 +1,3 @@
-/// Discovery and ping are local, even with no running launcher. A call
-/// forwards only the supplied tool parameters to the private loopback port.
 namespace portal
 
 pub enum Dispatch { Ignore, Answer(str), Forward { id: str, params: str } }

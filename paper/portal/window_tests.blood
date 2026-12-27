@@ -106,6 +106,7 @@ test "A local voice result cannot outlive its tab, edit, picture, deadline, clos
             let quoted = protocol.quoted(invalid)
             assert !invoke(mut w,"reply_on_paper","{$RECEIPT,\"text\":$quoted}")
         }
+        assert !invoke(mut w,"reply_on_paper",answer.replace("}",",\"keep\":true}"))
         assert invoke(mut w,"reply_on_paper",answer)
         assert invoke(mut w,"reply_on_paper",answer)
         assert !invoke(mut w,"reply_on_paper",answer.replace("sure","ready"))
@@ -120,7 +121,7 @@ test "A local voice result cannot outlive its tab, edit, picture, deadline, clos
         assert (try w.paper(request.clone(),p,Keys {},26)).is_err()
         let time: u64 = 32
         match cancel {
-            0 => time = 10+LIFETIME
+            0 => time = 300_010
             1 => { let _ = w.paper(Command { op: "open" },p,Keys { id: "other" },30)? }
             2 => { let _ = w.paper(Command { op: "save", tab: "owner", event: .Some(p.history()[0].clone()) },p,Keys {},30)? }
             3 => { let _ = w.paper(Command { op: "close", tab: "owner" },p,Keys {},30)? }
@@ -133,5 +134,56 @@ test "A local voice result cannot outlive its tab, edit, picture, deadline, clos
         else if cancel == 6 { assert output == "{\"wav\":\"audio\"}" }
         else { assert output == "{\"text\":\"Are you sure?\"}" }
         assert p.revision() == 1
+    }
+}
+
+priv fn share(p: ink.Page, picture: str) -> str fails { ink.Error, std.json.Bad } {
+    let w = Window.new(Mode {})
+    let _ = w.paper(Command { op: "open" },p,Keys { id: "owner" },5)?
+    let cmd = std.json.decode<Command>("{\"op\":\"share\",\"tab\":\"owner\",\"picture\":$picture}")?
+    try {
+        let _ = w.paper(move cmd,p,Keys { id: "A", read: "receipt" },10)?
+        "shared"
+    } catch { ink.Error { message } => message }
+}
+
+test "A share carries only visible ink from the current page inside its own bounds" {
+    let p = ink.replay([
+        ink.Event { id: "one", base: 0, change: .Draw { points: [ink.pt(0,0),ink.pt(50,40)] } }
+        ink.Event { id: "two", base: 1, change: .Draw { points: [ink.pt(5,5),ink.pt(9,9)] } }
+        ink.Event { id: "undo", base: 2, change: .Erase { stroke_id: 2 } }
+    ])?
+    let line = "{\"png\":\"pixels\",\"ink\":{\"scope\":\"line\",\"revision\":3,\"stroke_id\":1}}"
+    let crop = "{\"png\":\"pixels\",\"ink\":{\"scope\":\"region\",\"revision\":3,\"size\":[50,40],\"strokes\":[{\"id\":1,\"points\":[[0,0]]}]}}"
+    for good in [line.clone(),crop.clone(),crop.replace("region","sheet"),crop.replace("[0,0]","[50,40]")] {
+        assert share(p,good)? == "shared"
+    }
+    for (old,new) in [("pixels",""),("revision\":3","revision\":2"),("stroke_id\":1","stroke_id\":2"),(",\"stroke_id\":1",""),
+        ("stroke_id\":1","stroke_id\":1,\"size\":[50,40]"),("stroke_id\":1","stroke_id\":1,\"strokes\":[]"),("line","scene")] {
+        assert line.contains(old) && share(p,line.replace(old,new))? == "stale or empty share"
+    }
+    for (old,new) in [("pixels",""),("revision\":3","revision\":2"),("region","scene"),("region","line"),
+        ("\"size\":[50,40],",""),("[50,40]","[0,40]"),("[50,40]","[50,0]"),(",\"strokes\":[{\"id\":1,\"points\":[[0,0]]}]",""),
+        ("[{\"id\":1,\"points\":[[0,0]]}]","[]"),("\"size\"","\"stroke_id\":1,\"size\""),("\"id\":1","\"id\":2"),
+        ("[[0,0]]","[]"),("[0,0]","[-1,0]"),("[0,0]","[51,0]"),("[0,0]","[0,-1]"),("[0,0]","[0,41]")] {
+        assert crop.contains(old) && share(p,crop.replace(old,new))? == "stale or empty share"
+    }
+}
+
+test "A voice note of 8192 bytes is shared and one byte more is refused in any script" {
+    let p = page()?
+    for (note,result) in [("a".repeat(8192),"shared"),("a".repeat(8193),"stale or empty share"),
+        ("\u{4f60}".repeat(2730),"shared"),("\u{4f60}".repeat(2731),"stale or empty share")] {
+        let picture = "{\"png\":\"pixels\",\"voice\":\"$note\",\"ink\":{\"scope\":\"line\",\"revision\":1,\"stroke_id\":1}}"
+        assert share(p,picture)? == result
+    }
+}
+
+test "A share ends five minutes after it was made" {
+    let p = page()?
+    for linked in [false,true] {
+        let w = open_fixture(p,linked,false)?
+        assert !w.tick(300_009) && w.owns("A")
+        assert !w.tick(300_010) && !w.owns("A")
     }
 }

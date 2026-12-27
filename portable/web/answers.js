@@ -1,8 +1,6 @@
 import {narrate} from "./narrator.js"
 import {service} from "./runtime.js"
 
-// Browser handles never cross into linear memory. The player in Blood
-// decides which job can fetch, synthesize, speak, interrupt or finish.
 export function player(api, notify) {
   const jobs = new Map()
   let call
@@ -23,8 +21,6 @@ export function player(api, notify) {
   function device(text, job, run, finish) {
     function ended(warning) {
       if (run.abort.signal.aborted) return
-      // The device already stopped. A second cancel can interrupt a
-      // recording that started while its completion was in flight.
       run.cancel = null
       finish(warning)
     }

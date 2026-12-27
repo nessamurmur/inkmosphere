@@ -16,7 +16,6 @@ pub fn Desk.copy_ink(mut a: Desk) needs { Gtk, Gio, std.sys.Fs } fails { ink.Err
         fail ink.err("Finish the selection first.")
     }
     copy_picture(png.view_of())?
-    // A failed copy must never revoke a still-useful clipboard request.
     if a.share.is_some() { a.surface.withdraw(); a.revoke() }
     if a.mic.gate.words == "" { a.tell("Copied $scope as PNG. Paste into your chat.") }
     else { a.tell("Paste the PNG first. Ctrl+Shift+V copies your words.") }
@@ -133,8 +132,6 @@ priv fn poll_link(mut a: Desk) needs { std.os.Libc, pipe.WinPipe, std.sys.Fs, Gi
 
 pub fn Desk.poll(mut a: Desk) needs { std.os.Libc, pipe.WinPipe, std.sys.Fs, std.sys.Clock, std.sys.Stdio, Gio } {
     if !a.surface.pending() { a.revoke() }
-    // A very fast answer may arrive together with its delivery receipt.
-    // Consume the receipt before retiring the snapshot.
     if a.connection.active { poll_link(mut a) }
     if a.time-a.last_poll >= 40_000_000 {
         a.last_poll = a.time

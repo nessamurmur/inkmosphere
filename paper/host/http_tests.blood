@@ -1,11 +1,13 @@
 namespace host
 
-priv fn request(s: str) -> Route {
+priv fn request(s: str) -> Route { routed(s,.Some("local")) }
+
+priv fn routed(s: str, key: Option<str>) -> Route {
     let raw = std.bytes.Bytes.new()
     raw.push_bytes(s)
     let scanned: u64 = 0
     match parse(raw,mut scanned) {
-        .Whole { req } => route(req,raw.view_of(),"local")
+        .Whole { req } => route(req,raw.view_of(),key)
         .Refused { status,.. } => .Refused(status)
         .More => .Refused(400)
     }
@@ -30,6 +32,12 @@ test "The page key and origin are both mandatory. Web requests cannot use the lo
     assert request(body("tool","").replace("application/json","text/plain")) == .Refused(404)
 }
 
+test "A launcher without a page refuses every page key, including an absent or empty one" {
+    for token in ["","X-Inkmosphere:\r\n","X-Inkmosphere: \r\n","X-Inkmosphere: local\r\n"] {
+        assert routed(body("paper","Origin: $ORIGIN\r\n$token"),.None) == .WrongKey
+    }
+}
+
 test "The service lists no directory, page, configuration or unbundled resource" {
     let get = "GET / HTTP/1.1\r\nHost: $ADDRESS\r\n\r\n"
     assert request(get) == .Asset("index.html")
@@ -37,6 +45,18 @@ test "The service lists no directory, page, configuration or unbundled resource"
     assert request(get.replace("/ ","/favicon.ico ")) == .Empty
     for path in ["page.paper","folder/words.json","../index.html","voice.json","%2e%2e/paper.js","other.js"] {
         assert request(get.replace("/ ","/$path ")) == .Refused(404)
+    }
+}
+
+test "Every answer forbids foreign code, framing, content sniffing, referrers and caching" {
+    let answers = [packet(200,"text/html","page"),packet(409,JSON,error_response("late")),refused(204),refused(404),refused(413)]
+    for raw in answers {
+        let text = std.bytes.to_str(raw.view_of())?
+        for line in ["Cache-Control: no-store","Referrer-Policy: no-referrer","X-Content-Type-Options: nosniff",
+            "Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            "Permissions-Policy: microphone=(self), camera=(), geolocation=()"] {
+            assert text.contains("\r\n$line\r\n")
+        }
     }
 }
 
@@ -56,7 +76,7 @@ test "Fragmented POST requests must have exactly one complete bounded body" {
             match parse(input,mut scanned) {
                 .More => if next == data.len { return false }
                 .Refused { .. } => return false
-                .Whole { req } => return next == data.len && route(req,input.view_of(),"local") == .Page &&
+                .Whole { req } => return next == data.len && route(req,input.view_of(),.Some("local")) == .Page &&
                     std.bytes.eq(input.view_span(req.body),"{}")
             }
         }

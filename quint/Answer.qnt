@@ -11,8 +11,6 @@ module Answer {
 
   pure def silence(p: Player): Player = { ...p, active: 0, audible: false }
 
-  // Listen toggles playback (0), stop cancels it (1). Each ready (2) or
-  // finished (3) callback names one playback, even on a replay of the same answer.
   pure def hearStep(p: Player, event: int, job: int): Player =
     if (event == 0)
       if (p.active > 0) silence(p)

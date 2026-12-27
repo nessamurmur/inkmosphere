@@ -1,5 +1,3 @@
-"""Build the portable paper and desktop packages without a platform shell."""
-
 import os
 from pathlib import Path
 import subprocess
@@ -11,10 +9,8 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "scripts"))
 import cross
-from install import platform_target
+from install import TARGETS, platform_target
 WASM = "wasm32-unknown-unknown"
-TARGETS = ("linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64",
-           "darwin/arm64", "linux/386", "windows/386", "linux/arm")
 
 
 def plan(request):
@@ -23,7 +19,7 @@ def plan(request):
     if request == ["assets"]:
         return ()
     if request == ["all"]:
-        return TARGETS
+        return tuple(TARGETS)
     for target in request:
         if target not in TARGETS:
             raise ValueError(f"Unknown desktop target {target}. See PLATFORMS.md.")

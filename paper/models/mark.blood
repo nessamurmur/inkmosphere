@@ -1,5 +1,3 @@
-/// Mark.qnt. The candidate endpoint is kept separate from the prefix, so
-/// every sampled point can be tested as a release.
 namespace models
 
 @derive(Copy, Eq, Hash)

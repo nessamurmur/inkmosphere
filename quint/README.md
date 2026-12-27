@@ -33,16 +33,16 @@ dependencies stay in place throughout a run.
 | Argument to `check.sh` | Specifications | Safety | Progress | Scenarios | Required observations | Mutants |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `history` | [History](History.qnt), [Tablet](Tablet.qnt) | 16 | 0 | 18 | 35 | 5 |
-| `journal` | [Journal](Journal.qnt) | 5 | 1 | 12 | 16 | 8 |
+| `journal` | [Journal](Journal.qnt) | 7 | 1 | 15 | 20 | 10 |
 | `delivery` | [Delivery](Delivery.qnt) | 6 | 0 | 3 | 6 | 2 |
 | `frontend` | [Review](Review.qnt), [Ink](Ink.qnt), [Mark](Mark.qnt), [Voice](Voice.qnt), [Answer](Answer.qnt), [Binding](Binding.qnt), [Crop](Crop.qnt), [Motion](Motion.qnt) | 31 | 3 | 26 | 53 | 12 |
-| All | 12 specifications | 58 | 4 | 59 | 110 | 27 |
+| All | 12 specifications | 60 | 4 | 62 | 114 | 29 |
 
 The runner typechecks the spec and its scenarios, checks coverage with
 seed 42, exhausts the finite graph with TLC and requires each negative
 control to fail for the intended reason. A full pass also catches six
 additional controls, including two faults compiled into disposable copies
-of the Blood browser code. The 12 distinct-state counts sum to 63,622
+of the Blood browser code. The 12 distinct-state counts sum to 66,480
 across separate abstractions. Each count must match its counterpart
 in the [Blood model table](../paper/models/README.md) exactly.
 Investigate missing or unexpected transitions before updating a bound.
@@ -57,12 +57,14 @@ Investigate missing or unexpected transitions before updating a bound.
 - [Tablet](../paper/ink/input_tests.blood) compares all 432,454 edges with
   the actual pen and finger handlers. The bounded model abstracts device
   coordinates and camera geometry. Separate tests use real coordinates.
-- [Journal](../paper/store/journal_tests.blood) projects all 9,719 states
+- [Journal](../paper/store/journal_tests.blood) projects all 12,577 states
   onto bytes for recovery. `Sheet` and `Rust` in the independent spec name
   historical recovery orders. The current writer validates every complete
   frame and its event before removing an incomplete tail. The filesystem
   tests also cover loss of a directory entry on first save and refusal to
-  continue after a failed sync.
+  continue after a failed sync. [Replacement tests](../paper/store/replaced_tests.blood)
+  drive every order of up to five saves, renames and replacements through
+  the writer.
 - [Delivery](../paper/ink/delivery_tests.blood) compares the receipt and
   disclosure decisions with real outgoing messages. A private request can
   be claimed once by its intended recipient. A late receipt cannot reactivate

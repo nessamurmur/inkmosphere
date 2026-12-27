@@ -47,7 +47,7 @@ priv fn escape(mut b: Board, speaking: bool, mut out: Update) {
     if speaking { out.effects.push(.StopAudio { announce: true }); return }
     if !b.voice.ready() { cancel_voice(mut b,false,mut out); return }
     if waiting(b) { withdraw(mut b,mut out); out.notify("Withdrawn. Selection retained"); return }
-    if b.preview is .Some(v) && v.target == 0 {
+    if b.preview is .Some(v) && v.motion().is_none() {
         b.preview = .None
         out.notify("Ink preview discarded")
     } else if b.preview.is_some() || b.line.is_some() {
@@ -112,8 +112,6 @@ priv fn playback(mut b: Board, now: f64, mut out: Update) {
 
 priv fn act(mut b: Board, action: Action, nonce: str, now: f64, speaking: bool, mut out: Update) {
     if b.seeding || !b.opened || b.closed { return }
-    // Let the user inspect visible ink for recovery without starting
-    // another stroke, recording or handoff after storage failed.
     if b.failed && !(action is .Pinch || action is .Fit || action is .Home) { return }
     match action {
         .Capture { .. } => {}
@@ -141,13 +139,14 @@ priv fn act(mut b: Board, action: Action, nonce: str, now: f64, speaking: bool, 
         .StartVoice => start_voice(mut b,mut out)
         .StopVoice { send } => stop_voice(mut b,send,mut out)
         .CancelVoice => cancel_voice(mut b,false,mut out)
+        .Interrupt => if b.voice.ready() { cancel_voice(mut b,false,mut out) }
         .Listen => listen(b,mut out)
         .ReadBack { prefer } => {
             if prefer && b.delivery.phase == .Answered { listen(b,mut out) }
             else if b.voice.ready() { out.effects.push(.Speak { text: b.voice.words.clone() }) }
         }
         .Play => playback(mut b,now,mut out)
-        .Fit => { fit(mut b); out.refresh = true }
+        .Fit => { b.camera.fit(b.page,b.size,FIT_MARGIN); out.refresh = true }
         .Home => { b.camera = ink.Camera {}; out.refresh = true }
     }
 }

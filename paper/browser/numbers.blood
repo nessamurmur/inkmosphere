@@ -1,5 +1,3 @@
-/// Expand numbers only for speech. Preserve the individual digits in
-/// fractions, versions, leading-zero codes and long identifiers.
 namespace browser
 
 priv fn cardinal(n: u64) -> str {

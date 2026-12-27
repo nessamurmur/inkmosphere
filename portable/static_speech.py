@@ -1,10 +1,3 @@
-"""Use static bindings in the pinned vosk-browser worker.
-
-The upstream Emscripten glue uses new Function for three call adapters.
-Implement their conversions with closures instead so both the page and
-worker can run with dynamic JavaScript evaluation disabled. No model or
-WebAssembly bytes change.
-"""
 import base64
 import re
 
@@ -59,8 +52,6 @@ def static_worker(script):
         marker = "}var emval_free_list" if name == "createNamedFunction" else "}function "
         b = worker.index(marker, a)
         worker = worker[:a] + replacement.strip() + worker[b+1:]
-    # A verified model already ships next to the app. Use the worker's
-    # memory filesystem without mirroring a second copy into IndexedDB.
     mount = "this.Vosk.FS.mount(this.Vosk.IDBFS, {}, storagePath);"
     if worker.count(mount) != 1:
         raise ValueError("Unexpected model cache setup")

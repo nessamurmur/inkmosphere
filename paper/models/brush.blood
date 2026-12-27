@@ -1,7 +1,3 @@
-/// The wide brush covers part of a pixel when a sample lies within a
-/// closed disk centered anywhere on the stroke. Coordinates are eighths
-/// of a pixel relative to its center. Use integer areas instead of a
-/// nearest-point calculation to keep this reference exact.
 namespace models
 
 priv fn inside(s: Segment, p: XY, r: i64) -> bool {

@@ -21,10 +21,11 @@ OS and CPU. The release and test host is x86-64 Linux. Cross-build there
 when the target has no supported Blood toolchain.
 
 Use Python 3.12, Bash, [Blood 0.0.20](../NATIVE.md#build-from-source), Clang 19,
-wasm-ld, Zig 0.15.2 and esbuild 0.25.12 on PATH. The three
+wasm-ld, Zig 0.15.2 and esbuild 0.25.12 on PATH. Another esbuild version
+prints a warning. The three
 [32-bit targets](abi32/README.md) also require the LLVM 19 development
 package and a C++17 compiler. The build tests used Node 26.4. Android
-needs JDK 21, Maven, curl, unzip, keytool and sha256sum. The first build
+needs JDK 21, Maven, unzip, keytool and sha256sum. The first build
 fetches dependencies from the package registries, Google Maven, Alpha
 Cephei, GitHub and Hugging Face. Each fresh Android output directory
 gets a new development signing key. Keep the key private and back up
@@ -44,7 +45,8 @@ For one desktop platform replace `all` with a target such as `linux/amd64`,
 `linux/386`, `windows/386` and `linux/arm` (ARMv7) are also available.
 Use `assets` for just the shared files. The build verifies Vosk, KittenTTS,
 the voice pack, pronunciation data, ONNX Runtime and notices. Set `PAPER_CACHE`
-to a populated local download cache for repeat builds. Use `wasm` to build
+to a populated local download cache for repeat builds. A damaged file in
+the cache is downloaded again. Use `wasm` to build
 only the Blood editor and OpenCode modules into `target/blood`. Set
 `PAPER_JOBS` to limit compiler concurrency. Rebuilds can differ in ZIP
 metadata, toolchain or test signing identity. Compare extracted content and the binary headers.
@@ -70,7 +72,9 @@ bash android/verify-linux.sh
 
 For packaging-only checks, `python3 -IB scripts/test_install.py` simulates
 different platforms, inspects real archive extraction and checks that bad
-checksums and untrusted links fail. `tests/blood/emulated.py` exercises
+checksums and untrusted links fail. `python3 -IB scripts/test_build.py`
+checks damaged downloads, the esbuild warning and the rewrites of compiler
+output. `tests/blood/emulated.py` exercises
 the other Linux launchers under QEMU. The portable gesture test
 feeds 4,374 three-contact combinations through the actual input handler,
 checks 60 interruption cases, exercises separate accessibility commands

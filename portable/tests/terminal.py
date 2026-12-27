@@ -28,8 +28,6 @@ def launch(cli, package, audio, output):
             path = home / key
             path.mkdir(mode=0o700)
             env["XDG_" + key] = str(path)
-        # xdg-open treats percent sequences in BROWSER as placeholders.
-        # Pad the short fake-mic clip so it cannot loop within the press.
         with wave.open(str(audio/"return.wav"),"rb") as take, wave.open(str(home/"mic.wav"),"wb") as mic:
             mic.setparams(take.getparams())
             mic.writeframes(take.readframes(take.getnframes()))

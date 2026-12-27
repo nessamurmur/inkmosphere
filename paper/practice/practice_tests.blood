@@ -28,7 +28,6 @@ priv fn agrees(d: Desk, expected: models.Exercise) -> bool {
 }
 
 priv fn enact(mut d: Desk, a: models.PracticeAction) {
-    // Try and Keep occupy the same button at different times.
     let op: Op = match a {
         .Try => if d.preview { .Frame } else { .Suggest }
         .Keep => if d.preview { .Suggest } else { .Frame }
@@ -106,5 +105,24 @@ test "A canceled or late check can never keep a local practice reply" {
             x: 162.0, y: -52.0, now: 50.0+age.to_f64(), modified: fault == 4, hidden: fault == 5 })
         let ok = fault == 0 && age < 1800
         d.preview != ok && (d.page.source == .WithReply) == ok && d.undo.len() == (if ok { 1 } else { 0 })
+    }
+}
+
+test "Practice plays an arrow drawn from either end toward its tip" {
+    let ends: [ink.Point] = [ink.pt(0,0),ink.pt(100,0),ink.pt(84,10),ink.pt(100,0),ink.pt(84,-10)]
+    for backwards in [false,true] {
+        let d = example(100)
+        enact(mut d,.Clear)
+        for i in 0..5u64 {
+            let op: Op = if i == 0 { .Down } else if i == 4 { .Up } else { .Move }
+            apply_input(mut d,Input { op, local: ends[if backwards { 4-i } else { i }] })
+        }
+        assert d.message == "Arrow added. Press play to follow it."
+        apply_input(mut d,Input { op: .Play, now: 100.0 })
+        let shown = output(d,100.0+1550.0)
+        assert d.page.routes.len() == 1 && shown.paths.len() == 1
+        let moving = output(d,100.0+1540.0).paths
+        assert moving.len() == 3 && moving[0].points[0].x == 0.0 && moving[0].points[1].x == 100.0
+        assert moving[2].points[1].x == 100.0 && moving[2].points[0].x < 100.0
     }
 }

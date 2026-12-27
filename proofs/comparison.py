@@ -1,5 +1,3 @@
-"""Make a portable visual record from a passing compare.sh --all run."""
-
 import base64
 from html import escape
 import json

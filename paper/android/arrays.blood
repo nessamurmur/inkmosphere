@@ -1,6 +1,3 @@
-/// JNI 1.6 primitive arrays and exception support. A local FFI
-/// package owns the raw access. All handles are borrowed for the duration of the callback.
-/// The VM owns the arrays. No pinned buffers cross calls.
 namespace android
 
 @derive(Copy)
@@ -43,8 +40,6 @@ priv fn check(env: u64) needs { std.Unsafe, Arrays } fails { JniFailure } {
 }
 
 priv fn signal(env: u64) needs { std.Unsafe, Arrays } {
-    // Leave an exception from the VM intact. A generic ASCII message
-    // keeps private paths and drawing data out of logcat.
     try {
         check(env)?
         let cls = Arrays.class_for(slot(env,FIND_CLASS)?,env,"java/lang/RuntimeException\0")
@@ -68,7 +63,6 @@ priv fn path(env: u64, raw: u64) -> str needs { std.Unsafe, Arrays } fails { Jni
 }
 
 priv fn samples(env: u64, raw: u64) -> Vec<f32> needs { std.Unsafe, Arrays } fails { JniFailure } {
-    // GetArrayLength takes jarray for all primitive element types.
     if raw == 0 { fail JniFailure {} }
     let n = Arrays.length(slot(env,GET_ARRAY_LENGTH)?,env,raw)
     check(env)?

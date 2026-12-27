@@ -1,9 +1,9 @@
-/// Wire format between the recorder and the short-lived offline recognizer.
-/// A full buffer may be truncated, so require complete 16-bit mono samples
-/// below 30 seconds at 16 kHz and a nonempty final transcript.
 namespace protocol
 
-pub const AUDIO_LIMIT: u64 = 960_000
+pub const VOICE_SECONDS: u64 = 30
+priv const SAMPLE_RATE: u64 = 16_000
+priv const SAMPLE_BYTES: u64 = 2
+pub const AUDIO_LIMIT: u64 = VOICE_SECONDS*SAMPLE_RATE*SAMPLE_BYTES
 
 pub fn check_audio(pcm: [u8]) fails { ink.Error } {
     if pcm.len >= AUDIO_LIMIT || pcm.len%2 != 0 { fail ink.err("Incomplete recording. Try again.") }
@@ -26,9 +26,9 @@ test "Privacy gate discards silence, partial samples, overlong audio and empty r
     assert (try check_audio([0,0])).is_err()
     assert (try check_audio([1])).is_err()
     assert (try check_audio([1,2])).is_ok()
-    let full: Vec<u8> = Vec.filled(AUDIO_LIMIT,1)
+    let full: Vec<u8> = Vec.filled(960_000,1)
     assert (try check_audio(full.view_of())).is_err()
-    assert (try check_audio(full.view_of()[0..AUDIO_LIMIT-2])).is_ok()
+    assert (try check_audio(full.view_of()[0..959_998])).is_ok()
     assert (try transcript("{}")).is_err()
     assert (try transcript("{\"text\":\"   \"}")).is_err()
     assert (transcript("{\"text\":\"  abc  \"}") ?? "") == "abc"

@@ -1,5 +1,3 @@
-/// Additional finite references from proofs/{link,dispatch,answer}_laws.erl.
-/// These policies sit outside the UI and the picture engine.
 namespace models
 
 @derive(Copy, Eq, std.Show)
@@ -84,9 +82,6 @@ test "Dispatch checks 50 receipt cases and all 40 availability and disclosure ca
     assert sent == 1 && shows == 2 && disclosed == 1
 }
 
-// Acknowledgements are integers to distinguish negative outcomes from
-// valid revisions. The old worker calls exhaustion stale. History.qnt
-// uses only small naturals, so this boundary needs its own checks.
 pub fn revision(current: u64, e: Request, prior: Option<Request>) -> i64 {
     if prior is .Some(old) {
         return if old == e { old.base.to_i64() + 1 } else { CONFLICT }

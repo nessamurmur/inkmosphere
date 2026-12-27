@@ -120,3 +120,22 @@ test "Private read taps alternate start and stop on native, synthesized and fall
         true
     }
 }
+
+test "A reply still being prepared when the page is hidden is dropped at every stage" {
+    for wav in [true,false] {
+        let steps = [Playback.Listen { id: "reply" },.Resumed { job: 1, ok: true },
+            .Answer { job: 1, text: "private", wav },.Rendered { job: 1, ok: true }]
+        for stage in 1..steps.len() {
+            for hidden in [true,false] {
+                let p = Player.new()
+                let input = AudioInput { event: steps[0].clone(), hidden: false, audio: true, apple: false, worker: true }
+                for i in 0..stage { input.event = steps[i].clone(); let _ = p.react(input) }
+                input.event = steps[stage].clone()
+                input.hidden = hidden
+                let out = p.react(input)
+                assert (out.op == .Idle) == hidden && out.stop == (if hidden { 1 } else { 0 })
+                assert p.active == (if hidden { 0 } else { 1 })
+            }
+        }
+    }
+}

@@ -1,6 +1,3 @@
-// Compare every transition with the observable projection of History.qnt.
-// Works against either Wasm engine. The public API is used for rejected edits,
-// stack reads, non-mutating previews, successful changes and exact retries.
 import assert from "node:assert/strict"
 import {readFileSync, readdirSync} from "node:fs"
 import {join} from "node:path"
@@ -43,7 +40,6 @@ for (const path of readdirSync(directory).filter(p => /^History-\d+\.itf\.json$/
         if (view.reply < 0) {
           assert.throws(apply, /Stale or invalid edit/)
           coverage.add(view.reply)
-          // An exact replay exposes the state without changing its revision.
           actual = accepted ? run({op:"apply",event:accepted}) : {revision:0,strokes:[],animation:null}
         } else {
           if (accepted && event.base < view.revision-1) coverage.add("retry")

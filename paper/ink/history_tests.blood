@@ -1,5 +1,3 @@
-/// Executable refinement. The model knows only dots and lines. The app
-/// receives real points and string IDs through its normal journal API.
 namespace ink
 
 priv fn concrete(e: models.Request) -> Event {

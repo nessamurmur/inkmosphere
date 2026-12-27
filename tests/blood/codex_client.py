@@ -10,7 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from desktop import CTRL, events, expect, isolated, launch, png, wait_for
+from desktop import CTRL, events, expect, isolated, launch, png, running, wait_for
 from session import close, motion_request
 
 
@@ -50,7 +50,7 @@ enabled = false
 [feedback]
 enabled = false
 """)
-    with launch(cli, env, "app-server", "--stdio", cwd=project) as peer:
+    with running(cli, env, "app-server", "--stdio", cwd=project) as peer:
         meta = rpc(peer, "initialize", clientInfo={"name": "paper", "version": "1.0"})
         print("Codex", meta["userAgent"])
         peer.send(method="initialized", params={})

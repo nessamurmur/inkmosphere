@@ -1,4 +1,3 @@
-"""Impersonate the local Codex CLI. The executable under test launches no real chat."""
 import argparse
 import json
 import os
@@ -21,8 +20,6 @@ def codex(argv):
     assert "Never guess or execute code" in argv[10]
     folder = Path(server["args"][1])
     if os.environ.get("NO_PREVIEW_FIXTURE") and not (folder.parent/"declined").exists():
-        # A noninteractive client can exit successfully even when it
-        # couldn't get approval to use its tools.
         (folder.parent/"declined").write_text(str(folder))
         return
     command = [server["command"], *server["args"]]

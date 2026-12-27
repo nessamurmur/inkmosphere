@@ -1,5 +1,3 @@
-/// Run the real package installer against historical versions and
-/// deliberately broken probe binaries in disposable test directories.
 namespace setupfixture
 
 pub fn main() -> u8 {

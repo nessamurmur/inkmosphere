@@ -1,7 +1,3 @@
-/// History.qnt. Revision zero denotes absence. A draw shape is an empty
-/// path (0), dot (1) or horizontal segment (2). All other arguments are
-/// edit revisions. The finite walk uses canonical IDs and five accepted
-/// requests. The same rules also work for longer generated histories.
 namespace models
 
 @derive(Copy, Eq, Hash, std.Show)
@@ -125,8 +121,6 @@ pub fn Page.submit(mut p: Page, e: Request) -> i64 {
     p.revision.to_i64()
 }
 
-// The action set includes the first draw with its shape changed, and
-// every previous ID with its base changed. A retry must win over staleness.
 pub fn Page.requests(p: Page, mut out: Vec<Request>, bounded: bool) {
     let draw = p.fresh(.Draw,2)
     if !bounded || p.revision < 5 {
@@ -159,7 +153,6 @@ priv fn restore_law(p: Page, id: u64, kind: Kind) -> bool {
     let kept = p.clone()
     let r = p.revision + 1
     let motion = p.fresh(kind,id)
-    // Exercise projection even for a dot that the public guard refuses.
     kept.accept(motion)
     if kept.revision != r || kept.animation() != r || kept.edit(r) != motion || kept.visible != p.visible { return false }
     let undo = kept.fresh(.Undo,r)
@@ -246,8 +239,6 @@ test "History exhausts five accepted events plus all subsequent retries and conf
     let spec = verify.spec<History, HistoryState, Request>(History {})
     let graph = spec.explore(.{ name: "History", deadlock: true })
     assert graph.states_len() == 28196
-    // TLC enumerates the OR in History.step as two branches. A request
-    // satisfying both is counted twice. Blood uses the set union once.
     assert graph.generated_edges() == 398406
     let overlap: u64 = 0
     for i in 0..graph.states_len() {

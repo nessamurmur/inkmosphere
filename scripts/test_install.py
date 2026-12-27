@@ -1,5 +1,3 @@
-"""Offline checks for the single-command installer. Never install to the user's home."""
-
 import argparse
 import contextlib
 import hashlib
@@ -7,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import stat
 import subprocess
 import sys
@@ -15,9 +14,25 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import install  # noqa: E402
-from inventory import inventory  # noqa: E402
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "portable")]
+import build
+import embed
+import install
+from inventory import inventory
+import package as desktop
+import release
+
+DESKTOPS = [
+    ("Linux", "x86_64", "linux/amd64", "Linux-x64"),
+    ("Linux", "aarch64", "linux/arm64", "Linux-ARM64"),
+    ("Linux", "armv7l", "linux/arm", "Linux-ARMv7"),
+    ("Linux", "i686", "linux/386", "Linux-x86"),
+    ("Windows", "AMD64", "windows/amd64", "Windows-x64"),
+    ("Windows", "ARM64", "windows/arm64", "Windows-ARM64"),
+    ("Windows", "x86", "windows/386", "Windows-x86"),
+    ("Darwin", "arm64", "darwin/arm64", "macOS-ARM64"),
+]
 
 
 def example(*extras, version=None, launcher="inkmosphere"):
@@ -55,17 +70,7 @@ class Installer(unittest.TestCase):
             self.assertEqual(link.args[0][1:], ["install", "--project", str(Path(tmp).resolve())])
 
     def test_portable_source_install_for_each_desktop_target(self):
-        # Simulate each OS identity and intercept just the two subprocesses.
-        # The ZIP handling and project argument construction are real.
-        for system,cpu,target,label in [
-                ("Linux","x86_64","linux/amd64","Linux-x64"),
-                ("Linux","i686","linux/386","Linux-x86"),
-                ("Linux","armv7l","linux/arm","Linux-ARMv7"),
-                ("Linux","aarch64","linux/arm64","Linux-ARM64"),
-                ("Windows","AMD64","windows/amd64","Windows-x64"),
-                ("Windows","x86","windows/386","Windows-x86"),
-                ("Windows","ARM64","windows/arm64","Windows-ARM64"),
-                ("Darwin","arm64","darwin/arm64","macOS-ARM64")]:
+        for system,cpu,target,label in DESKTOPS:
             with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
                 project = Path(tmp)/"Diagram #1 – client & worker"
                 project.mkdir()
@@ -156,15 +161,15 @@ class Installer(unittest.TestCase):
                 install.install(opts)
 
     def test_targets(self):
-        for system, cpu, expected in [
-                ("Linux", "x86_64", "Linux-x64"), ("Linux", "i686", "Linux-x86"),
-                ("Linux", "aarch64", "Linux-ARM64"), ("Linux", "armv7l", "Linux-ARMv7"),
-                ("Windows", "AMD64", "Windows-x64"), ("Windows", "x86", "Windows-x86"),
-                ("Windows", "ARM64", "Windows-ARM64"), ("Darwin", "arm64", "macOS-ARM64")]:
-            self.assertEqual(install.platform_target(system, cpu)[1], expected)
-        for pair in [("Darwin", "x86_64"), ("Linux", "mips"), ("iOS", "arm64")]:
+        for system, cpu, target, label in DESKTOPS:
+            self.assertEqual(install.platform_target(system, cpu), (target, label))
+        for pair in [("Darwin", "x86_64"), ("Linux", "mips"), ("iOS", "arm64"), ("Windows", "armv7l")]:
             with self.assertRaises(ValueError):
                 install.platform_target(*pair)
+
+    def test_every_desktop_target_is_built_and_released(self):
+        self.assertCountEqual(build.plan(["all"]), [target for _, _, target, _ in DESKTOPS])
+        self.assertEqual(release.WEB_TARGETS, (*(label for *_, label in DESKTOPS), "Android", "iOS-Xcode"))
 
     def test_package(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -206,6 +211,24 @@ class Installer(unittest.TestCase):
             run.assert_not_called()
 
 
+class PortableResources(unittest.TestCase):
+    def test_packager_writes_the_section_that_the_blood_launcher_tests_read(self):
+        companions = {"speech/model.tar.gz": (b"model.tar.gz", False), "open-example.sh": (b"open-example.sh", True)}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            assets = root / "host/assets"
+            assets.mkdir(parents=True)
+            (root / "host/version.json").write_bytes(b"version.json")
+            for name in embed.ASSETS:
+                (assets / name).write_bytes(name.encode())
+            with patch.object(desktop, "__file__", str(root / "package.py")), \
+                    patch.object(desktop, "contents", return_value=("inkmosphere", companions)), \
+                    patch.object(sys, "argv", ["package.py", tmp, "manifest"]), patch.object(embed, "HERE", root):
+                desktop.main()
+                section = embed.pack("linux/amd64", assets, root / "host/bundle.json")
+        self.assertIn(json.dumps(section.decode()), (ROOT / "paper/host/packed_tests.blood").read_text())
+
+
 @unittest.skipUnless(sys.platform == "linux" and install.platform.machine().lower() in ("x86_64", "amd64"),
                      "Linux x64 application installer")
 class NativePackage(unittest.TestCase):
@@ -226,7 +249,7 @@ class NativePackage(unittest.TestCase):
         self.link = self.project / ".opencode/plugins/inkmosphere.js"
         self.install = self.package("0.4.0", 10)
 
-    def package(self, version, build, check=0, desktop=True):
+    def package(self, version, build, check=0, desktop=True, server=None):
         package = self.root / f"{version}-{build}"
         package.mkdir()
         data = {
@@ -241,7 +264,7 @@ if sys.argv[1:] == ["--check"]:
 assert sys.argv[1:] in (["mcp"], ["mcp", "--desktop"])
 methods = [json.loads(line)["method"] for line in sys.stdin]
 assert methods == ["initialize", "notifications/initialized", "tools/list"]
-info = dict(name="inkmosphere", version="{version}")
+info = dict(name="inkmosphere", version="{server or version}")
 tools = [dict(name=n) for n in "read_sheet read_ink propose_ink propose_edit reply_on_paper".split()]
 if {desktop} and "--desktop" in sys.argv:
     tools.append(dict(name="open_paper"))
@@ -273,7 +296,7 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
         version = json.loads((binary.parent / "version.json").read_bytes())["version"]
         result = subprocess.run([fixture, binary, version, "install", *link, *args],
                                 env=dict(PATH=os.environ["PATH"], HOME=str(self.home),
-                                         XDG_DATA_HOME=str(self.home / "local"), **env),
+                                         XDG_DATA_HOME=str(self.home / "local")) | env,
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode == 0, ok, result.stderr)
         return result.stdout
@@ -318,8 +341,6 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
         (old.parent/"runtime").mkdir()
         (old.parent/"runtime/sheet.sh").write_text("#!/bin/sh")
         (old.parent/"install.py").write_text("# previous installer")
-        # A layout alone cannot prove an upgrade. Keep refusing a changed
-        # executable at the same version even with the old runtime present.
         self.invoke(*options, ok=False)
         self.assertEqual(original, self.link.read_bytes())
         new = self.package("0.6.0", 13)
@@ -499,6 +520,121 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
             self.invoke(client, ok=False, script=missing, project=False)
         self.assertFalse(self.menu.exists())
         self.assertFalse(list(self.home.rglob("skills")))
+
+    def test_a_server_from_another_version_is_never_linked(self):
+        mixed = self.package("0.5.0", 11, server="0.4.0")
+        self.invoke(script=mixed, ok=False)
+        self.invoke("--codex", script=mixed, ok=False, project=False)
+        self.assertFalse(self.link.exists())
+        self.assertFalse(self.menu.exists())
+        self.assertFalse((self.home / ".codex").exists())
+
+    def linked_home(self):
+        actual = self.home.rename(self.root / "actual home")
+        self.home.symlink_to(actual)
+        return actual
+
+    def test_a_linked_home_installs_upgrades_and_unlinks_in_the_real_folder(self):
+        import tomllib
+        clients = ("--codex", "--claude-code", "--claude-desktop")
+        actual = self.linked_home()
+        self.assertIn(f"Would install {actual}/.inkmosphere/versions/", self.invoke(*clients, "--dry-run"))
+        self.assertEqual(list(actual.iterdir()) + list(self.project.iterdir()), [])
+        config = actual / ".codex/config.toml"
+        for package, version in ((self.install, "0.4.0"), (self.package("0.5.0", 11), "0.5.0")):
+            self.invoke(*clients, script=package)
+            binary, = actual.glob(f".inkmosphere/versions/{version}-*/inkmosphere")
+            self.assertIn(f"Icon={binary.parent}/planet.svg",
+                          (actual / "local/applications/inkmosphere.desktop").read_text())
+            self.assertIn(binary.parent.name, self.link.read_text())
+            linked = [tomllib.loads(config.read_text())["mcp_servers"]["inkmosphere"]["command"]]
+            for name in (".claude.json", ".config/Claude/claude_desktop_config.json"):
+                linked.append(json.loads((actual / name).read_bytes())["mcpServers"]["inkmosphere"]["command"])
+            self.assertEqual(linked, [str(binary)] * 3)
+        self.invoke("--claude-code", "--unlink", script=binary, project=False, HOME=str(actual))
+        self.assertFalse((actual / ".claude/skills/paper/SKILL.md").exists())
+        self.assertTrue(self.link.exists())
+        self.invoke("--codex", "--claude-desktop", "--unlink", script=binary)
+        self.assertFalse(self.link.exists())
+        self.assertFalse((actual / ".codex/skills/paper/SKILL.md").exists())
+        self.assertEqual(config.read_bytes(), b"")
+        self.assertTrue(binary.is_file())
+        self.assertTrue(self.home.is_symlink())
+
+    def test_a_home_that_does_not_exist_yet_is_created(self):
+        shutil.rmtree(self.home)
+        self.home = self.home / "deeper/ada"
+        self.invoke(project=False)
+        self.assertTrue(next(self.home.rglob("inkmosphere.desktop")).is_file())
+        self.assertEqual(len(list(self.home.glob(".inkmosphere/versions/*/inkmosphere"))), 1)
+
+    def test_links_inside_a_linked_home_are_still_refused(self):
+        actual = self.linked_home()
+        other = self.root / "other"
+        other.mkdir()
+        for name in (".inkmosphere", ".codex", ".claude", ".config", ".local"):
+            with self.subTest(name=name):
+                (actual / name).symlink_to(other)
+                self.invoke("--codex", "--claude-code", "--claude-desktop", ok=False, XDG_DATA_HOME="")
+                (actual / name).unlink()
+                self.assertEqual(list(other.iterdir()) + list(actual.iterdir()) + list(self.project.iterdir()), [])
+
+    def test_a_linked_home_is_not_a_project(self):
+        actual = self.linked_home()
+        for project in (self.home, actual):
+            self.invoke("--project", project, project=False, ok=False)
+        self.assertEqual(list(actual.iterdir()), [])
+
+    def test_a_linked_data_folder_is_still_refused(self):
+        data, link = self.root / "data", self.menu.parent.parent
+        data.mkdir()
+        link.symlink_to(data)
+        self.invoke(ok=False)
+        self.assertEqual(list(data.iterdir()) + list(self.project.iterdir()), [])
+
+    def release_package(self, **extras):
+        checkout = Path(tempfile.mkdtemp(dir=self.root))
+        app = checkout / "app"
+        shutil.copytree(self.install.parent, app)
+        version = install.RELEASE["version"]
+        (app / "inkmosphere").write_text(f"""#!/bin/sh
+case "$1" in
+  --check) exit 0 ;;
+  --version) echo "Inkmosphere {version}" ;;
+  *) exec "{install.ROOT}/target/blood/setupfixture" "$0" "{version}" "$@" ;;
+esac
+""")
+        (app / "inkmosphere").chmod(0o700)
+        (app / "version.json").write_text(json.dumps(install.RELEASE))
+        for name in ("paper.zip", "speech/libvosk.so", "THIRD-PARTY.txt", "speech/NOTICE.txt",
+                     "speech/model/am/final.mdl"):
+            path = app / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("stand-in")
+        for name in ("files.json", "untouched.paper"):
+            (app / name).unlink()
+        for name, text in extras.items():
+            if text is None:
+                (app / name).unlink()
+            else:
+                (app / name).write_text(text)
+        inventory(app)
+        script = checkout / "scripts/package-linux.sh"
+        script.parent.mkdir()
+        script.write_text('cp -a app "$1"\n')
+        assets = checkout / "assets"
+        assets.mkdir()
+        with contextlib.redirect_stdout(io.StringIO()):
+            release.native_zip(checkout, assets, "0" * 40)
+
+    def test_a_release_package_must_pass_its_own_installer(self):
+        (self.home / ".inkmosphere").symlink_to(self.root)
+        with patch.dict(os.environ, HOME=str(self.home)):
+            self.release_package()
+        for extras, reason in (({"planet.svg": None}, "Missing planet.svg"),
+                               ({"a+b.txt": "voice"}, "Unexpected entry")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, f"Linux-x64.zip.*{reason}"):
+                self.release_package(**extras)
 
     def test_codex_disabled_configuration_is_untouched(self):
         config = self.home / ".codex/config.toml"

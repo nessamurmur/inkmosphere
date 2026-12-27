@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Project evaluator-generated traces onto the public Wasm API.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)

@@ -1,0 +1,34 @@
+namespace app
+
+priv fn pauses(move raw: Raw) -> bool {
+    let id = std.hot.box_new(Mailbox {})
+    post(id,move raw)
+    let box = std.hot.box_into_inner<Mailbox>(id)
+    box.focus_change && box.queue.len() == 1
+}
+
+test "Input that can move the keyboard focus is handled before the next event is read" {
+    for (key,mask) in [(0xff1bu32,0u32),('o',4),(0xff0d,4),(0xff8d,4)] {
+        assert pauses(.Key { pressed: true, key, mask }) && !pauses(.Key { pressed: false, key, mask })
+    }
+    for (key,mask) in [(0xff0du32,0u32),(0xff8d,0),('o',0),('x',4),(0xff54,0)] {
+        assert !pauses(.Key { pressed: true, key, mask })
+    }
+    assert pauses(.Activate)
+    let at = ink.xy(5.0,5.0)
+    assert pauses(.Pointer { kind: .Down, at, button: 1, device: .Mouse, mask: 0 })
+    assert !pauses(.Pointer { kind: .Down, at, button: 2, device: .Mouse, mask: 0 })
+    assert !pauses(.Pointer { kind: .Up, at, button: 1, device: .Mouse, mask: 0 })
+}
+
+test "GDK event numbers become the matching pen, mouse and touch events" {
+    let pointer: Vec<(i32,PointerKind)> = [(3,.Move),(4,.Down),(7,.Up),(11,.Leave),(20,.Near),(21,.Far)]
+    let touch: Vec<(i32,TouchKind)> = [(37,.Down),(38,.Move),(39,.Up),(40,.Cancel)]
+    for (number,kind) in pointer { assert pointer_kind(number) == .Some(kind) && touch_kind(number).is_none() }
+    for (number,kind) in touch { assert touch_kind(number) == .Some(kind) && pointer_kind(number).is_none() }
+    for other in [0i32,5,8,9,10,12,22,31,36,41] { assert pointer_kind(other).is_none() && touch_kind(other).is_none() }
+}
+
+test "The window listens for motion, buttons, keys, crossing, focus, tablet, scroll and touch" {
+    assert WATCHED == 0x00ec7f04
+}

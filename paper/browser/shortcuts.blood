@@ -91,6 +91,7 @@ pub fn Gestures.input(mut g: Gestures, input: Input) -> Output {
         .Lost { id } => {
             if contact(g,id) is .Some(i) && !g.contacts[i].up { cancel(mut g,mut out) }
         }
+        .Taken { id } => taken(mut g,id,mut out)
         .Wheel { at,delta } => {
             out.prevent = true
             if g.contacts.is_empty() {
@@ -99,7 +100,7 @@ pub fn Gestures.input(mut g: Gestures, input: Input) -> Output {
             }
         }
         .Refused => {
-            if g.mode == .Talk { g.mode = .Cancel }
+            if g.mode == .Talk { g.mode = .Cancel; g.spoke = false }
             else { g.typing = false; g.direct = false }
         }
     }

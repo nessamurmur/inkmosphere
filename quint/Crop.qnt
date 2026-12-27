@@ -18,8 +18,6 @@ module Crop {
   pure def reverse(s: Segment): Segment = { a: s.b, b: s.a }
   action step = all { line' = reverse(line), box' = box }
 
-  // Every boundary crossing falls on a tick. Doubling also gives a tick
-  // strictly between any two distinct crossings, even on opposite axes.
   pure def span(a: int, b: int): int = if (a == b) 1 else if (a < b) b-a else a-b
   pure def ticks(s: Segment): int = 2 * span(s.a._1, s.b._1) * span(s.a._2, s.b._2)
 
@@ -84,7 +82,6 @@ module Crop {
     }
   }
 
-  // Characterize floor(x + 1/2) by its two inequalities, without division.
   pure def rounded(n: int, q: int, scale: int): bool = and {
     (2*q-1)*scale <= 2*n, 2*n < (2*q+1)*scale,
     n >= 0 implies q == (n + scale/2) / scale

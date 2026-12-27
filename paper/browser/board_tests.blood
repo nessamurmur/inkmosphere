@@ -138,6 +138,21 @@ test "Only a released, still visible linked recording can initiate delivery" {
     }
 }
 
+test "An interruption by another touch keeps the recording but stops a readback and an unsent share" {
+    let b = Board { opened: true, host: Host { connected: true } }
+    let _ = draw(mut b,"first")?
+    let _ = action(mut b,.Share,"")?
+    assert b.delivery.phase == .Staged
+    let stopped = action(mut b,.Interrupt,"")?
+    assert b.delivery.phase == .Idle && std.json.encode(stopped.effects).contains("stop_audio")
+    let job = action(mut b,.StartVoice,"")?.recording
+    for released in [false,true] {
+        if released { let _ = action(mut b,.StopVoice { send: false },"")? }
+        let kept = action(mut b,.Interrupt,"")?
+        assert kept.recording == job && kept.effects.is_empty()
+    }
+}
+
 priv fn replacement(out: Update, history: [ink.Event], revision: u32) -> bool {
     let count: u64 = 0
     for effect in out.effects {
@@ -201,4 +216,88 @@ test "Transit cancels an in-flight offer before a share ID exists, but never a l
         let interrupted = action(mut b,.Escape,"")?
         for effect in interrupted.effects { assert !(effect is .Withdraw { .. }) }
     }
+}
+
+test "A late reply to an earlier request cannot become, wake or withdraw the one that replaced it" {
+    for connected in [true,false] {
+        let b = Board { opened: true, host: Host { connected } }
+        let _ = draw(mut b,"first")?
+        let _ = dispatch(mut b,.Saved { revision: 1, ok: true, lost: false })?
+        let first = action(mut b,.Share,"")?.epoch
+        let _ = action(mut b,.Escape,"")?
+        let second = action(mut b,.Share,"")?.epoch
+        let late = dispatch(mut b,.Offered { epoch: first, id: "old" })?
+        assert late.effects.len() == 1 && late.effects[0] is .Withdraw { id,ticket } && id == "old" && ticket == 0
+        let lost = dispatch(mut b,.Failed { epoch: first, message: "", lost: true })?
+        assert lost.effects.is_empty() && b.delivery.phase == .Offered && b.delivery.id == ""
+        let _ = dispatch(mut b,.Offered { epoch: second, id: "new" })?
+        if !connected { let _ = dispatch(mut b,.Copied { epoch: second })? }
+        assert dispatch(mut b,.Wake { epoch: first })?.effects.is_empty()
+        let current = dispatch(mut b,.Wake { epoch: second })?
+        assert current.effects.len() == 1 && current.effects[0] is .Poll { epoch,id } && epoch == second && id == "new"
+    }
+}
+
+priv fn overlapping(mut t: std.Tape) -> bool fails { ink.Error } {
+    let b = Board { opened: true, host: Host { connected: t.bool() } }
+    let _ = draw(mut b,"first")?
+    let _ = dispatch(mut b,.Saved { revision: 1, ok: true, lost: false })?
+    let requests: Vec<u64> = [action(mut b,.Share,"")?.epoch]
+    let current = requests[0]
+    for _ in 0..24 {
+        if t.pick(5) == 0 {
+            let _ = action(mut b,.Escape,"")?
+            current = action(mut b,.Share,"")?.epoch
+            requests.push(current)
+            continue
+        }
+        let epoch = requests[t.pick(requests.len())]
+        let reply = std.json.encode(epoch)
+        let phase = b.delivery.phase
+        let id = b.delivery.id.clone()
+        let op = t.pick(5)
+        let out = dispatch(mut b,match op {
+            0 => .Offered { epoch, id: reply.clone() }
+            1 => .Copied { epoch }
+            2 => .Wake { epoch }
+            3 => .Poll { epoch, reply: Report { answer: t.bool(), expired: t.bool() } }
+            _ => .Failed { epoch, message: "", lost: t.bool() }
+        })?
+        if epoch != current {
+            if b.delivery.phase != phase || b.delivery.id != id || out.epoch != current { return false }
+            if op == 0 {
+                if out.effects.len() != 1 { return false }
+                let .Withdraw { id: withdrawn, ticket } = out.effects[0] else { return false }
+                if withdrawn != reply || ticket != 0 { return false }
+            } else if !out.effects.is_empty() { return false }
+        }
+        current = out.epoch
+    }
+    true
+}
+
+test "Replies to overlapping requests change only the request they answer" {
+    verify.property(seed: 80109, trials: 2000) { mut t => overlapping(mut t) ?? false }
+}
+
+test "Only the current recording stops at its time limit and it never sends itself" {
+    let b = Board { opened: true, host: Host { connected: true } }
+    let _ = draw(mut b,"first")?
+    let _ = dispatch(mut b,.Saved { revision: 1, ok: true, lost: false })?
+    let job = action(mut b,.StartVoice,"")?.recording
+    let stale = dispatch(mut b,.Timeout { job: job+1 })?
+    assert stale.effects.is_empty() && b.voice.state == .Listening
+    let stopped = dispatch(mut b,.Timeout { job })?
+    let decoded: Vec<u64> = []
+    for effect in stopped.effects { if effect is .Transcribe { job: id } { decoded.push(id) } }
+    assert decoded == [job] && stopped.recording == job
+    let _ = dispatch(mut b,.Transcript { job, words: "ink", error: "" })?
+    assert b.voice.words == "ink" && b.delivery.phase == .Idle
+}
+
+test "A journal that repeats an event stays closed instead of opening with a shorter history" {
+    let b = Board.new()
+    let result = try dispatch(mut b,.Open { events: [fixture("once",0),fixture("once",0)], seed: [],
+        host: Host {}, size: ink.xy(900.0,600.0) })
+    assert result.is_err() && b.failed && !b.opened
 }

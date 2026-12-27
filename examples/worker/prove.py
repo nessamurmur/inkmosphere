@@ -1,4 +1,3 @@
-"""Inductive obligations over one submitted job, with integer nanosecond time."""
 from z3 import And, If, Implies, Ints, Not, Or, Solver, sat, unsat
 
 from worker import RETRIES, DELAY_NS
@@ -31,7 +30,7 @@ def check(retries, timeout, *, negative_control=False):
     same = And(count == n, status == phase, countdown == remaining)
     legal = And(valid(n, remaining, phase), delta >= 0, action >= TICK, action <= FATAL)
     second = 1_000_000_000
-    shown = (remaining + second - 1) / second  # Z3 integer division
+    shown = (remaining + second - 1) / second
     obligations = {
         "initial state": valid(0, 0, QUEUED),
         "inductive bound": valid(count, countdown, status),

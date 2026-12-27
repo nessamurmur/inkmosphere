@@ -88,6 +88,15 @@ test "An expired discovery and late acknowledgements cannot attach to a new rese
     }
 }
 
+test "A copied request without a chat or a version 4 ID reserves nothing" {
+    for (session,id) in [("",ID),("1",""),("1","latest"),("1","11111111-2222-1333-a444-555555555555"),
+        ("1","ABCDEF11-2222-4333-a444-555555555555")] {
+        let c = Client.new()
+        let _ = c.step(.Configure { enabled: true, native: true },0)
+        assert c.step(.Paste { session: session.clone(), text: TEXT.replace(ID,id) },0) is .Error { .. } && c.grants.is_empty()
+    }
+}
+
 test "Cancellation separates reused IDs, including outstanding offers from earlier windows" {
     let c = Client.new()
     let _ = c.step(.Configure { enabled: true,native: false },0)

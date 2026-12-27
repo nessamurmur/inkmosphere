@@ -1,5 +1,3 @@
-// Compare what the DOM would actually do, including capture, default
-// prevention, cancellation, action order, coordinates and chord timing.
 import assert from "node:assert/strict"
 import {resolve} from "node:path"
 import {pathToFileURL} from "node:url"
@@ -25,7 +23,12 @@ function trace() {
       case 0: send("blur"); break
       case 1: send("visibilitychange",{hidden:true}); send("visibilitychange",{hidden:false}); break
       case 2: send("preview",{visible:next(2)}); break
-      case 3: send("pointercancel"); break
+      case 3: {
+        const palm={pointerId:next(5),pointerType:"touch",button:0,clientX:next(500),clientY:next(440)}
+        if (next(2)) send("pointerdown",palm)
+        send("pointercancel",palm)
+        break
+      }
       case 4: send("lostpointercapture",{pointerId:next(5)}); break
       case 5: send("inkexplore",{detail:!!next(2)}); break
       case 6: key("down","Escape"); break
@@ -76,7 +79,7 @@ function trace() {
   return {events,linked:!!next(2),admit:!!next(2),preview:!!next(2)}
 }
 
-function replay(bind, {events,linked,admit,preview}) {
+function replay(bind, {events,linked,admit,preview}, cancelled="pointercancel") {
   clock=0
   const canvas=Object.assign(new EventTarget(),{style:{}})
   globalThis.window=new EventTarget()
@@ -96,21 +99,48 @@ function replay(bind, {events,linked,admit,preview}) {
     if(type==="preview"){visible=data.visible?{}:null;continue}
     const target=type==="visibilitychange"?document:type.includes("pointer")||type==="wheel"?canvas:window
     if(target===document)document.hidden=data.hidden
-    const event=Object.assign(new Event(type,{cancelable:true}),data)
+    const event=Object.assign(new Event(type==="pointercancel"?cancelled:type,{cancelable:true}),data)
     target.dispatchEvent(event)
     log.push([type,event.defaultPrevented,canvas.style.touchAction])
   }
   release?.()
   return log
 }
+const steps = log => {
+  const found = []
+  let actions = []
+  for (const entry of log) {
+    actions.push(entry)
+    if (entry.length===3 && typeof entry[1]==="boolean") { found.push(actions); actions = [] }
+  }
+  return found
+}
+const seen = {followed:0, unfollowed:0, talking:0}
+function agrees(found, original, scoped) {
+  let expected = steps(original), talking = false
+  for (const [i,actions] of steps(found).entries()) {
+    const names = actions.map(([name])=>name), type = names.at(-1)
+    if (names[0]==="interrupt") {
+      const followed = names[1]==="cancelStroke"
+      if (followed && talking) { seen.talking++; return }
+      seen[followed?"followed":"unfollowed"]++
+      if (followed) actions[0] = ["cancelVoice"]
+      else { actions.shift(); expected = steps(scoped) }
+    }
+    assert.deepEqual(actions,expected[i])
+    if (type==="keydown" && names.includes("startVoice")) talking = true
+    if (names.includes("stopVoice") || names.includes("cancelVoice")) talking = false
+  }
+}
 for(let i=0;i<2500;i++) {
   const input=trace()
-  const baseline=replay(original,input), found=replay(bind,input)
-  try { assert.deepEqual(found,baseline) }
+  try { agrees(replay(bind,input),replay(original,input),replay(original,input,"lostpointercapture")) }
   catch(error) {
     console.error("Case",i,JSON.stringify(input))
     throw error
   }
   count+=input.events.length
 }
+assert.ok(Object.values(seen).every(Boolean),JSON.stringify(seen))
 console.log("PASS",count,"DOM events across 2500 generated gesture and keyboard sequences")
+console.log("PASS cancelling a touch differs from 0.5.1 only where intended",JSON.stringify(seen))

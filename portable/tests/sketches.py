@@ -1,9 +1,3 @@
-"""Pen paths for two conversations about bugs in Inkmosphere itself.
-
-These are pointer inputs, never page payloads or a template for an answer.
-The final star is drawn after the first turn and outside the second region.
-"""
-
 from math import cos, pi, sin
 
 STAR = [(911, 96), (926, 139), (968, 142), (933, 165), (946, 209),
@@ -24,7 +18,6 @@ def question(x, y):
 
 
 def late():
-    # Two sends. The first fails later than the second one succeeds.
     first = [
         [(146, 191), (171, 169), (165, 229)], [(144, 229), (187, 228)],
         [(210, 200), (331, 198), (500, 201), (673, 197), (759, 195),
@@ -39,13 +32,11 @@ def late():
         [(129, 518), (436, 521), (652, 518), (840, 517),
          (814, 502), (840, 517), (813, 532)],
     ]
-    # Circle the successful second attempt and repeat the check mark.
     reply = [loop(480, 372, 242, 88), [(687, 452), (704, 476), (754, 413)], STAR]
     return first, reply, [(201, 265), (810, 493)]
 
 
 def undo():
-    # A stroke on a sheet and a journal. The reply from disk goes missing.
     first = [
         [(157, 132), (296, 129), (342, 175), (339, 361), (153, 364), (157, 132)],
         [(296, 129), (293, 174), (342, 175)],
@@ -61,7 +52,6 @@ def undo():
         [(480, 297), (521, 339)], [(523, 296), (481, 341)],
         *question(486, 385),
     ]
-    # Undo on the paper side, before the second acknowledgement arrives.
     reply = [
         [(184, 504), (262, 509), (320, 503), (349, 489), (364, 461), (360, 434),
          (339, 411), (302, 402), (250, 400), (181, 402), (206, 383), (181, 402), (208, 422)],

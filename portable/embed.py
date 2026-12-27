@@ -1,8 +1,3 @@
-"""Build the read-only resource section consumed by the Blood launcher.
-
-All offsets are relative to the beginning of this section. The footer also
-works in a Mach-O section followed by a linker-generated code signature.
-"""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -19,7 +14,6 @@ ASSETS = frozenset("""
 
 
 def checked_assets(assets):
-    """An ignored build directory must never leak into a desktop archive or APK."""
     present = {p.name for p in assets.iterdir()}
     if present != ASSETS:
         raise ValueError(f"Unexpected or missing files in {assets}: {sorted(ASSETS ^ present)}")

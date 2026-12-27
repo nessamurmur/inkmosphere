@@ -5,4 +5,5 @@ Package {
         "SetNamedPipeHandleState","GetLastError","ReadFile","WriteFile"
     ] }
     deps: [Dep { name: "ink" }, Dep { name: "protocol" }]
+    test_deps: [Dep { name: "verify", source: .Blood, caps: [] }]
 }

@@ -1,23 +1,25 @@
 """Exercise an extracted, unmodified Linux package with Bombadil and Chromium."""
 import argparse
 import contextlib
-import errno
 import json
 import os
 from pathlib import Path
 import platform
 import re
 import select
-import shutil
 import subprocess
-import tempfile
+import sys
 import time
-import zlib
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path[:0] = [str(ROOT/"tests/blood"), str(ROOT/"portable/tests")]
+from home import private_home
+from sheet import records
+
 BOMBADIL = HERE / "node_modules/@antithesishq/bombadil/binaries" / (
     "bombadil-linux-arm64" if platform.machine() == "aarch64" else "bombadil-linux-x64")
-SAMPLE = HERE.parents[1] / "portable/host/assets/sample.json"
+SAMPLE = ROOT / "portable/host/assets/sample.json"
 
 
 def check(value, reason):
@@ -40,37 +42,9 @@ def process(args, env, **kwargs):
                 p.wait()
 
 
-@contextlib.contextmanager
-def isolated_home():
-    root = tempfile.mkdtemp()
-    try:
-        yield root
-    finally:
-        # Chromium can still flush its profile after the parent exits.
-        for attempt in range(11):
-            try:
-                shutil.rmtree(root)
-                break
-            except OSError as error:
-                if attempt == 10 or error.errno not in (errno.ENOENT, errno.ENOTEMPTY):
-                    raise
-                if not Path(root).exists():
-                    break
-                time.sleep(.1)
-
-
 def journal(book):
-    header, rows = book.read_bytes().split(b"\t", 1)
-    check(header == b"Digital Paper 1" and rows.endswith(b"\n"), "Incomplete journal")
-    events, seen = [], set()
-    for base, row in enumerate(rows.splitlines()):
-        crc, body = row.split(b"\t", 1)
-        check(int(crc) == zlib.crc32(body), "Bad journal checksum")
-        event = json.loads(body)
-        check(event["id"] not in seen and event["base"] == base, "Duplicate or gap")
-        seen.add(event["id"])
-        check(event["change"]["kind"] == "draw", "Unexpected saved edit")
-        events.append(event)
+    events = records(book.read_bytes())
+    check(all(event["change"]["kind"] == "draw" for event in events), "Unexpected saved edit")
     sample = json.loads(SAMPLE.read_text())
     check(events[:len(sample)] == sample, "Wrong sample or modified prefix")
     return len(events), len(events) - len(sample)
@@ -101,7 +75,6 @@ def audit(rows, book):
     requests = ready[-1][1]["paperCalls"]
     check(requests >= 110 and ready[-3][1]["paperCalls"] == requests,
           "Did not reach a settled journal. Increase --seconds.")
-    # One open plus one local save per event, including the sample.
     check(requests == total+1,
           f"Unexpected traffic: {requests} local responses, {total} records ({changed} new), {counts}")
     check(changed == counts["MouseDrag"], "Lost drag or duplicate commit")
@@ -111,16 +84,12 @@ def audit(rows, book):
 
 
 def run(args, control):
-    # Stderr and trace metadata can contain a short-lived private address.
-    # Retain only aggregate counters and optional canvas-only screenshots.
-    with isolated_home() as temp, contextlib.ExitStack() as stack:
+    with private_home() as temp, contextlib.ExitStack() as stack:
         root = Path(temp)
         env = dict(PATH=os.environ["PATH"], HOME=temp, TMPDIR=temp, LANG="C.UTF-8", NO_COLOR="1")
         data, profile, trace = root/"data", root/"profile", root/"trace.bin"
         flags = [args.launcher.resolve(), "--data", data, "--sample"]
         if args.linked:
-            # Observe the launch and fail on even an offer. No conversation,
-            # prompt relay or provider is needed for this negative property.
             opener = root/"open"
             opener.write_text('#!/bin/sh\numask 077\nprintf "%s\\n" "$1" >"$HOME/launch"\n')
             opener.chmod(0o700)

@@ -1,5 +1,3 @@
-// Cross the real Wasm/JS boundary at every reachable Answer edge.
-// Simulate only the OS send, stop and completion callbacks.
 import "./runtime.mjs"
 import {player} from "../web/answers.js"
 import {execFileSync} from "node:child_process"
@@ -55,7 +53,6 @@ async function replay(os, steps) {
         if (call.done) call.done()
         else call.reject(Error("device unavailable"))
       }
-      // Allow the fetch, message-handler promise and callback to settle.
       for (let i=0; i<4; ++i) await Promise.resolve()
       assert.equal(output.playing(), step.active !== 0, os+" "+op+" "+job)
       assert.equal(playing, step.audible ? step.active : 0)

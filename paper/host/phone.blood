@@ -1,6 +1,3 @@
-/// The only page-key substitute is the already authenticated descriptor.
-/// Requests and responses use newline-delimited JSON and the same journal
-/// and sharing decisions as the browser. No framing bytes enter the page.
 namespace host
 
 priv const PHONE: u64 = LISTENER+1

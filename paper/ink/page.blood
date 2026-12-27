@@ -1,5 +1,3 @@
-/// The journal is the authority. An ID is a one-based draw revision, so
-/// erasing or undoing never changes the identity of any surviving stroke.
 namespace ink
 
 @derive(Copy, Eq, std.Show)
@@ -26,7 +24,6 @@ priv fn Page.change(p: Page, r: u32) -> view Change from { p } {
     p.events[r.to_u64()-1].change
 }
 
-/// Callers with untrusted IDs use stroke() to check visibility first.
 pub fn Page.points(p: Page, id: u32) -> [Point] from { p } {
     if id == 0 || id > p.revision() { return p.empty.view_of() }
     let .Draw { points } = p.change(id) else { return p.empty.view_of() }
@@ -42,15 +39,7 @@ pub fn Page.animation(p: Page) -> Option<Proposal> {
     while i > 0 {
         i -= 1
         let revision = p.past[i]
-        match p.change(revision) {
-            .AnimateLeftToRight { stroke_id } => if p.shows(stroke_id) {
-                return .Some(Proposal { revision, stroke_id, action: .AnimateLeftToRight })
-            }
-            .AnimateArrowRight { stroke_id } => if p.shows(stroke_id) {
-                return .Some(Proposal { revision, stroke_id, action: .AnimateArrowRight })
-            }
-            _ => {}
-        }
+        if p.change(revision).motion(revision) is .Some(m) && p.shows(m.stroke_id) { return .Some(m) }
     }
     .None
 }
@@ -73,7 +62,7 @@ pub fn Page.redo(p: Page) -> Option<Change> {
     if edit == 0 { .None } else { .Some(.Redo { edit }) }
 }
 
-priv fn Page.valid(p: Page, change: Change) -> bool {
+pub fn Page.valid(p: Page, change: Change) -> bool {
     match change {
         .Draw { points } => valid_stroke(points.view_of())
         .Erase { stroke_id } => p.shows(stroke_id)
@@ -88,8 +77,6 @@ priv fn Page.valid(p: Page, change: Change) -> bool {
     }
 }
 
-/// Validate before touching the file. An exact retry gets the old receipt,
-/// even if the original edit has since been undone.
 pub fn Page.validate(p: Page, e: Event) -> u32 fails { Rejection } {
     if p.by_id.lookup_str(e.id) is .Some(r) {
         if p.events[r.to_u64()-1] == e { return r }
@@ -134,7 +121,6 @@ pub fn Page.apply(mut p: Page, move e: Event) -> u32 fails { Rejection } {
             p.future.push(edit)
         }
         .Undo { animation } => {
-            // Early journals allowed a kept motion to be undone below newer ink.
             p.past.retain { v => v != animation }
             p.future.push(animation)
         }

@@ -2,7 +2,6 @@ package dev.inkmosphere;
 
 import java.nio.charset.StandardCharsets;
 
-// UI-thread JNI adapter. Blood owns the sheet and releases it on close.
 final class Paper {
     static { System.loadLibrary("inkmosphere_android"); }
 
@@ -38,11 +37,9 @@ final class Paper {
     static void fit(float width, float height) { resize(sheet(), width, height); }
     static byte[] share() { return capture(sheet()); }
 
-    // Pointer ID, MotionEvent tool type, x and y in display-independent units.
     static byte[] touch(int phase, int id, long millis, float[] samples) {
         return input(sheet(), phase, id, millis, samples);
     }
 
-    // Zoom followed by each path's point count and projected coordinate pairs.
     static float[] frame(boolean saved) { return project(sheet(), saved); }
 }

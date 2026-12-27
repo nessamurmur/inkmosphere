@@ -1,5 +1,3 @@
-"""Exercise chat and clipboard integrations using only private local processes."""
-
 import argparse
 import json
 import os
@@ -30,8 +28,6 @@ def clipboard(ui, mime="UTF8_STRING"):
                 if event.type == X.SelectionNotify and event.requestor == w:
                     assert event.target == target and event.selection == owner
                     if event.property == X.NONE:
-                        # The previous PNG can still own the clipboard
-                        # just after we request the next text transfer.
                         pending = False
                         break
                     assert event.property == prop
@@ -50,7 +46,6 @@ def clipboard(ui, mime="UTF8_STRING"):
 
 
 def selection_transition(env, ui):
-    """The old clipboard lacks text. The next request returns the new contents."""
     from concurrent.futures import ThreadPoolExecutor
     from Xlib import display, protocol
 
@@ -89,26 +84,26 @@ def close(app, ui):
     assert app.proc.wait(timeout=6) == 0
 
 
+def open_button_rows(panel):
+    return [y for y in range(panel.height) if panel.getpixel((655, y)) == (13, 117, 108)]
+
+
 def click_save_as(ui):
-    button = ui.panel("save-button")
-    ys = [y for y in range(button.height) if button.getpixel((655, y)) == (13, 117, 108)]
+    ys = open_button_rows(ui.panel("save-button"))
     assert ys, "missing Open button"
     ui.drag((356, max(ys) - 16))
 
 
 def type_title(ui, name):
-    # The reference builds the submit action from the last painted title.
-    # If Return arrives in the last character's batch it opens "ne" for
-    # "new". Synchronize on the glyphs, ignoring a blinking 1px caret.
-    image = ui.panel("picker")
-    base = max(y for y in range(image.height) if image.getpixel((655, y)) == (13, 117, 108))
+    base = max(open_button_rows(ui.panel("picker")))
     box = (310, base-95, 520, base-52)
+    blinking_caret = 25
     for char in name:
         before = ui.frame(None).crop(box)
         ui.press(char)
         def changed():
             diff = ImageChops.difference(before, ui.frame(None).crop(box))
-            return sum(diff.convert("L").histogram()[32:]) > 25
+            return sum(diff.convert("L").histogram()[32:]) > blinking_caret
         wait_for(changed, f"painted letter {char} in the paper title")
 
 
@@ -201,14 +196,12 @@ def copied(exe, env, root, ui):
 
 
 def delayed_paste(exe, env, root, ui):
-    """The clipboard owns one immutable snapshot until the next copy."""
     path = root / "named/paste.paper"
     with launch(exe, env, "--name", "paste") as app:
         ui.focus("paste · Inkmosphere")
         ui.drag((110, 120), (210, 120))
         expect(path, 1, "draw")
         ui.press(CTRL, SHIFT, "c")
-        # On X11 the PNG request can come well after the pixels were drawn.
         ui.drag((110, 420), (210, 420))
         expect(path, 2, "draw")
         first = Image.open(BytesIO(clipboard(ui, "image/png"))).convert("RGBA")

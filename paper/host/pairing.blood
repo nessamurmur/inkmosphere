@@ -1,5 +1,3 @@
-/// One authorized adb transport. Pin its numeric ID through removal of the
-/// single-use reverse mapping, even on an unsuccessful or timed-out start.
 namespace host
 
 priv fn phone_transport(list: str) -> str {
@@ -43,7 +41,6 @@ priv fn device_fd(listener: std.os.Fd, deadline: u64) -> std.os.Fd from {}
 
 priv fn authenticated(fd: std.os.Fd, ticket: str, deadline: u64) -> bool needs { std.sys.Net, std.sys.Clock } {
     let proof = std.bytes.Bytes.new()
-    // Read exactly the proof. The next bytes may already be an open command.
     while millis() < deadline && proof.len() < ticket.len() {
         let remaining = ticket.len()-proof.len()
         try {
@@ -82,7 +79,6 @@ priv fn pair() -> std.os.Fd from {}
     defer undo_bridge(id,socket)
     let route: Vec<str> = ["-t",id.clone(),"reverse","--no-rebind",socket.clone(),"localfilesystem:$path"]
     if (try bridge(route,"",deadline)).is_err() { fail ink.err("could not link the Android device") }
-    // Only the random socket name appears in the local command line.
     let command = "read -r ticket && am start -n dev.inkmosphere.project/dev.inkmosphere.LinkedActivity --es socket $name --es ticket \"$$ticket\""
     if (try bridge(["-t",id.clone(),"shell","-T",command],ticket,deadline)).is_err() {
         fail ink.err("open Inkmosphere on the paired Android device")

@@ -1,0 +1,32 @@
+namespace host
+
+priv const KEY: str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+priv fn launch(line: str) -> Option<Launch> {
+    let args = line.split(" ")
+    args.retain() { word => word != "" }
+    (try options(args.view_of())).ok()
+}
+
+test "The launcher refuses options that would open another paper or leave a chat without its key" {
+    for line in ["--conversation","--conversation --paper-key abc","--conversation --paper-key ${KEY}0",
+        "--conversation --paper-key ${KEY.replace("a","A")}","--conversation --paper-key $KEY --data book",
+        "--conversation --paper-key $KEY --no-open","--conversation --data book --no-open",
+        "--paper-key $KEY","--phone","--phone --data book","--sample --data","--conversation --paper-key",
+        "--name sketch","mcp","book"] {
+        assert launch(line).is_none()
+    }
+}
+
+test "The launcher accepts a local paper, a linked chat and a paired phone with one or two dashes" {
+    let .Some(plain) = launch("") else { assert false; return }
+    assert !plain.sample && !plain.manual && !plain.linked && !plain.phone && plain.directory == "" && plain.key == ""
+    for dash in ["-","--"] {
+        let .Some(local) = launch("${dash}sample ${dash}no-open ${dash}data book") else { assert false; return }
+        assert local.sample && local.manual && !local.linked && local.directory == "book" && local.key == ""
+        let .Some(linked) = launch("${dash}conversation ${dash}paper-key $KEY") else { assert false; return }
+        assert linked.linked && !linked.manual && !linked.phone && linked.key == KEY && linked.directory == ""
+        let paired = launch("${dash}conversation ${dash}phone ${dash}data book")
+        assert paired.is_some() == std.os.linux()
+    }
+}

@@ -1,0 +1,118 @@
+namespace setup
+
+test "Package entries stay inside their folder" {
+    let longest = std.text.repeat("a",256)
+    for name in ["inkmosphere","opencode/index.js","Inkmosphere.app/Contents/MacOS/inkmosphere","a b@2x.png",longest.clone()] {
+        assert asset_name(name)
+    }
+    for name in ["","/a","a/","a//b",".","..","../a","a/../b","./a","files.json","a:b","a\\b","a\nb","é","a$longest"] {
+        assert !asset_name(name)
+    }
+}
+
+test "Each desktop target accepts only its own launcher name" {
+    let launchers = ["inkmosphere","inkmosphere.exe","Inkmosphere.app/Contents/MacOS/inkmosphere"]
+    for (target,own) in [("linux/amd64",0u64),("linux/arm64",0),("linux/arm",0),("linux/386",0),
+                         ("windows/amd64",1),("windows/arm64",1),("windows/386",1),("darwin/arm64",2)] {
+        for i in 0..launchers.len() { assert check_target(target,launchers[i]) == (i == own) }
+    }
+    for target in ["","linux","linux/mips","windows/arm","darwin/amd64","darwin/386","freebsd/amd64"] {
+        for exe in launchers { assert !check_target(target,exe) }
+    }
+}
+
+test "A menu entry refuses a home it cannot quote" {
+    assert (try desktop("/home/ada")).is_ok()
+    for home in ["/a=b","/a\nb","/a\u{7f}b","/a\u{85}b","/a\u{2028}b","/a\u{2029}b"] {
+        assert (try desktop(home)).is_err()
+    }
+}
+
+priv fn opens(names: Vec<str>) -> bool needs { std.sys.Fs } {
+    let release = Release { version: "0.6.0", build: 13 }
+    let sha256 = std.text.repeat("a",64)
+    let files = [Entry { name: name.clone(), sha256: sha256.clone() } for name in names]
+    try {
+        store.ensure_dir("/app")?
+        std.sys.Fs.write_atomic("/app/version.json",std.json.encode(release))?
+        std.sys.Fs.write_atomic("/app/files.json",std.json.encode(Bundle { release: release.clone(), files }))?
+        let _ = load_bundle("/app","0.6.0")?
+        true
+    } catch { std.sys.IoError { .. } => false, ink.Error { .. } => false }
+}
+
+test "A package opens only with every required file listed once" {
+    let complete: Vec<str> = ["native.json","version.json","inkmosphere","planet.svg","opencode/index.js",
+        "opencode/connected.mjs","opencode/client.wasm","opencode/abi.mjs","paper/SKILL.md","paper/agents/openai.yaml"]
+    provide { std.sys.MemFs } {
+        assert opens(complete)
+        for extra in ["speech/libvosk.so","planet.svg","../planet.svg"] {
+            let names = complete.clone()
+            names.push(extra.clone())
+            assert opens(names) == (extra == "speech/libvosk.so")
+        }
+        for missing in complete {
+            assert !opens([name.clone() for name in complete if name != missing])
+        }
+    }
+}
+
+test "Client settings folders are absolute and fall back to the home directory" {
+    provide { std.sys.Env.Test } {
+        assert config_home("CODEX_HOME","/home/.codex")? == "/home/.codex"
+        std.sys.Env.Test.set("CODEX_HOME","/work/./codex/")
+        assert config_home("CODEX_HOME","/home/.codex")? == "/work/codex"
+        for value in ["codex","./codex","~/codex"] {
+            std.sys.Env.Test.set("CODEX_HOME",value)
+            assert (try config_home("CODEX_HOME","/home/.codex")).is_err()
+        }
+    }
+}
+
+test "Setup follows a linked home and no link below it" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        store.ensure_dir("/var/home/ada/disk")?
+        std.sys.Fs.symlink("/var/home","/home")?
+        std.sys.Fs.symlink("/loop","/loop")?
+        for (home,real) in [("/home/ada","/var/home/ada"),("/home/new/","/var/home/new"),("/var/home/ada","/var/home/ada")] {
+            std.sys.Env.Test.set("HOME",home)
+            assert user_home("HOME","")? == real
+        }
+        for home in ["","ada","/loop"] {
+            std.sys.Env.Test.set("HOME",home)
+            assert (try user_home("HOME","")).is_err()
+        }
+        std.sys.Env.Test.set("HOME","/home/ada/")
+        for (data,folder) in [("","/var/home/ada/.local/share"),("share","/var/home/ada/.local/share"),
+                              ("/home/ada","/var/home/ada"),("/home/ada/disk/share","/var/home/ada/disk/share"),
+                              ("/home/adam/share","/home/adam/share"),("/home/ada/../share","/var/home/ada/../share"),
+                              ("/home/ada//share","/home/ada//share"),("/data","/data")] {
+            std.sys.Env.Test.set("XDG_DATA_HOME",data)
+            assert data_home("/var/home/ada") == folder
+        }
+        std.sys.Fs.symlink("/var/home/ada/disk","/var/home/ada/.local")?
+        assert (try exists("/var/home/ada/.local/share")).is_err()
+    }
+}
+
+priv fn links(codex: str, claude: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Env.TestControl } {
+    std.sys.Env.Test.set("HOME","/home")
+    std.sys.Env.Test.set("CODEX_HOME",codex)
+    std.sys.Env.Test.set("CLAUDE_CONFIG_DIR",claude)
+    try {
+        store.ensure_dir("/app/paper/agents")?
+        for name in ["paper/SKILL.md","paper/agents/openai.yaml"] { std.sys.Fs.write_atomic(join("/app",name),"paper")? }
+        let _ = settings(Plan {
+            source: "/app", dest: "/home/current", home: "/home", data: "/home/.local/share", flags: Flags { codex: true, code: true },
+            old: [], bundle: Bundle { release: Release { version: "0.6.0", build: 13 }, files: [] }
+        })?
+        true
+    } catch { std.sys.IoError { .. } => false, ink.Error { .. } => false }
+}
+
+test "Codex and Claude Code cannot share one settings folder" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        assert links("/work/codex","/work/claude")
+        assert !links("/work/shared","/work/shared")
+    }
+}
