@@ -60,3 +60,42 @@ test "A drawn arrowhead travels along its line for 1.8 seconds and rests where i
         }
     } }
 }
+
+test "A left, up or down arrow moves its own head along its line and never shows a second one" {
+    provide { std.Unsafe } { provide { Gtk, Pixels } {
+        for turn in 0u64..3 {
+            let right = [ink.pt(20,100),ink.pt(100,100),ink.pt(180,100),ink.pt(160,85),ink.pt(180,100),ink.pt(160,115)]
+            let points: Vec<ink.Point> = []
+            for p in right {
+                points.push(if turn == 0 { ink.pt(200-p.x,p.y) } else if turn == 1 { ink.pt(p.y,200-p.x) } else { ink.pt(p.y,p.x) })
+            }
+            for (elapsed,at) in [(0u64,46u64),(900_000_000,113),(1_800_000_000,180),(2_649_999_999,180),(2_650_000_000,46)] {
+                let seen = drawn { cr => motion(cr,points.view_of(),.AnimateArrowRight,elapsed) }
+                for tip in [22u64,46,113,180] {
+                    let near = tip-2
+                    let shown = if turn == 0 { color(seen,199-near,100) } else if turn == 1 { color(seen,100,199-near) } else { color(seen,100,near) }
+                    assert (shown == 0x0d756c) == (tip == at)
+                }
+            }
+        }
+    } }
+}
+
+test "An arrow with a head at both ends still moves its right one" {
+    provide { std.Unsafe } { provide { Gtk, Pixels } {
+        let points: [ink.Point] = [ink.pt(160,115),ink.pt(180,100),ink.pt(160,85),ink.pt(180,100),ink.pt(20,100),
+            ink.pt(40,85),ink.pt(20,100),ink.pt(40,115)]
+        let seen = drawn { cr => motion(cr,points,.AnimateArrowRight,1_800_000_000) }
+        assert color(seen,166,89) == 0x0d756c && color(seen,34,89) != 0x0d756c
+    } }
+}
+
+test "The head of a bent arrow goes around the bend and leaves the rest of the line pale" {
+    provide { std.Unsafe } { provide { Gtk, Pixels } {
+        let points: [ink.Point] = [ink.pt(40,180),ink.pt(180,180),ink.pt(180,20),
+            ink.pt(168,38),ink.pt(180,20),ink.pt(192,38)]
+        let seen = drawn { cr => motion(cr,points,.AnimateArrowRight,900_000_000) }
+        assert color(seen,100,180) == 0x202d3b && color(seen,180,175) == 0x202d3b
+        assert color(seen,180,158) == 0x0d756c && color(seen,180,60) == 0xb8c9c6
+    } }
+}

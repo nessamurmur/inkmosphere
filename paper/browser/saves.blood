@@ -44,7 +44,7 @@ priv fn load(mut b: Board, events: Vec<ink.Event>, seed: Vec<ink.Event>, host: H
     b.failed = false
     b.host = host
     b.size = size
-    refresh_tips(mut b)
+    refresh_arrows(mut b)
     if b.page.revision() != 0 { b.camera.fit(b.page,b.size,FIT_MARGIN) }
     out.refresh = true
     if durable(b) { out.notify(ready(host)) }
@@ -86,7 +86,7 @@ priv fn commit(mut b: Board, move change: ink.Change, nonce: str, mut out: Updat
     if (try b.page.apply(move event)).is_err() { out.warn("Cannot apply that change"); return false }
     change_scope(mut b,mut out)
     b.line = .None
-    refresh_tips(mut b)
+    refresh_arrows(mut b)
     out.refresh = true
     if idle { save_next(b,mut out) }
     true

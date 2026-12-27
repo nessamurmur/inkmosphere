@@ -47,7 +47,7 @@ priv fn down(mut d: Desk, e: Input) {
     stop(mut d)
     d.capture = true
     d.pointer = e.id
-    d.path.push(ink.xy(e.local.x.to_f64(),e.local.y.to_f64()))
+    d.path.push(e.local)
 }
 
 priv fn trace(mut d: Desk, e: Input) {
@@ -68,11 +68,10 @@ priv fn trace(mut d: Desk, e: Input) {
     }
     if d.path.is_empty() || d.pointer != e.id { return }
     if e.hidden { cancel(mut d); return }
-    let p = ink.xy(e.local.x.to_f64(),e.local.y.to_f64())
-    if d.path.len() < ink.MAX_POINTS && p.distance(d.path[d.path.len()-1]) > 0.0 { d.path.push(p) }
+    ink.sample(mut d.path,e.local)
     if ending {
-        let item = stroke(std.mem.take(mut d.path),true)
-        d.message = if item.tip.is_some() { "Arrow added. Press play to follow it." } else { "" }
+        let item = stroke(std.mem.take(mut d.path).view_of(),true)
+        d.message = if item.route.is_some() { "Arrow added. Press play to follow it." } else { "" }
         append(mut d,move item,.Changed)
     }
 }

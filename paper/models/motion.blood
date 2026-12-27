@@ -11,8 +11,11 @@ pub struct Head { pub left: XY, pub tip: XY, pub right: XY }
 @derive(Copy)
 priv struct Leg { priv start: i64, priv origin: XY, priv unit: XY }
 
+@derive(Copy, Eq, std.Show)
+pub struct DrawnArrow { pub unit: XY, pub length: i64, pub head_first: bool }
+
 @derive(Copy)
-pub struct Motion { priv backwards: bool = false }
+pub struct Motion { priv backwards: bool = false, priv rightward: bool = false }
 
 pub fn Motion.new() -> Motion { Motion {} }
 
@@ -57,6 +60,30 @@ priv fn times() -> Vec<i64> { [-1,0,1,128,512,513,900,1024,1536] }
 priv fn directions() -> Vec<XY> {
     [xy(5,0), xy(-5,0), xy(0,5), xy(0,-5), xy(3,4), xy(-4,3), xy(4,-3), xy(-3,-4)]
 }
+
+pub fn drawn_arrows() -> Vec<DrawnArrow> {
+    let arrows: Vec<DrawnArrow> = []
+    for unit in directions() {
+        for length in [125i64,250,1000] {
+            for head_first in [false,true] { arrows.push(DrawnArrow { unit, length, head_first }) }
+        }
+    }
+    arrows
+}
+
+pub fn DrawnArrow.tip(a: DrawnArrow) -> XY { advance(xy(0,0), a.unit, a.length) }
+
+pub fn DrawnArrow.path(a: DrawnArrow) -> Vec<XY> {
+    let tip = a.tip()
+    let w = a.length/5
+    let back = advance(tip, a.unit, -w)
+    let n = normal(a.unit)
+    let path: Vec<XY> = [xy(0,0), tip, advance(back,n,3*w/5), tip, advance(back,n,-3*w/5)]
+    if a.head_first { path.reverse() }
+    path
+}
+
+pub fn Motion.heads(m: Motion, a: DrawnArrow) -> u64 { if m.rightward && a.unit != xy(5,0) { 2 } else { 1 } }
 
 impl verify.Model<Route, i64> for Motion {
     fn init(_m: Self, mut out: Vec<Route>) {
@@ -109,6 +136,17 @@ test "Motion exhausts eight directions, three lengths and nine times" {
     let start = m.frame(Route { time: -1, ..joint })
     assert start.left == start.tip && start.right == start.tip
     assert m.frame(Route { unit: xy(3,4), length: 5, time: 512 }).tip == xy(SCALE, 5*SCALE)
+}
+
+priv fn single(m: Motion) -> u64 {
+    let n: u64 = 0
+    for a in drawn_arrows() { if m.heads(a) == 1 { n += 1 } }
+    n
+}
+
+test "Motion adds no head to an arrow drawn from either end in any of eight directions" {
+    assert drawn_arrows().len() == 48
+    assert single(Motion {}) == 48 && single(Motion { rightward: true }) == 6
 }
 
 test "Motion all integral fifths stay forward for long bends" {

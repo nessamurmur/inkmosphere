@@ -12,7 +12,7 @@ priv fn routes(b: Board) -> Vec<u32> {
     let strokes = b.page.strokes()
     let found: Vec<u32> = []
     for i in 0..strokes.len {
-        if b.tips[i] == 0 { continue }
+        if b.arrows[i].is_none() { continue }
         let visible = true
         if b.crop is .Some(area) {
             for point in b.page.points(strokes[i]) {
@@ -38,6 +38,11 @@ priv fn path(mut frame: Frame, data: [ink.Point], color: str, width: f64) {
 
 priv fn cycle(time: f64, period: f64) -> f64 { time-(time/period).floor()*period }
 
+priv fn rightward(move line: Vec<ink.Screen>) -> Vec<ink.Screen> {
+    if line[0].x > line[line.len()-1].x { line.reverse() }
+    line
+}
+
 priv fn paint(b: Board, now: f64) -> Frame {
     let frame = Frame { scale: b.camera.scale, offset: b.camera.offset }
     let clock = ((now-b.started)/1000.0).max(0.0)
@@ -51,15 +56,17 @@ priv fn paint(b: Board, now: f64) -> Frame {
     for i in 0..strokes.len {
         let id = strokes[i]
         let points = b.page.points(id)
-        let end = if b.tips[i] != 0 { b.tips[i]+1 } else { points.len }
-        if id == travelling {
-            let arrow = screens(points[0..end])
-            travel(mut frame.paths,arrow.view_of(),(phase-next.to_f64())*1.15,false)
+        let drawn = b.arrows[i]
+        if id == travelling && drawn is .Some(arrow) {
+            travel(mut frame.paths,arrow.route(points).view_of(),(phase-next.to_f64())*1.15,false)
         } else if !b.playing && motion is .Some(a) && a.stroke_id == id {
-            let arrow = screens(points[0..end])
-            if arrow[0].x > arrow[arrow.len()-1].x { arrow.reverse() }
-            let progress = cycle(clock,ink.PACE.period_seconds)/ink.PACE.travel_seconds
-            travel(mut frame.paths,arrow.view_of(),progress,a.action == .AnimateLeftToRight)
+            let reveal = a.action == .AnimateLeftToRight
+            let line = match drawn {
+                .Some(arrow) if arrow.reversed && !reveal => arrow.route(points)
+                .Some(arrow) if arrow.outward || !reveal => rightward(arrow.route(points))
+                _ => rightward(screens(points))
+            }
+            travel(mut frame.paths,line.view_of(),cycle(clock,ink.PACE.period_seconds)/ink.PACE.travel_seconds,reveal)
         } else {
             path(mut frame,points,"#202d3b",3.5)
         }

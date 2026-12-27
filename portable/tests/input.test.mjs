@@ -202,6 +202,7 @@ test("an arrowhead advances along its shaft in every orientation", () => {
     const ink=[[0,0],[45,0],[100,0],[85,11],[100,0],[85,-11]].map(project)
     const route=arrow(ink)
     assert.deepEqual(route,ink.slice(0,3))
+    if(deg===0)assert.deepEqual(arrow(ink.toReversed()),route)
     for(const fraction of [.15,.4,.5,.8,1]) {
       const paths=[]
       const ctx={beginPath(){paths.push([])}, moveTo(...p){paths.at(-1).push(p)},

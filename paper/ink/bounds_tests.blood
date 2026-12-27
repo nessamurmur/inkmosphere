@@ -77,6 +77,21 @@ test "Every shared picture shows an accepted arrow once and adds nothing for a r
     }
 }
 
+test "Accepting the motion of an arrow drawn in any direction leaves its shared picture as it was" {
+    for points in [
+        [pt(0,0),pt(5,-100),pt(-10,-85),pt(5,-100),pt(20,-85)],
+        [pt(0,0),pt(5,100),pt(-10,85),pt(5,100),pt(20,85)],
+        [pt(0,0),pt(80,80),pt(60,78),pt(80,80),pt(78,60)],
+        [pt(0,0),pt(-100,0),pt(-90,-9),pt(-100,0),pt(-90,9)]
+    ] {
+        let p = drawing([points.to_vec()])
+        let before = p.snapshot(.None)?
+        assert apply_change(mut p,.AnimateArrowRight { stroke_id: 1 })
+        let after = p.snapshot(.None)?
+        assert after.ink.strokes.len() == 1 && after.png == before.png
+    }
+}
+
 test "An arrow head is at most 21 units long, leans with the line and rests at the tip" {
     for (end,upper,lower) in [(pt(60,0),pt(45,-8),pt(45,8)),(pt(200,0),pt(179,-12),pt(179,12)),
                               (pt(200,60),pt(183,43),pt(177,65)),(pt(200,200),pt(186,181),pt(176,202))] {

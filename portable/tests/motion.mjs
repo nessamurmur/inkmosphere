@@ -6,8 +6,9 @@ const render = service("paper_motion")
 const screens = points => points.map(([x,y])=>({x,y}))
 
 export function arrow(points) {
-  const index = render({op:"tip",points:screens(points)})
-  return index == null ? null : points.slice(0,index+1)
+  const drawn = render({op:"arrow",points:screens(points)})
+  if (!drawn) return null
+  return drawn.reversed ? points.slice(drawn.pivot).reverse() : points.slice(0,drawn.pivot+1)
 }
 
 export function travel(context,points,progress,reveal=false) {

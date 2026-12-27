@@ -61,6 +61,11 @@ save goes through while the name is missing and is refused once the name
 leads to another file. The check runs before the write, so a replacement
 that lands between the two can still lose that one edit.
 
+Motion also lists 48 drawn arrows in eight directions, three sizes and
+both pen directions. Each keeps a single head in a shared picture.
+[Arrow tests](../ink/arrow_tests.blood) draw all 48, count the heads in the
+picture and try ordinary strokes that must never pass for an arrow.
+
 For wider strokes [Brush](brush.blood) specifies a pixel's 16 sample
 positions using exact integer coordinates. It checks 81 × 81 endpoint
 pairs at 12 radii. Painting the two halves, reversing the stroke, or

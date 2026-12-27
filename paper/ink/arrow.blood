@@ -11,16 +11,56 @@ pub fn Pace.progress(p: Pace, nanoseconds: u64) -> f64 {
     (nanoseconds%(p.period_seconds*second).to_u64()).to_f64()/(p.travel_seconds*second)
 }
 
-@derive(Copy, Eq)
-pub struct DrawnArrow { pub pivot: u64, pub reversed: bool }
+@derive(Copy, Eq, std.Json, std.Show)
+pub struct DrawnArrow { pub pivot: u64, pub reversed: bool, pub outward: bool }
+
+priv fn side(d: Screen, unit: Screen) -> f64 { d.x*unit.y-d.y*unit.x }
+priv fn back(d: Screen, unit: Screen) -> f64 { -d.x*unit.x-d.y*unit.y }
 
 priv fn index_at(n: u64, i: u64, reversed: bool) -> u64 {
     if reversed { n-1-i } else { i }
 }
 
+priv fn corner(points: [Point], i: u64, reversed: bool) -> Screen { points[index_at(points.len,i,reversed)].screen() }
+
+priv fn tip_from(points: [Point], reversed: bool) -> Option<u64> {
+    let n = points.len
+    if n < 5 { return .None }
+    let origin = corner(points,0,reversed)
+    let end = corner(points,n-1,reversed)
+    let i: u64 = 1
+    let span = 0.0
+    for k in 1..(n-3) {
+        let length = origin.distance(corner(points,k,reversed))
+        if length > span { span = length; i = k }
+    }
+    if span < 18.0 { return .None }
+    let tip = corner(points,i,reversed)
+    let j = i-1
+    while j > 0 && tip.distance(corner(points,j,reversed)) < span*0.22 { j -= 1 }
+    let d = tip.minus(corner(points,j,reversed))
+    let last = tip.distance(corner(points,j,reversed))
+    if last <= 0.0 { return .None }
+    let unit = xy(d.x/last,d.y/last)
+    let wing = end.minus(tip)
+    let opposite = side(wing,unit)
+    if opposite.abs() < 2.0 || back(wing,unit) < 2.0 || tip.distance(end) > span*0.48 { return .None }
+    let first = false
+    let retraced = false
+    for k in (i+1)..(n-1) {
+        let p = corner(points,k,reversed)
+        let distance = tip.distance(p)
+        if distance > span*0.48 { return .None }
+        let offset = p.minus(tip)
+        if back(offset,unit) > 2.0 && side(offset,unit)*opposite < -4.0 { first = true }
+        if first && distance < (span*0.045).max(3.0) { retraced = true }
+    }
+    if retraced { .Some(index_at(n,i,reversed)) } else { .None }
+}
+
 priv fn magnitude(n: i64) -> i64 { if n >= 0 { n } else { -n } }
 
-pub fn drawn_arrow(points: [Point]) -> Option<DrawnArrow> {
+pub fn rightward_arrow(points: [Point]) -> Option<DrawnArrow> {
     let n = points.len
     if n < 5 { return .None }
     let r = Region.span(points[0],points[n-1])
@@ -49,7 +89,14 @@ pub fn drawn_arrow(points: [Point]) -> Option<DrawnArrow> {
         if back > limit && dy < -limit { first = true }
         if first && magnitude(back) <= limit && magnitude(dy) <= limit { returned = true }
     }
-    if returned { .Some(DrawnArrow { pivot, reversed }) } else { .None }
+    if returned { .Some(DrawnArrow { pivot, reversed, outward: false }) } else { .None }
+}
+
+pub fn drawn_arrow(points: [Point]) -> Option<DrawnArrow> {
+    for reversed in [false,true] {
+        if tip_from(points,reversed) is .Some(pivot) { return .Some(DrawnArrow { pivot, reversed, outward: !reversed }) }
+    }
+    rightward_arrow(points)
 }
 
 pub fn DrawnArrow.shaft(a: DrawnArrow, points: [Point]) -> [Point] from { points } {
@@ -58,6 +105,38 @@ pub fn DrawnArrow.shaft(a: DrawnArrow, points: [Point]) -> [Point] from { points
 
 pub fn DrawnArrow.head(a: DrawnArrow, points: [Point]) -> [Point] from { points } {
     if a.reversed { points[0..a.pivot+1] } else { points[a.pivot..points.len] }
+}
+
+pub fn DrawnArrow.route(a: DrawnArrow, points: [Point]) -> Vec<Screen> {
+    let line = [p.screen() for p in a.shaft(points)]
+    if a.reversed { line.reverse() }
+    line
+}
+
+priv fn head_length(span: f64) -> f64 { (span*0.25).min(21.0) }
+
+priv fn eased(progress: f64) -> f64 {
+    let t = progress.clamp(0.0,1.0)
+    t + 0.55*t*(1.0-t)*(2.0*t-1.0)
+}
+
+pub fn DrawnArrow.trail(a: DrawnArrow, points: [Point], progress: f64) -> Vec<Screen> {
+    let line = a.route(points)
+    let total = 0.0
+    for i in 1..line.len() { total += line[i-1].distance(line[i]) }
+    let left = total-(total-head_length(total)*1.25)*(1.0-eased(progress))
+    for i in 1..line.len() {
+        let from = line[i-1]
+        let step = line[i].minus(from)
+        let length = line[i].distance(from)
+        if left <= length {
+            line.truncate(i)
+            line.push(xy(from.x+step.x*left/length,from.y+step.y*left/length))
+            return line
+        }
+        left -= length
+    }
+    line
 }
 
 priv fn height(points: [Point], x: f64) -> Option<f64> {
@@ -90,10 +169,8 @@ pub fn arrow(points: [Point], progress: f64) -> Option<Arrow> {
     r.include(points)
     if r.width() == 0 { return .None }
     let span = r.width().to_f64()
-    let length = (span*0.25).min(21.0)
-    let t = progress.clamp(0.0,1.0)
-    let travel = t + 0.55*t*(1.0-t)*(2.0*t-1.0)
-    let x = r.max.x.to_f64()-(span-length*1.25)*(1.0-travel)
+    let length = head_length(span)
+    let x = r.max.x.to_f64()-(span-length*1.25)*(1.0-eased(progress))
     let .Some(y) = height(points,x) else { return .None }
     let .Some(y0) = height(points,x-length) else { return .None }
     let slope = ((y-y0)/length).clamp(-0.45,0.45)

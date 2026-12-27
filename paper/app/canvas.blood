@@ -39,20 +39,34 @@ priv fn line(cr: u64, points: [ink.Point], rgb: u32, width: f64) needs { Gtk } {
     route(cr,points,rgb,width,2147483648.0)
 }
 
+priv fn moved_head(cr: u64, a: ink.DrawnArrow, points: [ink.Point], tip: ink.Screen) needs { Gtk } {
+    let d = tip.minus(points[a.pivot].screen())
+    Gtk.save(cr)
+    Gtk.translate(cr,d.x,d.y)
+    line(cr,a.head(points),TEAL,4.0)
+    Gtk.restore(cr)
+}
+
+priv fn followed_arrow(cr: u64, a: ink.DrawnArrow, points: [ink.Point], t: f64) needs { Gtk } {
+    let trail = a.trail(points,t)
+    line(cr,a.shaft(points),0xb8c9c6,3.5)
+    tint(cr,INK,1.0)
+    Gtk.pen(cr,3.5)
+    Gtk.begin(cr,trail[0].x,trail[0].y)
+    for i in 1..trail.len() { Gtk.line(cr,trail[i].x,trail[i].y) }
+    Gtk.stroke(cr)
+    moved_head(cr,a,points,trail[trail.len()-1])
+}
+
 priv fn moving_arrow(cr: u64, points: [ink.Point], t: f64) needs { Gtk } {
-    let original = ink.drawn_arrow(points)
+    let original = ink.rightward_arrow(points)
+    if original.is_none() && ink.drawn_arrow(points) is .Some(a) { followed_arrow(cr,a,points,t); return }
     let shaft = if original is .Some(a) { a.shaft(points) } else { points }
     let .Some(arrow) = ink.arrow(shaft,t) else { line(cr,points,INK,3.5); return }
     line(cr,shaft,0xb8c9c6,3.5)
     route(cr,shaft,INK,3.5,arrow.tip.x)
     if original is .Some(a) {
-        Gtk.save(cr)
-        if t < 1.0 {
-            let pivot = points[a.pivot]
-            Gtk.translate(cr,arrow.tip.x-pivot.x.to_f64(),arrow.tip.y-pivot.y.to_f64())
-        }
-        line(cr,a.head(points),TEAL,4.0)
-        Gtk.restore(cr)
+        moved_head(cr,a,points,if t < 1.0 { arrow.tip } else { points[a.pivot].screen() })
     } else {
         tint(cr,TEAL,1.0)
         Gtk.pen(cr,5.2)
