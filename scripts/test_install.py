@@ -16,8 +16,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "portable")]
 import build
+import embed
 import install
 from inventory import inventory
+import package as desktop
 import release
 
 DESKTOPS = [
@@ -206,6 +208,24 @@ class Installer(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "--sha256"):
                 install.install(opts)
             run.assert_not_called()
+
+
+class PortableResources(unittest.TestCase):
+    def test_packager_writes_the_section_that_the_blood_launcher_tests_read(self):
+        companions = {"speech/model.tar.gz": (b"model.tar.gz", False), "open-example.sh": (b"open-example.sh", True)}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            assets = root / "host/assets"
+            assets.mkdir(parents=True)
+            (root / "host/version.json").write_bytes(b"version.json")
+            for name in embed.ASSETS:
+                (assets / name).write_bytes(name.encode())
+            with patch.object(desktop, "__file__", str(root / "package.py")), \
+                    patch.object(desktop, "contents", return_value=("inkmosphere", companions)), \
+                    patch.object(sys, "argv", ["package.py", tmp, "manifest"]), patch.object(embed, "HERE", root):
+                desktop.main()
+                section = embed.pack("linux/amd64", assets, root / "host/bundle.json")
+        self.assertIn(json.dumps(section.decode()), (ROOT / "paper/host/packed_tests.blood").read_text())
 
 
 @unittest.skipUnless(sys.platform == "linux" and install.platform.machine().lower() in ("x86_64", "amd64"),

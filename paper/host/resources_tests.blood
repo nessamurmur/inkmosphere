@@ -1,0 +1,101 @@
+namespace host
+
+priv const APP: str = "/app/inkmosphere"
+priv const LENGTHS: str = "000000000208000000002903"
+priv const WORDS: str = "{\"sha256\":\"ef9855b124b75369420c315b7f989eb49b45256fa21e0482d7f181b806654379\",\"size\":10,\"start\":198}"
+
+priv fn unpack(section: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let program = std.bytes.of_str("launcher")
+    program.push_bytes(section)
+    std.sys.Fs.make_dir_all("/app")?
+    std.sys.Fs.write(APP,program)?
+}
+
+priv fn opens(section: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    unpack(section)?
+    try { let _ = package(APP)?; true } catch { ink.Error { .. } => false, e => fail e }
+}
+
+priv fn served(name: str) -> Option<Vec<u8>> needs { std.sys.Fs } fails { std.sys.IoError } {
+    try { .Some(asset(package(APP)?,name)?) } catch { ink.Error { .. } => .None, e => fail e }
+}
+
+priv fn words(start: u64, size: u64, digest: str) -> Option<Vec<u8>> needs { std.sys.Fs } fails { std.sys.IoError } {
+    unpack(PACKED.replace(WORDS,"{\"sha256\":\"$digest\",\"size\":$size,\"start\":$start}"))?
+    served("words.json")?
+}
+
+test "The launcher serves every resource that the release packager wrote and no other name" {
+    provide { std.sys.MemFs } {
+        unpack(PACKED)?
+        let bundle = package(APP)?
+        assert bundle.index.target == "linux/amd64" && bundle.index.exe == "inkmosphere"
+        for (name,executable) in [("open-example.sh",true),("speech/model.tar.gz",false)] {
+            let .Some(file) = bundle.index.files.lookup_str(name) else { assert false; return }
+            assert file.executable == executable
+        }
+        assert bundle.index.assets.len() == 22
+        for key in bundle.index.assets.keys() {
+            let name = key.replace("assets/","")
+            assert asset(bundle,name)? == std.bytes.of_str(name)
+            assert name == "version.json" || asset_type(name) != ""
+        }
+        assert served("other.js")?.is_none()
+    }
+}
+
+test "The launcher refuses a speech model that differs from the packaged one" {
+    if std.os.target() is .MacOs { return }
+    provide { std.sys.MemFs } {
+        unpack(PACKED)?
+        std.sys.Fs.make_dir_all("/app/speech")?
+        std.sys.Fs.write("/app/speech/model.tar.gz",std.bytes.of_str("model.tar.gz"))?
+        assert served("model.tar.gz")? == .Some(std.bytes.of_str("model.tar.gz"))
+        std.sys.Fs.write("/app/speech/model.tar.gz",std.bytes.of_str("model.tar.gZ"))?
+        assert served("model.tar.gz")?.is_none()
+    }
+}
+
+test "A damaged byte in the packed resources never reaches the browser" {
+    provide { std.sys.MemFs } {
+        for at in 0..PACKED.len() {
+            for flip in [1u8,128] {
+                let damaged = std.bytes.of_str(PACKED)
+                damaged[at] = damaged[at] ^ flip
+                unpack(damaged)?
+                for name in ["version.json","index.html","words.json"] {
+                    let result = served(name)?
+                    assert result.is_none() || result == .Some(std.bytes.of_str(name))
+                }
+            }
+        }
+    }
+}
+
+test "A resource listed outside the packed contents is refused even with a matching digest" {
+    provide { std.sys.MemFs } {
+        let inside = words(103,10,"a6b4a5bd387bc93d761c4db77cbf3867b3f0e30e8ee525d178d4bc9053fd43c5")?
+        assert inside == .Some(std.bytes.of_str("paper.wasm"))
+        for start in [208u64,999] {
+            assert words(start,10,"99aac055e3ad6c7cf6bafe57e55dd12ee7f5c78001ed6f707e9623187799f751")?.is_none()
+        }
+        assert words(198,11,"b0511fc8c862a114dbfc23ee4d4165ac216515145180bb3b0278de5bca37ed48")?.is_none()
+    }
+}
+
+test "The launcher refuses a missing, malformed or excessive resource footer" {
+    provide { std.sys.MemFs } {
+        assert !opens("launcher")?
+        assert !opens(PACKED[0..PACKED.len()-1])?
+        for lengths in ["000000000000000000002903","000000000208000000000000","000000000217000000002903",
+                        "000000000208000000002902","00000000020x000000002903","00000000020é00000002903"] {
+            assert !opens(PACKED.replace(LENGTHS,lengths))?
+        }
+        let spaces = ""
+        spaces.push_pad_end("",1_045_673,std.text.Char(' '))
+        assert opens(PACKED.replace(LENGTHS,"${spaces}000000000208000001048576"))?
+        assert !opens(PACKED.replace(LENGTHS,"$spaces 000000000208000001048577"))?
+        std.sys.Fs.write(APP,std.bytes.of_str(PACKED[PACKED.len()-45..PACKED.len()]))?
+        assert served("index.html")?.is_none()
+    }
+}
