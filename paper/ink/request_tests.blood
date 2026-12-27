@@ -1,0 +1,28 @@
+namespace ink
+
+priv const SHARE: str = "11111111-2222-4333-a444-555555555555"
+
+test "A copied request opens with the sentence that installed plugins already read" {
+    assert request_line(SHARE) ==
+        "Read my Inkmosphere image with the inkmosphere read_sheet MCP tool (share_id=11111111-2222-4333-a444-555555555555)."
+}
+
+test "Any words after the opening sentence leave its share ID readable unless they name a second one" {
+    verify.property(seed: 5501, trials: 2000) { mut t =>
+        let parts = [" ","\n","(",")",").","share_id","=","(share_id=","Read my Inkmosphere image ","\u{4f60}"]
+        let text = request_line(SHARE)
+        let rest = ""
+        for _ in 0..t.pick(8) { rest.push(parts[t.pick(10)]) }
+        text.push(rest)
+        requested_id("\n $text ") == (if rest.contains("share_id=") { "" } else { SHARE })
+    }
+}
+
+test "A request is not read when its opening is reworded, quoted, broken or missing its share ID" {
+    let line = request_line(SHARE)
+    for (old,new) in [("Read my","Look at my"),("Read","quoted Read"),("with","(with"),("with","with)"),("with","\n"),
+        ("with","\r"),("(share_id=","share_id="),("(share_id=","(id="),(").",")"),(").","")] {
+        assert line.contains(old) && requested_id(line.replace(old,new)) == ""
+    }
+    for text in ["","latest","Read my Inkmosphere image share_id=$SHARE"] { assert requested_id(text) == "" }
+}

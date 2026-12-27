@@ -46,8 +46,8 @@ priv fn guard(c: Client, session: str, tool: str, id: str, now: u64) -> Effect {
 
 priv fn paste(mut c: Client, session: str, text: str, now: u64) -> Effect {
     if !c.enabled { return denied("Check /mcps. Use the Inkmosphere plugin without a separate inkmosphere server entry.") }
-    let id = copied_request(text)
-    if session == "" || id == "" { return denied("After /ink paste one request copied with Ctrl+Enter on the paper.") }
+    let id = ink.requested_id(text)
+    if session == "" || !uuid(id) { return denied("After /ink paste one request copied with Ctrl+Enter on the paper.") }
     if find(c,id) is .Some(i) {
         let g = c.grants[i]
         if g.session != session {

@@ -14,3 +14,18 @@ test "A share lasts five minutes and is gone once it is withdrawn" {
         assert !early && late && kept && !(std.sys.Fs.exists(path) ?? true)
     } }
 }
+
+test "Every request copied from the desktop can be pasted into a linked chat" {
+    let drawing = ink.Document { revision: 1, scope: .Sheet, size: ink.pt(1,1), strokes: [] }
+    provide { std.sys.Host } { provide { std.sys.Env.Test, std.sys.MemFs } {
+        std.sys.Fs.create_dir(temp_root())?
+        for line in [false,true] {
+            let content = if line { Content { line: .Some(Selection { revision: 1, stroke_ids: [1], png: "" }) } }
+                else { Content { drawing: .Some(drawing.clone()) } }
+            let share = publish(move content,"")?
+            let pasted = ink.requested_id(share.prompt()) == share.id
+            Share.withdraw(move share)
+            assert pasted
+        }
+    } }
+}

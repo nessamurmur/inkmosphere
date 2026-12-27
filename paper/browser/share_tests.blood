@@ -1,0 +1,8 @@
+namespace browser
+
+test "Every request copied from the page can be pasted into a linked chat" {
+    let id = "11111111-2222-4333-a444-555555555555"
+    for line in [false,true] {
+        for note in ["","Make it (blue).\n\"Now\""] { assert ink.requested_id(request_text(id,line,note)) == id }
+    }
+}
