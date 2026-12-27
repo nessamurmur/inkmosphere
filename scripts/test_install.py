@@ -561,6 +561,13 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
         self.assertTrue(binary.is_file())
         self.assertTrue(self.home.is_symlink())
 
+    def test_a_home_that_does_not_exist_yet_is_created(self):
+        shutil.rmtree(self.home)
+        self.home = self.home / "deeper/ada"
+        self.invoke(project=False)
+        self.assertTrue(next(self.home.rglob("inkmosphere.desktop")).is_file())
+        self.assertEqual(len(list(self.home.glob(".inkmosphere/versions/*/inkmosphere"))), 1)
+
     def test_links_inside_a_linked_home_are_still_refused(self):
         actual = self.linked_home()
         other = self.root / "other"

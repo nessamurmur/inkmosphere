@@ -1,6 +1,6 @@
 import gzip
 import hashlib
-from http.client import IncompleteRead
+from http.client import IncompleteRead, RemoteDisconnected
 import io
 from pathlib import Path
 import os
@@ -54,22 +54,26 @@ class Downloads(unittest.TestCase):
                 self.get(GOOD)
 
     def test_a_damaged_download_is_fetched_once_more(self):
-        self.get(GOOD[:5000], GOOD)
+        for broken in (GOOD[:5000], IncompleteRead(GOOD[:5000])):
+            with self.subTest(broken=type(broken)):
+                self.path.unlink(missing_ok=True)
+                self.get(broken, GOOD)
+                self.assertEqual(self.fetches, 2)
 
     def test_two_wrong_downloads_name_the_file_and_both_digests(self):
-        for cached in (None, b"damaged"):
-            with self.subTest(cached=cached):
+        for cached, first in ((None, b"tampered"), (None, IncompleteRead(b"half")), (b"damaged", b"tampered")):
+            with self.subTest(cached=cached, first=first):
                 if cached:
                     self.path.write_bytes(cached)
                 with self.assertRaises(ValueError) as refusal:
-                    self.get(b"tampered", b"tampered", GOOD)
+                    self.get(first, b"tampered", GOOD)
                 for detail in ("model.zip", PIN, hashlib.sha256(b"tampered").hexdigest()):
                     self.assertIn(detail, str(refusal.exception))
                 self.assertEqual([p.read_bytes() for p in self.folder.iterdir()], [cached] if cached else [])
 
     def test_a_damaged_cached_file_without_a_network_names_the_file(self):
         self.path.write_bytes(b"damaged")
-        for error, reason in ((OSError("unreachable"), "unreachable"), (IncompleteRead(b"half"), "IncompleteRead")):
+        for error, reason in ((OSError("unreachable"), "unreachable"), (RemoteDisconnected("closed early"), "closed early")):
             with self.subTest(reason=reason), \
                     self.assertRaisesRegex(ValueError, f"model.zip.*https://example.test/model.zip.*{reason}"):
                 self.get(error)
