@@ -142,6 +142,7 @@ SHARED = """
 declare <4 x i32> @llvm.x86.sha256msg1(<4 x i32>, <4 x i32>) nounwind
 declare i64 @strtoll(ptr, ptr, i32) nounwind
 declare fastcc i64 @blood$std.rt.buf_alloc(i64, i64)
+declare hidden fastcc { i64, i64 } @qfnthunk_3046bd77(ptr, ptr, i1, ptr) alwaysinline #0
 define internal fastcc void @__blood_sha256_dispatch(ptr %state) #0 {
   ret void
 }
