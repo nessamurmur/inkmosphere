@@ -1,5 +1,6 @@
 import gzip
 import hashlib
+from http.client import HTTPException
 import io
 from pathlib import Path
 import subprocess
@@ -24,7 +25,7 @@ def get(path, url, expected):
         try:
             with urllib.request.urlopen(url, timeout=120) as src:
                 data = src.read(50_000_001)
-        except OSError as error:
+        except (OSError, HTTPException) as error:
             raise ValueError(f"Cannot download {path.name} from {url}. {error}") from None
         actual = hashlib.sha256(data).hexdigest()
         if actual == expected:

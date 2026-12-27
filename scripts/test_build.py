@@ -1,4 +1,5 @@
 import hashlib
+from http.client import IncompleteRead
 import io
 from pathlib import Path
 import os
@@ -65,8 +66,10 @@ class Downloads(unittest.TestCase):
 
     def test_a_damaged_cached_file_without_a_network_names_the_file(self):
         self.path.write_bytes(b"damaged")
-        with self.assertRaisesRegex(ValueError, "model.zip.*https://example.test/model.zip.*unreachable"):
-            self.get(OSError("unreachable"))
+        for error, reason in ((OSError("unreachable"), "unreachable"), (IncompleteRead(b"half"), "IncompleteRead")):
+            with self.subTest(reason=reason), \
+                    self.assertRaisesRegex(ValueError, f"model.zip.*https://example.test/model.zip.*{reason}"):
+                self.get(error)
 
     def test_an_interrupted_write_leaves_no_file(self):
         soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
