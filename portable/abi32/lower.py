@@ -131,6 +131,6 @@ def lower(s, windows):
         r"\{\s*ptr,\s*i64,\s*i64\s*\}",
         r"%rtsdp_\d+ = select i1 [^\n]*, ptr [^\n]*",
         r'^@[^\n"]*<\{[^\n"]*\bptr(?!(?: @[^,\n]+)?, i32\b)',
-        r"^declare (?!hidden )(?![^\n@]*@(?:_*blood|llvm\.|n_|strtou?ll\(|SetFilePointerEx\())[^\n]*\bi64\b[^\n]*",
+        r"^declare (?![^\n@]*@(?:_*blood|qfnthunk_|llvm\.|n_|strtou?ll\(|SetFilePointerEx\())[^\n]*\bi64\b[^\n]*",
     )
     return s

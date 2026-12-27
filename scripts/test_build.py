@@ -224,6 +224,7 @@ RESPELLED_32 = [
     ("@qconst_val_1", "@constant_1", "@qconst_val_"),
     ("[16 x i8] }>", "[16 x i8], ptr }>", "@qconst_val_1"),
     ("@strtoll(ptr, ptr, i32)", "@readv(i32, ptr, i64)", "@readv"),
+    ("declare i64 @strtoll(ptr, ptr, i32)", "declare hidden i64 @readv(i32, ptr, i64)", "@readv"),
 ]
 RESPELLED_LINUX = [
     ("label %disable, label %read_env", "label %off, label %read_env", "%read_env"),
