@@ -1,9 +1,9 @@
 namespace portal
 
 priv fn stage(w: Window) -> models.DeliveryPhase {
-    match w.active.delivery {
-        "sending" => .Sending, "queued" => .Queued, "uncertain" => .Uncertain,
-        "unavailable" => .Unavailable, _ => .Offered
+    match w.active.stage {
+        .Sending => .Sending, .Queued => .Queued, .Uncertain => .Uncertain
+        .Unavailable => .Unavailable, .Copied | .Offered => .Offered
     }
 }
 

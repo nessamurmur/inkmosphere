@@ -25,10 +25,14 @@ pub struct Render { pub id: str, pub tab: str, pub text: str }
 
 pub enum Work { Done(str), Save(ink.Event), Listen(Render) }
 
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "lowercase")
+priv enum Stage { Copied, Offered, Sending, Queued, Unavailable, Uncertain }
+
 priv struct Active {
     id: str = ""
     read_id: str = ""
-    delivery: str = ""
+    stage: Stage = .Copied
     expires: u64 = 0
     snap: browser.Picture = browser.Picture { png: "", ink: browser.PictureData { scope: "", revision: 0 } }
     read: bool = false
@@ -66,17 +70,17 @@ pub fn Window.receipt(mut w: Window, ack: ink.Receipt, revision: u32, now: u64) 
     let _ = w.tick(now)
     if !w.mode.connected || !w.owns(ack.id) || w.active.snap.ink.revision != revision { return }
     let status = w.link.receive(.Some(ack.clone()))
-    w.active.delivery = match status {
-        .Queued => "queued"
-        .Unavailable => "unavailable"
-        .Uncertain => "uncertain"
-        _ => if w.link.phase == .Sending { "sending" } else { w.active.delivery.clone() }
+    w.active.stage = match status {
+        .Queued => .Queued
+        .Unavailable => .Unavailable
+        .Uncertain => .Uncertain
+        .None | .Disconnected => if w.link.phase == .Sending { .Sending } else { w.active.stage }
     }
 }
 
 priv fn can_listen(w: Window, id: str, revision: u32) -> bool {
     let a = w.active
-    w.mode.connected && w.owns(id) && a.delivery == "queued" && a.answer != "" && a.snap.ink.revision == revision
+    w.mode.connected && w.owns(id) && a.stage == .Queued && a.answer != "" && a.snap.ink.revision == revision
 }
 
 priv fn listen(mut w: Window, id: str, device: bool, revision: u32) -> Work fails { ink.Error } {
@@ -137,13 +141,11 @@ priv fn offer(mut w: Window, move cmd: Command, page: ink.Page, keys: Keys, now:
         fail ink.err("no active conversation or repeated request")
     }
     w.ticket = cmd.ticket
-    let delivery = ""
     if ask {
         w.link.offer(keys.id,ink.Prompt { scope: picture.ink.scope.clone(), png: picture.png.clone(), voice: picture.voice.clone() })
-        delivery = "offered"
     } else { w.link.cancel() }
     w.active = Active { id: keys.id.clone(), read_id: keys.read.clone(), snap: move picture,
-        delivery, expires: now+LIFETIME }
+        stage: if ask { .Offered } else { .Copied }, expires: now+LIFETIME }
     let id = protocol.quoted(keys.id)
     .Done("{\"id\":$id}")
 }
@@ -156,9 +158,10 @@ priv fn poll(mut w: Window, id: str, revision: u32) -> Work {
         w.revoke()
         return .Done("{\"proposal\":$edit}")
     }
-    if w.active.delivery == "" { return .Done(OK) }
-    let delivery = protocol.quoted(w.active.delivery)
-    if w.active.delivery == "unavailable" || w.active.delivery == "uncertain" { w.revoke() }
+    let stage = w.active.stage
+    if stage == .Copied { return .Done(OK) }
+    if stage == .Unavailable || stage == .Uncertain { w.revoke() }
+    let delivery = std.json.encode(stage)
     .Done("{\"delivery\":$delivery}")
 }
 

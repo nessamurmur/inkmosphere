@@ -14,12 +14,30 @@ priv struct Meta {
     @std.Json(omit_empty: true) voice_note: str = ""
 }
 
+priv enum Tool { ReadSheet, ReadInk, Reply, ProposeInk, ProposeEdit }
+
+priv fn allows(a: Active, tool: Tool) -> bool {
+    let line = a.snap.ink.scope == "line"
+    let linked = match a.stage {
+        .Copied => false
+        .Sending | .Queued => true
+        .Offered | .Unavailable | .Uncertain => return false
+    }
+    match tool {
+        .ReadSheet => true
+        .ReadInk => !line
+        .Reply => linked
+        .ProposeInk => linked && !line
+        .ProposeEdit => line
+    }
+}
+
 priv fn rejected(reason: str) -> str { protocol.message(reason,true) }
 
 priv fn image(mut a: Active) -> str {
     let info = Meta { scope: a.snap.ink.scope.clone(), revision: a.snap.ink.revision,
         size: a.snap.ink.size, stroke_id: a.snap.ink.stroke_id, voice_note: a.snap.voice.clone() }
-    if a.snap.ink.scope == "line" || a.delivery != "" {
+    if allows(a,.Reply) || allows(a,.ProposeEdit) {
         a.read = true
         info.read_id = a.read_id.clone()
     }
@@ -34,7 +52,7 @@ priv fn read(a: Active, args: std.json.Value) -> bool {
 }
 
 priv fn reply(mut a: Active, args: std.json.Value) -> str {
-    if a.delivery == "" || args.len() != 4 || !read(a,args) {
+    if !allows(a,.Reply) || args.len() != 4 || !read(a,args) {
         return rejected("Read the current linked picture first.")
     }
     let text = protocol.string_field(args,"text")
@@ -53,7 +71,7 @@ priv fn keep_one(mut a: Active, edit: str, text: str) -> str {
 }
 
 priv fn motion(mut a: Active, args: std.json.Value) -> str {
-    if a.snap.ink.scope != "line" {
+    if !allows(a,.ProposeEdit) {
         return rejected("Existing strokes are read-only. Circle one line to request a motion preview.")
     }
     let target = protocol.field(args,"stroke_id").as_u64() ?? 0
@@ -70,7 +88,7 @@ priv const DRAW: str = "Offer a single visible stroke inside this snapshot's siz
 priv const ARROW: str = "Give just the tail and tip, at least 18 units apart. Leave room for both wings inside the picture."
 
 priv fn draw(mut a: Active, args: std.json.Value) -> str {
-    if a.delivery == "" || a.snap.ink.scope == "line" { return rejected("Adding ink needs a linked sheet or region.") }
+    if !allows(a,.ProposeInk) { return rejected("Adding ink needs a linked sheet or region.") }
     let count: u64 = 4
     if args.get_view("arrow") is .Some(flag) {
         if !flag.is_bool() { return rejected("Use true or false for arrow.") }
@@ -92,9 +110,7 @@ priv fn draw(mut a: Active, args: std.json.Value) -> str {
 }
 
 priv fn use_tool(mut a: Active, name: str, args: std.json.Value, revision: u32) -> str {
-    if a.delivery != "" && a.delivery != "sending" && a.delivery != "queued" {
-        return rejected("No submitted turn for this share.")
-    }
+    if !allows(a,.ReadSheet) { return rejected("No submitted turn for this share.") }
     if a.snap.ink.revision != revision { return rejected("The paper changed. Ask for a fresh share.") }
     if name == "reply_on_paper" { return reply(mut a,args) }
     if a.answer != "" { return rejected("This turn already has an answer. Ask for a fresh share.") }
@@ -103,7 +119,7 @@ priv fn use_tool(mut a: Active, name: str, args: std.json.Value, revision: u32) 
     if args.len() != 1 { return rejected("Expected only the share ID.") }
     if name == "read_sheet" { return image(mut a) }
     if name == "read_ink" {
-        if a.snap.ink.scope == "line" { return rejected("Only the circled image is available.") }
+        if !allows(a,.ReadInk) { return rejected("Only the circled image is available.") }
         let data = std.json.encode(a.snap.ink)
         return protocol.structured(data,data)
     }
