@@ -56,6 +56,19 @@ def verify_desktop(archive):
     check(not any(name.endswith(".paper") for name in archive.namelist()), "Unexpected paper in package")
 
 
+def check_install(archive):
+    with tempfile.TemporaryDirectory(dir=archive.parent.parent) as tmp, archive.open("rb") as stream:
+        home = Path(tmp) / "home"
+        home.mkdir()
+        try:
+            app = install.unpack(stream, Path(tmp), "linux/amd64")
+        except ValueError as error:
+            raise ValueError(f"{archive.name} cannot be installed. {error}") from None
+        result = subprocess.run([app, "install", "--dry-run"], capture_output=True, text=True,
+                                env=dict(os.environ, HOME=str(home), XDG_DATA_HOME=""))
+        check(result.returncode == 0, f"{archive.name} cannot be installed. {result.stderr.strip()}")
+
+
 def native_zip(checkout, assets, commit):
     archive = assets / filename("Linux-x64")
     with tempfile.TemporaryDirectory(dir=assets.parent) as work:
@@ -73,6 +86,7 @@ def native_zip(checkout, assets, commit):
     with zipfile.ZipFile(archive) as package:
         check(package.testzip() is None, "Damaged Linux archive")
         verify_desktop(package)
+    check_install(archive)
     print(sha(archive), archive.name)
 
 
@@ -201,6 +215,9 @@ def prepare(folder):
         for target in WEB_TARGETS:
             label = "Linux-x64-Portable" if target == "Linux-x64" else target
             (dist / f"Inkmosphere-{target}.zip").rename(assets / filename(label))
+        check_install(assets / filename("Linux-x64-Portable"))
+        if Path("/lib/ld-linux.so.2").exists():
+            check_install(assets / filename("Linux-x86"))
         native_zip(checkout, assets, commit)
         manifest = dict(tag=TAG, release=VERSION, commit=commit,
                         platforms={t: filename(t) for t in TARGETS})

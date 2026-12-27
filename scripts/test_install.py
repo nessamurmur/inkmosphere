@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import stat
 import subprocess
 import sys
@@ -588,6 +589,50 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
         self.invoke(ok=False)
         self.invoke("--unlink")
         self.assertFalse(self.link.exists())
+
+    def release_package(self, **extras):
+        checkout = Path(tempfile.mkdtemp(dir=self.root))
+        app = checkout / "app"
+        shutil.copytree(self.install.parent, app)
+        version = install.RELEASE["version"]
+        (app / "inkmosphere").write_text(f"""#!/bin/sh
+case "$1" in
+  --check) exit 0 ;;
+  --version) echo "Inkmosphere {version}" ;;
+  *) exec "{install.ROOT}/target/blood/setupfixture" "$0" "{version}" "$@" ;;
+esac
+""")
+        (app / "inkmosphere").chmod(0o700)
+        (app / "version.json").write_text(json.dumps(install.RELEASE))
+        for name in ("paper.zip", "speech/libvosk.so", "THIRD-PARTY.txt", "speech/NOTICE.txt",
+                     "speech/model/am/final.mdl"):
+            path = app / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("stand-in")
+        for name in ("files.json", "untouched.paper"):
+            (app / name).unlink()
+        for name, text in extras.items():
+            if text is None:
+                (app / name).unlink()
+            else:
+                (app / name).write_text(text)
+        inventory(app)
+        script = checkout / "scripts/package-linux.sh"
+        script.parent.mkdir()
+        script.write_text('cp -a app "$1"\n')
+        assets = checkout / "assets"
+        assets.mkdir()
+        with contextlib.redirect_stdout(io.StringIO()):
+            release.native_zip(checkout, assets, "0" * 40)
+
+    def test_a_release_package_must_pass_its_own_installer(self):
+        (self.home / ".inkmosphere").symlink_to(self.root)
+        with patch.dict(os.environ, HOME=str(self.home)):
+            self.release_package()
+        for extras, reason in (({"planet.svg": None}, "Missing planet.svg"),
+                               ({"a+b.txt": "voice"}, "Unexpected entry")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, f"Linux-x64.zip.*{reason}"):
+                self.release_package(**extras)
 
     def test_codex_disabled_configuration_is_untouched(self):
         config = self.home / ".codex/config.toml"
