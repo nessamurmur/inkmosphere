@@ -13,6 +13,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "portable"))
+from abi32.lower import expect, lower, plain
 import dependency
 
 GOOD = b"pinned" * 5000
@@ -125,6 +126,167 @@ class Bundler(unittest.TestCase):
         warning = self.prepare("0.21.5")
         self.assertIn("0.21.5", warning)
         self.assertIn("0.25.12", warning)
+
+
+SHARED = """
+@qconst_val_1 = hidden constant <{ ptr, [16 x i8] }> <{ ptr @.text, [16 x i8] zeroinitializer }>, align 8
+declare <4 x i32> @llvm.x86.sha256msg1(<4 x i32>, <4 x i32>) nounwind
+declare i64 @strtoll(ptr, ptr, i32) nounwind
+declare fastcc i64 @blood$std.rt.buf_alloc(i64, i64)
+define internal fastcc void @__blood_sha256_dispatch(ptr %state) #0 {
+  ret void
+}
+define internal fastcc void @__blood_sha256_shani(ptr %state) #2 {
+  ret void
+}
+define internal fastcc i32 @__blood_crc32_ieee_x86(i32 %crc) #3 {
+  ret i32 %crc
+}
+define internal fastcc i1 @__blood_has_pclmul() #0 {
+  ret i1 true
+}
+define void @text(i64 %w0, i64 %h0, i1 %rtse_1) #0 {
+  %rtsp_1 = inttoptr i64 %w0 to ptr
+  %rtsdp_1 = select i1 %rtse_1, ptr @.str_nl, ptr %rtsp_1
+  %rtsv0_1 = insertvalue { ptr, i64, i64 } poison, ptr %rtsdp_1, 0
+  %wp = inttoptr i64 %w0 to ptr
+  %s0 = insertvalue { ptr, i64, i64 } poison, ptr %wp, 0
+  %hwp = inttoptr i64 %h0 to ptr
+  %hs0 = insertvalue { ptr, i64, i64 } poison, ptr %hwp, 0
+  call void @lockdep_dispatch(ptr @__blood_cpuid_shani)
+  ret void
+}
+attributes #0 = { nounwind "target-cpu"="x86-64-v3" }
+attributes #2 = { nounwind "target-cpu"="x86-64-v3" "target-features"="+sha,+ssse3" }
+attributes #3 = { nounwind "target-cpu"="x86-64-v3" "target-features"="+pclmul" }
+"""
+LINUX = SHARED + """
+@environ = external global ptr
+declare i64 @read(i32, ptr, i64) nounwind
+define void @start(i32 %f, ptr %b, i64 %n) #0 {
+  %got = call i64 @read(i32 %f, ptr %b, i64 %n)
+  %env = load volatile ptr, ptr @environ, align 8
+  br i1 %secure, label %disable, label %read_env
+}
+"""
+WINDOWS = SHARED + """
+declare ptr @VirtualAlloc(ptr, i64, i32, i32) nounwind
+declare i32 @SetFilePointerEx(ptr, i64, ptr, i32) nounwind
+declare i32 @ReadFile(ptr, ptr, i32, ptr, ptr) nounwind
+declare i32 @send(ptr, ptr, i32, i32) nounwind
+declare i32 @memcmp(ptr, ptr, i64) nounwind
+define void @start(ptr %f, ptr %b, i32 %n) #0 {
+  %got = call i32 @ReadFile(ptr %f, ptr %b, i32 %n, ptr null, ptr null)
+  br i1 %has_env, label %chk0, label %install
+}
+!0 = !{!"/alternatename:blood_restore_abnormal_exit=__blood_default_blood_restore_abnormal_exit"}
+"""
+RESPELLED = [
+    ('"target-cpu"="x86-64-v3"', '"target-cpu"="x86-64-v4"', '"target-cpu"="x86-64-v4"'),
+    ("#2 = {", "#4 = {", '"target-features"="+sha,+ssse3"'),
+    ("declare <4 x i32> @llvm.x86", "declare <4 x i32>  @fn(ptr) @llvm.x86", "@llvm.x86.sha256msg1"),
+    ("define internal fastcc void @__blood_sha256_shani", "define hidden void @__blood_sha256_shani", "@__blood_sha256_shani"),
+    ("@__blood_crc32_ieee_x86", "@__blood_crc32_fold_x86", "@__blood_crc32_fold_x86"),
+    ("fastcc i1 @__blood_has_pclmul", "i1 @__blood_has_pclmul", "@__blood_has_pclmul"),
+]
+RESPELLED_32 = [
+    ("{ ptr, i64, i64 } poison, ptr %wp", "{ptr, i64, i64} poison, ptr %wp", "%wp"),
+    ("%s0 = insertvalue { ptr, i64, i64 }", "%s1 = load {ptr, i64, i64}, ptr %s\n  %s0 = insertvalue { ptr, i64, i64 }",
+     "{ptr, i64, i64}"),
+    ("ptr %hwp, 0", "ptr %high, 0", "%hwp"),
+    ("%rtse_1, ptr @.str_nl", "%rtse_1, ptr @.empty", "@.str_nl"),
+    ("  %wp = ", "  %rtsdp_2 = select i1 %rtse_1, ptr @.str_nl, ptr %rtsp_1\n  %wp = ", "%rtsdp_2"),
+    ("@qconst_val_1", "@constant_1", "@qconst_val_"),
+    ("[16 x i8] }>", "[16 x i8], ptr }>", "@qconst_val_1"),
+    ("@strtoll(ptr, ptr, i32)", "@readv(i32, ptr, i64)", "@readv"),
+]
+RESPELLED_LINUX = [
+    ("label %disable, label %read_env", "label %off, label %read_env", "%read_env"),
+    ("label %disable, label %read_env", "label %disable, label %inspect", "%read_env"),
+    ("@environ", "@__environ", "@environ"),
+    ("@read(i32, ptr, i64) nounwind", "@read(i32, ptr, i64) nounwind\n@table = global ptr @read", "ptr @read"),
+]
+RESPELLED_WINDOWS = [
+    ("label %chk0, label %install", "label %check, label %install", "%has_env"),
+    ("alternatename:blood", "alternatename:rt", "alternatename"),
+    ("i64, i32, i32) nounwind", "i64, i32, i32) nounwind willreturn", "@VirtualAlloc"),
+    ("@send(ptr, ptr, i32, i32) nounwind", "@send(ptr, ptr, i32, i32) nounwind willreturn", "@send"),
+    ("i32 %n, ptr null, ptr null)", "i32 %n, ptr @ReadFile, ptr null)", "ptr @ReadFile"),
+]
+
+
+class CompilerOutput(unittest.TestCase):
+    def rewrite(self, module, windows):
+        expect(["", module], windows)
+        return lower(module, windows)
+
+    def test_known_output_is_rewritten(self):
+        linux, windows = self.rewrite(LINUX, False), self.rewrite(WINDOWS, True)
+        for module in (linux, windows):
+            for line in ("@qconst_val_1 = hidden constant <{ ptr, i32, [16 x i8] }> <{ ptr @.text, i32 0, [16 x i8]",
+                         "%rtsdp_1 = select i1 %rtse_1, i64 ptrtoint (ptr @.str_nl to i64), i64 %w0",
+                         "%s0 = insertvalue { i64, i64, i64 } poison, i64 %w0, 0",
+                         "%hs0 = insertvalue { i64, i64, i64 } poison, i64 %h0, 0"):
+                self.assertIn(line, module)
+        self.assertIn("call i64 @n_read(i32 %f", linux)
+        self.assertIn("ptr @n_environ", linux)
+        self.assertIn("br label %disable", linux)
+        self.assertIn("call i32 @n_ReadFile(ptr %f", windows)
+        self.assertIn("call x86_stdcallcc ptr @VirtualAlloc(ptr %x0, i32 %a1", windows)
+        self.assertIn("br label %done", windows)
+
+    def test_a_changed_spelling_stops_a_32_bit_build(self):
+        for module, windows, extra in ((LINUX, False, RESPELLED_LINUX), (WINDOWS, True, RESPELLED_WINDOWS)):
+            for old, new, named in (*RESPELLED, *RESPELLED_32, *extra):
+                with self.subTest(windows=windows, new=new):
+                    self.assertIn(old, module)
+                    with self.assertRaises(ValueError) as refusal:
+                        self.rewrite(module.replace(old, new), windows)
+                    self.assertIn("portable/abi32", str(refusal.exception))
+                    self.assertIn(named, str(refusal.exception).replace("\\", ""))
+
+    def test_the_android_emulator_build_stops_on_a_changed_spelling(self):
+        module = SHARED + "declare ptr @__errno_location() nounwind\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            clang, source, compiled = (Path(tmp) / name for name in ("clang", "module.ll", "compiled"))
+            clang.write_text(f"#!/bin/sh\ncat > '{compiled}'\n")
+            clang.chmod(0o755)
+
+            def adapt(text):
+                source.write_text(text)
+                compiled.unlink(missing_ok=True)
+                return subprocess.run([sys.executable, "-IB", ROOT / "android/ndk-x64.py", "-c", "--", source],
+                                      env=dict(os.environ, PAPER_ANDROID_CLANG=str(clang)), capture_output=True, text=True)
+
+            self.assertEqual(adapt(module).returncode, 0)
+            self.assertIn("declare ptr @__errno()", compiled.read_text())
+            self.assertNotIn("target-cpu", compiled.read_text())
+            for old, new, named in (*RESPELLED, ("@__errno_location()", "@__errno_location ()", "@__errno_location")):
+                with self.subTest(new=new):
+                    result = adapt(module.replace(old, new))
+                    self.assertEqual(result.returncode, 1)
+                    self.assertRegex(result.stderr, "^The Blood compiler output has changed.*portable/abi32")
+                    self.assertIn(named, result.stderr)
+                    self.assertFalse(compiled.exists())
+
+    @unittest.skipUnless(shutil.which("blood"), "Blood compiler")
+    def test_the_installed_compiler_still_writes_what_the_rewrites_expect(self):
+        subprocess.run(["blood", "pkg", "fetch"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+        with tempfile.TemporaryDirectory() as tmp:
+            def emit(target, entry):
+                folder = Path(tmp) / f"{target}-{entry}"
+                subprocess.run(["blood", "build", "--emit", "ir", "--target", target, entry, "-o", folder],
+                               cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return [path.read_text(encoding="utf-8") for path in sorted(folder.glob("*.ll"))]
+
+            for target in ("linux-x64", "windows-x64"):
+                with self.subTest(target=target):
+                    modules = emit(target, "host.main")
+                    expect(modules, target == "windows-x64")
+                    for module in modules:
+                        lower(module, target == "windows-x64")
+            for module in emit("linux-x64", "android.root"):
+                plain(module)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,9 @@
 import re
 
+from .lower import refuse
+
+RESTORE = "/alternatename:blood_restore"
+CRASH_GUARD = "br i1 %has_env, label %chk0, label %install"
 SOCKETS = "accept bind closesocket connect getpeername getsockname getsockopt ioctlsocket listen recv send setsockopt".split()
 CRT = "main strlen memcmp memchr malloc snprintf _aligned_malloc __p___argv __p__environ".split()
 SPECIAL = """WSAPoll GetQueuedCompletionStatusEx UpdateProcThreadAttribute SetInformationJobObject
@@ -8,7 +12,7 @@ CreateThread FlsAlloc GetProcAddress""".split()
 
 
 def wrap(s):
-    s = s.replace("/alternatename:blood_restore", "/alternatename:_blood_restore").replace(
+    s = s.replace(RESTORE, "/alternatename:_blood_restore").replace(
         "=__blood_default_blood_restore", "=___blood_default_blood_restore"
     )
     code = []
@@ -54,5 +58,10 @@ def wrap(s):
         r"^declare (i16|i32|i64|ptr|void) @([A-Za-z_0-9]+)\(([^()]*)\) nounwind$", one, s, flags=re.M
     )
     s = re.sub(r"@(" + "|".join(names) + r")\(", r"@n_\1(", s)
-    s = s.replace("br i1 %has_env, label %chk0, label %install", "br label %done")
+    s = s.replace(CRASH_GUARD, "br label %done")
+    refuse(
+        s,
+        r"^declare [^\n@]*@(?:[A-Z]\w*|" + "|".join(SOCKETS) + r")\([^\n]*",
+        r"\bptr @(?:[A-Z]\w*|" + "|".join(names) + r")\b",
+    )
     return s + "\n" + "\n".join(code) + "\n"

@@ -20,7 +20,8 @@ Build from a 64-bit Linux machine with the pinned Blood compiler, clang,
 Zig 0.15.2, a C++17 compiler and the LLVM 19 development package. Set
 `LLVM_CONFIG` if the command is not named `llvm-config-19`. Run
 `python3 -IB portable/build.py linux/386 linux/arm windows/386` from the
-checkout. For an ABI or toolchain update, recheck the IR substitutions and
+checkout. The build stops and names the text when compiler output no longer
+matches a rewrite. For an ABI or toolchain update, update that rewrite and
 run the programs themselves. Checking ELF and PE headers alone misses
 truncation of small strings, incorrect file flags and lost save acknowledgments.
 
