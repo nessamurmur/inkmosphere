@@ -138,7 +138,13 @@ faults=(
     ink/arrow 'One rule finds the tip of an arrow'
         's/for reversed in \[false,true\] {/for reversed in [false] {/' 'a second head on an arrow drawn head first'
     ink/arrow 'Ordinary strokes of any size, angle and pen speed'
-        's/if retraced { .Some(index_at(n,i,reversed)) } else { .None }/.Some(index_at(n,i,reversed))/' 'an ordinary stroke taken for an arrow'
+        's/if first \&\& distance/if distance/' 'a check mark taken for an arrow'
+    ink/arrow 'An arrow drawn from either end at any angle'
+        's/first_peak(points,reversed),false/farthest(points,reversed),false/' 'a second head on an arrow whose pen passed the tip'
+    ink/arrow 'The number 9 and a row of loops'
+        '/if !outward \&\& !retraced/d' 'the number 9 taken for an arrow'
+    ink/arrow "The desktop's right-pointing rule"
+        's/ || magnitude(end.y-tip.y) <= limit//' 'a line with one wing moving on the desktop'
     ink/arrow 'Lines, loops, letters, marks'
         's/ || tip.distance(end) > span\*0.48//;s/if distance > span\*0.48 { return .None }//' 'a sideways letter T taken for an arrow'
     ink/arrow 'A drawn head starts near the tail'
@@ -155,12 +161,18 @@ faults=(
         's/let original = ink.rightward_arrow(points)/let original = ink.drawn_arrow(points)/' 'a two-headed desktop arrow turning around'
     app/canvas 'The head of a bent arrow goes around the bend'
         's/let trail = a.trail(points,t)/let trail = a.route(points)/' 'a bent desktop arrow inked ahead of its head'
+    app/canvas 'A moving arrowhead leaves the strokes'
+        '/Gtk.restore(cr)/d' 'strokes painted after an arrowhead shifted with it'
+    browser/paint 'A kept motion on an upright arrow'
+        's/line\[0\].x > line/line[0].x >= line/' 'an upright arrow running backwards'
     models/motion 'Motion adds no head to an arrow drawn from either end'
         's/if m.rightward \&\& a.unit/if a.unit/' 'a Motion model that forgets left and vertical arrows'
     client/delivery 'Only the current window can cancel'
         's/if c.link.window == window { close(mut c) }/close(mut c)/' 'an old window ending the current link'
     setup/files 'Setup follows a linked home'
         's/try { std.sys.Fs.resolve(path)? } catch { _ => fail ink.err("Check your home directory.") }/path/' 'an installer refusing a linked home folder'
+    setup/files 'Setup follows a linked home'
+        '/"$named\/\/"/d' 'a menu entry written outside the home folder'
 )
 printf '%s\0' "${faults[@]}" | xargs -0 -n 4 -P "$(nproc)" bash -c 'caught "$@"' _
 
