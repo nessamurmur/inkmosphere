@@ -78,7 +78,7 @@ class Compositor:
         self.client = client
         self.types = {DISPLAY: "wl_display", TABLET: "zwp_tablet_v2",
                       PEN: "zwp_tablet_tool_v2", ERASER: "zwp_tablet_tool_v2"}
-        self.read = b""
+        self.read = self.unsent = b""
         self.buffers = {}
         self.callbacks = {}
         self.surface = self.shell = self.toplevel = self.output = self.mouse = None
@@ -92,7 +92,11 @@ class Compositor:
         return struct.pack("=II", obj, (8 + len(data)) << 16 | op) + data
 
     def send(self, obj, event, *args):
-        self.client.sendall(self.packet(obj, event, *args))
+        self.unsent += self.packet(obj, event, *args)
+
+    def flush(self):
+        self.client.sendall(self.unsent)
+        self.unsent = b""
 
     def stamp(self):
         self.serial += 1
@@ -155,6 +159,7 @@ class Compositor:
                 fd.write(layout)
                 fd.seek(0)
                 keymap = self.packet(new, "keymap", XKB_V1, len(layout))
+                self.flush()
                 fds = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, encode(fd.fileno()))]
                 assert self.client.sendmsg([keymap], fds) == len(keymap)
             self.send(new, "repeat_info", 25, 400)
@@ -196,6 +201,7 @@ class Compositor:
     def pump(self, seconds=.035, until=None):
         limit = time.monotonic() + seconds
         while time.monotonic() < limit:
+            self.flush()
             if until and until():
                 return
             if not select.select([self.client], [], [], .01)[0]:

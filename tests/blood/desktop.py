@@ -75,7 +75,7 @@ class Peer:
 
     def quiet(self):
         time.sleep(0.18)
-        assert self.lines.empty(), "spurious receipt or disclosure"
+        assert self.lines.empty(), f"spurious receipt or disclosure {self.lines.get()}"
 
     def request(self, method, **params):
         self.n += 1
