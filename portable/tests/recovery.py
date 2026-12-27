@@ -116,7 +116,7 @@ def recorder(page, server):
     page.keyboard.up("v")
     page.keyboard.down("v")
     title(page, "Listening", 15000)
-    page.wait_for_function("window.heard", timeout=15000)
+    page.wait_for_function("()=>window.heard", timeout=15000)
     page.keyboard.up("v")
     title(page, "Voice note ready", 15000)
     assert server.loads == 2, server.loads

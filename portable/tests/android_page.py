@@ -19,6 +19,7 @@ window.full=false
 window.offers=[]
 window.asked=[]
 window.recorders=0
+window.sounding=false
 window.InkAndroid={
   offer(data){offers.push(data);return accept},
   readBack(text,job){asked.push({text,job});return accept}
@@ -30,7 +31,11 @@ window.Vosk={createModel:async()=>({KaldiRecognizer:class {
   remove(){}
 }})}
 window.MediaRecorder=class extends MediaRecorder {
-  constructor(...options){super(...options);recorders++}
+  constructor(...options){
+    super(...options)
+    recorders++
+    this.addEventListener("start",()=>{sounding=true})
+  }
 }
 const add=IDBObjectStore.prototype.add
 IDBObjectStore.prototype.add=function(row){
@@ -113,7 +118,7 @@ def note(page):
     title(page, "Paper ready")
     command(page, "start")
     title(page, "Listening")
-    page.wait_for_timeout(300)
+    page.wait_for_function("()=>sounding", timeout=15000)
     command(page, "stop")
     title(page, "Voice note ready")
     assert page.evaluate("recorders") == 1
@@ -124,7 +129,7 @@ def note(page):
     page.evaluate("accept=true")
     command(page, "read")
     title(page, "Reading voice note")
-    page.wait_for_function("asked.length===2", timeout=5000)
+    page.wait_for_function("()=>asked.length===2", timeout=5000)
     assert page.evaluate("asked.map(({text})=>text)") == ["a simulated voice note"]*2
     page.evaluate("""window.dispatchEvent(new CustomEvent("inkreadend",
         {detail:{job:asked[1].job,warning:false}}))""")
