@@ -359,6 +359,14 @@ def linked(exe, env, root, ui):
         mcp.request("initialize",protocolVersion="2025-06-18")
         assert app.read("ready") == {"kind":"ready"}
         ui.focus()
+        blank = ui.frame(None).tobytes()
+        ui.press(SHIFT,"h")
+        wait_for(lambda: ui.frame(None).tobytes() != blank,"Help over a linked paper")
+        help_open = ui.frame(None).tobytes()
+        ui.drag((230,435))
+        ui.press(SHIFT,"h")
+        wait_for(lambda: ui.frame(None).tobytes() != help_open,"Help to close")
+        assert ui.frame(None).tobytes() == blank, "Cancel in Help left a notice"
         ui.drag((120,240), (380,240))
         ui.drag((630,350),(670,350))
         expect(page,2,"draw")

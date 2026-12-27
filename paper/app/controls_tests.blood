@@ -143,12 +143,11 @@ test "Clicks open Help, swap the pen buttons, close Help and list the papers" {
     } }
 }
 
-test "Today a click on Cancel in linked Help asks for /paper stop and leaves Help open" {
+test "A click on Cancel in linked Help does nothing" {
     provide { std.sys.Host, Gtk, Gio } { provide { std.sys.MemFs } {
         let a = desk(1024.0,720.0,.Help)?
         a.launch.mode = .Conversation
-        assert click(mut a,230.0,435.0) == "Use /paper stop, then /paper NAME in this chat."
-        assert a.panel == .Help
+        assert click(mut a,230.0,435.0) == "" && a.panel == .Help && a.notice == ""
         discard(move a)
     } }
 }
