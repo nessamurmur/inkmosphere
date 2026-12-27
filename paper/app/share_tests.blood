@@ -1,20 +1,5 @@
 namespace app
 
-test "A share lasts five minutes and is gone once it is withdrawn" {
-    provide { std.sys.Host } { provide { std.sys.Clock.Test } {
-        let content = Content { line: .Some(Selection { revision: 1, stroke_ids: [1], png: "picture" }) }
-        let share = publish(move content,"a note")?
-        let path = std.path.join(share.dir,"snapshot.json")
-        std.sys.Clock.Test.advance(std.time.nanos(299_999_999_999))
-        let early = share.expired()
-        std.sys.Clock.Test.advance(std.time.nanos(1))
-        let late = share.expired()
-        let kept = std.sys.Fs.exists(path) ?? false
-        share.withdraw()
-        assert !early && late && kept && !(std.sys.Fs.exists(path) ?? true)
-    } }
-}
-
 test "Every request copied from the desktop can be pasted into a linked chat" {
     let drawing = ink.Document { revision: 1, scope: .Sheet, size: ink.pt(1,1), strokes: [] }
     provide { std.sys.Host } { provide { std.sys.Env.Test, std.sys.MemFs } {
@@ -30,15 +15,17 @@ test "Every request copied from the desktop can be pasted into a linked chat" {
     } }
 }
 
-test "A desktop share ends five minutes after it was made" {
+test "A share lasts five minutes and is gone once it is withdrawn" {
     provide { std.sys.Host } { provide { std.sys.Env.Test, std.sys.MemFs, std.sys.Clock.Test } {
         std.sys.Fs.create_dir(temp_root())?
         let share = publish(Content { line: .Some(Selection { revision: 1, stroke_ids: [1], png: "" }) },"")?
+        let path = std.path.join(share.dir,"snapshot.json")
         std.sys.Clock.Test.advance(std.time.nanos(299_999_999_999))
-        let before = share.expired()
+        let early = share.expired()
         std.sys.Clock.Test.advance(std.time.nanos(1))
-        let after = share.expired()
+        let late = share.expired()
+        let kept = std.sys.Fs.exists(path) ?? false
         Share.withdraw(move share)
-        assert !before && after
+        assert !early && late && kept && !std.sys.Fs.exists(path)?
     } }
 }
