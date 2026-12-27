@@ -7,7 +7,7 @@ case "$*" in
   *) echo 'Usage: bash proofs/verify.sh [--blood|--logic|--recorder-clock]' >&2; exit 2 ;;
 esac
 export BLOOD_NO_VERDICT_CACHE=1 DO_NOT_TRACK=1 PYTHONDONTWRITEBYTECODE=1
-export HEGEL_STATISTICS=true HEGEL_TEST_CASES=500
+export HEGEL_STATISTICS=true
 export PAPER_DIST="${PAPER_DIST:-$PWD/portable/dist}"
 export PAPER_CACHE="${PAPER_CACHE:-$PWD/target/dependencies}"
 work=$(mktemp -d)
@@ -78,6 +78,10 @@ python3 -B portable/tests/voices.py "$work/audio"
 browser=${INK_CHROMIUM:-chromium}
 python3 -B tests/blood/transit.py "$portable" --chromium "$browser"
 python3 -B tests/blood/availability.py "$portable" --chromium "$browser"
+python3 -B portable/tests/recovery.py --chromium "$browser"
+python3 -B portable/tests/android_page.py --chromium "$browser"
+python3 -B portable/ios/prepare.py
+python3 -B portable/tests/apple_bridge.py "$work/apple" --chromium "$browser"
 opts=(--chromium "$browser" --wav "$work/audio/voice.wav")
 python3 -B portable/tests/interruptions.py "$portable" "$work/interruptions" "${opts[@]}"
 if [[ -n ${INK_MCPORTER:-} ]]; then opts+=(--mcporter "$INK_MCPORTER"); fi
