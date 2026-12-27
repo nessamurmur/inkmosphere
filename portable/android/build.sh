@@ -23,10 +23,13 @@ api="$deps/android-all-15-robolectric-14663667-2.jar"
 r8="$deps/r8-8.7.18.jar"
 aapt="$deps/aapt2-8.7.3-12006047-linux.jar"
 sig="${PAPER_APKSIG:-$out/apksig.jar}"
-if ! test -f "$sig"; then
-  curl --fail --location --output "$sig" \
-    https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.7.3/apksig-8.7.3.jar
-fi
+python3 -IB - "$sig" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path("..").resolve()))
+from dependency import apksig
+apksig(Path(sys.argv[1]))
+PY
 printf '%s  %s\n' \
   34ffc4b2ab328bb255d5e4752a20d50f815a739dbe4340b6819057b2f56cc132 "$api" \
   028916a040b58f34c9c89984e1bc48f8da6581662014f2b66391860def8b9c36 "$aapt" \

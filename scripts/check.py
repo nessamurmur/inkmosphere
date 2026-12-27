@@ -80,7 +80,7 @@ if __name__ == "__main__":
     check_versions()
     check_links()
     check_cuts()
-    for script in ("scripts/test_check.py", "proofs/measurements/check.py"):
+    for script in ("scripts/test_check.py", "scripts/test_build.py", "proofs/measurements/check.py"):
         subprocess.run([sys.executable, "-B", script], check=True, cwd=ROOT)
     for command in (["-m", "unittest", "-v", "test_worker"], ["check_model.py"]):
         subprocess.run(

@@ -1,6 +1,3 @@
-import gzip
-import hashlib
-import io
 import json
 from pathlib import Path
 import shutil
@@ -12,7 +9,7 @@ import zipfile
 
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here))
-from dependency import ONNX_RUNTIME, VOSK_BROWSER, get, vosk_model
+from dependency import ONNX_RUNTIME, VOSK_BROWSER, get, speech_archive, vosk_model
 from sample import example_events
 from static_speech import static_worker
 from embed import checked_assets
@@ -29,25 +26,7 @@ browser = get(cache / "browser.tgz", f"https://registry.npmjs.org/vosk-browser/-
               "fd16fc7e64c935d7a79cf07c8f67d84232b6485376a59144af8a234979a9a4b4")
 with tarfile.open(browser) as package:
     (assets/"vosk.js").write_bytes(static_worker(package.extractfile("package/dist/vosk.js").read()))
-model = vosk_model(cache)
-dest = speech/"model.tar.gz"
-if not dest.exists():
-    with zipfile.ZipFile(model) as archive, gzip.GzipFile(str(dest)+".part", "wb", compresslevel=5, mtime=0) as gz:
-        with tarfile.open(fileobj=gz,mode="w",format=tarfile.USTAR_FORMAT) as tar:
-            for member in archive.infolist():
-                info = tarfile.TarInfo("model/" + member.filename.split("/",1)[1])
-                if member.is_dir():
-                    info.type = tarfile.DIRTYPE
-                    info.mode = 0o755
-                    tar.addfile(info)
-                    continue
-                data = archive.read(member)
-                info.size = len(data)
-                tar.addfile(info,io.BytesIO(data))
-    Path(str(dest)+".part").replace(dest)
-with gzip.open(dest, "rb") as data:
-    if hashlib.file_digest(data, "sha256").hexdigest() != "c16fdddf54ed4182ffc50858c0bba108d8f669ae07272b458089b2d5532f5003":
-        raise ValueError("Unexpected speech archive. Choose a fresh output directory.")
+speech_archive(vosk_model(cache), speech/"model.tar.gz")
 
 kitten = "https://huggingface.co/KittenML/kitten-tts-2-nano/resolve/0843ae614780b04e4260c91b601e374c4b81250d/"
 for source, name, digest in (
