@@ -1,0 +1,29 @@
+namespace host
+
+priv fn ask(mut s: Server, mut book: store.Journal, body: str) -> str needs { std.sys.Fs, std.sys.Random } {
+    let work = try { paper(mut s,mut book,std.bytes.of_str(body),0)? } catch { ink.Error { message } => return message }
+    match move work { .Done(text) => text, _ => "unexpected" }
+}
+
+priv fn stroke(tab: str, id: str, base: u32) -> str {
+    let event = "{\"id\":\"$id\",\"base\":$base,\"change\":{\"kind\":\"draw\",\"points\":[[1,2],[9,2]]}}"
+    "{\"op\":\"save\",\"tab\":\"$tab\",\"event\":$event}"
+}
+
+test "Loading the page again opens a paper that another program replaced" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("inkmosphere-host")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = store.join(dir.path(),"page.paper")
+        let book = store.Journal.open_portable(path)?
+        defer store.Journal.close(move book)
+        let s = quiet_server()
+        let _ = ask(mut s,mut book,"{\"op\":\"open\"}")
+        assert ask(mut s,mut book,stroke(s.window.tab,"one",0)) == portal.OK
+        std.sys.Fs.write("$path.synced",std.sys.Fs.read(path)?)?
+        std.sys.Fs.rename("$path.synced",path)?
+        assert ask(mut s,mut book,stroke(s.window.tab,"two",1)) == "The sheet changed. Reopen it before writing again."
+        assert std.text.contains(ask(mut s,mut book,"{\"op\":\"open\"}"),"\"id\":\"one\"") && !book.failed()
+        assert ask(mut s,mut book,stroke(s.window.tab,"two",1)) == portal.OK
+    }
+}

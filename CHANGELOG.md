@@ -5,7 +5,9 @@
 If another program replaces the file of an open paper, the next stroke is
 refused with a request to reopen the sheet. Earlier versions kept drawing
 and lost every later stroke. Renamed and deleted papers still accept
-strokes until another file takes their old name.
+strokes until another file takes their old name. To open the file again
+after a refused or failed save, choose the paper from the list or reload
+the page. Before, you had to quit the app.
 
 On the web and in the Android WebView edition, a pen stroke now stays when
 the system cancels a palm touch beside it. A cancelled touch stops a voice

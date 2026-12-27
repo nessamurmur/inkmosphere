@@ -38,6 +38,55 @@ test "A paper replaced by another file refuses the next stroke and stays refused
     }
 }
 
+priv fn overwrite(path: str, data: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path,.ReadWrite)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.truncate(fd,0)?
+    std.sys.Fs.write_all(fd,data)?
+}
+
+test "Reopening a refused paper takes the file on disk and its lock, or stays refused" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("inkmosphere-store")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        for same in [true,false] {
+            let path = join(dir.path(),"same-$same.paper")
+            let j = Journal.open(path)?
+            defer Journal.close(move j)
+            assert answer(mut j,0,1) == "saved 1" && answer(mut j,1,2) == "saved 2"
+            let whole = std.sys.Fs.read(path)?
+            if !same { replace(path,.Blank)? }
+            overwrite(path,std.bytes.of_str("Digital Paper 2\t"))?
+            j.reopen_failed()?
+            assert !j.failed() && answer(mut j,2,3) == CHANGED
+            assert (try j.reopen_failed()).is_err() && j.failed() && j.page.revision() == 2
+            if !same { whole.clear() }
+            overwrite(path,whole.view_of())?
+            j.reopen_failed()?
+            let kept: u32 = if same { 2 } else { 0 }
+            assert !j.failed() && j.page.revision() == kept
+            assert (try reopen(path)).is_err()
+            j.reopen_failed()?
+            assert answer(mut j,kept,3) == "saved ${kept+1}"
+        }
+    }
+}
+
+test "Reopening a refused portable paper accepts a file cut inside its first line" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("inkmosphere-store")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = join(dir.path(),"cut.paper")
+        let j = Journal.open_portable(path)?
+        defer Journal.close(move j)
+        assert answer(mut j,0,1) == "saved 1"
+        overwrite(path,std.bytes.of_str("Digital"))?
+        assert answer(mut j,1,2) == CHANGED
+        j.reopen_failed()?
+        assert j.page.revision() == 0 && answer(mut j,0,1) == "saved 1"
+    }
+}
+
 @derive(Copy,std.Show)
 priv enum Leftover { Nothing, Link, Folder, DanglingLink, LinkLoop }
 

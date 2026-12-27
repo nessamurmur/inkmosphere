@@ -18,7 +18,7 @@ blood pkg fetch
 blood check
 blood lint
 blood lint --dead paper >"$work/unused" 2>&1 || true
-diff <(printf '%s\n' android.root client.root practice.root store.Journal.failed web.root) \
+diff <(printf '%s\n' android.root client.root practice.root web.root) \
     <(awk '/^only tests use it/ {tests=1}
            $2 ~ "^paper/" && !(tests && $2 ~ "^paper/models/") {print $1}' "$work/unused" | sort) || {
     echo 'Nothing in the app calls the functions marked ">". Names marked "<" are missing from the lint report.' >&2

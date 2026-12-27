@@ -268,6 +268,31 @@ def check(binary, handler_timeout=4):
             page("close")
         assert (root / "book/page.paper").read_bytes() == journal
         print("PASS unconfigured device fallback and no edits or private speech in the journal.")
+        if os.name != "nt":
+            reload(binary, root, settings, handler_timeout)
+
+
+def reload(binary, root, settings, handler_timeout):
+    path = root / "book/page.paper"
+    with launch(binary, root, settings, handler_timeout) as (_, headers):
+        def page(op, status=200, **kwargs):
+            return post("/paper", dict(op=op, tab=opened["tab"], **kwargs), status, **headers)
+
+        opened = {"tab": ""}
+        opened = page("open")
+        copy = path.with_suffix(".synced")
+        shutil.copy(path, copy)
+        copy.replace(path)
+        second = dict(EVENT, id="second", base=1)
+        assert page("save", 409, event=second) == {"error": "The sheet changed. Reopen it before writing again."}
+        assert "error" in page("save", 409, event=second)
+        opened = page("open")
+        assert opened["events"] == [EVENT]
+        assert page("save", event=second) == {"ok": True}
+        opened = page("open")
+        assert opened["events"] == [EVENT, second]
+        page("close")
+    print("PASS reloading the page opens a replaced paper again.")
 
 
 def discovery(binary):

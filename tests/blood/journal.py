@@ -8,6 +8,7 @@ import subprocess
 from desktop import CTRL, SHIFT, events, expect, isolated, launch, wait_for
 from session import close
 from sheet import encode
+from titles import rapid
 
 
 def refused(exe, env, path):
@@ -120,20 +121,21 @@ def lengthen(page):
 
 def replace(page):
     copy = page.with_suffix(".synced")
-    shutil.copyfile(page, copy)
+    shutil.copy(page, copy)
     os.replace(copy, page)
 
 
-def outside_changes(exe, env, root, ui):
-    def notice():
-        return ui.frame(None).crop((15, 650, 760, 720)).tobytes()
+def notice(ui):
+    return ui.frame(None).crop((15, 650, 760, 720)).tobytes()
 
+
+def outside_changes(exe, env, root, ui):
     def first_stroke(page):
         ui.focus()
         ui.drag((80, 100), (200, 100))
         expect(page, 1, "draw")
         ui.painted(page.stem, paper=(140, 200), ink=(140, 100))
-        return notice()
+        return notice(ui)
 
     def refusal(name, change):
         page = root.parent/(name+".paper")
@@ -142,10 +144,10 @@ def outside_changes(exe, env, root, ui):
             change(page)
             changed = page.read_bytes()
             ui.drag((80, 200), (200, 200))
-            first = wait_for(lambda: notice() != quiet and notice(), f"refusal on a {name} paper")
+            first = wait_for(lambda: notice(ui) != quiet and notice(ui), f"refusal on a {name} paper")
             ui.painted(name+"-refused", paper=(140, 200), ink=(140, 100))
             ui.drag((80, 300), (200, 300))
-            wait_for(lambda: notice() not in (quiet, first), f"second refusal on a {name} paper")
+            wait_for(lambda: notice(ui) not in (quiet, first), f"second refusal on a {name} paper")
             assert page.read_bytes() == changed
             close(app, ui)
         assert page.read_bytes() == changed
@@ -158,7 +160,7 @@ def outside_changes(exe, env, root, ui):
             change(page, moved)
             ui.drag((80, 200), (200, 200))
             ui.painted(name+"-followed", paper=(140, 240), ink=(140, 200))
-            assert notice() == quiet and not page.exists()
+            assert notice(ui) == quiet and not page.exists()
             close(app, ui)
         assert not page.exists()
         return moved
@@ -176,6 +178,33 @@ def outside_changes(exe, env, root, ui):
     print("PASS a replaced paper refuses ink until reopened, renamed and deleted papers keep drawing", flush=True)
 
 
+def listed(exe, env, root, ui):
+    with launch(exe, env) as app:
+        ui.focus()
+        ui.press(CTRL, "o")
+        ui.panel("list")
+        rapid(ui, "s", "w", "a", "p", "Return")
+        ui.focus("swap · Inkmosphere")
+        page = root/"named/swap.paper"
+        for change in (replace, lengthen):
+            count = len(events(page))
+            quiet = notice(ui)
+            ui.drag((80, 100+80*count), (200, 100+80*count))
+            expect(page, count+1, "draw")
+            change(page)
+            ui.drag((80, 640), (200, 640))
+            wait_for(lambda: notice(ui) != quiet, "refusal before reopening from the list")
+            assert len(events(page)) == count+1
+            ui.press(CTRL, "o")
+            ui.panel("reopen")
+            rapid(ui, "s", "w", "a", "p", "Return")
+            ui.focus("swap · Inkmosphere")
+            ui.drag((80, 140+80*count), (200, 140+80*count))
+            expect(page, count+2, "draw")
+        close(app, ui)
+    print("PASS choosing a refused paper from the list opens the file again", flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("exe", type=Path)
@@ -188,3 +217,4 @@ if __name__ == "__main__":
         malformed(exe, env, root, page)
         outside_changes(exe, env, root, ui)
         legacy(exe, env, root, ui, page)
+        listed(exe, env, root, ui)

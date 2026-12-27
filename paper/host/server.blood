@@ -13,7 +13,10 @@ priv fn paper(mut s: Server, mut book: store.Journal, body: [u8], now: u64) -> p
     let cmd = try { std.json.decode_bytes<portal.Command>(body)? }
         catch { std.json.Bad { .. } => fail ink.err("bad input") }
     let keys = portal.Keys {}
-    if cmd.op == "open" { keys.id = store.uuid()? }
+    if cmd.op == "open" {
+        keys.id = store.uuid()?
+        book.reopen_failed()?
+    }
     if cmd.op == "ask" || cmd.op == "share" {
         keys.id = store.uuid()?
         keys.read = store.uuid()?
