@@ -18,7 +18,7 @@ test "Each answer to a poll has its own notice, and only a failed or expired sha
         b.delivery.id = "shared"
         b.delivery.phase = .Polling
         let out = dispatch(mut b,.Poll { epoch: b.delivery.epoch, reply: std.json.decode<Report>(answer)? })?
-        assert notice == "" || told(out,notice)
+        assert (notice == "" && out.effects.len() == 1) || told(out,notice)
         assert (b.delivery.phase == .Scheduled) == again && (b.delivery.id == "shared") == again
     }
 }

@@ -125,10 +125,17 @@ test "A pasted request can neither take over a linked turn nor settle it" {
     }
 }
 
+test "Only the current window can cancel a drawing or end the link" {
+    let c = offered(false)
+    let _ = c.step(.Cancel { window: 2, id: ID },0)
+    let _ = c.step(.Exit { window: 2 },0)
+    assert c.step(.Claim { ticket: 2, chat: "owner", online: true },0) == receipt(ID,.Claim)
+}
+
 test "A linked turn ends five minutes after its offer, however late it was claimed or posted" {
     let claim = Command.Claim { ticket: 2, chat: "owner", online: true }
     let late = offered(false)
-    assert late.step(claim.clone(),300_000) == .Idle
+    assert late.step(claim,300_000) == .Idle
     let c = offered(false)
     assert c.step(claim,299_998) == receipt(ID,.Claim)
     assert c.step(Ask {}.command(),299_999) is .Post { .. }
