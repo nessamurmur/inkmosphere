@@ -41,7 +41,7 @@ At equal quality it prefers the system choice and your English dialect.
 Personal and novelty voices are excluded.
 
 The native speech adapter requests mic and speech access only on a recording
-action. Repeat after each permission prompt. The paper shows
+action. Repeat after each permission prompt. VoiceOver reads
 **Hold to talk after permission**. It checks for on-device US
 English recognition and requires that mode. No cloud fallback. The native
 journal stores only drawing events in app support files. Check restart,
