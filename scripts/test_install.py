@@ -295,7 +295,7 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
         version = json.loads((binary.parent / "version.json").read_bytes())["version"]
         result = subprocess.run([fixture, binary, version, "install", *link, *args],
                                 env=dict(PATH=os.environ["PATH"], HOME=str(self.home),
-                                         XDG_DATA_HOME=str(self.home / "local"), **env),
+                                         XDG_DATA_HOME=str(self.home / "local")) | env,
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode == 0, ok, result.stderr)
         return result.stdout
@@ -528,11 +528,66 @@ print(json.dumps(dict(id=2,result=dict(tools=tools))))
         self.assertFalse(self.menu.exists())
         self.assertFalse((self.home / ".codex").exists())
 
-    def test_a_linked_home_directory_is_refused_today(self):
+    def linked_home(self):
         actual = self.home.rename(self.root / "actual home")
         self.home.symlink_to(actual)
-        self.invoke(ok=False)
+        return actual
+
+    def test_a_linked_home_installs_upgrades_and_unlinks_in_the_real_folder(self):
+        import tomllib
+        clients = ("--codex", "--claude-code", "--claude-desktop")
+        actual = self.linked_home()
+        self.assertIn(f"Would install {actual}/.inkmosphere/versions/", self.invoke(*clients, "--dry-run"))
         self.assertEqual(list(actual.iterdir()) + list(self.project.iterdir()), [])
+        config = actual / ".codex/config.toml"
+        for package, version in ((self.install, "0.4.0"), (self.package("0.5.0", 11), "0.5.0")):
+            self.invoke(*clients, script=package)
+            binary, = actual.glob(f".inkmosphere/versions/{version}-*/inkmosphere")
+            self.assertIn(f"Icon={binary.parent}/planet.svg",
+                          (actual / "local/applications/inkmosphere.desktop").read_text())
+            self.assertIn(binary.parent.name, self.link.read_text())
+            linked = [tomllib.loads(config.read_text())["mcp_servers"]["inkmosphere"]["command"]]
+            for name in (".claude.json", ".config/Claude/claude_desktop_config.json"):
+                linked.append(json.loads((actual / name).read_bytes())["mcpServers"]["inkmosphere"]["command"])
+            self.assertEqual(linked, [str(binary)] * 3)
+        self.invoke("--claude-code", "--unlink", script=binary, project=False, HOME=str(actual))
+        self.assertFalse((actual / ".claude/skills/paper/SKILL.md").exists())
+        self.assertTrue(self.link.exists())
+        self.invoke("--codex", "--claude-desktop", "--unlink", script=binary)
+        self.assertFalse(self.link.exists())
+        self.assertFalse((actual / ".codex/skills/paper/SKILL.md").exists())
+        self.assertEqual(config.read_bytes(), b"")
+        self.assertTrue(binary.is_file())
+        self.assertTrue(self.home.is_symlink())
+
+    def test_links_inside_a_linked_home_are_still_refused(self):
+        actual = self.linked_home()
+        other = self.root / "other"
+        other.mkdir()
+        for name in (".inkmosphere", ".codex", ".claude", ".config", ".local"):
+            with self.subTest(name=name):
+                (actual / name).symlink_to(other)
+                self.invoke("--codex", "--claude-code", "--claude-desktop", ok=False, XDG_DATA_HOME="")
+                (actual / name).unlink()
+                self.assertEqual(list(other.iterdir()) + list(actual.iterdir()) + list(self.project.iterdir()), [])
+
+    def test_a_linked_home_is_not_a_project(self):
+        actual = self.linked_home()
+        for project in (self.home, actual):
+            self.invoke("--project", project, project=False, ok=False)
+        self.assertEqual(list(actual.iterdir()), [])
+
+    def test_a_linked_data_folder_receives_the_menu_entry(self):
+        data, link = self.root / "data", self.menu.parent.parent
+        data.mkdir()
+        link.symlink_to(data)
+        self.invoke()
+        self.assertIn("0.4.0-linux-amd64-", (data / "applications/inkmosphere.desktop").read_text())
+        link.unlink()
+        link.symlink_to(link)
+        self.invoke(ok=False)
+        self.invoke("--unlink")
+        self.assertFalse(self.link.exists())
 
     def test_codex_disabled_configuration_is_untouched(self):
         config = self.home / ".codex/config.toml"

@@ -98,8 +98,7 @@ priv fn settings(p: Plan) -> Vec<Edit> needs { std.sys.Fs, std.sys.Env } fails {
     let flags = p.flags.clone()
     let unlink = flags.unlink
     if !unlink {
-        let data = store.directory("XDG_DATA_HOME",".local/share")?
-        out.push(managed(p,join(data,"applications/inkmosphere.desktop"),.Desktop)?)
+        out.push(managed(p,join(p.data,"applications/inkmosphere.desktop"),.Desktop)?)
     }
     if flags.project != "" {
         let path = project_path(flags.project,p.home,unlink)?

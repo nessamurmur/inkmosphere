@@ -69,6 +69,32 @@ test "Client settings folders are absolute and fall back to the home directory" 
     }
 }
 
+test "Setup follows a linked home or data folder and no link below them" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        store.ensure_dir("/var/home/ada/disk")?
+        std.sys.Fs.symlink("/var/home","/home")?
+        std.sys.Fs.symlink("/loop","/loop")?
+        for (home,real) in [("/home/ada","/var/home/ada"),("/home/new/","/var/home/new"),("/var/home/ada","/var/home/ada")] {
+            std.sys.Env.Test.set("HOME",home)
+            assert user_home("HOME","")? == real
+        }
+        for home in ["","ada","/loop"] {
+            std.sys.Env.Test.set("HOME",home)
+            assert (try user_home("HOME","")).is_err()
+        }
+        std.sys.Fs.symlink("/var/home/ada/disk","/var/home/ada/.local")?
+        for data in ["","share"] {
+            std.sys.Env.Test.set("XDG_DATA_HOME",data)
+            assert data_home("/var/home/ada")? == "/var/home/ada/.local/share"
+        }
+        assert (try exists("/var/home/ada/.local/share")).is_err()
+        std.sys.Env.Test.set("XDG_DATA_HOME","/home/ada/.local/share")
+        assert data_home("/var/home/ada")? == "/var/home/ada/disk/share"
+        std.sys.Env.Test.set("XDG_DATA_HOME","/loop")
+        assert (try data_home("/var/home/ada")).is_err()
+    }
+}
+
 priv fn links(codex: str, claude: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Env.TestControl } {
     std.sys.Env.Test.set("HOME","/home")
     std.sys.Env.Test.set("CODEX_HOME",codex)
@@ -77,7 +103,7 @@ priv fn links(codex: str, claude: str) -> bool needs { std.sys.Fs, std.sys.Env, 
         store.ensure_dir("/app/paper/agents")?
         for name in ["paper/SKILL.md","paper/agents/openai.yaml"] { std.sys.Fs.write_atomic(join("/app",name),"paper")? }
         let _ = settings(Plan {
-            source: "/app", dest: "/home/current", home: "/home", flags: Flags { codex: true, code: true },
+            source: "/app", dest: "/home/current", home: "/home", data: "/home/.local/share", flags: Flags { codex: true, code: true },
             old: [], bundle: Bundle { release: Release { version: "0.6.0", build: 13 }, files: [] }
         })?
         true

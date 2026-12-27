@@ -19,6 +19,18 @@ priv fn check_path(path: str) needs { std.sys.Fs } fails { ink.Error } {
     }
 }
 
+priv fn user_home(variable: str, unset: str) -> str needs { std.sys.Fs, std.sys.Env } fails { ink.Error } {
+    let path = store.env(variable)
+    if !std.path.OsPath.from_str(path).is_absolute() { fail ink.err(unset) }
+    try { std.sys.Fs.resolve(path)? } catch { _ => fail ink.err("Check your home directory.") }
+}
+
+priv fn data_home(home: str) -> str needs { std.sys.Fs, std.sys.Env } fails { ink.Error } {
+    let path = store.env("XDG_DATA_HOME")
+    if !std.path.OsPath.from_str(path).is_absolute() { return join(home,".local/share") }
+    try { std.sys.Fs.resolve(path)? } catch { _ => fail ink.err("Cannot inspect $path.") }
+}
+
 priv fn exists(path: str) -> bool needs { std.sys.Fs } fails { ink.Error } {
     check_path(path)?
     try { std.sys.Fs.exists(path)? } catch { _ => fail ink.err("Cannot inspect $path.") }

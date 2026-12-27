@@ -41,6 +41,7 @@ pub struct Plan {
     pub dest: str
     pub home: str
     pub flags: Flags
+    data: str
     old: Vec<str>
     bundle: Bundle
     edits: Vec<Edit> = []
@@ -49,15 +50,17 @@ pub struct Plan {
 pub fn plan(executable: str, version: str, args: [str]) -> Plan
     needs { std.sys.Fs, std.sys.Env } fails { ink.Error } {
     let flags = Flags.parse(args)?
-    let home = store.clean(store.env("HOME"))
-    if home == "/" || !std.path.OsPath.from_str(home).is_absolute() { fail ink.err("Set HOME to an absolute home directory.") }
+    let invalid = "Set HOME to an absolute home directory."
+    let home = user_home("HOME",invalid)?
+    if home == "/" { fail ink.err(invalid) }
+    let data = if flags.unlink { "" } else { data_home(home)? }
     let source = parent(executable)
     check_path(source)?
     let bundle = load_bundle(source,version)?
     let dest = bundle_folder(bundle,home)?
     check_path(dest)?
     let old = if flags.unlink { [] } else { old_versions(dest,bundle.release)? }
-    let p = Plan { flags,source,dest,home,old,bundle }
+    let p = Plan { flags,source,dest,home,data,old,bundle }
     p.edits = settings(p)?
     p
 }

@@ -65,9 +65,8 @@ pub fn portable(executable: str, target: str, exe: str, companions: Map<str,Comp
     -> Portable needs { std.sys.Env, std.sys.Fs } fails { ink.Error } {
     let flags = Flags.parse(args)?
     if flags.linked() { fail ink.err("Use --project DIR to link this edition to OpenCode.") }
-    let user = store.env(if std.os.target() is .Windows { "USERPROFILE" } else { "HOME" })
-    if !std.path.OsPath.from_str(user).is_absolute() { fail ink.err("Set a valid user home directory.") }
-    let home = try { std.sys.Fs.resolve(user)? } catch { _ => fail ink.err("Check your home directory.") }
+    let variable = if std.os.target() is .Windows { "USERPROFILE" } else { "HOME" }
+    let home = user_home(variable,"Set a valid user home directory.")?
     if !check_target(target,exe) || companions.len() > 512 || !asset_name(current.version) ||
        current.version.contains("/") { fail ink.err("Check this installation package.") }
     let source = executable.clone()
