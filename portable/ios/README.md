@@ -4,6 +4,7 @@ The Xcode project targets iOS 17 and newer. The handoff includes the generated
 folder with the same Blood WebAssembly paper, gesture logic and drawing example
 as the desktop app. Keep that folder beside the project. In a source checkout
 run the portable asset build first and use esbuild 0.25.12 to regenerate it.
+Another version prints a warning.
 
 ```sh
 python3 portable/ios/prepare.py

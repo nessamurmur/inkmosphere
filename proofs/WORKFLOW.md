@@ -64,7 +64,7 @@ The first twelve names also identify the corresponding files under
 | Answer | `browser/playback`, `host/speaker` and device callbacks | `proofs/hegel/answers.test.mjs`, `portable/tests/device_playback.test.mjs` |
 | Binding | `client/binding`, `client/delivery` | `client/retry_tests`, `proofs/opencode/replay.py` |
 | Crop | `ink/region`, `ink/camera` | `proofs/hegel/crop.test.mjs`, `tests/blood/mcp.py` |
-| Motion | `browser/motion`, `ink/arrow` | `proofs/hegel/motion.test.mjs` |
+| Motion | `browser/motion`, `ink/arrow`, `app/canvas` | `proofs/hegel/motion.test.mjs` |
 | Delivery | `ink/delivery`, `app/connection`, `portal/window` | `tests/blood/session.py`, `tests/blood/portable.py`, `tests/blood/codex_client.py`, `tests/blood/claude_client.py` |
 | Pairing | `host/pairing`, `host/phone` | `tests/blood/phone.py` |
 | Swipe | `mobile/touch` | `mobile/swipe_tests`, `android/verify-linux.sh` |
