@@ -33,27 +33,12 @@ priv fn read(a: Active, args: std.json.Value) -> bool {
     (rev.as_u64() ?? 0) == a.snap.ink.revision.to_u64()
 }
 
-pub fn plain(text: str) -> bool {
-    if !ink.valid_reply(text) { return false }
-    for c in text.chars() {
-        if c < 127 { continue }
-        if std.text.is_whitespace(c) || c == 0x00ad || (c >= 0x0600 && c <= 0x0605) || c == 0x061c ||
-           c == 0x06dd || c == 0x070f || (c >= 0x0890 && c <= 0x0891) || c == 0x08e2 || c == 0x180e ||
-           (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2060 && c <= 0x206f) ||
-           (c >= 0xe000 && c <= 0xf8ff) || c == 0xfeff || (c >= 0xfff9 && c <= 0xfffb) || c == 0xfffd ||
-           c == 0x110bd || c == 0x110cd || (c >= 0x13430 && c <= 0x1343f) ||
-           (c >= 0x1bca0 && c <= 0x1bca3) || (c >= 0x1d173 && c <= 0x1d17a) ||
-           (c >= 0xe0000 && c <= 0xe007f) || c >= 0xf0000 || c%65536 >= 65534 { return false }
-    }
-    true
-}
-
 priv fn reply(mut a: Active, args: std.json.Value) -> str {
     if a.delivery == "" || args.len() != 4 || !read(a,args) {
         return rejected("Read the current linked picture first.")
     }
     let text = protocol.string_field(args,"text")
-    if !plain(text) { return rejected("Use one short line of plain text, up to 240 characters.") }
+    if !ink.valid_reply(text) { return rejected("Use one short line of plain text, up to 240 characters.") }
     if a.proposal != "" || (a.answer != "" && a.answer != text) {
         return rejected("This turn already has a response.")
     }

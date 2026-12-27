@@ -51,7 +51,7 @@ priv fn respond(mut s: Server, mut book: store.Journal, bundle: Resources,
                 match move work {
                     .Done(text) => packet(200,JSON,text)
                     .Listen(job) => {
-                        if s.speaker is .Some(voice) && portal.plain(job.text) {
+                        if s.speaker is .Some(voice) && ink.valid_reply(job.text) {
                             let request = speech_request(voice,job.text)
                             return .Later(Sound { job, request })
                         }

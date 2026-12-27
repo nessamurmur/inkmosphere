@@ -22,11 +22,21 @@ pub const STALE_PICTURE: str = "Use the revision of the picture you read."
 pub const INVALID_INK: str = "Use one visible stroke inside the shared picture."
 pub const INVALID_TEXT: str = "Use a single line of plain text up to 240 characters."
 
+priv fn deceptive(c: std.text.Char) -> bool {
+    c <= 159 || std.text.is_whitespace(c) || c == 0x00ad || (c >= 0x0600 && c <= 0x0605) || c == 0x061c ||
+        c == 0x06dd || c == 0x070f || (c >= 0x0890 && c <= 0x0891) || c == 0x08e2 || c == 0x180e ||
+        (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2060 && c <= 0x206f) ||
+        (c >= 0xe000 && c <= 0xf8ff) || c == 0xfeff || (c >= 0xfff9 && c <= 0xfffb) || c == 0xfffd ||
+        c == 0x110bd || c == 0x110cd || (c >= 0x13430 && c <= 0x1343f) ||
+        (c >= 0x1bca0 && c <= 0x1bca3) || (c >= 0x1d173 && c <= 0x1d17a) ||
+        (c >= 0xe0000 && c <= 0xe007f) || c >= 0xf0000 || c%65536 >= 65534
+}
+
 pub fn valid_reply(text: str) -> bool {
     if text != std.text.trim_view(text) || std.text.char_count(text) > 240 { return false }
     let letters = false
     for c in text.chars() {
-        if c < 32 || (c >= 127 && c <= 159) || c == 60 || c == 62 { return false }
+        if c < 32 || c == '<' || c == '>' || (c >= 127 && deceptive(c)) { return false }
         if std.text.is_alphanumeric(c) { letters = true }
     }
     letters

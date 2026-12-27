@@ -148,7 +148,7 @@ def shared(exe, root, desktop):
             pic = c.tool("read_sheet", share_id=name)
             assert png(pic["content"][1]["data"]).size == (360, 200)
             assert c.tool("propose_edit", **keys, **EDIT)["isError"]
-            for txt in [" a", "<script>", "x" * 241, "x\nb", "…"]:
+            for txt in [" a", "<script>", "x" * 241, "x\nb", "…", "\u202e hidden", "pay\u200bload"]:
                 assert c.tool("reply_on_paper", **keys, revision=7, text=txt)["isError"]
             for points in [[], [[1, 0]], [[0, 0], [0, 0]], [[1, 1], [181, 2]], [[2, 8], [3, 9]]]:
                 assert c.tool("propose_ink", **keys, revision=7, points=points, arrow=True)["isError"]
