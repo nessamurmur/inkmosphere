@@ -1,0 +1,16 @@
+namespace app
+
+test "A share lasts five minutes and is gone once it is withdrawn" {
+    provide { std.sys.Host } { provide { std.sys.Clock.Test } {
+        let content = Content { line: .Some(Selection { revision: 1, stroke_ids: [1], png: "picture" }) }
+        let share = publish(move content,"a note")?
+        let path = std.path.join(share.dir,"snapshot.json")
+        std.sys.Clock.Test.advance(std.time.nanos(299_999_999_999))
+        let early = share.expired()
+        std.sys.Clock.Test.advance(std.time.nanos(1))
+        let late = share.expired()
+        let kept = std.sys.Fs.exists(path) ?? false
+        share.withdraw()
+        assert !early && late && kept && !(std.sys.Fs.exists(path) ?? true)
+    } }
+}

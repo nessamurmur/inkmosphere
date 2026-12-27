@@ -66,6 +66,21 @@ test "Fallback encodes every channel without reusing the previous index" {
     assert round_trip(pic) && indexed(pic).is_none()
 }
 
+test "The largest picture the app exports keeps its palette and one more pixel falls back" {
+    for size in [ink.pt(6000,2000),ink.pt(2000,6000)] {
+        let doc = ink.Document {
+            scope: .Region, revision: 1, size
+            strokes: [ink.Stroke { id: 1, points: [ink.pt(100,100),ink.pt(1900,1900)] }]
+        }
+        let pic = doc.render()?
+        assert std.num.max(pic.w,pic.h) == 1601 && indexed(pic).is_some()
+    }
+    for (w,h) in [(1602u32,1u32),(1,1602)] {
+        let pic = image.Image { w,h,pixels: Vec.filled(1602*4,255) }
+        assert indexed(pic).is_none() && round_trip(pic)
+    }
+}
+
 test "Clipboard colors follow first occurrence across changes of row and repeated runs" {
     verify.property(seed: 68429, trials: 800) { mut t =>
         let w = t.pick(31)+1
