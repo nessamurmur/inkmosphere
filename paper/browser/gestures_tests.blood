@@ -369,6 +369,30 @@ test "A touch taken away ends a recording only if its own gesture started it" {
     }
 }
 
+test "A gesture that finished its recording cannot end the next one" {
+    let h = Hand {}
+    h.touches(3,0.0)
+    for id: i64 in 0..3 { h.drag(id,100.0*id.to_f64(),290.0) }
+    for id: i64 in 0..3 { h.lift(id,100.0*id.to_f64(),290.0) }
+    h.key("v",true)
+    h.press(5,"touch",0,0.0,0.0)
+    h.did.clear()
+    h.send(.Taken { id: 5 })
+    h.key("v",false)
+    assert h.said() == said([.Interrupt,.CancelStroke,.StopVoice { send: false }])
+}
+
+test "With a screen reader a touch taken away leaves a recording made with the mouse" {
+    let h = Hand {}
+    h.send(.Explore { enabled: true })
+    h.press(1,"mouse",2,0.0,200.0)
+    h.drag(1,0.0,290.0)
+    h.press(2,"touch",0,0.0,0.0)
+    assert h.said().contains("startVoice")
+    h.send(.Taken { id: 2 })
+    assert h.said() == said([.Interrupt])
+}
+
 test "A gesture that was refused a recording cannot end the one already running" {
     let h = Hand {}
     h.send(.Command { name: "start" })
