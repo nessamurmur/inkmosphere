@@ -86,7 +86,7 @@ test "Setup follows a linked home and no link below it" {
         for (data,folder) in [("","/var/home/ada/.local/share"),("share","/var/home/ada/.local/share"),
                               ("/home/ada","/var/home/ada"),("/home/ada/disk/share","/var/home/ada/disk/share"),
                               ("/home/adam/share","/home/adam/share"),("/home/ada/../share","/var/home/ada/../share"),
-                              ("/data","/data")] {
+                              ("/home/ada//share","/home/ada//share"),("/data","/data")] {
             std.sys.Env.Test.set("XDG_DATA_HOME",data)
             assert data_home("/var/home/ada") == folder
         }

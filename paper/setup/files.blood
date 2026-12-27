@@ -30,6 +30,7 @@ priv fn data_home(home: str) -> str needs { std.sys.Env } {
     if !std.path.OsPath.from_str(path).is_absolute() { return join(home,".local/share") }
     let named = store.clean(store.env("HOME"))
     if path == named { return home.clone() }
+    if std.text.starts_with(path,"$named//") { return path }
     try { join(home,std.text.strip_prefix(path,"$named/")?) } catch { std.NotFound { .. } => path }
 }
 
