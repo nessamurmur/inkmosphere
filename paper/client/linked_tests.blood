@@ -1,0 +1,126 @@
+namespace client
+
+priv struct Ask {
+    window: u64 = 1
+    id: str = ID
+    scope: str = "region"
+    voice: Option<str> = .Some("hi")
+    turn: str = SECOND
+    image: Option<Header> = .Some(Header { prefix: "iVBORw0KGgo", length: 1000 })
+}
+
+priv fn Ask.command(a: Ask) -> Command {
+    .Prompt { window: a.window, id: a.id.clone(), scope: a.scope.clone(), voice: a.voice.clone(),
+              turn: a.turn.clone(), image: a.image.clone() }
+}
+
+priv fn opened(native: bool) -> Client {
+    let c = Client.new()
+    let _ = c.step(.Configure { enabled: true, native },0)
+    let _ = c.step(.Open { session: "owner", text: "", attached: false },0)
+    c
+}
+
+priv fn offered(native: bool) -> Client {
+    let c = opened(native)
+    let _ = c.step(.Launch { window: 1, chat: "owner", online: true },0)
+    let _ = c.step(.Offer { window: 1, id: ID },0)
+    c
+}
+
+priv fn claimed(native: bool) -> Client {
+    let c = offered(native)
+    let _ = c.step(.Claim { ticket: 2, chat: "owner", online: true },0)
+    c
+}
+
+test "Paper opens only from a named chat without attachments and from the chat that asked" {
+    let c = Client.new()
+    let _ = c.step(.Configure { enabled: true, native: false },0)
+    for (session,attached) in [("",false),("owner",true)] {
+        assert c.step(.Open { session: session.clone(), text: "", attached },0) is .Error { .. }
+    }
+    assert c.step(.Open { session: "owner", text: "", attached: false },0) is .Lookup { window: 1, .. }
+    for (chat,online) in [("other",true),("owner",false)] {
+        let w = opened(false)
+        assert w.step(.Launch { window: 1, chat: chat.clone(), online },0) is .Error { .. }
+        assert w.step(.Launch { window: 1, chat: "owner", online: true },0) is .Error { .. }
+        assert w.step(.Offer { window: 1, id: ID },0) == .Idle
+    }
+}
+
+test "Only the launched window offers a drawing and only under a lowercase version 4 ID" {
+    let waiting = opened(false)
+    assert waiting.step(.Offer { window: 1, id: ID },0) == .Idle
+    let c = offered(false)
+    for (window,id) in [(2u64,SECOND),(1,ID),(1,""),(1,"11111111-2222-1333-a444-555555555555"),
+        (1,"11111111-2222-4333-7444-555555555555"),(1,"11111111-2222-4333-c444-555555555555"),
+        (1,"ABCDEF11-2222-4333-a444-555555555555"),(1,"111111112222-4333-a444-555555555555")] {
+        assert c.step(.Offer { window, id: id.clone() },0) == .Idle
+    }
+    for (variant,ticket) in [("8",3u64),("9",4),("a",5),("b",6)] {
+        let id = "11111111-2222-4333-${variant}444-555555555556"
+        assert c.step(.Offer { window: 1, id },0) == Effect.Check { ticket, session: "owner" }
+    }
+}
+
+test "A drawing is claimed only while its own chat is connected and is refused once" {
+    for (chat,online) in [("other",true),("owner",false)] {
+        let c = offered(false)
+        assert c.step(.Claim { ticket: 2, chat: chat.clone(), online },0) == receipt(ID,.Unavailable)
+        assert c.step(.Claim { ticket: 2, chat: "owner", online: true },0) == .Idle
+        assert c.step(Ask {}.command(),0) == .Idle
+    }
+}
+
+test "A refused prompt spends the claim, so a valid one after it is not posted" {
+    let refused = [Ask { voice: .None }, Ask { voice: .Some("a".repeat(8193)) }, Ask { scope: "page" }, Ask { scope: "voice" },
+        Ask { turn: "" }, Ask { image: .None }, Ask { image: .Some(Header { prefix: "GIF89a", length: 1000 }) },
+        Ask { image: .Some(Header { prefix: "iVBORw0KGgo", length: 25_165_825 }) }]
+    for bad in refused {
+        let c = claimed(true)
+        assert c.step(bad.command(),0) == receipt(ID,.Unavailable)
+        assert c.step(Ask {}.command(),0) == .Idle
+        assert guard(c,"owner",TOOL,ID,0) != .Idle
+    }
+}
+
+test "A prompt from another window or for another drawing neither posts nor spends the claim" {
+    let c = claimed(false)
+    for stray in [Ask { window: 2 }, Ask { id: SECOND }] { assert c.step(stray.command(),0) == .Idle }
+    assert c.step(Ask {}.command(),0) is .Post { ticket: 2, .. }
+}
+
+test "Only the matching post result is reported, and a failed post takes the tools away again" {
+    for (success,kind) in [(true,ink.ReceiptKind.Queued),(false,.Uncertain)] {
+        let c = claimed(false)
+        let _ = c.step(Ask {}.command(),0)
+        assert c.step(.Sent { ticket: 1, success },0) == .Idle
+        assert c.step(.Sent { ticket: 2, success },0) == receipt(ID,kind)
+        assert (guard(c,"owner",TOOL,ID,0) == .Idle) == success
+    }
+}
+
+test "A voice note is limited to 8192 UTF-16 units" {
+    for (character,count) in [("a",8192u64),("\u{4f60}",8192),("\u{1f58b}",4096)] {
+        for (extra,posted) in [("",true),("a",false)] {
+            let note = character.repeat(count)
+            note.push(extra)
+            let c = claimed(false)
+            assert (c.step(Ask { voice: .Some(note) }.command(),0) is .Post { .. }) == posted
+        }
+    }
+}
+
+test "A pasted request can neither take over a linked turn nor settle it" {
+    let c = claimed(false)
+    for posted in [false,true] {
+        if posted { let _ = c.step(Ask {}.command(),0) }
+        for session in ["owner","other"] {
+            assert c.step(.Paste { session: session.clone(), text: TEXT },0) is .Error { .. }
+        }
+        assert c.step(.Submit { id: ID, ticket: 2, online: true },0) is .Error { .. }
+        let _ = c.step(.Settled { id: ID, ticket: 2, attempt: 1, success: false },0)
+        assert (guard(c,"owner",TOOL,ID,0) == .Idle) == posted && guard(c,"other",TOOL,ID,0) != .Idle
+    }
+}
