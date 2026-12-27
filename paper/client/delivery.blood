@@ -8,7 +8,7 @@ priv fn offer(mut c: Client, window: u64, id: str, now: u64) -> Effect {
     c.link.ticket = c.sequence
     c.link.id = id.clone()
     c.link.phase = .Checking
-    c.link.expires = now+300_000
+    c.link.expires = now+ink.SHARE_MS
     .Check { ticket: c.sequence, session: c.link.session.clone() }
 }
 

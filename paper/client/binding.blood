@@ -58,7 +58,7 @@ priv fn paste(mut c: Client, session: str, text: str, now: u64) -> Effect {
     }
     if c.link.id == id { return denied("This turn came from the linked sheet. Retry there.") }
     c.sequence += 1
-    c.grants.push(Grant { id: id.clone(), session: session.clone(), ticket: c.sequence, expires: now+300_000 })
+    c.grants.push(Grant { id: id.clone(), session: session.clone(), ticket: c.sequence, expires: now+ink.SHARE_MS })
     .Reserve { ticket: c.sequence, id }
 }
 

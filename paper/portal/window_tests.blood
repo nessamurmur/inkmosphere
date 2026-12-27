@@ -121,7 +121,7 @@ test "A local voice result cannot outlive its tab, edit, picture, deadline, clos
         assert (try w.paper(request.clone(),p,Keys {},26)).is_err()
         let time: u64 = 32
         match cancel {
-            0 => time = 10+LIFETIME
+            0 => time = 300_010
             1 => { let _ = w.paper(Command { op: "open" },p,Keys { id: "other" },30)? }
             2 => { let _ = w.paper(Command { op: "save", tab: "owner", event: .Some(p.history()[0].clone()) },p,Keys {},30)? }
             3 => { let _ = w.paper(Command { op: "close", tab: "owner" },p,Keys {},30)? }
@@ -176,5 +176,14 @@ test "A voice note of 8192 bytes is shared and one byte more is refused in any s
         ("\u{4f60}".repeat(2730),"shared"),("\u{4f60}".repeat(2731),"stale or empty share")] {
         let picture = "{\"png\":\"pixels\",\"voice\":\"$note\",\"ink\":{\"scope\":\"line\",\"revision\":1,\"stroke_id\":1}}"
         assert share(p,picture)? == result
+    }
+}
+
+test "A share ends five minutes after it was made" {
+    let p = page()?
+    for linked in [false,true] {
+        let w = open_fixture(p,linked,false)?
+        assert !w.tick(300_009) && w.owns("A")
+        assert !w.tick(300_010) && !w.owns("A")
     }
 }

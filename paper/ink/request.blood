@@ -1,5 +1,7 @@
 namespace ink
 
+pub const SHARE_MS: u64 = 300_000
+
 priv const OPENING: str = "Read my Inkmosphere image "
 
 pub fn request_line(id: str) -> str { "${OPENING}with the inkmosphere read_sheet MCP tool (share_id=$id)." }

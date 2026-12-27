@@ -29,3 +29,16 @@ test "Every request copied from the desktop can be pasted into a linked chat" {
         }
     } }
 }
+
+test "A desktop share ends five minutes after it was made" {
+    provide { std.sys.Host } { provide { std.sys.Env.Test, std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.Fs.create_dir(temp_root())?
+        let share = publish(Content { line: .Some(Selection { revision: 1, stroke_ids: [1], png: "" }) },"")?
+        std.sys.Clock.Test.advance(std.time.nanos(299_999_999_999))
+        let before = share.expired()
+        std.sys.Clock.Test.advance(std.time.nanos(1))
+        let after = share.expired()
+        Share.withdraw(move share)
+        assert !before && after
+    } }
+}

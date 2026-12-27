@@ -149,7 +149,7 @@ test "Generated delayed receipts never send the same image twice" {
             if !compare(mut w,kinds[t.pick(6)],t.pick(5) > 0) { return false }
             if before == .Offered && stage(w) == .Sending { prompts += 1 }
             if t.pick(30) == 0 {
-                let _ = w.tick(10+LIFETIME)
+                let _ = w.tick(300_010)
                 let _ = w.frames()
                 ack(mut w,.Claim)
                 return !w.owns("A") && w.frames().is_empty() && prompts <= 1

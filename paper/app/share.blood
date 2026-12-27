@@ -1,6 +1,6 @@
 namespace app
 
-pub const LIFETIME: u64 = 300_000_000_000
+pub const LIFETIME: u64 = ink.SHARE_MS*1_000_000
 priv const UNAVAILABLE: str = "Share unavailable or expired. Ask for a new share."
 
 @derive(std.Json)

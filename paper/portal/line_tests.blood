@@ -55,7 +55,7 @@ priv fn conform(mut w: Window, p: ink.Page, target: u32, d: models.Decision) -> 
             let rev = if f == .NewerPage { r+1 } else { r }
             tool_success(mut w,"propose_edit",suggest(a,r,target,f),rev)
         }
-        .Expire => { let _ = w.tick(10+LIFETIME); false }
+        .Expire => { let _ = w.tick(300_010); false }
         .Withdraw => {
             let _ = w.paper(Command { op: "withdraw", tab: "owner", id: "A" },p,Keys {},20)?
             false

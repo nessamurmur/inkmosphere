@@ -124,3 +124,13 @@ test "A pasted request can neither take over a linked turn nor settle it" {
         assert (guard(c,"owner",TOOL,ID,0) == .Idle) == posted && guard(c,"other",TOOL,ID,0) != .Idle
     }
 }
+
+test "A linked turn ends five minutes after its offer, however late it was claimed or posted" {
+    let claim = Command.Claim { ticket: 2, chat: "owner", online: true }
+    let late = offered(false)
+    assert late.step(claim.clone(),300_000) == .Idle
+    let c = offered(false)
+    assert c.step(claim,299_998) == receipt(ID,.Claim)
+    assert c.step(Ask {}.command(),299_999) is .Post { .. }
+    assert guard(c,"owner",TOOL,ID,299_999) == .Idle && guard(c,"owner",TOOL,ID,300_000) != .Idle
+}
