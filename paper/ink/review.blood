@@ -23,6 +23,7 @@ pub const INVALID_INK: str = "Use one visible stroke inside the shared picture."
 pub const INVALID_TEXT: str = "Use a single line of plain text up to 240 characters."
 
 priv fn deceptive(c: std.text.Char) -> bool {
+    if c < 127 { return false }
     c <= 159 || std.text.is_whitespace(c) || c == 0x00ad || (c >= 0x0600 && c <= 0x0605) || c == 0x061c ||
         c == 0x06dd || c == 0x070f || (c >= 0x0890 && c <= 0x0891) || c == 0x08e2 || c == 0x180e ||
         (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2060 && c <= 0x206f) ||
@@ -36,7 +37,7 @@ pub fn valid_reply(text: str) -> bool {
     if text != std.text.trim_view(text) || std.text.char_count(text) > 240 { return false }
     let letters = false
     for c in text.chars() {
-        if c < 32 || c == '<' || c == '>' || (c >= 127 && deceptive(c)) { return false }
+        if c < 32 || c == '<' || c == '>' || deceptive(c) { return false }
         if std.text.is_alphanumeric(c) { letters = true }
     }
     letters

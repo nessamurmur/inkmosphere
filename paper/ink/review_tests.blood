@@ -134,3 +134,12 @@ test "Cancel preserves the chosen crop through both delivery and review" {
     s.cancel()
     assert s.crop.is_none()
 }
+
+test "An upright line or a paper that already moves gets no preview" {
+    let p = Page.new()
+    assert apply_change(mut p,.Draw { points: [pt(0,1),pt(50,1)] }) && apply_change(mut p,.Draw { points: [pt(0,2),pt(0,50)] })
+    assert (try p.preview_motion(2,Proposal { revision: 2, stroke_id: 2, action: .AnimateArrowRight })).is_err()
+    assert (try p.preview_motion(1,Proposal { revision: 2, stroke_id: 1, action: .AnimateArrowRight })).is_ok()
+    assert apply_change(mut p,.AnimateArrowRight { stroke_id: 1 })
+    assert (try p.preview_motion(1,Proposal { revision: 3, stroke_id: 1, action: .AnimateLeftToRight })).is_err()
+}
