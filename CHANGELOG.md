@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+If another program replaces the file of an open paper, the next stroke is
+refused with a request to reopen the sheet. Earlier versions kept drawing
+and lost every later stroke. Renamed and deleted papers behave as before.
+
+On the web and in the Android WebView edition, a pen stroke now stays when
+the system cancels a palm touch beside it. Cancelling a touch that the
+paper was ignoring no longer stops a voice recording. The first recording
+on an iPhone now says to hold again after permission. If the recorder
+fails to load, the next press tries again without a page reload.
+
+The desktop app now refuses agent replies that contain hidden or
+text-reversing characters, as the portable edition already did. The same
+rule turns away joined emoji, some Persian text and wide Japanese spaces.
+In the Help of a linked paper, a click on **Cancel** no longer leaves an
+unrelated notice.
+
 The website follows [Nessa Jane’s garden](https://blog.nessajane.tech/brand-kit/)
 in light and dark themes. Try the Blood practice sheet, watch a staged
 OpenCode session about a late search result, then run the
