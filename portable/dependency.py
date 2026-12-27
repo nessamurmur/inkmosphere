@@ -2,6 +2,8 @@ import gzip
 import hashlib
 import io
 from pathlib import Path
+import subprocess
+import sys
 import tarfile
 from tempfile import TemporaryDirectory
 import urllib.request
@@ -10,6 +12,7 @@ import zlib
 
 ONNX_RUNTIME = "1.31.1"
 VOSK_BROWSER = "0.0.8"
+ESBUILD = "0.25.12"
 SPEECH_ARCHIVE = "c16fdddf54ed4182ffc50858c0bba108d8f669ae07272b458089b2d5532f5003"
 DOWNLOADS = 2
 
@@ -32,6 +35,12 @@ def get(path, url, expected):
             return path
     raise ValueError(f"Dependency verification failed for {path.name}. "
                      f"Expected SHA-256 {expected}, downloaded {actual} from {url}.")
+
+
+def check_esbuild():
+    found = subprocess.check_output(["esbuild", "--version"], text=True).strip()
+    if found != ESBUILD:
+        print(f"Warning: found esbuild {found}. Releases use {ESBUILD}, so the bundled scripts may differ.", file=sys.stderr)
 
 
 def vosk_model(cache):

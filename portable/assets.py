@@ -9,7 +9,7 @@ import zipfile
 
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here))
-from dependency import ONNX_RUNTIME, VOSK_BROWSER, get, speech_archive, vosk_model
+from dependency import ONNX_RUNTIME, VOSK_BROWSER, check_esbuild, get, speech_archive, vosk_model
 from sample import example_events
 from static_speech import static_worker
 from embed import checked_assets
@@ -50,6 +50,7 @@ with tarfile.open(runtime) as package, TemporaryDirectory() as work:
     js = "ort.wasm.bundle.min.mjs"
     (Path(work) / js).write_bytes(package.extractfile("package/dist/" + js).read())
     shutil.copyfile(root / "scripts/opencode/abi.mjs", Path(work) / "abi.mjs")
+    check_esbuild()
     worker = subprocess.check_output([
         "esbuild", "--bundle", "--format=esm", "--platform=browser", "--target=chrome120",
         "--minify", "--legal-comments=inline",

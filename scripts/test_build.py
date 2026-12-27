@@ -1,7 +1,10 @@
 import hashlib
 import io
 from pathlib import Path
+import os
 import resource
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -91,6 +94,37 @@ class Downloads(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, f"model.tar.gz.*{dependency.SPEECH_ARCHIVE}.*{packed}"):
             dependency.speech_archive(model, dest)
         self.assertFalse(dest.exists())
+
+
+class Bundler(unittest.TestCase):
+    def prepare(self, version):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("dependency.py", "ios/prepare.py", "web/paper.css"):
+                copy = root / "portable" / name
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / "portable" / name, copy)
+            assets = root / "portable/host/assets"
+            assets.mkdir(parents=True)
+            (assets / "paper.wasm").write_bytes(b"module")
+            (assets / "sample.json").write_text("[]")
+            esbuild = root / "esbuild"
+            esbuild.write_text(f'#!/bin/sh\nif [ "$1" = --version ]; then echo {version}; else echo bundled; fi\n')
+            esbuild.chmod(0o755)
+            result = subprocess.run([sys.executable, "-IB", root / "portable/ios/prepare.py"],
+                                    env=dict(os.environ, PATH=f"{root}:{os.environ['PATH']}"),
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("bundled", (root / "portable/ios/generated/main.js").read_text())
+            return result.stderr
+
+    def test_the_expected_esbuild_is_quiet(self):
+        self.assertEqual(self.prepare("0.25.12"), "")
+
+    def test_another_esbuild_only_prints_a_warning(self):
+        warning = self.prepare("0.21.5")
+        self.assertIn("0.21.5", warning)
+        self.assertIn("0.25.12", warning)
 
 
 if __name__ == "__main__":
