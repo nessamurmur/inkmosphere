@@ -1,0 +1,9 @@
+{
+  "name": "quint-tar-compat",
+  "private": true,
+  "version": "1.0.0",
+  "main": "index.cjs",
+  "dependencies": {
+    "node-tar": "npm:tar@8.2.3"
+  }
+}
