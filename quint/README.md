@@ -19,9 +19,15 @@ TLC. See [install-evaluator.sh](install-evaluator.sh) and the
 npm ci --prefix quint --ignore-scripts --no-audit --no-fund
 npm ci --prefix proofs/hegel --ignore-scripts --no-audit --no-fund
 blood pkg fetch
+node --test quint/tar-compat/check.cjs
 bash quint/check.sh
 bash quint/replay.sh
 ```
+
+Quint 0.35 passes a stream to the archive extractor. The local
+[adapter](tar-compat/index.cjs) passes that stream to tar 8 as its
+`input` option. Keep the override until Quint supports this API directly.
+The offline test checks both a rejected checksum and a valid archive.
 
 A full check builds the Blood Wasm modules before the front-end tests.
 For a history-only run, build them with `bash portable/build.sh wasm`

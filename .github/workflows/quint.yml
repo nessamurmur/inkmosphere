@@ -17,6 +17,8 @@ jobs:
         model: [history, journal, frontend, delivery]
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/blood
         if: matrix.model == 'frontend' || matrix.model == 'history'
       - uses: actions/setup-node@v7
@@ -33,6 +35,9 @@ jobs:
           path: ~/.quint
           key: quint-home-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('quint/package-lock.json') }}
       - run: npm ci --prefix quint --ignore-scripts --no-audit --no-fund
+      - name: Check Quint archive extraction offline
+        if: matrix.model == 'history'
+        run: node --test quint/tar-compat/check.cjs
       - run: npm ci --prefix proofs/hegel --ignore-scripts --no-audit --no-fund
         if: matrix.model == 'frontend'
       - run: bash quint/check.sh "${{ matrix.model }}"
